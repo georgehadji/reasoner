@@ -1,7 +1,9 @@
 'use client';
 
 import { useState, useRef, useCallback, useReducer, useMemo } from 'react';
+import { useRouter } from 'next/navigation';
 import { useAppStore } from '@/stores/app-store';
+
 import { usePipelineStream } from '@/hooks/usePipelineStream';
 import { useWebSocketPipeline } from '@/hooks/useWebSocketPipeline';
 import { useServerStatus } from '@/hooks/useServerStatus';
@@ -186,6 +188,7 @@ function fileToDataUrl(file: File): Promise<string> {
 }
 
 export default function Home() {
+  const router = useRouter();
   const user = useAppStore((s) => s.user);
   const running = useAppStore((s) => s.running);
   const setRunning = useAppStore((s) => s.setRunning);
