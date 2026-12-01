@@ -39,7 +39,9 @@ jobs:
       # ran on studio-adopt PRs, so nothing lowered MAX along the way.
       # 98: audit 3 PR 8 deleted the root scratch scripts and scripts/start_all.py,
       # which carried two findings.
-      - run: python scripts/bandit_ratchet.py --max 89
+      # 88: audit 8 Phase 6 replaced the event bus try/except/pass around the
+      # dead-letter metric with metrics_port.count_dead_letter.
+      - run: python scripts/bandit_ratchet.py --max 88
       - run: python scripts/scan-secrets.py
 
   frontend:
