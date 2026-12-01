@@ -366,7 +366,7 @@ Owns `api/maintenance.py`, `api/cron.py`, `infrastructure/persistence/user_data_
 - WS6-13: `gate_allowance_key` (run_admission), `subscription_key` (renamed from `_cache_key`) and
   `user_bucket_patterns` (rate_limiter) sit next to their writers. `ValkeyStore.erase` uses them; the
   gate pattern lives in `api` and is passed in by the registry, since infrastructure may not import api.
-- WS5-15: start jitter `random.uniform(0, 60)`. On a Valkey error the pass runs under
+- WS5-15: start jitter `secrets.randbelow(61)` seconds (`random` would add a bandit B311 finding). On a Valkey error the pass runs under
   `pg_pool.try_advisory_lock`, held while the jobs run; with no `DATABASE_URL` it runs unguarded. The
   try-lock stops two passes overlapping, but not a second pass later in the same interval, so with
   Valkey down the jobs can run up to once per worker per interval. They are idempotent.

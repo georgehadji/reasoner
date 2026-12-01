@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import random
+import secrets
 from collections.abc import Awaitable, Callable
 
 from reasoner.core.constants_limits import (
@@ -137,7 +137,7 @@ async def run_maintenance_once() -> None:
 
 async def maintenance_loop() -> None:
     # Every worker starts at once, and a restarted one would run at once again.
-    await asyncio.sleep(random.uniform(0, MAINTENANCE_START_JITTER_SECONDS))
+    await asyncio.sleep(secrets.randbelow(MAINTENANCE_START_JITTER_SECONDS + 1))
     while True:
         await run_maintenance_once()
         await asyncio.sleep(MAINTENANCE_INTERVAL_SECONDS)
