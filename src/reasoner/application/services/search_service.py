@@ -92,7 +92,7 @@ class SearchService:
             logger.debug("Search cache HIT for query=%s", query[:40])
             return cached
 
-        from reasoner.core.search import get_search_client
+        from reasoner.core.ports.search_port import get_search_client
 
         try:
             client, _ = await get_search_client(source_type=source_type)

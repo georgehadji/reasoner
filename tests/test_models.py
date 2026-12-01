@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from reasoner.application.services.pipeline_service import PipelineSerializationService
 from reasoner.models import (
     Assumption,
     ClaimLabel,
@@ -19,6 +20,7 @@ from reasoner.models import (
     load,
     save,
 )
+from reasoner.phases._context import to_context_dict
 
 
 class TestPipelineStatePersistence:
@@ -105,7 +107,7 @@ class TestPipelineStatePersistence:
             ),
         )
 
-        data = state.to_dict()
+        data = PipelineSerializationService.to_dict(state)
         assert data["core"]["task_type"] == "strategic"
         assert isinstance(data["core"]["task_type"], str)
 
@@ -138,7 +140,7 @@ class TestPipelineStateContext:
     def test_to_context_dict_structure(self):
         state = PipelineState(core=PipelineCore(problem="Test problem"))
 
-        context = state.to_context_dict()
+        context = to_context_dict(state)
 
         assert "problem" in context
         assert "task_type" in context
@@ -163,7 +165,7 @@ class TestPipelineStateContext:
             "critical_sources": [],
         }
 
-        context = state.to_context_dict(phase="synthesis")
+        context = to_context_dict(state, phase="synthesis")
 
         assert context["sub_problems"] == [
             {"id": "sp1", "description": "do the thing", "inputs": [], "outputs": [], "constraints": []}

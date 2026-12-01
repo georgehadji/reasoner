@@ -15,6 +15,7 @@ folders:
 |------|--------------|
 | `__init__.py` | Re-exports the prompt surface. |
 | `_shared.py` (12KB) | Cross-method helpers: `detect_language`, `get_language_instruction`, `build_followup_context`, `_wrap_user_input` / `_wrap_external_content` (injection fencing), `HUMANIZATION_RULES`, writing-intent indicators. |
+| `_context.py` | `to_context_dict(state, phase, ...)`: the compressed state view phase prompts read, plus `ATTACHMENT_BLOCK_START`. Moved down from `domain/pipeline_state.py` so domain imports no application code; `PipelineService.to_context_dict` delegates here. |
 | `_universal.py` (23KB) | Prompts every pipeline uses: disambiguation, prompt enhancement, classification (Phase 0), decomposition (Phase 1), and the shared synthesis surface. |
 | `_prism.py` | Prism research system prompts in speed / balanced / quality variants. |
 

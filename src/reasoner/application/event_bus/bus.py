@@ -25,6 +25,7 @@ from reasoner.core.events.domain_events import (
     PipelineEventType,
     _AllEventType,
 )
+from reasoner.core.ports.metrics_port import count_dead_letter
 from reasoner.core.settings import settings
 from reasoner.infrastructure.observability.langfuse_subscriber import (
     get_langfuse_subscriber,  # New import
@@ -351,12 +352,7 @@ class EventBus:
                 "timestamp": time.time(),
                 "is_critical": event.is_critical,
             }
-            # Increment dead-letter counter
-            try:
-                from reasoner.metrics import DEAD_LETTER_EVENTS
-                DEAD_LETTER_EVENTS.labels(event_type=event.event_type.value).inc()
-            except Exception:
-                pass
+            count_dead_letter(event.event_type.value)
             # Rotate if needed (async check before blocking write)
             await _rotate_dead_letter_if_needed()
             # Use asyncio.to_thread for blocking file I/O

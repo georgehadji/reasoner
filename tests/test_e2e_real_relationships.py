@@ -12,9 +12,9 @@ import os
 
 import pytest
 
+from reasoner.application.services.pipeline_service import PipelineSerializationService
 from reasoner.application.services.preset_service import PresetService
 from reasoner.llm import _REGISTRY, ProviderRouter
-from reasoner.models import PipelineState
 from reasoner.pipeline import ReasonerPipeline
 from reasoner.presets import PRESETS, get_preset, is_valid_preset_name, resolve_preset_name
 
@@ -105,8 +105,8 @@ class TestPipelineToModelsRelationship:
         state = await pipeline.run(SIMPLE_PROBLEM)
 
         # Serialize and deserialize
-        dumped = state.to_dict()
-        restored = PipelineState._from_dict(dumped)
+        dumped = PipelineSerializationService.to_dict(state)
+        restored = PipelineSerializationService._from_dict(dumped)
 
         assert restored.problem == state.problem
         assert restored.preset_name == state.preset_name

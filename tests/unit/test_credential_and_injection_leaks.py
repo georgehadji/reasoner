@@ -195,7 +195,7 @@ async def test_stream_exception_is_logged_not_printed(monkeypatch, caplog):
     from reasoner.api import streaming
     from reasoner.application.handlers import handlers as handlers_module
 
-    def _boom_registry():
+    def _boom_registry(**_):
         raise RuntimeError("database password is hunter2secret")
 
     monkeypatch.setattr(handlers_module, "get_handler_registry", _boom_registry)

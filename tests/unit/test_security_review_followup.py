@@ -100,7 +100,7 @@ async def test_run_stream_emits_exactly_one_error_when_handler_fails(monkeypatch
     class _Registry:
         command_handlers = {"RunPipelineCommand": handler}
 
-    monkeypatch.setattr(handlers_module, "get_handler_registry", lambda: _Registry())
+    monkeypatch.setattr(handlers_module, "get_handler_registry", lambda **_: _Registry())
 
     chunks = [c async for c in streaming.run_stream(RunRequest(problem="anything"))]
     joined = "".join(chunks)

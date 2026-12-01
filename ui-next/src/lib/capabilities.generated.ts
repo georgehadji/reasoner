@@ -11,7 +11,7 @@ export const CAPABILITIES = {
   directModels: 156,
   routableModels: 515,
   providerAdapters: 8,
-  testFiles: 365,
+  testFiles: 366,
   generatedAt: '2026-12-01',
 } as const;
 

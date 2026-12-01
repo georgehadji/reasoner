@@ -10,7 +10,7 @@ from reasoner.core import model_policy
 from reasoner.core.ports.model_registry_port import get_model_registry_port
 from reasoner.domain.preset_core import is_western_preset, western_variant
 from reasoner.infrastructure.llm.router import ProviderRouter
-from reasoner.presets import build_auto_preset, build_custom_router, get_preset
+from reasoner.presets import build_auto_preset, get_preset
 
 logger = logging.getLogger(__name__)
 
@@ -93,7 +93,14 @@ class PresetService:
                         model_id, role, registry.resolved_model_of(model_id), advice,
                     )
             filtered = self.filter_routing(custom_routing, "claude-sonnet")
-            router = build_custom_router(filtered)
+            # Was presets.build_custom_router, moved here so presets.py stops
+            # importing infrastructure (audit 8, WS1-3).
+            if "primary" not in filtered:
+                raise ValueError("Custom routing must include a 'primary' key.")
+            router = ProviderRouter.from_model_ids(
+                primary_id=filtered["primary"],
+                routing={k: v for k, v in filtered.items() if k != "primary"},
+            )
             return preset_name, router
 
         preset = get_preset(preset_name)

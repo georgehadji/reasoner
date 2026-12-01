@@ -1,4 +1,4 @@
-<!-- Generated: 2026-12-01 | Files scanned: 539 | Token estimate: ~900 -->
+<!-- Generated: 2026-12-01 | Files scanned: 544 | Token estimate: ~900 -->
 
 # Backend Structure — Reasoner
 

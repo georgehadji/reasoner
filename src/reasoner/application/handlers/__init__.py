@@ -6,7 +6,6 @@ Command and Query handlers for CQRS.
 
 from reasoner.application.handlers.handlers import (
     ExecuteWidgetCommandHandler,
-    GetHistoryQueryHandler,
     GetPipelineStatusQueryHandler,
     HandlerRegistry,
     ResumePipelineCommandHandler,
@@ -25,7 +24,6 @@ __all__ = [
     'StopPipelineCommandHandler',
     'ExecuteWidgetCommandHandler',
     'GetPipelineStatusQueryHandler',
-    'GetHistoryQueryHandler',
     'HandlerRegistry',
     'get_handler_registry',
     'GetHarnessScorecardQuery',

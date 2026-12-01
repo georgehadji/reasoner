@@ -104,7 +104,7 @@ async def test_rejected_page_never_reaches_vetted_context(monkeypatch, llm_on):
     async def scrape(urls):
         return [{"url": "https://e.org/x", "success": True, "title": "T", "content": INJECTION}]
 
-    with patch("reasoner.scraper.scrape_urls", scrape):
+    with patch("reasoner.core.ports.scraper_port.scrape_urls", scrape):
         await search_phases.run_deep_read_phase(state, _Services(lambda _: "{}"))
 
     assert INJECTION not in str(state.vetted_context)

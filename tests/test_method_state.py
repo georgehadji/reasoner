@@ -5,6 +5,7 @@ from __future__ import annotations
 import tempfile
 from pathlib import Path
 
+from reasoner.application.services.pipeline_service import PipelineSerializationService
 from reasoner.models import (
     PipelineCore,
     PipelineState,
@@ -12,6 +13,7 @@ from reasoner.models import (
     load,
     save,
 )
+from reasoner.phases._context import to_context_dict
 
 
 def test_method_state_bayesian() -> None:
@@ -56,7 +58,7 @@ def test_load_old_state_file() -> None:
         "scientific_state": {},  # empty — should be skipped
         "coding_state": {"language": "python"},
     }
-    state = PipelineState._from_dict(old_data)
+    state = PipelineSerializationService._from_dict(old_data)
     assert state.problem == "old test"
     assert state.bayesian_state == {"prior": 0.3}
     assert state.debate_rounds == [{"round": 1}]
@@ -68,7 +70,7 @@ def test_load_old_state_file() -> None:
 def test_to_context_dict_no_methods() -> None:
     """Context dict doesn't include empty method_state."""
     state = PipelineState(core=PipelineCore(problem="test"))
-    ctx = state.to_context_dict()
+    ctx = to_context_dict(state)
     # Empty method states should not appear
     assert "bayesian_state" not in ctx
     assert "debate_rounds" not in ctx
@@ -79,7 +81,7 @@ def test_to_context_dict_with_methods() -> None:
     state = PipelineState(core=PipelineCore(problem="test"))
     state.bayesian_state = {"prior": 0.5}
     state.debate_rounds = [{"round": 1}]
-    ctx = state.to_context_dict()
+    ctx = to_context_dict(state)
     assert ctx["bayesian_state"] == {"prior": 0.5}
     assert ctx["debate_rounds"] == [{"round": 1}]
 

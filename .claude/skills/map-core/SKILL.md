@@ -46,7 +46,10 @@ folders:
 | `__init__.py` | Package doc: ports = abstract interfaces the application depends on. |
 | `llm_port.py` | `LLMPort` — implemented by `ProviderRouter`. |
 | `model_registry_port.py` | `ModelRegistryPort` + `set_/get_model_registry_port` DI hooks. |
-| `search_port.py` | `SearchServicePort`. |
+| `search_port.py` | `SearchServicePort`, plus the search-client factory hook (`set_search_client_factory` / `get_search_client`) each entry point fills with `infrastructure.search.discovery.get_search_client`. |
+| `scraper_port.py` | `scrape_urls` hook for deep read and Prism; each entry point injects `infrastructure.scraper.scrape_urls` via `set_scraper`. |
+| `tracing_port.py` | Langfuse client hook: the subscriber sets it, `core/observability/phase_span.py` reads it (None = tracing off). |
+| `run_cancellation_port.py` | `request_cancel(run_id)` for `StopPipelineCommandHandler`; `infrastructure/redis/run_state.py` fills it on import. |
 | `file_search_port.py` | `FileSearchPort`, `FileChunk` — semantic search over uploaded chunks. |
 | `memory_port.py` | `MemoryPort` + setter/getter; neuro package provides the adapter. |
 | `crypto_port.py` | `EncryptionPort`, `CipherSuite` — at-rest encryption. |

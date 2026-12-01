@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from reasoner.application.services.pipeline_service import PipelineSerializationService
 from reasoner.models import (
     ConversationState,
     CostTrackingState,
@@ -36,7 +37,7 @@ def _state_file(data: dict, tmp: Path) -> Path:
 
 def test_load_missing_required_keys() -> None:
     """Empty dict → PipelineState with all defaults."""
-    state = PipelineState._from_dict({})
+    state = PipelineSerializationService._from_dict({})
     assert state.problem == ""
     assert state.task_type is None
     assert state.candidates == []
@@ -53,7 +54,7 @@ def test_load_none_values_in_flat_format() -> None:
         "final_solution": None,
         "decomposition": None,
     }
-    state = PipelineState._from_dict(data)
+    state = PipelineSerializationService._from_dict(data)
     # None values are preserved as-is (not coerced to empty string)
     assert state.problem is None
     assert state.task_type is None
@@ -75,7 +76,7 @@ def test_load_truncated_candidate_missing_fields() -> None:
             },
         ],
     }
-    state = PipelineState._from_dict(data)
+    state = PipelineSerializationService._from_dict(data)
     # Only the well-formed candidate survives
     assert len(state.candidates) == 1
     assert state.candidates[0].content == "valid"
@@ -84,14 +85,14 @@ def test_load_truncated_candidate_missing_fields() -> None:
 def test_load_truncated_score_missing_fields() -> None:
     """CritiqueScore dict missing fields should be skipped, not crash."""
     data = {"scores": [{"logical_consistency": 5}]}  # missing all other required fields
-    state = PipelineState._from_dict(data)
+    state = PipelineSerializationService._from_dict(data)
     assert state.scores == []
 
 
 def test_load_truncated_stress_result_missing_scenario() -> None:
     """StressTestResult dict missing 'scenario' — ScenarioType.coerce defaults to OPTIMAL."""
     data = {"stress_results": [{"survival_rate": 0.5}]}
-    state = PipelineState._from_dict(data)
+    state = PipelineSerializationService._from_dict(data)
     # Code is resilient: coerce defaults missing scenario to OPTIMAL
     assert len(state.stress_results) == 1
     assert state.stress_results[0].survival_rate == 0.5
@@ -107,7 +108,7 @@ def test_load_truncated_final_solution_missing_fields() -> None:
             "claim_labels": {"claim": "VERIFIED"},
         }
     }
-    state = PipelineState._from_dict(data)
+    state = PipelineSerializationService._from_dict(data)
     assert state.final_solution is not None
     assert state.final_solution.core_solution == "test"
     # meta_audit should default to empty MetaCognitiveAudit
@@ -126,7 +127,7 @@ def test_load_decomposition_with_extra_llm_keys() -> None:
             "another_unknown": 42,
         }
     }
-    state = PipelineState._from_dict(data)
+    state = PipelineSerializationService._from_dict(data)
     assert state.decomposition is not None
     # The unknown keys should have been filtered out before Decomposition init
     # If _from_dict didn't strip them, this would crash
@@ -140,7 +141,7 @@ def test_load_critic_score_truncated() -> None:
             # missing candidate_scores entirely
         ]
     }
-    state = PipelineState._from_dict(data)
+    state = PipelineSerializationService._from_dict(data)
     # Code is resilient: candidate_scores defaults to empty dict via .get()
     assert len(state.critic_scores) == 1
     assert state.critic_scores[0].candidate_scores == {}
@@ -156,7 +157,7 @@ def test_load_verification_result_truncated() -> None:
     }
     # BUG-022 FIXED: truncated verification entries no longer crash.
     # Missing fields get safe defaults; the one provided field ("VERIFIED") is preserved.
-    state = PipelineState._from_dict(data)
+    state = PipelineSerializationService._from_dict(data)
     assert len(state.verification_results) == 1
     vr = state.verification_results[0]
     assert vr.claim == ""           # missing → empty string default
@@ -182,7 +183,7 @@ def test_load_generation_candidate_truncated() -> None:
     }
     # Should raise because GenerationCandidate has no defaults
     with pytest.raises(TypeError):
-        PipelineState._from_dict(data)
+        PipelineSerializationService._from_dict(data)
 
 
 def test_load_stress_result_with_invalid_scenario() -> None:
@@ -197,7 +198,7 @@ def test_load_stress_result_with_invalid_scenario() -> None:
             }
         ]
     }
-    state = PipelineState._from_dict(data)
+    state = PipelineSerializationService._from_dict(data)
     assert len(state.stress_results) == 1
     from reasoner.models import ScenarioType
 
@@ -324,7 +325,7 @@ def test_bug021_regression_truncated_stress_result() -> None:
         ]
     }
     # Should not raise KeyError (BUG-021 regression)
-    state = PipelineState._from_dict(data)
+    state = PipelineSerializationService._from_dict(data)
     assert len(state.stress_results) == 1
     # coerce() produces OPTIMAL (default ScenarioType), not ADVERSARIAL.
     # This is the expected behavior — ScenarioType.coerce("") returns OPTIMAL.
@@ -346,7 +347,7 @@ def test_old_format_migration_preserves_all_fields() -> None:
         "conversation_id": "conv-migrated",
         "turn_number": 5,
     }
-    state = PipelineState._from_dict(old_data)
+    state = PipelineSerializationService._from_dict(old_data)
     assert state.bayesian_state == {"prior": 0.7}
     assert state.jury_guidelines == ["guideline 1", "guideline 2"]
     assert state.debate_rounds == [{"round": 1, "content": "debate content"}]

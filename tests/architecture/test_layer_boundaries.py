@@ -7,7 +7,8 @@ dependency-free functional core; `application/` may depend on `core/ports` but
 not on `infrastructure/` concretes; `infrastructure/` and `api/` are adapters.
 
 There are three enforcement points for that one rule and they must not drift:
-this file (AST, module-level imports), `.importlinter` contract 1 (layers, the
+this file (AST: every import statement at any depth, plus
+`importlib.import_module("...")` literals), `.importlinter` contract 1 (layers, the
 static graph including function-local imports), and `.importlinter` contract 2
 (application -> infrastructure, ratcheted by
 `scripts/count_importlinter_exceptions.py --contract 2`). Contract 1 alone
@@ -17,7 +18,7 @@ importing a higher one, so `application -> infrastructure` is legal there.
 
 Layer rules:
   core/    -> must NOT import from infrastructure/, api/, or application/
-  domain/  -> must NOT import from infrastructure/ or api/
+  domain/  -> must NOT import from infrastructure/, api/, or application/
   application/ -> must NOT import from api/
   api/     -> can import from anywhere (it's the outermost layer)
   infrastructure/ -> must NOT import from api/ (leaf layer)
@@ -37,15 +38,6 @@ BASE = Path("src/reasoner")
 # Known allowed violations — imports under TYPE_CHECKING guard or port adapter patterns
 # Each entry maps "relative/file.py" -> list of allowed import prefixes
 ALLOWED_LINEAGE: dict[str, list[str]] = {
-    # core/search.py: lazy inline imports inside functions (not module-level)
-    "core/search.py": [
-        "reasoner.infrastructure.llm.registry",
-        "reasoner.infrastructure.circuit_breaker",
-    ],
-    # infrastructure/server_check.py: lazy inline import of api app for health check
-    "infrastructure/server_check.py": [
-        "reasoner.api",
-    ],
     "core/protocol.py": ["reasoner.infrastructure.llm.router"],
     # core/degrade.py had an entry here for a lazy inline import of the
     # Prometheus counter. It is gone: the "lazy import keeps core off
@@ -55,18 +47,11 @@ ALLOWED_LINEAGE: dict[str, list[str]] = {
     # through core/ports/metrics_port.py now -- see
     # tests/architecture/test_core_has_no_infrastructure_import.py.
 
-    # application/handlers/handlers.py:263 — `import reasoner.api as api`, lazy
-    # inside a function. Tracked upward-dependency debt, mirrored in
-    # .importlinter's ignore_imports (application.handlers.handlers -> api).
-    # Fix is Phase 3.2 of architecture-score-9-remediation-plan.md: invert via
-    # an injected port. Do not add new entries here without a matching Phase 3
-    # tracking item — this dict is a debt ledger, not a blanket exemption.
-    "application/handlers/handlers.py": ["reasoner.api"],
-
-    # orchestrator has lazy inline imports of api/clients (neuro fallback)
-    # websocket manager imports api/history for run owner tracking
-    # application/flows/*.py import from api.serializers shim (content moved to
-    # application/services/serializers. TODO: update imports to new path)
+    # application/handlers/handlers.py had an entry here for its reach into
+    # reasoner.api (the run store and the pipeline executor). Retired by audit 8
+    # WS1-9: core/ports/run_cancellation_port.py, and the api passes the
+    # executor in. This dict is a debt ledger, not a blanket exemption: do not
+    # add an entry without a plan item that retires it.
 }
 
 FORBIDDEN_IMPORTS: dict[str, list[str]] = {
@@ -78,6 +63,7 @@ FORBIDDEN_IMPORTS: dict[str, list[str]] = {
     "domain": [
         "reasoner.infrastructure",
         "reasoner.api",
+        "reasoner.application",
     ],
     "application": [
         "reasoner.api",
@@ -108,7 +94,26 @@ def get_imports(file_path: Path) -> list[str]:
         elif isinstance(node, ast.Import):
             for alias in node.names:
                 imports.append(alias.name)
+        elif (dynamic := _import_module_target(node)) is not None:
+            imports.append(dynamic)
     return imports
+
+
+def _import_module_target(node: ast.AST) -> str | None:
+    """The literal module of an ``importlib.import_module("...")`` call.
+
+    A string import hides the edge from import-linter as well as from the
+    statements above, so it is how core/search.py and phase_span.py reached
+    infrastructure unseen (audit 8, WS1-4).
+    """
+    if not (isinstance(node, ast.Call) and node.args):
+        return None
+    func = node.func
+    name = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", None)
+    arg = node.args[0]
+    if name == "import_module" and isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+        return arg.value
+    return None
 
 
 def _is_allowed(rel: str, imp: str) -> bool:
@@ -137,6 +142,21 @@ def test_layer_boundaries(layer: str, forbidden_prefixes: list[str]) -> None:
     assert not violations, (
         f"Layer boundary violations in {layer}/:\n" + "\n".join(violations)
     )
+
+
+@pytest.mark.parametrize("source, edge", [
+    # How domain/pipeline_state.py reached application (WS1-5).
+    ("def f():\n    from reasoner.application.services.pipeline_service import X\n",
+     "reasoner.application.services.pipeline_service"),
+    # How core/search.py and phase_span.py reached infrastructure (WS1-4).
+    ("import importlib\ndef f():\n    return importlib.import_module('reasoner.infrastructure.search.discovery')\n",
+     "reasoner.infrastructure.search.discovery"),
+    ("from importlib import import_module\nm = import_module('reasoner.api')\n", "reasoner.api"),
+])
+def test_hidden_edges_are_seen(tmp_path: Path, source: str, edge: str) -> None:
+    module = tmp_path / "m.py"
+    module.write_text(source, encoding="utf-8")
+    assert edge in get_imports(module)
 
 
 def test_no_circular_imports() -> None:

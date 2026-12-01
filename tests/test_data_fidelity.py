@@ -79,7 +79,7 @@ async def test_scrape_action_fills_the_snippet(monkeypatch):
     async def fake_scrape(urls):
         return [{"url": u, "title": "T", "content": "page body", "success": True} for u in urls]
 
-    monkeypatch.setattr("reasoner.scraper.scrape_urls", fake_scrape)
+    monkeypatch.setattr("reasoner.core.ports.scraper_port.scrape_urls", fake_scrape)
     cites = await prism_research._action_scrape(["https://example.com"])
     assert cites[0].snippet == "page body"
 

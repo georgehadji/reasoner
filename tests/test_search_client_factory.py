@@ -20,7 +20,7 @@ class TestSearchServiceRouting:
             {"title": "Test", "url": "http://example.com", "snippet": "result"}
         ]
 
-        with patch("reasoner.core.search.get_search_client", new_callable=AsyncMock) as mock_factory:
+        with patch("reasoner.core.ports.search_port.get_search_client", new_callable=AsyncMock) as mock_factory:
             mock_factory.return_value = (mock_client, None)
             service = SearchService()
             results = await service.search("test query", source_type="general", num_results=5)
@@ -33,7 +33,7 @@ class TestSearchServiceRouting:
     @pytest.mark.asyncio
     async def test_search_service_fallback_on_failure(self):
         """SearchService must return empty list when factory raises."""
-        with patch("reasoner.core.search.get_search_client") as mock_factory:
+        with patch("reasoner.core.ports.search_port.get_search_client") as mock_factory:
             mock_factory.side_effect = RuntimeError("search unavailable")
             service = SearchService()
             results = await service.search("test query")
@@ -47,7 +47,7 @@ class TestGetSearchClientFactory:
     @pytest.mark.asyncio
     async def test_perplexity_selected_when_openrouter_key_present(self):
         """When OPENROUTER_API_KEY is set, return PerplexitySearchClient."""
-        from reasoner.core.search import get_search_client
+        from reasoner.infrastructure.search.discovery import get_search_client
 
         with patch("reasoner.infrastructure.search.discovery.settings") as mock_settings:
             mock_settings.OPENROUTER_API_KEY = "sk-or-test-key"
@@ -62,7 +62,7 @@ class TestGetSearchClientFactory:
     @pytest.mark.asyncio
     async def test_fallback_client_when_all_keys_missing(self):
         """With no backend keys, the factory falls back to PerplexitySearchClient (strategy 4)."""
-        from reasoner.core.search import get_search_client
+        from reasoner.infrastructure.search.discovery import get_search_client
 
         with patch("reasoner.infrastructure.search.discovery.settings") as mock_settings:
             mock_settings.OPENROUTER_API_KEY = ""

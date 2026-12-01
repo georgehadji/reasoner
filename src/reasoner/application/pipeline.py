@@ -47,12 +47,11 @@ from reasoner.core.parsing import (
 from reasoner.core.protocol import TemperatureStrategy
 from reasoner.core.temperatures import PHASE_REASONING_EFFORT, PHASE_TEMPERATURES
 from reasoner.domain.pipeline_state import PipelineState
-from reasoner.infrastructure.llm.executor import LLMExecutor
+from reasoner.infrastructure.llm.executor import LLMExecutor, pipeline_token_cache
 from reasoner.infrastructure.llm.router import ProviderRouter
 from reasoner.models import (
     TaskType,
 )
-from reasoner.token_cache import get_token_cache
 
 logger = logging.getLogger(__name__)
 
@@ -74,11 +73,7 @@ USE_PHASE_SUBAGENTS = {
     "search": settings.USE_SUBAGENT_SEARCH,
 }
 
-token_cache = get_token_cache(
-    max_tokens=1_000_000,
-    ttl_seconds=3600,
-    cache_dir="cache/tokens",
-) if TOKEN_OPTIMIZATION["caching"] else None
+token_cache = pipeline_token_cache() if TOKEN_OPTIMIZATION["caching"] else None
 
 class ReasonerPipeline:
     """
@@ -252,7 +247,7 @@ class ReasonerPipeline:
         problem, so uploads never reach memory. to_context_dict and the stakes
         checks split on ATTACHMENT_BLOCK_START to get the question back.
         """
-        from reasoner.application.services.pipeline_service import ATTACHMENT_BLOCK_START
+        from reasoner.phases._context import ATTACHMENT_BLOCK_START
 
         if not state.attachments or ATTACHMENT_BLOCK_START in (state.problem or ""):
             return  # nothing attached, or a seeded state that already has the block

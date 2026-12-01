@@ -4,6 +4,9 @@ Backward-compatible shim.  Core logic moved to reasoner.domain.preset_core;
 preset data moved to reasoner.domain.preset_registry.
 """
 
+import os
+
+from reasoner.core.ports.model_registry_port import get_model_registry_port
 from reasoner.domain.preset_core import (
     _KNOWN_ROUTING_ROLES,
     FOLLOWUP_AGENT_MODELS,
@@ -19,7 +22,6 @@ from reasoner.domain.preset_registry import (
 from reasoner.domain.preset_registry import (
     list_presets as list_presets_from_registry,
 )
-from reasoner.infrastructure.llm.router import ProviderRouter
 
 # Re-export PRESETS as a dict for backward compatibility with main.py
 _all_presets = list_presets_from_registry()
@@ -119,25 +121,26 @@ def _derive_method_from_preset_name(preset: str) -> str:
         return "cross_language"
     return _DEFAULT_METHOD
 
-def build_custom_router(routing_dict: dict[str, str]) -> ProviderRouter:
-    """
-    Build a ProviderRouter from a custom role->model_id dict.
-    The 'primary' key (required) sets the fallback provider.
+def required_env_vars(preset: PipelinePreset) -> list[str]:
+    """Env vars a preset needs: the declared ones plus each routed model's key.
 
-    Example:
-        build_custom_router({
-            "primary":        "claude-sonnet",
-            "constructive":   "kimi-k2-6",
-            "scoring":        "sonar-pro",
-            "synthesis":      "glm-5.2",
-        })
+    Read through ModelRegistryPort at call time (audit 8, WS1-1). This used to
+    run in PipelinePreset.__post_init__, which made domain depend on core, and
+    PRESETS is built at import, before any entry point injects the port: the
+    lookup found no adapter, so 98 of 102 presets printed "All set" with no
+    keys present.
     """
-    if "primary" not in routing_dict:
-        raise ValueError("Custom routing must include a 'primary' key.")
+    registry = get_model_registry_port()
+    found = list(preset.required_env_vars)
+    for model_id in (preset.primary_id, *preset.routing.values(), *preset.fallback_routing.values()):
+        env_var = (registry.entry(model_id) or {}).get("env")
+        if env_var and env_var not in found:
+            found.append(env_var)
+    return found
 
-    primary_id = routing_dict["primary"]
-    rest = {k: v for k, v in routing_dict.items() if k != "primary"}
-    return ProviderRouter.from_model_ids(primary_id=primary_id, routing=rest)
+
+def missing_keys(preset: PipelinePreset) -> list[str]:
+    return [k for k in required_env_vars(preset) if not os.environ.get(k)]
 
 
 def print_presets_summary() -> None:
@@ -156,15 +159,20 @@ def print_presets_summary() -> None:
     table.add_column("Primary Model", width=18)
     table.add_column("API Keys Needed", width=40)
 
-    for preset in _all_presets:
-        missing = preset.missing_keys()
-        key_status = (
-            "[green]✓ All set[/green]" if not missing
-            else f"[red]Missing: {', '.join(missing)}[/red]"
-        )
-        table.add_row(preset.id, preset.name, preset.primary_id, key_status)
+    try:
+        for preset in _all_presets:
+            missing = missing_keys(preset)
+            key_status = (
+                "[green]✓ All set[/green]" if not missing
+                else f"[red]Missing: {', '.join(missing)}[/red]"
+            )
+            table.add_row(preset.id, preset.name, preset.primary_id, key_status)
 
-    console.print(table)
+        console.print(table)
+    finally:
+        # Detach, or collecting the wrapper closes sys.stdout's buffer with it.
+        safe_out.flush()
+        safe_out.detach()
 
 
 __all__ = [
@@ -180,6 +188,7 @@ __all__ = [
     "get_preset",
     "is_valid_preset_name",
     "resolve_preset_name",
-    "build_custom_router",
+    "required_env_vars",
+    "missing_keys",
     "print_presets_summary",
 ]

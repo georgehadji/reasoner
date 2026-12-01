@@ -373,7 +373,7 @@ class TestAPITokenAndModelsInPhaseComplete:
 class TestAPISearch:
     @pytest.mark.asyncio
     async def test_api_search_returns_results(self, api_client, monkeypatch):
-        import reasoner.core.search as _search_mod
+        from reasoner.core.ports import search_port
 
         async def fake_search(*args, **kwargs):
             return [
@@ -384,10 +384,8 @@ class TestAPISearch:
         async def fake_get_search_client(**kwargs):
             return type("Client", (), {"search": fake_search})(), kwargs.get("source_type")
 
-        # get_discovery_client never existed on core.search — its only real
-        # discovery-client export (lazily proxied to
-        # infrastructure.search.discovery) is get_search_client.
-        monkeypatch.setattr(_search_mod, "get_search_client", fake_get_search_client)
+        # SearchService reaches the client through the injected factory.
+        monkeypatch.setattr(search_port, "_SEARCH_CLIENT_FACTORY", fake_get_search_client)
 
         payload = {"query": "test query", "source_type": "general", "num_results": 5}
         response = await api_client.post("/api/search", json=payload)

@@ -38,6 +38,8 @@ WRAPPERS = frozenset({
 ALLOWED: dict[tuple[str, str, str], str] = {
     ("phases/_shared.py", "build_synthesis_context", "snippet"):
         "the whole block is wrapped by synthesis_prompt(); see the comment at the site",
+    ("phases/_context.py", "to_context_dict", "snippet"):
+        "builds a dict; synthesis_prompt() wraps its whole json.dumps in _wrap_external_content",
     ("phases/coding.py", "coding_review_prompt", "snippet"):
         "joined into cve_context, which is wrapped as one block",
     ("phases/coding.py", "coding_assemble_prompt", "content"):

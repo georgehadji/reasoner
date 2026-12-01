@@ -6,7 +6,6 @@ list and filtered each row afterwards, so B's first page came back empty.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import AsyncMock
 from uuid import uuid4
@@ -14,8 +13,6 @@ from uuid import uuid4
 import pytest
 
 from reasoner.api.routes import pipelines as pipelines_route
-from reasoner.application.handlers.handlers import GetHistoryQueryHandler
-from reasoner.application.queries import GetHistoryQuery
 from reasoner.domain.saas import User
 from reasoner.infrastructure.persistence import pipeline_ownership_repo
 from reasoner.infrastructure.persistence.event_store import EventStore
@@ -121,13 +118,3 @@ async def test_route_fails_closed_when_ownership_lookup_fails(world, monkeypatch
         user=_user(world.user_b), limit=50, offset=0, status=None
     )
     assert result == {"pipelines": [], "total": 0}
-
-
-@pytest.mark.asyncio
-async def test_history_handler_needs_an_owner_scope(world):
-    handler = GetHistoryQueryHandler(world.store)
-    base = {"query_id": "q", "timestamp": datetime.now(UTC)}
-    unscoped = await handler.handle(GetHistoryQuery(**base))
-    assert unscoped == {"total": 0, "entries": []}
-    scoped = await handler.handle(GetHistoryQuery(**base, owner_ids=tuple(B_PIPELINES)))
-    assert sorted(e["id"] for e in scoped["entries"]) == B_PIPELINES
