@@ -31,7 +31,7 @@ CACHE_TTL_SECONDS = 60
 _NO_SUBSCRIPTION = "null"
 
 
-def _cache_key(user_id: str) -> str:
+def subscription_key(user_id: str) -> str:
     return f"subscription:{user_id}"
 
 
@@ -83,7 +83,7 @@ async def invalidate_subscription(user_id: str) -> None:
 
     await invalidate_quota(user_id)
     try:
-        await get_guarded_valkey(get_valkey_pool()).delete(_cache_key(user_id))
+        await get_guarded_valkey(get_valkey_pool()).delete(subscription_key(user_id))
     except Exception as exc:
         logger.warning(
             "Redis subscription cache invalidate failed for %s "
@@ -108,7 +108,7 @@ class CachedSubscriptionRepository:
         self._redis = get_guarded_valkey(get_valkey_pool())
 
     async def get_subscription_by_user(self, user_id: str) -> Subscription | None:
-        cache_key = _cache_key(user_id)
+        cache_key = subscription_key(user_id)
         try:
             cached = await self._redis.get(cache_key)
             if cached is not None:

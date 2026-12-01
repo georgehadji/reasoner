@@ -192,6 +192,23 @@ async def _db_complete_webhook(event_id: str, provider: str) -> None:
         logger.warning("Webhook completion mark failed for %s/%s: %s", provider, event_id, exc)
 
 
+async def prune_processed_webhooks(days: int) -> int | None:
+    """Delete idempotency rows older than ``days`` (audit 8 D10); None without a database.
+
+    Providers stop redelivering within days, so a row this old guards nothing.
+    ``processed_at`` is the completion time of a done row and the insert time of
+    an abandoned 'processing' one, whose lease expired long ago.
+    """
+    pool = await _get_webhook_pool()
+    if pool is None:
+        return None
+    result = await pool.execute(
+        "DELETE FROM processed_webhooks WHERE processed_at < NOW() - make_interval(days => $1)",
+        days,
+    )
+    return int(result.rsplit(" ", 1)[-1])
+
+
 async def _db_release_webhook(event_id: str, provider: str) -> None:
     """Undo the claim of an event whose processing failed, so a retry can claim it.
 

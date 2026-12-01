@@ -739,8 +739,10 @@ class NeuroService:
         sessions = tenant["sessions"]
 
         all_chunks = []
-        # HOT search
-        hot_results = sessions.search_hot(req.prompt, max_results=3)
+        # HOT, L1 and L2 read and parse files (a reload re-parses a whole index), so
+        # they run off the event loop, which every other request on this worker
+        # shares (audit 8 WS5-8: 17-148 ms for the hot scan alone).
+        hot_results = await asyncio.to_thread(sessions.search_hot, req.prompt, max_results=3)
         for hr in hot_results:
             all_chunks.append(
                 ContextChunk(
@@ -756,11 +758,15 @@ class NeuroService:
         # L1/L2 search
         remaining = req.max_results - len(all_chunks)
         if remaining > 0:
-            all_chunks.extend(l1.search(query_embedding, top_k=remaining, persona=persona))
+            all_chunks.extend(await asyncio.to_thread(
+                l1.search, query_embedding, top_k=remaining, persona=persona,
+            ))
 
         remaining = req.max_results - len(all_chunks)
         if remaining > 0:
-            all_chunks.extend(l2.search(query_embedding, top_k=remaining, persona=persona))
+            all_chunks.extend(await asyncio.to_thread(
+                l2.search, query_embedding, top_k=remaining, persona=persona,
+            ))
 
         # L3: archived session summaries written by archive_hot_sessions().
         # Embeddings are sidecar-cached by content hash, so a cold scan only

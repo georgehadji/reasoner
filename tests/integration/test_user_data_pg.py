@@ -51,6 +51,17 @@ async def _seed(conn) -> str:
         "INSERT INTO credit_ledger (user_id, delta, balance_after, reason, reference_id) "
         "VALUES ($1, 100, 100, 'grant', 'ref-1')", uid,
     )
+    await conn.execute(
+        "INSERT INTO user_credits (user_id, balance, lifetime_granted) VALUES ($1, 100, 100)", uid,
+    )
+    await conn.execute(
+        "INSERT INTO auth_audit_log (user_id, event_type, ip_address) VALUES ($1, 'login', '203.0.113.0')",
+        uid,
+    )
+    await conn.execute(
+        "INSERT INTO api_keys (user_id, name, key_hash, key_prefix) VALUES ($1, 'k', $2, 'rsn_')",
+        uid, f"hash-{uuid4().hex}",
+    )
     return uid
 
 
@@ -94,6 +105,10 @@ async def test_export_returns_each_store_with_the_users_rows():
     assert out["quota"]["used_queries"] == 3
     assert [q["method"] for q in out["query_log"]] == ["debate"]
     assert [e["delta"] for e in out["credit_ledger"]] == [100]
+    assert out["user_credits"]["balance"] == 100
+    assert [e["event_type"] for e in out["auth_audit_log"]] == ["login"]
+    assert [k["name"] for k in out["api_keys"]] == ["k"]
+    assert "key_hash" not in out["api_keys"][0]
 
 
 async def test_erase_removes_every_row_including_the_query_log():
@@ -121,6 +136,8 @@ async def test_erase_removes_every_row_including_the_query_log():
                     for table, col in (
                         ("users", "id"), ("subscriptions", "user_id"), ("usage_quotas", "user_id"),
                         ("query_log", "user_id"), ("credit_ledger", "user_id"),
+                        ("user_credits", "user_id"), ("auth_audit_log", "user_id"),
+                        ("api_keys", "user_id"),
                     )
                 }
                 kept = await conn.fetchval("SELECT count(*) FROM query_log WHERE user_id = $1", other)
@@ -136,7 +153,8 @@ async def test_the_pg_stores_are_named_for_the_registry():
         return None
 
     assert [s.name for s in pg_user_data_stores(get_pool)] == [
-        "webhook_dead_letter", "query_log", "credit_ledger", "quota", "subscriptions", "profile",
+        "webhook_dead_letter", "query_log", "credit_ledger", "user_credits", "auth_audit_log",
+        "api_keys", "quota", "subscriptions", "profile",
     ]
 
 

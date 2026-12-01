@@ -1,23 +1,29 @@
-"""In-process maintenance loop (audit 7, findings 10, 14 and 20).
+"""In-process maintenance loop (audit 7, findings 10, 14 and 20; audit 8 WS6-3, WS6-10).
 
 The job bodies already exist behind admin endpoints, but nothing called them, so
-orphaned credit holds, unsettled runs and old dead-letter and feedback rows only
-cleared when an operator remembered. One worker per interval takes a Valkey lock
-and runs the jobs in turn; the others skip that interval.
+orphaned credit holds, unsettled runs, old events, archived Neuro sessions and rows
+past their retention only cleared when an operator remembered. One worker per
+interval takes a Valkey lock and runs the jobs in turn; the others skip that interval.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
+import random
 from collections.abc import Awaitable, Callable
 
 from reasoner.core.constants_limits import (
+    AUTH_AUDIT_RETENTION_DAYS,
     DEAD_LETTER_RETENTION_DAYS,
     FEEDBACK_RETENTION_DAYS,
     MAINTENANCE_INTERVAL_SECONDS,
+    MAINTENANCE_START_JITTER_SECONDS,
+    PROCESSED_WEBHOOK_RETENTION_DAYS,
+    QUERY_LOG_RETENTION_MONTHS,
 )
 from reasoner.core.degrade import degraded
+from reasoner.core.settings import settings
 
 logger = logging.getLogger(__name__)
 
@@ -41,31 +47,56 @@ async def _prune_feedback() -> dict:
     return {"pruned": await _feedback_store.prune_older_than(FEEDBACK_RETENTION_DAYS)}
 
 
+def _quota_repo():
+    from reasoner.infrastructure.persistence.quota_repo_postgres import PostgresQuotaRepository
+
+    return PostgresQuotaRepository(settings.DATABASE_URL.replace("+asyncpg", ""))
+
+
+async def _prune_query_log() -> dict:
+    if not settings.DATABASE_URL:
+        return {"available": False}
+    return {"pruned": await _quota_repo().prune_query_log(QUERY_LOG_RETENTION_MONTHS)}
+
+
+async def _prune_auth_audit() -> dict:
+    if not settings.DATABASE_URL:
+        return {"available": False}
+    from reasoner.infrastructure.persistence.auth_audit_repo import prune_auth_events
+
+    pool = await _quota_repo()._get_pool()
+    return {"pruned": await prune_auth_events(pool, AUTH_AUDIT_RETENTION_DAYS)}
+
+
+async def _prune_processed_webhooks() -> dict:
+    from reasoner.infrastructure.billing.webhooks import prune_processed_webhooks
+
+    pruned = await prune_processed_webhooks(PROCESSED_WEBHOOK_RETENTION_DAYS)
+    return {"available": False} if pruned is None else {"pruned": pruned}
+
+
 def _jobs() -> list[tuple[str, Callable[[], Awaitable[dict]]]]:
-    from reasoner.api.cron import run_reservation_sweep, run_unsettled_replay
+    from reasoner.api.cron import (
+        run_compaction,
+        run_neuro_maintenance,
+        run_reservation_sweep,
+        run_unsettled_replay,
+    )
 
     return [
         ("maintenance.reservation_sweep", run_reservation_sweep),
         ("maintenance.unsettled_replay", run_unsettled_replay),
         ("maintenance.dead_letter_prune", _prune_dead_letters),
         ("maintenance.feedback_prune", _prune_feedback),
+        ("maintenance.query_log_prune", _prune_query_log),
+        ("maintenance.auth_audit_prune", _prune_auth_audit),
+        ("maintenance.processed_webhooks_prune", _prune_processed_webhooks),
+        ("maintenance.event_compaction", run_compaction),
+        ("maintenance.neuro", run_neuro_maintenance),
     ]
 
 
-async def _holds_lock() -> bool:
-    """Take the interval lock. Valkey down means no coordination is possible, so run:
-    every job is idempotent, and skipping would leave the work undone."""
-    try:
-        from reasoner.infrastructure.valkey.client import get_valkey_pool
-
-        return bool(await get_valkey_pool().set(LOCK_KEY, "1", nx=True, ex=_LOCK_TTL_SECONDS))
-    except Exception as exc:
-        return degraded("maintenance.lock", True, exc=exc)
-
-
-async def run_maintenance_once() -> None:
-    if not await _holds_lock():
-        return
+async def _run_jobs() -> None:
     for site, job in _jobs():
         try:
             logger.info("%s: %s", site, await job())
@@ -74,7 +105,39 @@ async def run_maintenance_once() -> None:
             degraded(site, None, exc=exc)
 
 
+async def _run_under_postgres_lock() -> None:
+    """Valkey is down. A Postgres try-lock, held while the jobs run, keeps a second
+    worker from running them at the same time (audit 8 WS5-15). With no database
+    there is nothing to coordinate on; the jobs are idempotent, so they run."""
+    if not settings.DATABASE_URL:
+        await _run_jobs()
+        return
+    from reasoner.infrastructure.persistence.pg_pool import try_advisory_lock
+
+    try:
+        async with try_advisory_lock(settings.DATABASE_URL, LOCK_KEY) as held:
+            if held:
+                await _run_jobs()
+    except Exception as exc:
+        degraded("maintenance.pg_lock", None, exc=exc)
+
+
+async def run_maintenance_once() -> None:
+    try:
+        from reasoner.infrastructure.valkey.client import get_valkey_pool
+
+        held = await get_valkey_pool().set(LOCK_KEY, "1", nx=True, ex=_LOCK_TTL_SECONDS)
+    except Exception as exc:
+        degraded("maintenance.lock", None, exc=exc)
+        await _run_under_postgres_lock()
+        return
+    if held:
+        await _run_jobs()
+
+
 async def maintenance_loop() -> None:
+    # Every worker starts at once, and a restarted one would run at once again.
+    await asyncio.sleep(random.uniform(0, MAINTENANCE_START_JITTER_SECONDS))
     while True:
         await run_maintenance_once()
         await asyncio.sleep(MAINTENANCE_INTERVAL_SECONDS)

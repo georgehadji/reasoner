@@ -11,7 +11,7 @@ complete. Collaborators are injected as factories: the composition root
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 
 _EXPORT_PAGE = 500
@@ -167,15 +167,21 @@ class TokenCacheStore:
 
 
 class ValkeyStore:
-    """The user's counters in Valkey: the monthly spend (``spend:<id>:<period>``) and
-    the cached quota (``quota:<id>``). The key builders are the writers' own, so the
-    eraser cannot drift from them. It matched ``user:<id>:*`` once, which nothing
-    writes, and so erased nothing (audit 7, finding 8)."""
+    """The user's keys in Valkey: the monthly spend (``spend:<id>:<period>``), the
+    cached quota and subscription, and the rate-limit buckets. The key builders are
+    the writers' own, so the eraser cannot drift from them. It matched ``user:<id>:*``
+    once, which nothing writes, and so erased nothing (audit 7, finding 8).
+
+    ``extra_patterns`` are builders whose writers sit above this layer (the gate
+    allowance counter in ``api``); the registry passes them in (audit 8 WS6-13)."""
 
     name = "valkey"
 
-    def __init__(self, client: Callable[[], Any]) -> None:
+    def __init__(
+        self, client: Callable[[], Any], extra_patterns: Sequence[Callable[[str], str]] = (),
+    ) -> None:
         self._client = client
+        self._extra_patterns = tuple(extra_patterns)
 
     async def export(self, user_id: str) -> None:
         return None  # a cache of derived values
@@ -183,10 +189,19 @@ class ValkeyStore:
     async def erase(self, user_id: str) -> None:
         from reasoner.infrastructure.llm.spend_tracker import spend_key_pattern
         from reasoner.infrastructure.persistence.cached_quota_repo import quota_key
+        from reasoner.infrastructure.persistence.cached_subscription_repo import (
+            subscription_key,
+        )
+        from reasoner.infrastructure.rate_limiter import user_bucket_patterns
 
         client = self._client()
-        keys = [k async for k in client.scan_iter(match=spend_key_pattern(user_id))]
-        keys.append(quota_key(user_id))
+        patterns = (
+            spend_key_pattern(user_id),
+            *user_bucket_patterns(user_id),
+            *(build(user_id) for build in self._extra_patterns),
+        )
+        keys = [k for p in patterns async for k in client.scan_iter(match=p)]
+        keys += [quota_key(user_id), subscription_key(user_id)]
         for start in range(0, len(keys), 500):
             await client.unlink(*keys[start : start + 500])
 
