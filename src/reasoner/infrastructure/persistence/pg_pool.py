@@ -134,6 +134,38 @@ async def advisory_lock(dsn: str, key: str):
                 conn.terminate()
 
 
+# Connections Postgres keeps back for superusers, migrations and psql sessions.
+_CONNECTION_HEADROOM = 10
+# The health probe pool each worker also holds (max_size=2 in health_service).
+_PROBE_CONNECTIONS = 2
+
+
+def connection_budget_problem(workers: int, pool_size: int, max_connections: int) -> str | None:
+    """Why ``workers`` pools of ``pool_size`` do not fit in ``max_connections``, or None.
+
+    Every worker holds its shared pool plus the health probe pool; the total must stay
+    under ``max_connections`` less a fixed headroom, or the last workers to start (or the
+    next deploy's overlapping ones) are refused connections (audit 8 WS5-7).
+    """
+    needed = workers * (pool_size + _PROBE_CONNECTIONS)
+    allowed = max_connections - _CONNECTION_HEADROOM
+    if needed < allowed:
+        return None
+    return (
+        f"{workers} worker(s) x (DB_POOL_SIZE {pool_size} + {_PROBE_CONNECTIONS} probe) = "
+        f"{needed} connections, but Postgres allows {max_connections} with "
+        f"{_CONNECTION_HEADROOM} held back. Lower DB_POOL_SIZE or UVICORN_WORKERS, or raise "
+        "max_connections."
+    )
+
+
+async def check_connection_budget(dsn: str, workers: int) -> str | None:
+    """:func:`connection_budget_problem` against the server's real ``max_connections``."""
+    pool = await get_shared_pool(dsn)
+    max_connections = int(await pool.fetchval("SELECT current_setting('max_connections')::int"))
+    return connection_budget_problem(workers, pool_max_size(), max_connections)
+
+
 async def close_shared_pools() -> None:
     """Close this loop's pools (app shutdown) and reset all state. Idempotent."""
     slots = list(_slots.values())

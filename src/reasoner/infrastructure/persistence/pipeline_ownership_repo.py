@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import logging
+import sqlite3
 from pathlib import Path
 
 from reasoner.application.ports.pipeline_ownership_port import (
@@ -37,23 +38,45 @@ _LEGACY_PIPELINE_OWNERS_PATH = (
 )
 
 
+def default_sqlite_path() -> Path:
+    """The SQLite file a bare PipelineOwnershipRepository() uses.
+
+    Mirrors EventStore's own EVENT_STORE_DB_PATH fallback (see event_store.py), so it
+    lands on the same file EventStore would use in a deployment that points it at a
+    mounted volume. Before revision 20261201_001200, a Postgres deployment kept its
+    ownership rows here too.
+    """
+    from reasoner.core.settings import settings
+
+    return Path(settings.EVENT_STORE_DB_PATH or Path(__file__).parent.parent.parent / "events.db")
+
+
+def read_sqlite_owners(db_path: Path) -> list[tuple[str, str | None, str]]:
+    """Every ``(pipeline_id, user_id, run_id)`` row in a SQLite file, read-only.
+
+    An absent file or one without the table has no rows; nothing is created.
+    """
+    if not db_path.is_file():
+        return []
+    conn = sqlite3.connect(f"file:{db_path.as_posix()}?mode=ro", uri=True)
+    try:
+        has_table = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pipeline_owners'"
+        ).fetchone()
+        if not has_table:
+            return []
+        return conn.execute("SELECT pipeline_id, user_id, run_id FROM pipeline_owners").fetchall()
+    finally:
+        conn.close()
+
+
 class PipelineOwnershipRepository:
     """SQLite-backed pipeline ownership store, sharing the event store DB."""
 
     def __init__(self, db_path: str | Path | None = None) -> None:
-        if db_path is None:
-            from reasoner.core.settings import settings
-
-            # Mirrors EventStore's own EVENT_STORE_DB_PATH fallback (see
-            # event_store.py) so a bare PipelineOwnershipRepository() lands
-            # on the same file EventStore would use, in a deployment that
-            # points it at a mounted volume. get_pipeline_ownership_repo()
-            # below still prefers the *running* EventStore's actual
-            # db_path when one is available.
-            db_path = settings.EVENT_STORE_DB_PATH or (
-                Path(__file__).parent.parent.parent / "events.db"
-            )
-        self._conn = EventStoreConnection(Path(db_path))
+        # get_pipeline_ownership_repo() below still prefers the *running*
+        # EventStore's actual db_path when one is available.
+        self._conn = EventStoreConnection(Path(db_path or default_sqlite_path()))
         self._conn.init_db()
 
     async def get_owner(self, pipeline_id: str) -> OwnershipRecord | None:
@@ -167,33 +190,109 @@ class PipelineOwnershipRepository:
 
 
 # ─────────────────────────────────────────────────────────────────────
+# POSTGRES ADAPTER — same contract, ``pipeline_owners`` table (Alembic revision
+# 20261201_001200). A deployment that keeps its events in Postgres keeps the table that
+# decides who may read, stop or erase them in the same database, not in a SQLite file on
+# one container's disk (audit 8 WS6-4). ``user_id`` is NULL for an explicitly anonymous
+# run, which is a different fact from no row at all.
+# ─────────────────────────────────────────────────────────────────────
+
+_ACQUIRE_TIMEOUT_S = 10.0
+
+
+class PostgresPipelineOwnershipRepository:
+    """Postgres-backed pipeline ownership store on the shared per-worker pool."""
+
+    def __init__(self, dsn: str) -> None:
+        self._dsn = dsn
+
+    async def _pool(self):
+        # Imported here so the SQLite path never needs asyncpg.
+        from reasoner.infrastructure.persistence.pg_pool import get_shared_pool
+
+        return await get_shared_pool(self._dsn)
+
+    async def get_owner(self, pipeline_id: str) -> OwnershipRecord | None:
+        pool = await self._pool()
+        async with pool.acquire(timeout=_ACQUIRE_TIMEOUT_S) as conn:
+            row = await conn.fetchrow(
+                "SELECT user_id, run_id FROM pipeline_owners WHERE pipeline_id = $1",
+                pipeline_id,
+            )
+        if row is None:
+            return None
+        return OwnershipRecord(user_id=row["user_id"], run_id=row["run_id"])
+
+    async def set_owner(self, pipeline_id: str, user_id: str | None, run_id: str) -> None:
+        # First writer wins: insert if absent, then compare. A second tenant on the same
+        # client_run_id must not take over the first one's pipeline (SEC-7).
+        pool = await self._pool()
+        async with pool.acquire(timeout=_ACQUIRE_TIMEOUT_S) as conn, conn.transaction():
+            await conn.execute(
+                "INSERT INTO pipeline_owners (pipeline_id, user_id, run_id) "
+                "VALUES ($1, $2, $3) ON CONFLICT (pipeline_id) DO NOTHING",
+                pipeline_id,
+                user_id,
+                run_id,
+            )
+            owner = await conn.fetchval(
+                "SELECT user_id FROM pipeline_owners WHERE pipeline_id = $1", pipeline_id
+            )
+        if owner != user_id:
+            raise OwnershipConflictError(pipeline_id)
+
+    async def delete_owner(self, pipeline_id: str) -> None:
+        pool = await self._pool()
+        async with pool.acquire(timeout=_ACQUIRE_TIMEOUT_S) as conn:
+            await conn.execute("DELETE FROM pipeline_owners WHERE pipeline_id = $1", pipeline_id)
+
+    async def list_pipeline_ids_for_user(self, user_id: str) -> list[str]:
+        pool = await self._pool()
+        async with pool.acquire(timeout=_ACQUIRE_TIMEOUT_S) as conn:
+            rows = await conn.fetch(
+                "SELECT pipeline_id FROM pipeline_owners WHERE user_id = $1", user_id
+            )
+        return [r["pipeline_id"] for r in rows]
+
+    async def backfill_from_json(self) -> int:
+        """Nothing to do: the retired JSON file never existed on a Postgres deployment,
+        and revision 20261201_001200 copied the SQLite rows such a deployment had."""
+        return 0
+
+    def close(self) -> None:
+        """The shared pool is closed by close_shared_pools(), not per adapter."""
+
+
+# ─────────────────────────────────────────────────────────────────────
 # GLOBAL SINGLETON — mirrors event_store.py's get_event_store() pattern.
 # ─────────────────────────────────────────────────────────────────────
 
-_pipeline_ownership_repo: PipelineOwnershipRepository | None = None
+OwnershipRepo = PipelineOwnershipRepository | PostgresPipelineOwnershipRepository
+_pipeline_ownership_repo: OwnershipRepo | None = None
 _backfill_done = False
 
 
 def get_pipeline_ownership_repo(
     db_path: str | Path | None = None,
-) -> PipelineOwnershipRepository:
+) -> OwnershipRepo:
     """Get or create the global pipeline ownership repository.
 
-    When db_path is not given, shares the SQLite EventStore's file (so
-    ownership records live alongside the aggregates they describe) if the
-    event store backend is SQLite. Falls back to this repo's own default
-    file when the event store backend is Postgres
-    (EVENT_STORE_BACKEND=postgres) — pipeline ownership does not yet have a
-    Postgres adapter (tracked in
-    docs/plans/pipeline-ownership-authz-hardening.md). In that
-    configuration, ownership lives in a separate SQLite file from the
-    Postgres-backed events — a known limitation, not the final state, but
-    still strictly better than the JSON file it replaces (durable, fails
-    closed on lookup errors instead of silently allowing).
+    When db_path is not given and the event store is Postgres
+    (EVENT_STORE_BACKEND=postgres with DATABASE_URL), ownership lives in the
+    ``pipeline_owners`` table beside the events. Otherwise it shares the SQLite
+    EventStore's file, so ownership records live alongside the aggregates they
+    describe.
     """
     global _pipeline_ownership_repo
     if _pipeline_ownership_repo is None:
         if db_path is None:
+            from reasoner.core.settings import settings
+
+            if settings.EVENT_STORE_BACKEND == "postgres" and settings.DATABASE_URL:
+                _pipeline_ownership_repo = PostgresPipelineOwnershipRepository(
+                    settings.DATABASE_URL
+                )
+                return _pipeline_ownership_repo
             from reasoner.infrastructure.persistence.event_store import get_event_store
             event_store = get_event_store()
             db_path = getattr(event_store, "db_path", None)

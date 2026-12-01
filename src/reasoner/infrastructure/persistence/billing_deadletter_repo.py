@@ -22,7 +22,8 @@ logger = logging.getLogger(__name__)
 class PostgresBillingDeadLetterRepo(BillingDeadLetterPort):
     """Postgres-backed dead-letter store for failed webhook events.
 
-    Uses a dedicated table `failed_webhook_events` that is NOT referenced
+    Uses a dedicated table `failed_webhook_events` (created by Alembic revision
+    20261021_000000; this repository issues no DDL) that is NOT referenced
     by any FK from `users` — survives user deletion and provides GDPR
     accountability (deletion audit trail).
     """
@@ -36,32 +37,6 @@ class PostgresBillingDeadLetterRepo(BillingDeadLetterPort):
         """
         self._pool = pool
 
-    async def _ensure_table(self) -> None:
-        """Create the failed_webhook_events table if it doesn't exist."""
-        async with self._pool.acquire(timeout=10.0) as conn:
-            await conn.execute("""
-                CREATE TABLE IF NOT EXISTS failed_webhook_events (
-                    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-                    provider TEXT NOT NULL,
-                    event_type TEXT NOT NULL,
-                    payload JSONB NOT NULL,
-                    error TEXT NOT NULL,
-                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-                    replayed_at TIMESTAMPTZ
-                )
-            """)
-
-            # Index for listing failures by provider and replay status
-            await conn.execute("""
-                CREATE INDEX IF NOT EXISTS idx_failed_webhook_events_provider
-                ON failed_webhook_events (provider, created_at DESC)
-            """)
-            await conn.execute("""
-                CREATE INDEX IF NOT EXISTS idx_failed_webhook_events_unreplayed
-                ON failed_webhook_events (created_at DESC)
-                WHERE replayed_at IS NULL
-            """)
-
     async def record_failure(
         self,
         provider: str,
@@ -70,7 +45,6 @@ class PostgresBillingDeadLetterRepo(BillingDeadLetterPort):
         error: str,
     ) -> str:
         """Durably record a webhook processing failure."""
-        await self._ensure_table()
         failure_id = str(uuid.uuid4())
         async with self._pool.acquire(timeout=10.0) as conn:
             # An unresolved-owner event is released, not completed, so a manual
@@ -108,7 +82,6 @@ class PostgresBillingDeadLetterRepo(BillingDeadLetterPort):
         offset: int = 0,
     ) -> list[FailedWebhookEvent]:
         """List recorded failures with optional filtering."""
-        await self._ensure_table()
 
         conditions = []
         params: list = []
@@ -150,7 +123,6 @@ class PostgresBillingDeadLetterRepo(BillingDeadLetterPort):
 
     async def prune_older_than(self, days: int) -> int:
         """Delete failures recorded more than ``days`` ago. Returns the row count."""
-        await self._ensure_table()
         async with self._pool.acquire(timeout=10.0) as conn:
             result = await conn.execute(
                 "DELETE FROM failed_webhook_events"
@@ -161,7 +133,6 @@ class PostgresBillingDeadLetterRepo(BillingDeadLetterPort):
 
     async def mark_replayed(self, failure_id: str) -> bool:
         """Mark a recorded failure as successfully replayed."""
-        await self._ensure_table()
         async with self._pool.acquire(timeout=10.0) as conn:
             result = await conn.execute(
                 """
@@ -176,7 +147,6 @@ class PostgresBillingDeadLetterRepo(BillingDeadLetterPort):
 
     async def count_unreplayed(self) -> int:
         """Return the count of failures that haven't been replayed."""
-        await self._ensure_table()
         async with self._pool.acquire(timeout=10.0) as conn:
             row = await conn.fetchval(
                 "SELECT COUNT(*) FROM failed_webhook_events WHERE replayed_at IS NULL"

@@ -254,6 +254,17 @@ class EventStoreCorruptionError(PipelineError):
     retryable = False
 
 
+class EventVersionConflictError(PipelineError):
+    """Two writers appended the same version to one aggregate's event stream.
+
+    Both stores enforce it with a unique index on (aggregate, type, version) for
+    version > 0 (audit 8 WS1-2). Not retryable as is: the caller must reload the
+    stream and decide, or a retry writes the same version again.
+    ``details`` carries ``aggregate_id`` and ``version`` when the store knows them.
+    """
+    retryable = False
+
+
 class UserDataExportError(ReasonerError):
     """A store could not be exported, so the export would be incomplete.
 

@@ -48,6 +48,7 @@ from reasoner.core.events.domain_events import (
     ALL_EVENT_TYPES,
     DomainEvent,
 )
+from reasoner.core.exceptions import EventVersionConflictError
 from reasoner.core.ports.crypto_port import EncryptionPort
 from reasoner.infrastructure.persistence.event_store import EventStore
 from reasoner.infrastructure.persistence.pg_pool import get_shared_pool
@@ -61,6 +62,104 @@ if asyncpg is not None:
     _TRANSIENT_DB_ERRORS += (asyncpg.PostgresConnectionError, asyncpg.InterfaceError)
 
 logger = logging.getLogger(__name__)
+
+# Arbitrary, fixed: every process that builds the schema takes the same lock.
+_SCHEMA_LOCK_KEY = 0x5265736E
+
+_UniqueViolation: type[Exception] = (
+    asyncpg.UniqueViolationError if asyncpg is not None else _AsyncpgError
+)
+
+_VERSION_INDEX_DDL = """
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_events_aggregate_version
+        ON events(aggregate_id, aggregate_type, version) WHERE version > 0
+"""
+
+# For a database Alembic did not build. `updated_at` is set by the aggregate upsert
+# itself, so there is no trigger here: its function and trigger DDL raced across workers.
+_BOOT_SCHEMA_DDL = """
+    CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+
+    CREATE TABLE IF NOT EXISTS events (
+        id BIGSERIAL,
+        event_id UUID NOT NULL,
+        event_type VARCHAR(100) NOT NULL,
+        aggregate_id VARCHAR(255) NOT NULL,
+        aggregate_type VARCHAR(50) NOT NULL DEFAULT 'pipeline',
+        version INTEGER NOT NULL,
+        timestamp DOUBLE PRECISION NOT NULL,
+        payload JSONB NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (id, aggregate_type)
+    ) PARTITION BY LIST (aggregate_type);
+
+    CREATE TABLE IF NOT EXISTS events_pipeline
+        PARTITION OF events FOR VALUES IN ('pipeline');
+    CREATE TABLE IF NOT EXISTS events_widget
+        PARTITION OF events FOR VALUES IN ('widget');
+    CREATE TABLE IF NOT EXISTS events_memory
+        PARTITION OF events FOR VALUES IN ('memory');
+    CREATE TABLE IF NOT EXISTS events_generic
+        PARTITION OF events FOR VALUES IN ('generic');
+    -- Catches 'saas' and any aggregate type added later.
+    CREATE TABLE IF NOT EXISTS events_default
+        PARTITION OF events DEFAULT;
+
+    -- A unique constraint on a partitioned table must include the partition key.
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_events_event_id_type
+        ON events(event_id, aggregate_type);
+
+    CREATE INDEX IF NOT EXISTS idx_events_aggregate
+        ON events(aggregate_id, version);
+    -- No idx_events_type (payload is ciphertext) and no GIN on _blind_index (nothing
+    -- searches it): an index nobody reads only slows every insert.
+    CREATE INDEX IF NOT EXISTS idx_events_timestamp
+        ON events(timestamp DESC);
+    CREATE INDEX IF NOT EXISTS idx_events_created
+        ON events(created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS aggregates (
+        aggregate_id VARCHAR(255) PRIMARY KEY,
+        aggregate_type VARCHAR(50) NOT NULL,
+        current_version INTEGER NOT NULL DEFAULT 0,
+        status VARCHAR(50) NOT NULL DEFAULT 'pending',
+        problem TEXT,
+        preset VARCHAR(100),
+        method VARCHAR(100),
+        metadata JSONB DEFAULT '{}',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS idx_aggregates_status ON aggregates(status);
+    CREATE INDEX IF NOT EXISTS idx_aggregates_type ON aggregates(aggregate_type);
+    CREATE INDEX IF NOT EXISTS idx_aggregates_created ON aggregates(created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS snapshots (
+        aggregate_id VARCHAR(255) PRIMARY KEY,
+        version INTEGER NOT NULL,
+        state JSONB NOT NULL,
+        snapshot_type VARCHAR(50) DEFAULT 'full',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS read_models (
+        model_name VARCHAR(100) NOT NULL,
+        model_key VARCHAR(255) NOT NULL,
+        data JSONB NOT NULL,
+        version INTEGER NOT NULL DEFAULT 0,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (model_name, model_key)
+    );
+
+    CREATE TABLE IF NOT EXISTS pipeline_owners (
+        pipeline_id TEXT PRIMARY KEY,
+        user_id TEXT,
+        run_id TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS idx_pipeline_owners_user ON pipeline_owners(user_id);
+"""
+
 
 class PostgreSQLEventStore:
     """
@@ -149,118 +248,29 @@ class PostgreSQLEventStore:
         return self._pool
 
     async def _init_schema(self) -> None:
-        """Initialize database schema."""
-        async with self._pool.acquire(timeout=10.0) as conn:
-            await conn.execute("""
-                -- Enable UUID extension
-                CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
-                
-                -- Events table (partitioned by aggregate_type)
-                CREATE TABLE IF NOT EXISTS events (
-                    id BIGSERIAL,
-                    event_id UUID NOT NULL,
-                    event_type VARCHAR(100) NOT NULL,
-                    aggregate_id VARCHAR(255) NOT NULL,
-                    aggregate_type VARCHAR(50) NOT NULL DEFAULT 'pipeline',
-                    version INTEGER NOT NULL,
-                    timestamp DOUBLE PRECISION NOT NULL,
-                    payload JSONB NOT NULL,
-                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-                    PRIMARY KEY (id, aggregate_type)
-                ) PARTITION BY LIST (aggregate_type);
-                
-                -- Partitions by aggregate type
-                CREATE TABLE IF NOT EXISTS events_pipeline 
-                    PARTITION OF events FOR VALUES IN ('pipeline');
-                CREATE TABLE IF NOT EXISTS events_widget 
-                    PARTITION OF events FOR VALUES IN ('widget');
-                CREATE TABLE IF NOT EXISTS events_memory 
-                    PARTITION OF events FOR VALUES IN ('memory');
-                CREATE TABLE IF NOT EXISTS events_generic 
-                    PARTITION OF events FOR VALUES IN ('generic');
-                -- Catches 'saas' and any aggregate type added later; without it
-                -- every such insert failed with "no partition found".
-                CREATE TABLE IF NOT EXISTS events_default
-                    PARTITION OF events DEFAULT;
+        """Create the schema on a database Alembic has not built.
 
-                -- Dedupe key. A unique constraint on a partitioned table must
-                -- include the partition key; the inline UNIQUE(event_id) made
-                -- Postgres reject this whole DDL, so the store never
-                -- initialized (docs/plans/audit-remediation-2026-10-20.md PER-1).
-                CREATE UNIQUE INDEX IF NOT EXISTS uq_events_event_id_type
-                    ON events(event_id, aggregate_type);
-                
-                -- Indexes
-                CREATE INDEX IF NOT EXISTS idx_events_aggregate 
-                    ON events(aggregate_id, version);
-                -- No idx_events_type: payload is ciphertext since E2EE, and
-                -- recreating it here on every boot undid migration 008.
-                CREATE INDEX IF NOT EXISTS idx_events_timestamp 
-                    ON events(timestamp DESC);
-                CREATE INDEX IF NOT EXISTS idx_events_created 
-                    ON events(created_at DESC);
-                
-                -- Full-text search index on blind_index
-                CREATE INDEX IF NOT EXISTS idx_events_search 
-                    ON events USING GIN ((payload->'_blind_index')) WHERE payload->'_blind_index' IS NOT NULL;
-                
-                -- Aggregates table
-                CREATE TABLE IF NOT EXISTS aggregates (
-                    aggregate_id VARCHAR(255) PRIMARY KEY,
-                    aggregate_type VARCHAR(50) NOT NULL,
-                    current_version INTEGER NOT NULL DEFAULT 0,
-                    status VARCHAR(50) NOT NULL DEFAULT 'pending',
-                    problem TEXT,
-                    preset VARCHAR(100),
-                    method VARCHAR(100),
-                    metadata JSONB DEFAULT '{}',
-                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-                    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-                );
-                
-                -- Indexes for aggregates
-                CREATE INDEX IF NOT EXISTS idx_aggregates_status 
-                    ON aggregates(status);
-                CREATE INDEX IF NOT EXISTS idx_aggregates_type 
-                    ON aggregates(aggregate_type);
-                CREATE INDEX IF NOT EXISTS idx_aggregates_created 
-                    ON aggregates(created_at DESC);
-                
-                -- Snapshots table
-                CREATE TABLE IF NOT EXISTS snapshots (
-                    aggregate_id VARCHAR(255) PRIMARY KEY,
-                    version INTEGER NOT NULL,
-                    state JSONB NOT NULL,
-                    snapshot_type VARCHAR(50) DEFAULT 'full',
-                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-                );
-                
-                -- Read models (CQRS projections)
-                CREATE TABLE IF NOT EXISTS read_models (
-                    model_name VARCHAR(100) NOT NULL,
-                    model_key VARCHAR(255) NOT NULL,
-                    data JSONB NOT NULL,
-                    version INTEGER NOT NULL DEFAULT 0,
-                    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-                    PRIMARY KEY (model_name, model_key)
-                );
-                
-                -- Function to update updated_at timestamp
-                CREATE OR REPLACE FUNCTION update_updated_at_column()
-                RETURNS TRIGGER AS $$
-                BEGIN
-                    NEW.updated_at = NOW();
-                    RETURN NEW;
-                END;
-                $$ language 'plpgsql';
-                
-                -- Trigger for aggregates
-                DROP TRIGGER IF EXISTS update_aggregates_updated_at ON aggregates;
-                CREATE TRIGGER update_aggregates_updated_at
-                    BEFORE UPDATE ON aggregates
-                    FOR EACH ROW
-                    EXECUTE FUNCTION update_updated_at_column();
-            """)
+        Alembic owns the schema (audit 8 WS6-1). A database with ``alembic_version``
+        is left alone: running this DDL from every worker at once failed 6 or 7 of 8
+        boots, because ``CREATE OR REPLACE FUNCTION`` and ``DROP/CREATE TRIGGER``
+        race each other ("tuple concurrently updated"). Anything else (a development
+        or test database) is built once at a time, under an advisory lock.
+        """
+        async with self._pool.acquire(timeout=10.0) as conn:
+            if await conn.fetchval("SELECT to_regclass('alembic_version') IS NOT NULL"):
+                return
+            await conn.execute("SELECT pg_advisory_lock($1)", _SCHEMA_LOCK_KEY)
+            try:
+                await conn.execute(_BOOT_SCHEMA_DDL)
+                try:
+                    await conn.execute(_VERSION_INDEX_DDL)
+                except _UniqueViolation:
+                    logger.error(
+                        "events holds duplicate (aggregate, version) rows: the unique "
+                        "version index was not created"
+                    )
+            finally:
+                await conn.execute("SELECT pg_advisory_unlock($1)", _SCHEMA_LOCK_KEY)
 
     @retry(
         retry=retry_if_exception_type(_TRANSIENT_DB_ERRORS),
@@ -287,10 +297,23 @@ class PostgreSQLEventStore:
         # call. `async with self._circuit_breaker` raised TypeError on every
         # invocation -- previously never reached because the breaker failed
         # to construct at all (fixed in the prior commit), now it would.
+        # A version conflict is the caller's failure, not the database's, so it is
+        # carried out of the breaker's `call` instead of counting toward opening it.
+        conflict: EventVersionConflictError | None = None
+
+        async def attempt() -> None:
+            nonlocal conflict
+            try:
+                await self._save_events_internal(events)
+            except EventVersionConflictError as exc:
+                conflict = exc
+
         if self._circuit_breaker:
-            await self._circuit_breaker.call(self._save_events_internal, events)
+            await self._circuit_breaker.call(attempt)
         else:
-            await self._save_events_internal(events)
+            await attempt()
+        if conflict is not None:
+            raise conflict
 
     async def _save_events_internal(self, events: list[DomainEvent]) -> None:
         """
@@ -347,6 +370,16 @@ class PostgreSQLEventStore:
 
                         # Update aggregate
                         await self._update_aggregate(conn, event, aggregate_type)
+        except _UniqueViolation as e:
+            # The partial unique index on (aggregate, type, version); the event_id
+            # key is handled by ON CONFLICT DO NOTHING, so this one is the version.
+            if "version" in (getattr(e, "constraint_name", None) or ""):
+                raise EventVersionConflictError(
+                    "An event with this aggregate version already exists",
+                    details={"constraint": e.constraint_name},
+                ) from e
+            logger.error(f"PostgreSQL error saving events: {e}")
+            raise
         except _AsyncpgError as e:
             logger.error(f"PostgreSQL error saving events: {e}")
             raise
@@ -626,48 +659,6 @@ class PostgreSQLEventStore:
             query += f" AND aggregate_id = ANY(${len(params)}::text[])"
         async with pool.acquire(timeout=10.0) as conn:
             return int(await conn.fetchval(query, *params))
-
-    async def search_events(
-        self,
-        query: str,
-        limit: int = 50,
-    ) -> list[dict[str, Any]]:
-        """Full-text search events."""
-        pool = await self._ready()
-        pool = self._read_pool if (self.use_read_replica and self._read_pool is not None) else pool
-
-        async with pool.acquire(timeout=10.0) as conn:
-            # Generate blind indexes for the search query
-            search_hashes = self._encryption.generate_blind_index(query)
-            if not search_hashes:
-                return [] # No search terms to index
-
-            # PostgreSQL array contains operator (jsonb @> array)
-            # We need to construct a JSONB array for the @> operator
-            search_hashes_jsonb = json.dumps(search_hashes)
-
-            rows = await conn.fetch("""
-                SELECT e.*, a.problem, a.status
-                FROM events e
-                JOIN aggregates a ON e.aggregate_id = a.aggregate_id
-                WHERE e.payload->'_blind_index' @> $1::jsonb
-                ORDER BY e.timestamp DESC
-                LIMIT $2
-            """, search_hashes_jsonb, limit)
-
-            return [
-                {
-                    "event_id": row["event_id"],
-                    "event_type": row["event_type"],
-                    "aggregate_id": row["aggregate_id"],
-                    # aggregates.problem is encrypted at write time; without
-                    # this the raw ciphertext leaks into API responses.
-                    "problem": self._encryption.decrypt_optional(row["problem"]),
-                    "status": row["status"],
-                    "timestamp": row["timestamp"],
-                }
-                for row in rows
-            ]
 
     @retry(
         retry=retry_if_exception_type(_TRANSIENT_DB_ERRORS),
@@ -953,9 +944,8 @@ class PostgreSQLEventStore:
                     await conn.execute("""
                         DELETE FROM read_models WHERE model_key = $1
                     """, aggregate_id)
-            # Ownership lives in the backend-agnostic SQLite store (see
-            # list_aggregate_ids_for_user), so it is removed outside the
-            # transaction above; a failure here is reported as a failed erase.
+            # Ownership is removed after the events: a failure here is a failed erase,
+            # and the surviving row lets the erase be retried.
             from reasoner.infrastructure.persistence.pipeline_ownership_repo import (
                 get_pipeline_ownership_repo,
             )
@@ -981,11 +971,9 @@ class PostgreSQLEventStore:
 
         The aggregates table here has no user_id column -- ownership was
         never tracked in either event-store backend's own schema, only in
-        the separate ownership store (formerly a JSON file, now
-        PipelineOwnershipRepository). That store is backend-agnostic by
-        design, so this delegates to the same global singleton EventStore's
-        own list_aggregate_ids_for_user uses, rather than needing a
-        Postgres-native ownership table.
+        the separate ownership store, which get_pipeline_ownership_repo()
+        resolves to the ``pipeline_owners`` table when the event store is
+        Postgres.
         """
         from reasoner.infrastructure.persistence.pipeline_ownership_repo import (
             ensure_pipeline_ownership_backfilled,

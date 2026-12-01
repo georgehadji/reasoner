@@ -270,7 +270,9 @@ async def test_save_events_still_rolls_back_on_a_mid_batch_failure(store, tmp_pa
 async def test_current_version_never_regresses_on_an_older_event(store):
     """PROOF OF DEFECT (T2-D9): a late older event rewrote current_version down."""
     aggregate_id = "agg-monotonic"
-    await store.save_events([_bare_event(aggregate_id, v) for v in range(1, 6)])
+    # Version 1 arrives after 2..5, as it does when two writers commit out of order.
+    # Re-sending a version that is already stored is a conflict now (audit 8 WS1-2).
+    await store.save_events([_bare_event(aggregate_id, v) for v in range(2, 6)])
     await store.save_events([_bare_event(aggregate_id, 1)])
 
     state = await store.get_aggregate_state(aggregate_id)

@@ -89,6 +89,42 @@ async def _update_active_users_loop() -> None:
         except Exception as exc:
             logger.warning("Active users update failed: %s", exc)
 
+async def _check_storage_config(uvicorn_workers: int) -> None:
+    """Refuse a production storage setup that loses data or exhausts Postgres."""
+    # The SQLite event store is a file on one container's disk: not shared between
+    # workers or replicas, lost with an ephemeral container, and its payload
+    # encryption is not a database-level control (audit 8 WS6-11).
+    if settings.ENVIRONMENT == "production" and settings.EVENT_STORE_BACKEND == "sqlite":
+        message = (
+            "EVENT_STORE_BACKEND=sqlite is for development only. Set DATABASE_URL and "
+            "EVENT_STORE_BACKEND=postgres in production."
+        )
+        logger.critical(message)
+        raise RuntimeError(message)
+
+    # Workers x (pool + probe) must fit under Postgres' max_connections (audit 8 WS5-7).
+    if settings.DATABASE_URL:
+        from reasoner.infrastructure.persistence.pg_pool import check_connection_budget
+
+        # Outside production the verdict only logs, so a stopped dev database must
+        # not hold every reload for long.
+        budget_timeout = 10.0 if settings.ENVIRONMENT == "production" else 2.0
+        try:
+            budget_problem = await asyncio.wait_for(
+                check_connection_budget(settings.DATABASE_URL, uvicorn_workers),
+                timeout=budget_timeout,
+            )
+        except Exception as budget_exc:
+            # An unreachable database is reported by the health probe; it is not a
+            # budget verdict, so it does not stop startup here.
+            budget_problem = None
+            logger.warning("Postgres connection budget not checked: %s", budget_exc)
+        if budget_problem:
+            logger.critical(budget_problem)
+            if settings.ENVIRONMENT == "production":
+                raise RuntimeError(budget_problem)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application lifespan: startup and shutdown orchestration."""
@@ -149,6 +185,8 @@ async def lifespan(app: FastAPI):
             if settings.ENVIRONMENT == "production":
                 raise RuntimeError(message % uvicorn_workers)
             logger.warning(message, uvicorn_workers)
+
+    await _check_storage_config(uvicorn_workers)
 
     # Neuro's endpoints are mounted on the public app and self-called over
     # loopback. Without the shared key they are open: /audit is an unmetered
@@ -326,6 +364,9 @@ async def lifespan(app: FastAPI):
         logger.warning("Health-check Postgres pool close failed: %s", exc)
     finally:
         _health_postgres_pool = None
+
+    from reasoner.application.services.health_service import close_health_pool
+    await close_health_pool()
 
     try:
         from reasoner.infrastructure.valkey import close_shared_cache_port

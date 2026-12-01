@@ -120,6 +120,17 @@ class EventStore:
                     self._update_aggregate(conn, event, aggregate_type)
 
                 conn.commit()
+            except sqlite3.IntegrityError as e:
+                conn.rollback()
+                if "aggregate_version" in str(e) or "events.version" in str(e):
+                    from reasoner.core.exceptions import EventVersionConflictError
+
+                    raise EventVersionConflictError(
+                        "An event with this aggregate version already exists",
+                        details={"error": str(e)},
+                    ) from e
+                logger.error(f"Database error saving events: {e}")
+                raise
             except sqlite3.Error as e:
                 conn.rollback()
                 logger.error(f"Database error saving events: {e}")
