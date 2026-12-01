@@ -12,8 +12,10 @@ FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e
 COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
 
 WORKDIR /app
-COPY requirements-sandbox-worker.txt .
-RUN pip install --no-cache-dir -r requirements-sandbox-worker.txt
+# Hash-pinned, at the API lock's versions (scripts/lock_requirements.sh): this
+# is the one container that drives Docker, so a swapped wheel must fail here.
+COPY requirements-sandbox-worker.lock.txt .
+RUN pip install --no-cache-dir --require-hashes -r requirements-sandbox-worker.lock.txt
 
 COPY src/reasoner /app/reasoner
 ENV PYTHONPATH=/app

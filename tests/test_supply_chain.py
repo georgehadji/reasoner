@@ -26,7 +26,9 @@ def _tracked(pattern: str) -> list[str]:
     return [f for f in out if re.search(pattern, f) and not f.startswith(".claude/")]
 
 
-_IMAGE_FILES = r"(^|/)Dockerfile[^/]*$|(^|/)docker-compose[^/]*\.ya?ml$"
+_IMAGE_FILES = (
+    r"(^|/)Dockerfile[^/]*$|(^|/)docker-compose[^/]*\.ya?ml$|^\.github/workflows/[^/]*\.ya?ml$"
+)
 
 
 def _image_refs() -> list[tuple[str, str]]:
@@ -66,27 +68,62 @@ def test_ci_test_lane_installs_the_hash_lock():
     assert workflow.count("pip install --require-hashes -r requirements.lock.txt") == 3
 
 
-def _requirement_lines(rel: str) -> dict[str, str]:
-    lines = {}
-    for line in _read(rel).splitlines():
-        line = line.split("#", 1)[0].strip()
-        if line and not line.startswith("-"):
-            lines[re.split(r"[\[<>=!~;]", line, maxsplit=1)[0].lower()] = line
-    return lines
+def _lock_pins(rel: str) -> dict[str, str]:
+    return {
+        name.lower(): version
+        for name, version in re.findall(r"(?m)^([A-Za-z0-9._-]+)(?:\[[^\]]*\])?==(\S+)", _read(rel))
+    }
 
 
-def test_sandbox_worker_ranges_match_the_root():
-    # WS10-3: the worker used to install fastapi<0.117 beside an API on 0.162.
-    worker = _requirement_lines("requirements-sandbox-worker.txt")
-    root = _requirement_lines("requirements.txt")
-    assert worker
-    for name, line in worker.items():
-        assert root.get(name) == line, name
-    dockerfile = _read("src/reasoner/infrastructure/execution/sandbox_worker/Dockerfile")
-    assert "-r requirements-sandbox-worker.txt" in dockerfile
-    assert "pip-audit --requirement requirements-sandbox-worker.txt" in _read(
-        ".github/workflows/security.yml"
+def test_sandbox_worker_installs_the_api_lock_versions_by_hash():
+    # WS10-3: the worker used to install fastapi<0.117 beside an API on 0.162,
+    # and installed ranges with no hashes into the one container that drives
+    # Docker. Its input names packages only, constrained by the API's lock.
+    worker_in = [
+        line.strip()
+        for line in _read("requirements-sandbox-worker.txt").splitlines()
+        if line.strip() and not line.startswith("#")
+    ]
+    assert worker_in[0] == "-c requirements.lock.txt"
+    assert all(re.fullmatch(r"[A-Za-z0-9._-]+(\[[^\]]+\])?", line) for line in worker_in[1:])
+
+    worker, api = _lock_pins("requirements-sandbox-worker.lock.txt"), _lock_pins(
+        "requirements.lock.txt"
     )
+    assert {"fastapi", "uvicorn", "httpx", "pydantic"} <= worker.keys()
+    for name, version in worker.items():
+        assert api.get(name) == version, name
+
+    dockerfile = _read("src/reasoner/infrastructure/execution/sandbox_worker/Dockerfile")
+    assert "--require-hashes -r requirements-sandbox-worker.lock.txt" in dockerfile
+    security = _read(".github/workflows/security.yml")
+    assert "pip-audit --requirement requirements-sandbox-worker.lock.txt" in security
+    assert "requirements-sandbox-worker.lock.txt" in security.split("lockfile-freshness", 1)[1]
+    assert "requirements-sandbox-worker" in _read("scripts/lock_requirements.sh")
+
+
+def _smoke_trigger(name: str) -> re.Pattern[str]:
+    match = re.search(rf"(?m)^\s*{name}='([^']+)'", _read(".github/workflows/test.yml"))
+    assert match, name
+    return re.compile(match.group(1))
+
+
+@pytest.mark.parametrize(
+    "path,backend,frontend",
+    [
+        ("src/reasoner/application/pipeline.py", True, False),
+        ("main.py", True, False),
+        ("requirements-sandbox-worker.lock.txt", True, False),
+        ("ui-next/.dockerignore", False, True),
+        ("ui-next/package-lock.json", False, True),
+        ("docs/DEPLOY.md", False, False),
+    ],
+)
+def test_image_smoke_builds_when_an_image_input_changes(path, backend, frontend):
+    # A boot break in application code is what the smoke exists to catch, so
+    # src/ must trigger the backend build, not only the Dockerfiles.
+    assert bool(_smoke_trigger("backend").search(path)) is backend
+    assert bool(_smoke_trigger("frontend").search(path)) is frontend
 
 
 def test_unused_uv_lock_is_gone_and_unreferenced():

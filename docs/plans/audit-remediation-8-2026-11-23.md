@@ -562,6 +562,7 @@ Owns `Dockerfile`, `.dockerignore`, `ui-next/.dockerignore`,
 - **WS10-8**: `scripts/pin_base_images.sh` reads every `FROM` and `image:` from the tracked files instead of a fixed list, which still named `python:3.12-slim`. All 10 references now carry digests, and a second run changes nothing. `caddy_smoke.sh` takes the Caddy image from compose.
 - Tests: `tests/test_supply_chain.py`. The 17 test files that read CI, Docker or requirements files pass: 330 passed, 5 skipped. Ruff stays at 2025.
 - Local checks: both images build; the backend smoke boots against Postgres 16 with migrations to head and `/api/ready` healthy; the Caddy smoke passes on the pinned image.
+- Review follow-up (same PR): the sandbox worker now installs `requirements-sandbox-worker.lock.txt` with `--require-hashes`. Its input names packages only, constrained by `requirements.lock.txt`, so the worker runs the API's exact versions and Dependabot has no range there to bump out of step; `lock_requirements.sh` and `lockfile-freshness` cover both locks. `image-smoke` now also builds on any `src/`, `main.py` or `start_all.py` change, and builds the frontend image when its Dockerfile, `.dockerignore`, package files, `https-server.js` or Next config change. The CI Postgres services are pinned by digest, and `pin_base_images.sh` covers workflows and runs on bash 3.2 and BSD sed. The 3.15 lane caught one real break: 3.15's base64 decoder accepts a malformed `BLIND_INDEX_KEY`, now decoded with `validate=True`. The 3.12 coverage floor passed.
 
 ---
 

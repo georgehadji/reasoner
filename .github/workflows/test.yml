@@ -389,7 +389,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
         env:
           POSTGRES_PASSWORD: test
           POSTGRES_DB: reasoner_test
@@ -534,12 +534,14 @@ jobs:
     # /api/ready must report healthy (audit 8 WS10-7, WS8-8). Nothing else in CI
     # ever built an image, so a Dockerfile or requirements break reached main
     # unseen. The job always reports, so it can be required, but only builds
-    # when the PR touches what goes into an image.
+    # when the PR touches what goes into an image. The frontend image is built
+    # too (not run: it needs the backend's TLS certificates) when its own
+    # inputs change.
     name: Image smoke (backend + sandbox worker)
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16-alpine
+        image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
         env:
           POSTGRES_PASSWORD: test
           POSTGRES_DB: reasoner
@@ -556,15 +558,25 @@ jobs:
         id: changes
         run: |
           if [ "${{ github.event_name }}" != "pull_request" ]; then
-            echo "build=true" >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          inputs='^(Dockerfile|\.dockerignore|requirements[^/]*\.txt|docker-compose[^/]*\.yml|docker-entrypoint\.sh|gunicorn\.conf\.py|asgi\.py|alembic\.ini|migrations/|src/reasoner/infrastructure/execution/sandbox_worker/|\.github/workflows/test\.yml$)'
-          if git diff --name-only "origin/${{ github.base_ref }}...HEAD" | grep -qE "$inputs"; then
             echo "build=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "build=false" >> "$GITHUB_OUTPUT"
-            echo "No image input changed; nothing to build."
+            echo "frontend=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
+          changed=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
+          # Everything the backend and worker Dockerfiles COPY, src/ included:
+          # a boot break in application code (a store path under the read-only
+          # src/, say) is exactly what this job exists to catch.
+          backend='^(Dockerfile|\.dockerignore|requirements[^/]*\.txt|docker-compose[^/]*\.yml|docker-entrypoint\.sh|gunicorn\.conf\.py|asgi\.py|main\.py|start_all\.py|alembic\.ini|migrations/|src/|\.github/workflows/test\.yml$)'
+          frontend='^(ui-next/(Dockerfile|\.dockerignore|package(-lock)?\.json|https-server\.js|next\.config\.[a-z]+)|\.github/workflows/test\.yml)$'
+          for flag in backend frontend; do
+            if printf '%s\n' "$changed" | grep -qE "${!flag}"; then value=true; else value=false; fi
+            [ "$flag" = backend ] && flag=build
+            echo "$flag=$value" >> "$GITHUB_OUTPUT"
+            echo "$flag=$value"
+          done
+
+      - name: Build the frontend image
+        if: steps.changes.outputs.frontend == 'true'
+        run: docker build -t reasoner-frontend:smoke ui-next
 
       - name: Build images
         if: steps.changes.outputs.build == 'true'

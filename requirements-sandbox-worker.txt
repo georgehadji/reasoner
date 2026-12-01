@@ -1,9 +1,13 @@
 # Sandbox-worker service image (src/reasoner/infrastructure/execution/
-# sandbox_worker/Dockerfile). Same ranges as requirements.txt, so the worker
-# never runs a FastAPI or pydantic the API was not tested against; Dependabot
-# and pip-audit (security.yml) cover this file too (audit 8 WS10-3).
-# Keep each line in step with its requirements.txt counterpart.
-fastapi>=0.162.7,<0.163.0
-uvicorn[standard]>=0.54.0,<0.55.0
-httpx>=0.27.0,<0.29.0
-pydantic>=2.14.3,<3.0.0
+# sandbox_worker/Dockerfile): the input requirements-sandbox-worker.lock.txt is
+# compiled from (scripts/lock_requirements.sh). The image installs that lock
+# with --require-hashes (audit 8 WS10-1, WS10-3).
+#
+# No versions here: the constraint below pins every package, transitive ones
+# included, to what the API's own lock holds, so the worker never runs a
+# FastAPI or pydantic the API was not tested against and the two cannot drift.
+-c requirements.lock.txt
+fastapi
+uvicorn[standard]
+httpx
+pydantic
