@@ -1,48 +1,53 @@
 #!/usr/bin/env bash
-# security-remediation-plan.md Phase 6 item 4: pin Docker base images by
-# digest instead of a mutable tag, so a `latest`/`2-alpine`/etc retag upstream
-# can't silently swap what gets built.
+# Pin Docker base images by digest instead of a mutable tag, so a retag
+# upstream cannot silently swap what gets built or run.
 #
-# Requires registry access (Docker Hub). Resolves the digest each image tag
-# currently points to and rewrites every `FROM <image>:<tag>` /
-# `image: <image>:<tag>` line to `<image>:<tag>@sha256:<digest>` (tag kept
-# alongside the digest for human readability; the digest is what's enforced).
+# Reads the references from the files themselves (audit 8 WS10-8): every
+# `FROM <image>` in a tracked Dockerfile and every `image: <image>` in a
+# tracked docker-compose*.yml. A fixed list used to drift from the files
+# (it still named python:3.12-slim after the images moved to 3.15) and pinned
+# nothing. Each bare `<image>:<tag>` becomes `<image>:<tag>@sha256:<digest>`;
+# the tag stays for readers, the digest is what Docker enforces. References
+# that already carry a digest are left alone: Dependabot's docker and
+# docker-compose ecosystems keep those current.
 #
-# Run locally, review the diff, commit:
+# Needs registry access. Run from anywhere, review the diff, commit:
 #   bash scripts/pin_base_images.sh
+# tests/test_supply_chain.py fails while any reference is unpinned.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-FILES=(
-    Dockerfile
-    ui-next/Dockerfile
-    src/reasoner/infrastructure/execution/sandbox_worker/Dockerfile
-    src/reasoner/infrastructure/execution/sandbox_worker/sandbox_image/Dockerfile
-    docker-compose.yml
-)
+mapfile -t FILES < <(git ls-files | grep -E '(^|/)Dockerfile[^/]*$|(^|/)docker-compose[^/]*\.ya?ml$' \
+    | grep -v '^\.claude/')
 
-IMAGES=(
-    python:3.12-slim
-    node:22-alpine
-    docker:27-cli
-    alpine:3.21
-    caddy:2-alpine
-    postgres:16-alpine
-    valkey/valkey:8.1.8
-    tecnativa/docker-socket-proxy:0.2.0
-)
+# FROM [--platform=...] <ref> [AS <stage>]  /  image: <ref>
+refs() {
+    sed -nE \
+        -e 's/^[[:space:]]*FROM[[:space:]]+(--[^[:space:]]+[[:space:]]+)*([^[:space:]]+).*/\2/p' \
+        -e 's/^[[:space:]]*image:[[:space:]]*["'\'']?([^"'\''[:space:]]+).*/\1/p' "$@"
+}
 
-for image in "${IMAGES[@]}"; do
-    digest=$(docker buildx imagetools inspect "$image" --format '{{json .Manifest}}' \
-        | python3 -c 'import json,sys; print(json.load(sys.stdin)["digest"])')
-    echo "$image -> $digest"
-    pinned="${image}@${digest}"
+# Stage names (FROM builder) are not images; neither is scratch.
+mapfile -t STAGES < <(sed -nE 's/^[[:space:]]*FROM[[:space:]].*[[:space:]]AS[[:space:]]+([^[:space:]]+).*/\1/Ip' "${FILES[@]}")
+
+pinned_any=0
+while read -r ref; do
+    [ -n "$ref" ] || continue
+    case "$ref" in *@sha256:*|scratch) continue ;; esac
+    printf '%s\n' "${STAGES[@]}" | grep -qxF "$ref" && continue
+    digest=$(docker buildx imagetools inspect "$ref" --format '{{.Manifest.Digest}}')
+    echo "$ref -> $digest"
+    escaped=$(printf '%s' "$ref" | sed 's/[.\/]/\\&/g')
     for f in "${FILES[@]}"; do
-        [ -f "$f" ] || continue
-        # Only repin a bare tag reference, never touch an already-pinned one.
-        sed -i -E "s#(^|[[:space:]])${image//\//\\/}([[:space:]]|\$)#\1${pinned}\2#g" "$f"
+        # Only a bare reference: the next character is whitespace, a quote or
+        # end of line, never "@", so an already pinned line is not rewritten.
+        sed -i -E "s/(FROM[[:space:]]+(--[^[:space:]]+[[:space:]]+)*|image:[[:space:]]*[\"']?)${escaped}([\"'[:space:]]|\$)/\1${escaped}@${digest}\3/" "$f"
     done
-done
+    pinned_any=1
+done < <(refs "${FILES[@]}" | sort -u)
 
-echo "Done. Review the diff before committing — a Dependabot docker-ecosystem"
-echo "PR will keep these digests current afterward."
+if [ "$pinned_any" = 1 ]; then
+    echo "Done. Review the diff before committing."
+else
+    echo "Every base image reference already carries a digest."
+fi

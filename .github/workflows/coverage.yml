@@ -5,7 +5,10 @@ on:
     branches: [main, studio-adopt]
 
 env:
-  PYTHON_VERSION: '3.14'
+  # The documented floor (pyproject requires-python >=3.12; D12). test.yml runs
+  # the same suite on 3.15 against the lock; this job resolves requirements.txt's
+  # ranges on 3.12, so it also catches a range that no longer installs there.
+  PYTHON_VERSION: '3.12'
   PYTHONPATH: src
 
 jobs:
