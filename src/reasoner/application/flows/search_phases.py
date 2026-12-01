@@ -335,7 +335,7 @@ async def vet_results(state: PipelineState, results: list[dict], services: Workf
 
 async def run_deep_read_phase(state: PipelineState, services: WorkflowServices, max_sources: int = 3, domain: str | None = None) -> None:
     services.log("DEEP_READ", "Starting deep read of critical sources...", state)
-    from reasoner.scraper import scrape_urls
+    from reasoner.core.ports.scraper_port import scrape_urls
     sources_to_scrape = []
 
     if state.decomposition:

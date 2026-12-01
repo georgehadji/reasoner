@@ -5,6 +5,7 @@ from __future__ import annotations
 import tempfile
 from pathlib import Path
 
+from reasoner.application.services.pipeline_service import PipelineSerializationService
 from reasoner.models import (
     PerspectiveType,
     PipelineCore,
@@ -36,7 +37,7 @@ def test_core_only_serialization() -> None:
     """PipelineCore serializes to dict."""
     core = PipelineCore(problem="test", task_type=TaskType.ANALYTICAL)
     state = PipelineState(core=core)
-    d = state.to_dict()
+    d = PipelineSerializationService.to_dict(state)
     assert d["core"]["problem"] == "test"
     assert d["core"]["task_type"] == "analytical"
 
@@ -45,7 +46,7 @@ def test_meta_only_serialization() -> None:
     """PipelineMeta serializes to dict."""
     meta = PipelineMeta(preset_name="multi-perspective", context_quality="good")
     state = PipelineState(core=PipelineCore(problem="test"), meta=meta)
-    d = state.to_dict()
+    d = PipelineSerializationService.to_dict(state)
     assert d["meta"]["preset_name"] == "multi-perspective"
     assert d["meta"]["context_quality"] == "good"
 
@@ -54,7 +55,7 @@ def test_remainder_only_serialization() -> None:
     """PipelineRemainder serializes to dict."""
     rem = PipelineRemainder(reflexion_memory=["insight 1"])
     state = PipelineState(core=PipelineCore(problem="test"), remainder=rem)
-    d = state.to_dict()
+    d = PipelineSerializationService.to_dict(state)
     assert d["remainder"]["reflexion_memory"] == ["insight 1"]
 
 
@@ -136,7 +137,7 @@ def test_load_old_format_state_file() -> None:
             }
         ],
     }
-    state = PipelineState._from_dict(old_data)
+    state = PipelineSerializationService._from_dict(old_data)
     assert state.problem == "old problem"
     assert state.task_type == TaskType.ANALYTICAL
     assert state.preset_name == "multi-perspective"

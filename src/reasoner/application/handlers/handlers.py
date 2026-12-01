@@ -7,7 +7,6 @@ domain layer and infrastructure layer.
 
 from __future__ import annotations
 
-import importlib
 import logging
 from typing import Any
 
@@ -18,14 +17,12 @@ from reasoner.application.commands import (
     StopPipelineCommand,
 )
 from reasoner.application.ports.run_outcome import RunOutcome
-from reasoner.application.queries import (
-    GetHistoryQuery,
-    GetPipelineStatusQuery,
-)
+from reasoner.application.queries import GetPipelineStatusQuery
 from reasoner.core import model_policy
 from reasoner.core.aggregates.pipeline import PipelineAggregate
 from reasoner.core.events.domain_events import EventType, make_event
 from reasoner.core.logging_utils import redacted_errors
+from reasoner.core.ports.run_cancellation_port import request_cancel
 
 # get_event_bus imported lazily in constructors to avoid circular import with api/__init__.py
 
@@ -383,12 +380,11 @@ class StopPipelineCommandHandler:
 
     async def handle(self, command: StopPipelineCommand) -> dict[str, Any]:
         """Stop running pipeline."""
-        # Signal cancellation via the per-run RunStateStore that api.py
-        # checks inside run_stream.
-        import reasoner.api as api
-        await api._run_store.request_cancel(command.pipeline_id)
+        # api/execution/pipeline.py polls the run's cancel flag.
+        await request_cancel(command.pipeline_id)
 
-        # Record stop event (if we have event store)
+        # Record stop event (if we have event store). Best-effort: the run is
+        # already cancelled, and a store outage must not fail the stop request.
         if self.event_store:
             event = make_event(
                 EventType.PHASE_FAILED,
@@ -397,7 +393,13 @@ class StopPipelineCommandHandler:
                 phase_name="user_stopped",
                 error=f"Stopped by user: {command.reason}",
             )
-            await self.event_store.save_events([event])
+            try:
+                await self.event_store.save_events([event])
+            except Exception:
+                logger.warning(
+                    "user_stopped event not recorded for run %s", command.pipeline_id,
+                    exc_info=True,
+                )
 
         return {"status": "stopped", "pipeline_id": command.pipeline_id}
 
@@ -494,43 +496,6 @@ class GetPipelineStatusQueryHandler:
         }
 
 
-class GetHistoryQueryHandler:
-    """Handler for GetHistoryQuery."""
-
-    def __init__(self, event_store: Any | None = None):
-        self.event_store = event_store
-
-    async def handle(self, query: GetHistoryQuery) -> dict[str, Any]:
-        """Get search history."""
-        if not self.event_store or query.owner_ids is None:
-            # History is per-user and lives in the HistoryRepository; this
-            # handler only reads the event store. Without the caller's own
-            # pipeline ids it would list every user's problems, so it lists none.
-            return {"total": 0, "entries": []}
-
-        # Get from event store
-        pipelines = await self.event_store.list_pipelines(
-            limit=query.limit,
-            offset=query.offset,
-            aggregate_ids=query.owner_ids,
-        )
-
-        return {
-            "total": len(pipelines),
-            "entries": [
-                {
-                    "id": p["aggregate_id"],
-                    "problem": p.get("problem", ""),
-                    "preset": p.get("preset", ""),
-                    "method": p.get("method", ""),
-                    "status": p.get("status", ""),
-                    "timestamp": p.get("created_at", ""),
-                }
-                for p in pipelines
-            ],
-        }
-
-
 # ─────────────────────────────────────────────────────────────────────
 # HANDLER REGISTRY
 # ─────────────────────────────────────────────────────────────────────
@@ -557,7 +522,6 @@ class HandlerRegistry:
 
         self.query_handlers = {
             "GetPipelineStatusQuery": GetPipelineStatusQueryHandler(event_store),
-            "GetHistoryQuery": GetHistoryQueryHandler(event_store),
         }
 
     def attach_event_store(self, event_store: Any) -> None:
@@ -634,9 +598,6 @@ def get_handler_registry(
                     yield "Dummy provider — configure API keys."
 
             llm_router = ProviderRouter(primary=_DummyProvider())
-        if pipeline_executor is None:
-            pipeline_module = importlib.import_module("reasoner.api.execution.pipeline")
-            pipeline_executor = pipeline_module.PipelineExecutionService()
         _handler_registry = HandlerRegistry(llm_router, event_store, pipeline_executor)
     elif event_store is not None and _handler_registry.event_store is None:
         _handler_registry.attach_event_store(event_store)

@@ -11,9 +11,11 @@
 
 -r requirements.txt
 
-# Architecture gate (.importlinter). CI installs it pinned in pr-architecture.yml;
-# this is for scripts/ci-local.sh.
-import-linter>=2.16,<3.0.0
+# Architecture gate (.importlinter). The one pin for both CI (pr-architecture.yml
+# installs these two lines) and scripts/ci-local.sh. grimp decides which
+# ignore_imports lines match, so bump both together and re-run lint-imports.
+import-linter==2.17
+grimp==3.20
 
 # Testing
 pytest>=9.2.0,<10.0.0

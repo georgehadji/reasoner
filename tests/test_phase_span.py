@@ -115,11 +115,10 @@ class _FakeLangfuse:
 @pytest.fixture
 def fake_langfuse(monkeypatch):
     """Turn the span-creating path on with a client that records what it is told."""
-    from reasoner.infrastructure.observability import langfuse_subscriber
+    from reasoner.core.ports import tracing_port
 
     client = _FakeLangfuse()
-    monkeypatch.setattr(langfuse_subscriber, "_langfuse_client", client)
-    monkeypatch.setattr(langfuse_subscriber, "_is_langfuse_enabled", True)
+    monkeypatch.setattr(tracing_port, "_TRACING_CLIENT", client)
     return client
 
 

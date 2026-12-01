@@ -3,21 +3,17 @@
 1. ``delete_aggregate`` removed events, aggregates and snapshots but left the
    ``pipeline_owners`` row, so erasing a user kept their user_id on file and
    ``list_aggregate_ids_for_user`` kept returning ids with no data behind them.
-2. ``GetHistoryQueryHandler._get_file_history`` globbed a directory that does
-   not exist and, if it ever did, would list every user's entries. With no event
-   store the handler has nothing to read; it must say so, not guess a path.
+(Item 2, GetHistoryQueryHandler, went with the handler in audit 8 WS1-9: it
+had no caller.)
 """
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
-from reasoner.application.handlers.handlers import GetHistoryQueryHandler
-from reasoner.application.queries import GetHistoryQuery
 from reasoner.infrastructure.persistence.event_store import EventStore
 from reasoner.infrastructure.persistence.pipeline_ownership_repo import (
     PipelineOwnershipRepository,
@@ -84,10 +80,3 @@ async def test_postgres_delete_aggregate_removes_the_ownership_row(tmp_path: Pat
         await store.delete_aggregate("p1")
 
     assert await repo.get_owner("p1") is None
-
-
-@pytest.mark.asyncio
-async def test_history_handler_without_event_store_returns_nothing():
-    result = await GetHistoryQueryHandler(None).handle(GetHistoryQuery(query_id="q", timestamp=datetime.now(UTC)))
-
-    assert result == {"total": 0, "entries": []}

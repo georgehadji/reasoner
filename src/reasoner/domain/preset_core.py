@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal
 
@@ -301,44 +300,7 @@ class PipelinePreset:
                 f"Valid roles: {sorted(_KNOWN_ROUTING_ROLES)}"
             )
 
-        for env_var in self._derived_env_vars():
-            if env_var not in self.required_env_vars:
-                self.required_env_vars.append(env_var)
-
-    def _derived_env_vars(self) -> list[str]:
-        """Env vars implied by the models this preset routes to.
-
-        No preset config declares required_env_vars, so the field was always
-        empty and check_keys()/missing_keys() reported "nothing missing" for
-        every preset — the key preflight in presets.py was a no-op. Derive the
-        list from the registry entries instead, keeping any explicitly declared
-        vars (DEEPL_API_KEY for cross-language, which no model implies).
-
-        Goes through ModelRegistryPort rather than importing
-        infrastructure.llm.registry: domain must not depend on infrastructure.
-        Returns [] when no adapter is injected (CLI/test paths that construct a
-        preset before startup wiring) — preflight degrades to silence rather
-        than making preset construction fail.
-        """
-        from reasoner.core.ports.model_registry_port import get_model_registry_port
-
-        try:
-            registry = get_model_registry_port()
-        except RuntimeError:
-            return []
-
-        found: list[str] = []
-        model_ids = [self.primary_id, *self.routing.values(), *self.fallback_routing.values()]
-        for model_id in model_ids:
-            entry = registry.entry(model_id) or {}
-            env_var = entry.get("env")
-            if env_var and env_var not in found:
-                found.append(env_var)
-        return found
-
-    def check_keys(self) -> dict[str, bool]:
-        """Return {env_var: is_set} for all required API keys."""
-        return {k: bool(os.environ.get(k)) for k in self.required_env_vars}
-
-    def missing_keys(self) -> list[str]:
-        return [k for k, present in self.check_keys().items() if not present]
+    # required_env_vars holds only the keys a preset declares (DEEPL_API_KEY
+    # for cross-language, which no model implies). The keys its models imply
+    # come from presets.required_env_vars(), which reads the registry port at
+    # call time; domain may not reach the port (audit 8, WS1-1).

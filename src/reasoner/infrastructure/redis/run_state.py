@@ -22,6 +22,7 @@ import time
 from typing import TYPE_CHECKING, Any
 
 from reasoner.core.constants_limits import PIPELINE_ABSOLUTE_TIMEOUT_SECONDS
+from reasoner.core.ports.run_cancellation_port import set_run_canceller
 
 if TYPE_CHECKING:
     from reasoner.infrastructure.redis.in_memory import RunStateStore
@@ -479,3 +480,7 @@ class RunStateManager:
 
 # Module-level singleton — shared across the API layer.
 _run_state_manager = RunStateManager()
+
+# Fill the application's cancel port. A lambda, not the bound method, so a
+# test that patches _run_state_manager.request_cancel is still called.
+set_run_canceller(lambda run_id: _run_state_manager.request_cancel(run_id))

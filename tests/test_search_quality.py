@@ -14,11 +14,11 @@ import time
 
 import pytest
 
-from reasoner.core.search import (
+from reasoner.core.search import _should_include_result
+from reasoner.infrastructure.search.discovery import (
     _DECOMPOSITION_CACHE,
     _DECOMPOSITION_TTL_SECONDS,
     _extract_search_keywords,
-    _should_include_result,
 )
 
 # ═════════════════════════════════════════════════════════════════════

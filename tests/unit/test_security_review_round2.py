@@ -245,7 +245,7 @@ async def test_phase_error_frame_does_not_suppress_the_pipeline_level_error(monk
     class _Registry:
         command_handlers = {"RunPipelineCommand": handler}
 
-    monkeypatch.setattr(handlers_module, "get_handler_registry", lambda: _Registry())
+    monkeypatch.setattr(handlers_module, "get_handler_registry", lambda **_: _Registry())
 
     chunks = [c async for c in streaming.run_stream(RunRequest(problem="anything"))]
     joined = "".join(chunks)

@@ -89,7 +89,7 @@ def _question(state: PipelineState) -> str:
     The stakes checks read this: a medical paper attached to a formatting
     request must not make the run high-stakes.
     """
-    from reasoner.application.services.pipeline_service import ATTACHMENT_BLOCK_START
+    from reasoner.phases._context import ATTACHMENT_BLOCK_START
 
     return (state.problem or "").split(ATTACHMENT_BLOCK_START, 1)[0]
 

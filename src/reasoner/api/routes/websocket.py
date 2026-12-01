@@ -83,6 +83,12 @@ async def _authenticate_and_authorize_handshake(websocket: WebSocket) -> str | N
     return user_id
 
 
+async def _stop_run(run_id: str) -> None:
+    # Lazy: reasoner.api imports this module while it is being built.
+    from reasoner.api import stop_run
+    await stop_run(run_id)
+
+
 @router.websocket("/ws")
 async def websocket_connect(
     websocket: WebSocket,
@@ -96,6 +102,7 @@ async def websocket_connect(
     await websocket_endpoint(
         websocket, pipeline_id,
         user_id=user_id, origin=websocket.headers.get("origin"), subprotocol=ticket,
+        stop_run=_stop_run,
     )
 
 
@@ -112,6 +119,7 @@ async def pipeline_websocket(
     await websocket_endpoint(
         websocket, pipeline_id,
         user_id=user_id, origin=websocket.headers.get("origin"), subprotocol=ticket,
+        stop_run=_stop_run,
     )
 
 

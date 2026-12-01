@@ -101,7 +101,7 @@ async def test_deep_read_extracts_summary_on_scrape_success(pipeline):
 
     pipeline.router.responses["primary"] = extraction_response
 
-    with patch("reasoner.scraper.scrape_urls", new_callable=AsyncMock) as mock_scrape:
+    with patch("reasoner.core.ports.scraper_port.scrape_urls", new_callable=AsyncMock) as mock_scrape:
         mock_scrape.return_value = scraped
         await run_deep_read_phase(state, _svc(pipeline), domain=pipeline.domain)
 
@@ -144,7 +144,7 @@ async def test_deep_read_fallback_on_scrape_failure(pipeline):
 
     pipeline.router.responses["primary"] = fallback_response
 
-    with patch("reasoner.scraper.scrape_urls", new_callable=AsyncMock) as mock_scrape:
+    with patch("reasoner.core.ports.scraper_port.scrape_urls", new_callable=AsyncMock) as mock_scrape:
         mock_scrape.return_value = scraped
         await run_deep_read_phase(state, _svc(pipeline), domain=pipeline.domain)
 
@@ -174,7 +174,7 @@ async def test_deep_read_legacy_mode_without_llm(pipeline):
         }
     ]
 
-    with patch("reasoner.scraper.scrape_urls", new_callable=AsyncMock) as mock_scrape:
+    with patch("reasoner.core.ports.scraper_port.scrape_urls", new_callable=AsyncMock) as mock_scrape:
         mock_scrape.return_value = scraped
         with patch.object(settings, "REASONER_DEEP_READ_LLM", False):
             await run_deep_read_phase(state, _svc(pipeline), domain=pipeline.domain)

@@ -124,7 +124,7 @@ async def test_prism_scrape_is_capped():
     from reasoner.application.flows import prism_research
 
     scrape = AsyncMock(return_value=[])
-    with patch("reasoner.scraper.scrape_urls", scrape):
+    with patch("reasoner.core.ports.scraper_port.scrape_urls", scrape):
         await prism_research._action_scrape([f"https://e.com/{i}" for i in range(300)])
 
     assert len(scrape.await_args.args[0]) == prism_research._MAX_SCRAPE_URLS

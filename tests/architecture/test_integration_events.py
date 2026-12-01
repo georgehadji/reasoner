@@ -19,6 +19,7 @@ import pytest
 
 from reasoner.application.event_bus.bus import get_event_bus, reset_event_bus
 from reasoner.application.services.event_emission_service import EventEmissionService
+from reasoner.application.services.pipeline_service import PipelineSerializationService
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.models import load, save
 
@@ -147,8 +148,8 @@ class TestEventSourcingIntegration:
         state = PipelineState(problem="serial test", language="French")
         state.complexity = "medium"
 
-        d = state.to_dict()
-        loaded = PipelineState._from_dict(d)
+        d = PipelineSerializationService.to_dict(state)
+        loaded = PipelineSerializationService._from_dict(d)
 
         assert loaded.problem == "serial test"
         assert loaded.language == "French"

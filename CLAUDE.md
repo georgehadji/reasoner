@@ -18,9 +18,9 @@ Hexagonal DDD + CQRS + Event Sourcing + WorkflowStrategy composition (`applicati
 
 **Dependency Rule (the Phase D decision, stated verbatim in three places):** N-tier for the outer ring, strict hexagonal for the inner ring. `domain/` and `core/` are a dependency-free functional core; `application/` may depend on `core/ports` but **not** on `infrastructure/` concretes; `infrastructure/` and `api/` are adapters.
 
-The three enforcement points must not drift apart: `.importlinter` contract 1 (layers), `.importlinter` contract 2 (`application -> infrastructure`, ratcheted separately because contract 1 lists `application` *above* `infrastructure` and so permits that direction), and `tests/architecture/test_layer_boundaries.py` (AST, module-level imports). Contract 2 opened at 52 declared exceptions on 2026-09-17 and only falls.
+The three enforcement points must not drift apart: `.importlinter` contract 1 (layers), `.importlinter` contract 2 (`application -> infrastructure`, ratcheted separately because contract 1 lists `application` *above* `infrastructure` and so permits that direction), and `tests/architecture/test_layer_boundaries.py` (AST; imports at any depth, plus `importlib.import_module("...")` literals). Contract 2 opened at 52 declared exceptions on 2026-09-17 and only falls; it also forbids the root shims (`reasoner.clients`, `llm`, `metrics`, `scraper`, `token_cache`) that re-export infrastructure, and every remaining line sits under a `# retire:` header naming its port and owner.
 
-**Known violations (last verified 2026-08):** one accepted exception — `domain/preset_core.py` imports `core/ports/model_registry_port.py` for preset key-preflight derivation (`.importlinter` `ignore_imports`, documented). `PRESETS` builds at module import (`presets.py:25`), so DI can't reach it there; retire by making preset construction lazy, then injecting. Prior violations closed: `domain/preset_core.py`'s infra import (fixed pre-2026-08); `application/orchestrator.py`, `application/services/preset_service.py`, `application/services/pricing_service.py` importing `infrastructure.llm.registry` directly (fixed 2026-08 — now consume `core/ports/model_registry_port.py`, injected via `set_model_registry_port()` at `api/__init__.py`/`main.py`/`headless.py`). `application/flows/__init__.py` importing `api.serializers` — never existed, was a doc error. `api/streaming.py` bypassing CQRS — inaccurate as stated: it does route through `RunPipelineCommandHandler`; the handler's legacy non-streaming branch (`sse_emit=None`) is a separate, rarely-used code path, not a bypass.
+**Known violations (last verified 2026-12-01):** none in `domain/`. The last one, `domain/preset_core.py` reading `core/ports/model_registry_port.py` for preset key derivation, was retired by audit 8 WS1-1: `presets.required_env_vars()` reads the port at call time. Prior violations closed: `domain/preset_core.py`'s infra import (fixed pre-2026-08); `application/orchestrator.py`, `application/services/preset_service.py`, `application/services/pricing_service.py` importing `infrastructure.llm.registry` directly (fixed 2026-08 — now consume `core/ports/model_registry_port.py`, injected via `set_model_registry_port()` at `api/__init__.py`/`main.py`/`headless.py`). `application/flows/__init__.py` importing `api.serializers` — never existed, was a doc error. `api/streaming.py` bypassing CQRS — inaccurate as stated: it does route through `RunPipelineCommandHandler`; the handler's legacy non-streaming branch (`sse_emit=None`) is a separate, rarely-used code path, not a bypass.
 
 ---
 
@@ -131,7 +131,7 @@ ui-next/src/
 ├── lib/                    # api-client, db (IndexedDB), types, utils, security, markdown
 └── stores/                 # app-store.ts (Zustand global state with persistence)
 
-tests/                      # pytest suite (<!-- gen:test_files -->495<!-- /gen --> test_*.py files, recursive)
+tests/                      # pytest suite (<!-- gen:test_files -->496<!-- /gen --> test_*.py files, recursive)
 scripts/
 └── update_mindmap_meta.py  # Patches live counts into ARCHITECTURE_MINDMAP.md (run manually — see §10)
 ```
