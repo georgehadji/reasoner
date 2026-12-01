@@ -26,6 +26,13 @@ updates:
       - dependency-name: "websockets"
       - dependency-name: "mcp"
         update-types: ["version-update:semver-major"]
+    # The sandbox worker's input names packages only, and its lock takes every
+    # version from requirements.lock.txt (-c). Edited in place like the main
+    # lock, the worker lock would leave that constraint and fail
+    # lockfile-freshness; it moves when scripts/lock_requirements.sh reruns.
+    exclude-paths:
+      - "requirements-sandbox-worker.txt"
+      - "requirements-sandbox-worker.lock.txt"
     open-pull-requests-limit: 10
 
   # Frontend Node deps
@@ -66,8 +73,7 @@ updates:
           - "*"
     open-pull-requests-limit: 5
 
-  # Docker base images — root backend image. The pip entry above also covers
-  # requirements-sandbox-worker.txt, which sits in the same directory.
+  # Docker base images — root backend image.
   - package-ecosystem: "docker"
     directory: "/"
     schedule:

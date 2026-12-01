@@ -35,11 +35,14 @@ def _image_refs() -> list[tuple[str, str]]:
     refs = []
     for rel in _tracked(_IMAGE_FILES):
         text = _read(rel)
-        stages = set(re.findall(r"(?im)^\s*FROM\s.*\sAS\s+(\S+)", text))
-        for ref in re.findall(r"(?m)^\s*FROM\s+(?:--\S+\s+)*(\S+)", text):
-            if ref not in stages and ref != "scratch":
-                refs.append((rel, ref))
-        refs += [(rel, r) for r in re.findall(r"(?m)^\s*image:\s*[\"']?([^\"'\s]+)", text)]
+        # FROM only in Dockerfiles: a workflow `run:` line can start with FROM.
+        if re.search(r"(^|/)Dockerfile[^/]*$", rel):
+            stages = set(re.findall(r"(?im)^\s*FROM\s.*\sAS\s+(\S+)", text))
+            for ref in re.findall(r"(?m)^\s*FROM\s+(?:--\S+\s+)*(\S+)", text):
+                if ref not in stages and ref != "scratch":
+                    refs.append((rel, ref))
+        else:
+            refs += [(rel, r) for r in re.findall(r"(?m)^\s*image:\s*[\"']?([^\"'\s]+)", text)]
     return refs
 
 

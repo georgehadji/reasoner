@@ -19,36 +19,45 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-FILES=$(git ls-files \
-    | grep -E '(^|/)Dockerfile[^/]*$|(^|/)docker-compose[^/]*\.ya?ml$|^\.github/workflows/[^/]*\.ya?ml$' \
-    | grep -v '^\.claude/')
+# `FROM` is read only from Dockerfiles and `image:` only from YAML: a workflow
+# `run:` line starting with FROM (inline SQL, say) is not a base image.
+tracked=$(git ls-files | grep -v '^\.claude/')
+DOCKERFILES=$(printf '%s\n' "$tracked" | grep -E '(^|/)Dockerfile[^/]*$')
+YAMLS=$(printf '%s\n' "$tracked" \
+    | grep -E '(^|/)docker-compose[^/]*\.ya?ml$|^\.github/workflows/[^/]*\.ya?ml$')
+FROM_RE='FROM[[:space:]]+(--[^[:space:]]+[[:space:]]+)*'
+IMAGE_RE='image:[[:space:]]*(["'\'']?)'
+# Each prefix holds exactly one group, so the ref is \2 in refs() and the
+# character after it \3 in pin(), for both.
 
 # FROM [--platform=...] <ref> [AS <stage>]  /  image: <ref>
+# shellcheck disable=SC2086 # the file lists are newline-separated, split on purpose
 refs() {
-    sed -nE \
-        -e 's/^[[:space:]]*FROM[[:space:]]+(--[^[:space:]]+[[:space:]]+)*([^[:space:]]+).*/\2/p' \
-        -e 's/^[[:space:]]*image:[[:space:]]*["'\'']?([^"'\''[:space:]]+).*/\1/p' "$@"
+    sed -nE "s/^[[:space:]]*${FROM_RE}([^[:space:]]+).*/\\2/p" $DOCKERFILES
+    sed -nE "s/^[[:space:]]*${IMAGE_RE}([^\"'[:space:]]+).*/\\2/p" $YAMLS
 }
 
 # Stage names (FROM builder) are not images; neither is scratch.
-# shellcheck disable=SC2086 # $FILES is a newline-separated list, split on purpose
-STAGES=$(sed -nE 's/^[[:space:]]*FROM[[:space:]].*[[:space:]][Aa][Ss][[:space:]]+([^[:space:]]+).*/\1/p' $FILES)
+# shellcheck disable=SC2086
+STAGES=$(sed -nE 's/^[[:space:]]*FROM[[:space:]].*[[:space:]][Aa][Ss][[:space:]]+([^[:space:]]+).*/\1/p' $DOCKERFILES)
+
+# Rewrite a bare reference in place. The next character must be whitespace, a
+# quote or end of line, never "@", so an already pinned line is not rewritten.
+# -i.bak, then remove it: the one in-place form GNU and BSD sed share.
+pin() {  # <prefix regex> <escaped ref> <digest> <file>
+    sed -i.bak -E "s/(${1})${2}([\"'[:space:]]|\$)/\\1${2}@${3}\\3/" "$4"
+    rm -f "$4.bak"
+}
 
 pinned_any=0
-# shellcheck disable=SC2086
-for ref in $(refs $FILES | sort -u); do
+for ref in $(refs | sort -u); do
     case "$ref" in *@sha256:*|scratch) continue ;; esac
     printf '%s\n' "$STAGES" | grep -qxF "$ref" && continue
     digest=$(docker buildx imagetools inspect "$ref" --format '{{.Manifest.Digest}}')
     echo "$ref -> $digest"
     escaped=$(printf '%s' "$ref" | sed 's/[.\/]/\\&/g')
-    for f in $FILES; do
-        # Only a bare reference: the next character is whitespace, a quote or
-        # end of line, never "@", so an already pinned line is not rewritten.
-        # -i.bak, then remove it: the one in-place form GNU and BSD sed share.
-        sed -i.bak -E "s/(FROM[[:space:]]+(--[^[:space:]]+[[:space:]]+)*|image:[[:space:]]*[\"']?)${escaped}([\"'[:space:]]|\$)/\1${escaped}@${digest}\3/" "$f"
-        rm -f "$f.bak"
-    done
+    for f in $DOCKERFILES; do pin "$FROM_RE" "$escaped" "$digest" "$f"; done
+    for f in $YAMLS; do pin "$IMAGE_RE" "$escaped" "$digest" "$f"; done
     pinned_any=1
 done
 

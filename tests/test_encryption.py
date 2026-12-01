@@ -516,6 +516,18 @@ def test_malformed_blind_index_key_raises_actionable_error(keys):
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("variant", ["unpadded", "whitespace"])
+def test_blind_index_key_tolerates_missing_padding_and_whitespace(keys, variant):
+    # Both decode to the same 32 bytes, and Python 3.15's lenient decoder
+    # accepted them, so deployments may already hold keys in this form.
+    k1, _, bi = keys
+    sloppy = bi.rstrip("=") if variant == "unpadded" else f"  {bi}\n"
+    expected = EncryptionService(keys=[k1], blind_index_key=bi).generate_blind_index("alpha")
+    actual = EncryptionService(keys=[k1], blind_index_key=sloppy).generate_blind_index("alpha")
+    assert actual == expected
+
+
+@pytest.mark.unit
 def test_malformed_encryption_key_raises_actionable_error():
     with pytest.raises(ValueError, match="Invalid encryption key"):
         EncryptionService(keys=["not-a-fernet-key"])
