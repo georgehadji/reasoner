@@ -575,6 +575,8 @@ class PipelineExecutionService:
             track_run_spend(lambda: run_state.total_cost_usd or 0.0)
             await _announce_start(req, preflight, method, emitter, user_id, stream)
             await _enhance_prompt(req, pipeline, state, stream)
+            if state.attachments:
+                await pipeline._attach_files(state)  # this driver never calls run() (WS12-3)
 
             run_start = time.monotonic()
             if not await _run_phases(

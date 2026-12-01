@@ -451,3 +451,44 @@ async def test_synthesis_gets_the_attachment_once_and_without_delimiter_noise():
     prompt = synthesis_prompt(state)
     assert prompt.count(_FILE_TEXT) == 1
     assert "[delimiter removed]" not in prompt
+
+
+@pytest.mark.asyncio
+async def test_attach_files_does_not_append_the_block_twice():
+    from reasoner.application.pipeline import ReasonerPipeline
+    from reasoner.core.settings import settings
+
+    pipeline = ReasonerPipeline(
+        router=MagicMock(), top_k=3, verbose=False, preset_name="auto-budget"
+    )
+    state = PipelineState(problem="Summarise the attachment")
+    state.enhanced_problem = state.problem
+    state.attachments = [dict(_ATTACHMENT)]
+
+    with patch.object(settings, "DOCUMENT_SEMANTIC_RETRIEVAL_ENABLED", False):
+        await pipeline._attach_files(state)
+        await pipeline._attach_files(state)  # a seeded state that already has it
+
+    assert state.problem.count(_FILE_TEXT) == 1
+    assert state.enhanced_problem.count(_FILE_TEXT) == 1
+
+
+@pytest.mark.asyncio
+async def test_an_attached_medical_text_does_not_make_the_run_high_stakes(monkeypatch):
+    from reasoner.application.flows.synthesis_phase import finalize_solution
+    from reasoner.application.pipeline import ReasonerPipeline
+    from reasoner.core.settings import settings
+
+    monkeypatch.setattr(settings, "STAKES_POLICY_MODE", "active")
+    monkeypatch.setattr(settings, "DOCUMENT_SEMANTIC_RETRIEVAL_ENABLED", False)
+    pipeline = ReasonerPipeline(
+        router=MagicMock(), top_k=3, verbose=False, preset_name="auto-budget"
+    )
+    state = PipelineState(problem="Fix the citation formatting in this file.")
+    state.attachments = [{**_ATTACHMENT, "extracted_text": "What is the max dosage of ibuprofen?"}]
+    await pipeline._attach_files(state)
+
+    fs = finalize_solution('{"core_solution": "Done."}', state, _Services())
+
+    assert fs.scope == {}
+    assert not fs.open_questions

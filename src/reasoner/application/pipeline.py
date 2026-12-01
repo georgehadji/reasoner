@@ -244,6 +244,27 @@ class ReasonerPipeline:
             + "\n=== END OF ATTACHED FILES ==="
         )
 
+    async def _attach_files(self, state: PipelineState) -> None:
+        """Append the uploaded files to the problem every phase reads.
+
+        Called by run() and by the web driver, which runs the phases itself
+        (audit 2 DAT-2, audit 8 WS12-3). Neuro learns from the request's
+        problem, so uploads never reach memory. to_context_dict and the stakes
+        checks split on ATTACHMENT_BLOCK_START to get the question back.
+        """
+        from reasoner.application.services.pipeline_service import ATTACHMENT_BLOCK_START
+
+        if not state.attachments or ATTACHMENT_BLOCK_START in (state.problem or ""):
+            return  # nothing attached, or a seeded state that already has the block
+        block = await self._build_attachment_context(
+            state.attachments, query=state.enhanced_problem or state.problem
+        )
+        if not block:
+            return
+        state.problem = f"{state.problem}\n\n{block}"
+        if state.enhanced_problem:
+            state.enhanced_problem = f"{state.enhanced_problem}\n\n{block}"
+
     async def _call_llm_cached(
         self,
         role: str,
@@ -332,19 +353,8 @@ class ReasonerPipeline:
         else:
             state.enhanced_problem = state.problem
 
-        # ── Attachments: the uploaded text joins the problem every phase reads ──
         # After translate-in and enhancement, so neither rewrites the file text.
-        # Neuro learns from the request's problem, so uploads never reach memory
-        # (audit 2 DAT-2, audit 8 WS12-3).
-        if state.attachments:
-            attachment_context = await self._build_attachment_context(
-                state.attachments, query=state.enhanced_problem or state.problem
-            )
-            if attachment_context:
-                # The separator is what to_context_dict splits on, so the
-                # synthesis context sends the files once (ATTACHMENT_BLOCK_START).
-                state.problem = f"{state.problem}\n\n{attachment_context}"
-                state.enhanced_problem = f"{state.enhanced_problem}\n\n{attachment_context}"
+        await self._attach_files(state)
 
         # ── Mandatory: Fusion (Classification + Decomposition) ──
         await self._phase_fusion(state)
