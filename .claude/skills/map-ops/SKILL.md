@@ -33,6 +33,7 @@ folders:
 | `scan-secrets.py` | Secret scanner for API keys and tokens in source. |
 | `lock_requirements.sh` | Hash-locked Python dependency lockfile. |
 | `pin_base_images.sh` | Pins Docker base images by digest. |
+| `caddy_smoke.sh` | `caddy validate` on `Caddyfile.prod`, rejects explicit redirects, then one HTTPS request through it to a stub upstream (test.yml `caddy` job, `ci-local.sh deploy`). Needs docker. |
 | `update_mindmap_meta.py` | Post-commit: patches live counts into `ARCHITECTURE_MINDMAP.md` and regenerates `ui-next/src/lib/capabilities.generated.ts`. |
 | `update_openrouter_catalogue.py` | Refreshes the bundled OpenRouter model catalogue. |
 | `validate_presets.py` | Validates every preset in the registry. |
@@ -130,7 +131,9 @@ folders:
 | `.importlinter` | Layer contracts and the ignored-import exception list (ratcheted). |
 | `.pre-commit-config.yaml` | Pre-commit hooks. |
 | `alembic.ini` | Migration config. |
-| `Dockerfile`, `docker-compose.yml`, `docker-compose.observability.yml`, `docker-entrypoint.sh`, `.dockerignore` | Container build and stack, including the `sandbox-worker` service. |
+| `Dockerfile`, `docker-compose.yml`, `docker-compose.observability.yml`, `docker-entrypoint.sh`, `.dockerignore` | Container build and stack, including the `sandbox-worker` service. The entrypoint refuses to start when workers × `MEMORY_LIMIT_MB` + 160 MiB exceeds the container's cgroup limit, and empties `PROMETHEUS_MULTIPROC_DIR`. |
+| `docker-compose.oracle.yml` | Oracle Cloud Always Free override (`docs/DEPLOY_ORACLE.md`): production Caddyfile, pinned subnet for `TRUSTED_PROXIES`, 3 GB backend budget, sandbox behind a profile. |
+| `gunicorn.conf.py` | Gunicorn hooks only: `child_exit` marks a dead worker's Prometheus multiprocess files dead. |
 | `Caddyfile`, `Caddyfile.prod` | Edge and TLS. |
 | `.env.example` | Every supported environment variable with sample values. |
 | `CLAUDE.md`, `AGENTS.md`, `README.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, `LICENSE`, `AUTHORS` | Project documentation. |

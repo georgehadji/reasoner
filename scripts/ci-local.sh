@@ -9,6 +9,7 @@
 #   bash scripts/ci-local.sh python     # ruff, bandit, mypy, pytest
 #   bash scripts/ci-local.sh arch       # import-linter + registry guard
 #   bash scripts/ci-local.sh frontend   # tsc, eslint, design tokens
+#   bash scripts/ci-local.sh deploy     # Caddyfile.prod smoke (needs docker)
 #   bash scripts/ci-local.sh coverage   # coverage.yml (30% floor + domain/core floors)
 #
 # "coverage" is not in the default "all" run — it re-runs the full suite with
@@ -89,6 +90,11 @@ if want frontend; then
         --exclude=global-error.tsx \
         "(bg|text|border|from|to|via|ring|fill|stroke)-(slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-[0-9]{2,3}" \
         ui-next/src'
+fi
+
+# ── deploy (test.yml: caddy job) — needs docker ───────────────────────
+if want deploy; then
+    gate "caddy-smoke" bash scripts/caddy_smoke.sh
 fi
 
 # ── coverage (coverage.yml) — explicit only, not part of "all" (slow) ──

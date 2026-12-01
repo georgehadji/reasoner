@@ -180,3 +180,6 @@ spec/.gate-enabled
 
 # Local design-skill workspace
 .taste-skill/
+
+# Local compose override (DEPLOY.md Step 2: production Caddyfile mount)
+docker-compose.override.yml
