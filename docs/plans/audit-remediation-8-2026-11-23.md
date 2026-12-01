@@ -499,13 +499,13 @@ Not checked by the audit and still open after this phase: a full five-service `c
 a live Caddy certificate, drain under a live run. Do the first and the third here if Docker
 is available, and record the result in the PR body.
 
-**Phase 7a outcome (2026-12-01, on branch `audit8-phase7a-ops`, not committed).**
+**Phase 7a outcome (2026-12-01, branch `audit8-phase7a-ops`).**
 
 - **WS8-3**: PR #200 is cherry-picked as `e3a36c0b` and finished on top of it.
   - Done in this phase: the boot-variable table, a smoke test on `/api/ready` with `jq -e '.status == "healthy"'`, Backups and Rollback sections, the `stop_grace_period` text, an iptables step that inserts above the REJECT rule (computed, not position 6), a Linux-only note, and a gitignored `docker-compose.override.yml` instead of `mv`.
   - `scripts/caddy_smoke.sh` runs `caddy validate`, fails on any 30x in `caddy adapt`, then sends HTTPS requests through a local Caddy with a stub upstream. It passes on the current `Caddyfile.prod` and fails on the old redirect file.
   - The script runs in a new `caddy` job in `test.yml` and in `ci-local.sh deploy`.
-- **WS5-1 (D8)**: one memory budget, `UVICORN_WORKERS x MEMORY_LIMIT_MB + 160 MiB <= container limit`: base 3 x 288 + 160 = 1024 MiB, Oracle 3 x 960 + 160 = 3040 MiB. `docker-entrypoint.sh` refuses to start when the cgroup limit cannot hold it (drill: `MEMORY_LIMIT_MB=1024` refused with the arithmetic). Compose no longer pins the worker count. Measured idle: about 135 MB RSS per worker, 36 MB arbiter, 352 MiB for the container at 3 workers. The peak during a run was not measured (billed). The memory alerts use 224/288.
+- **WS5-1 (D8)**: one memory budget, `UVICORN_WORKERS x MEMORY_LIMIT_MB + 160 MiB <= container limit`: base 3 x 288 + 160 = 1024 MiB, Oracle 3 x 960 + 160 = 3040 MiB. `docker-entrypoint.sh` refuses to start when the cgroup limit cannot hold it (drill: `MEMORY_LIMIT_MB=1024` refused with the arithmetic). Compose no longer pins the worker count. Measured idle: about 135 MB RSS per worker, 36 MB arbiter, 352 MiB for the container at 3 workers. The peak during a run was not measured (billed). The memory alerts use 224/288. `.env.example` leaves the three variables commented out: a value in `.env` overrides every compose default, and a copied `.env.example` held the Oracle deploy at 288 MB per worker (found in review).
 - **WS5-3**: multiprocess `prometheus_client` with `PROMETHEUS_MULTIPROC_DIR` on a tmpfs cleared by the entrypoint, a `MultiProcessCollector` registry per scrape, `gunicorn.conf.py` `child_exit` calling `mark_process_dead`, and a mode on all ten Gauges. Drill: one scrape returned the counters summed over the 3 workers and `liveall` gauges per pid.
 - **WS5-4/WS8-6**: `stop_grace_period: 11m` (drill: `StopTimeout` 660; an idle `stop` took 1 s, all three workers logged a clean shutdown).
 - **WS8-4**: `/api/ready` returns 503 only when a dependency probe reports an error; the Dockerfile healthcheck and both runbooks use it. `/api/health` is unchanged.
