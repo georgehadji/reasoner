@@ -245,3 +245,51 @@ def test_global_stop_requires_auth(stop_client):
         headers={"X-CSRF-Token": csrf},
     )
     assert resp.status_code == 401
+
+
+def test_global_stop_survives_a_failed_record(stop_client, monkeypatch):
+    """One run's stop_run failing must not 500 the global stop or skip the rest.
+
+    request_cancel_all() has already cancelled every run, so the per-run
+    StopPipelineCommand only records user_stopped (audit 8 Phase 6 review).
+    """
+    import reasoner.api as api_module
+
+    adapter = LocalAuthAdapter(secret="test-secret-key-for-local-auth-adapter-only")
+    admin = adapter.create_token(
+        "33333333-3333-3333-3333-333333333333", "admin@example.com", scopes=["admin"],
+    )
+    client, store, sign_csrf = stop_client
+    _run(store.add("run-1"))
+    _run(store.add("run-2"))
+    seen = []
+
+    async def failing_stop_run(run_id, reason="user_requested"):
+        seen.append(run_id)
+        raise RuntimeError("event store down")
+
+    monkeypatch.setattr(api_module, "stop_run", failing_stop_run)
+    resp = client.post(
+        "/api/stop",
+        headers={"Authorization": f"Bearer {admin}", "X-CSRF-Token": sign_csrf("test-csrf")},
+    )
+
+    assert resp.status_code == 200
+    assert sorted(resp.json()["cancelled"]) == ["run-1", "run-2"]
+    assert sorted(seen) == ["run-1", "run-2"]
+
+
+def test_stop_run_cancels_when_registry_unavailable(stop_client, monkeypatch):
+    """The cancel happens before, and without, the handler registry."""
+    import reasoner.api as api_module
+
+    def no_registry():
+        raise RuntimeError("event store unreachable")
+
+    monkeypatch.setattr(api_module, "get_architecture_components", no_registry)
+    _, store, _ = stop_client
+    _run(store.add("run-x"))
+
+    _run(api_module.stop_run("run-x"))
+
+    assert _run(store.is_cancelled("run-x"))

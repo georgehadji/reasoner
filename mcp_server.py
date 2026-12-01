@@ -20,6 +20,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 
 from reasoner.api.mcp import build_mcp_server
+from reasoner.infrastructure.wiring import inject_core_ports
 
 if __name__ == "__main__":
+    # No FastAPI lifespan here: without this, runs search and scrape nothing.
+    inject_core_ports()
     build_mcp_server().run(transport="stdio")

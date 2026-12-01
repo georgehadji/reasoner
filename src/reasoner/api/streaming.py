@@ -106,7 +106,10 @@ async def run_stream(
     async def run_task():
         try:
             # The executor is an api concrete, so the api passes it in; the
-            # application layer may not import it (audit 8, WS1-9).
+            # application layer may not import it (audit 8, WS1-9). The registry
+            # is a process singleton: only the call that creates it keeps the
+            # executor, and api.get_architecture_components passes the same
+            # class, so whichever runs first, the executor is the same.
             from reasoner.api.execution.pipeline import PipelineExecutionService
             registry = get_handler_registry(pipeline_executor=PipelineExecutionService())
             handler = registry.command_handlers["RunPipelineCommand"]
