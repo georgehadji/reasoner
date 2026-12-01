@@ -64,11 +64,24 @@ async def run_unsettled_replay(limit: int = 50) -> dict:
     return await service.replay(limit=min(limit, 200))
 
 
+async def run_compaction(dry_run: bool = False) -> dict:
+    """Delete events older than ``EVENT_RETENTION_DAYS`` from the store the events go to."""
+    from reasoner.application.services.compaction_service import CompactionService
+    from reasoner.infrastructure.persistence.event_store import get_event_store
+
+    result = await CompactionService(get_event_store()).run_once(dry_run=dry_run)
+    if not dry_run:
+        from reasoner.infrastructure.metrics import REASONER_COMPACTION_LAST_SUCCESS_TIMESTAMP
+
+        REASONER_COMPACTION_LAST_SUCCESS_TIMESTAMP.set(int(time.time()))
+    return result
+
+
 async def run_neuro_maintenance() -> dict:
     """Run neuro lifecycle maintenance: archive hot→warm→cold sessions.
 
-    Called by external scheduler (e.g., cron job hitting /api/admin/cron/neuro-maintenance).
-    Sets the cron heartbeat metric on each successful run.
+    Run by the in-process maintenance loop (``api/maintenance.py``) and by
+    ``POST /api/admin/cron/neuro-maintenance``. Sets the cron heartbeat metric.
 
     Phase 1.7 fix: wires archive_hot_sessions / archive_warm_to_cold which
     previously had zero callers.

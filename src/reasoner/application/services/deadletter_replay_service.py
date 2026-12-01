@@ -17,18 +17,24 @@ logger = logging.getLogger(__name__)
 class EventBusReplayService:
     """Inspect and replay dead-letter events.
 
-    Reads the dead-letter JSONL file, re-publishes events through the bus,
-    and moves successfully replayed lines to a .replayed sidecar for
-    at-least-once idempotency.
+    Reads every worker's dead-letter JSONL file and its rotated archives,
+    re-publishes events through the bus, and records successfully replayed ids
+    in a .replayed sidecar for at-least-once idempotency.
     """
 
-    def __init__(self, dead_letter_path: Path | None = None):
-        if dead_letter_path is None:
-            self._path = Path(__file__).parent.parent.parent / "logs" / "dead_letter_events.jsonl"
-        else:
-            self._path = dead_letter_path
-        self._replayed_sidecar = self._path.with_suffix(".replayed")
+    def __init__(self, dead_letter_dir: Path | None = None):
+        if dead_letter_dir is None:
+            from reasoner.application.event_bus.bus import dead_letter_dir as _configured
+
+            dead_letter_dir = _configured()
+        self._dir = dead_letter_dir
+        self._replayed_sidecar = dead_letter_dir / "dead_letter_events.replayed"
         self._write_lock = asyncio.Lock()
+
+    def _read_lines(self) -> list[str]:
+        # One file per worker, plus rotated archives (audit 8 WS5-10). Blocking.
+        files = sorted(self._dir.glob("dead_letter_events*.jsonl"))
+        return [line for f in files for line in f.read_text(encoding="utf-8").splitlines()]
 
     async def list_events(
         self,
@@ -44,11 +50,8 @@ class EventBusReplayService:
         events = []
         replayed_ids = await self._load_replayed_ids()
 
-        if not self._path.exists():
-            return {"events": [], "total": 0, "replayed_count": len(replayed_ids)}
-
         try:
-            lines = self._path.read_text(encoding="utf-8").strip().split("\n")
+            lines = await asyncio.to_thread(self._read_lines)
         except Exception as exc:
             logger.error("Failed to read dead-letter file: %s", exc)
             return {"events": [], "total": 0, "replayed_count": len(replayed_ids)}
@@ -99,11 +102,8 @@ class EventBusReplayService:
         bus = get_event_bus()
         replayed_ids = await self._load_replayed_ids()
 
-        if not self._path.exists():
-            return {"replayed": 0, "failed": 0, "errors": []}
-
         try:
-            lines = self._path.read_text(encoding="utf-8").strip().split("\n")
+            lines = await asyncio.to_thread(self._read_lines)
         except Exception as exc:
             return {"replayed": 0, "failed": 0, "errors": [str(exc)]}
 

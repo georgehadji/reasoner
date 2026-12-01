@@ -86,7 +86,8 @@ folders:
 | `alembic/versions/20261201_000900_events_version_unique.py` | Audit 8 WS1-2: partial unique index `uq_events_aggregate_version ON events(aggregate_id, aggregate_type, version) WHERE version > 0`. Stops and names duplicates instead of deleting; plain (not CONCURRENTLY) because Postgres cannot build one concurrently on a partitioned table. |
 | `alembic/versions/20261201_001000_drop_events_search_index.py` | Drops `idx_events_search` (nothing read it; every insert rewrote it). Plain `DROP INDEX`: `DROP INDEX CONCURRENTLY` is refused on a partitioned index. |
 | `alembic/versions/20261201_001100_recheck_subscription_indexes.py` | Rebuilds `uq_subscriptions_*` through `build_index_concurrently` on a database where 000400 left an INVALID index. |
-| `alembic/versions/20261201_001200_pipeline_owners.py` | `pipeline_owners` table for `PostgresPipelineOwnershipRepository`; copies the rows of the SQLite file at `EVENT_STORE_DB_PATH` once (audit 8 WS6-4). Current head. |
+| `alembic/versions/20261201_001200_pipeline_owners.py` | `pipeline_owners` table for `PostgresPipelineOwnershipRepository`; copies the rows of the SQLite file at `EVENT_STORE_DB_PATH` once (audit 8 WS6-4). |
+| `alembic/versions/20261201_001300_scrub_deletion_log_user_agent.py` | Nulls `account_deletion_log.user_agent`; the column stays for rolling deploys (audit 8 D10). Current head. |
 
 ## sdk/ — published TypeScript client
 

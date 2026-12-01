@@ -1,4 +1,4 @@
-<!-- Generated: 2026-12-01 | Files scanned: 538 | Token estimate: ~800 -->
+<!-- Generated: 2026-12-01 | Files scanned: 539 | Token estimate: ~800 -->
 
 # Architecture — Reasoner (v3.0 Post-Refactor)
 
@@ -208,7 +208,6 @@ Domain event (e.g., PhaseCompleted)
 - `reasoner_pipeline_cost_usd` — Cost gauge
 - `reasoner_pipeline_tokens_total` — Token count
 - `reasoner_pipeline_duration_seconds` — Execution time
-- `reasoner_active_users` — Gauge (updated every 60s via background task)
 
 **Tracing (Langfuse):**
 - All LLM calls traced (if `LANGFUSE_*` keys present)

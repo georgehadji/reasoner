@@ -150,3 +150,11 @@ class PostgresQuotaRepository(QuotaRepository):
             "VALUES ($1, $2, $3, $4, $5, $6)",
             user_id, preset, method, tokens_in, tokens_out, cost_usd,
         )
+
+    async def prune_query_log(self, months: int) -> int:
+        """Delete query_log rows older than ``months`` (audit 8 D10). Returns the row count."""
+        pool = await self._get_pool()
+        result = await pool.execute(
+            "DELETE FROM query_log WHERE created_at < NOW() - make_interval(months => $1)", months,
+        )
+        return int(result.rsplit(" ", 1)[-1])

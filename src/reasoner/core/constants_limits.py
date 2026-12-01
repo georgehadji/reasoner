@@ -449,8 +449,15 @@ NEURO_TENANT_RETENTION_DAYS: int = 90
 # (Stripe replays events for 30 days). Audit 7, decision D4.
 DEAD_LETTER_RETENTION_DAYS: int = 90
 FEEDBACK_RETENTION_DAYS: int = 90
+# Audit 8 decision D10. Engineering defaults, not legal advice. query_log backs spend
+# rebuilds and billing questions, so it keeps a full year plus a month.
+AUTH_AUDIT_RETENTION_DAYS: int = 90
+PROCESSED_WEBHOOK_RETENTION_DAYS: int = 90
+QUERY_LOG_RETENTION_MONTHS: int = 13
 # How often the in-process maintenance loop runs (audit 7, decision D1).
 MAINTENANCE_INTERVAL_SECONDS: int = 900
+# Workers start together; a random delay spreads their first pass (audit 8 WS5-15).
+MAINTENANCE_START_JITTER_SECONDS: int = 60
 
 PIPELINE_ABSOLUTE_TIMEOUT_SECONDS: float = 600.0
 

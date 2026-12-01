@@ -4,9 +4,9 @@ Decides when to compact (age threshold, batch size, enabled flag) and
 delegates actual deletion to the infrastructure event store. Lives in the
 application layer to keep policy decisions out of infrastructure.
 
-Runs only from ``POST /api/admin/compaction/run``, scheduled by the same
-external cron as neuro-maintenance. It used to run as a lifespan loop in every
-worker, so each one issued the same batches (audit-5 PER-19).
+Runs from the in-process maintenance loop, in one worker per interval under its
+lock (audit 8 WS6-3), and from ``POST /api/admin/compaction/run``. It used to run
+as a lifespan loop in every worker, so each one issued the same batches (audit-5 PER-19).
 """
 
 from __future__ import annotations
