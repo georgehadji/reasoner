@@ -81,15 +81,18 @@ def test_entrypoint_checks_the_same_budget():
     assert 'WORKERS="${UVICORN_WORKERS:-3}"' in entrypoint
 
 
-def test_env_example_matches_compose_budget():
-    env = dict(
-        line.split("=", 1)
-        for line in _read(".env.example").splitlines()
-        if re.match(r"(UVICORN_WORKERS|MEMORY_LIMIT_MB|MEMORY_WARNING_MB)=", line)
+def test_env_example_leaves_the_budget_to_each_compose_file():
+    # A value set in .env wins over every compose default, so a copied
+    # .env.example once held the Oracle deploy at the base 288 MB per worker.
+    lines = _read(".env.example").splitlines()
+    keys = r"(UVICORN_WORKERS|MEMORY_LIMIT_MB|MEMORY_WARNING_MB)="
+    assert not [line for line in lines if re.match(keys, line)]
+    documented = dict(
+        line[2:].split("=", 1) for line in lines if re.match(r"# " + keys, line)
     )
     compose = _env_defaults(_compose("docker-compose.yml")["services"]["backend"])
     for key in ("UVICORN_WORKERS", "MEMORY_LIMIT_MB", "MEMORY_WARNING_MB"):
-        assert env[key] == compose[key], key
+        assert documented[key] == compose[key], key
 
 
 def test_memory_alerts_use_the_per_worker_budget():
