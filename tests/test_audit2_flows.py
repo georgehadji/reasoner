@@ -184,8 +184,8 @@ async def test_failed_translate_out_leaves_the_solution_untouched():
         async def translate(self, text, target_lang, source_lang):
             calls["n"] += 1
             if calls["n"] == 1:
-                return SimpleNamespace(degraded=False, text="ΜΕΤΑΦΡΑΣΗ", degraded_reason=None)
-            return SimpleNamespace(degraded=True, text="", degraded_reason="down")
+                return SimpleNamespace(degraded=False, text="ΜΕΤΑΦΡΑΣΗ", degraded_reason=None, cost_usd=0.0)
+            return SimpleNamespace(degraded=True, text="", degraded_reason="down", cost_usd=0.0)
 
     state = _state()
     state.pivot_active = True

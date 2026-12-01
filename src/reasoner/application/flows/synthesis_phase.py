@@ -83,6 +83,17 @@ def enforce_citations(text: str, allowed_urls: set[str]) -> tuple[str, list[str]
         parts[i] = _BARE_URL_RE.sub(_bare, _MD_LINK_RE.sub(_link, parts[i]))
     return "".join(parts), list(dict.fromkeys(removed))
 
+def _question(state: PipelineState) -> str:
+    """The user's question, without the attached files (WS12-3).
+
+    The stakes checks read this: a medical paper attached to a formatting
+    request must not make the run high-stakes.
+    """
+    from reasoner.application.services.pipeline_service import ATTACHMENT_BLOCK_START
+
+    return (state.problem or "").split(ATTACHMENT_BLOCK_START, 1)[0]
+
+
 def _stakes_block(state: PipelineState) -> str:
     """Scope instruction for a high-stakes run in active mode; "" otherwise."""
     from reasoner.application.services.stakes_service import (
@@ -91,8 +102,8 @@ def _stakes_block(state: PipelineState) -> str:
         scope_prompt_block,
     )
 
-    profile = active_profile(state.problem)
-    return scope_prompt_block(profile.domain, scope_for(state.problem)) if profile else ""
+    profile = active_profile(_question(state))
+    return scope_prompt_block(profile.domain, scope_for(_question(state))) if profile else ""
 
 
 def _rank_sources_by_authority(state: PipelineState) -> None:
@@ -103,10 +114,10 @@ def _rank_sources_by_authority(state: PipelineState) -> None:
     )
     from reasoner.domain.authority_sources import rank_by_authority
 
-    profile = active_profile(state.problem)
+    profile = active_profile(_question(state))
     if not profile:
         return
-    country = resolve_jurisdiction(state.problem)
+    country = resolve_jurisdiction(_question(state))
     if state.vetted_context:
         state.vetted_context = rank_by_authority(state.vetted_context, profile.domain, country)
     if state.web_discovery_results:
@@ -171,7 +182,8 @@ def finalize_solution(raw: str, state: PipelineState, services: WorkflowServices
 
     def _reconstruct_prose(data: dict) -> str:
         parts = []
-        insights = data.get("critical_insights", [])
+        # coerce_list: a bare string printed one bullet per character (WS2-8).
+        insights = coerce_list(data.get("critical_insights"))
         if insights:
             parts.append("Critical Insights:\n" + "\n".join(f"- {i}" for i in insights))
         # A step may be a plain string; a dict-only filter printed the heading
@@ -184,14 +196,17 @@ def finalize_solution(raw: str, state: PipelineState, services: WorkflowServices
         ]
         if steps:
             parts.append("Action Blueprint:\n" + "\n".join(steps))
-        oq = data.get("open_questions", [])
+        oq = coerce_list(data.get("open_questions"))
         if oq:
             parts.append("Open Questions:\n" + "\n".join(f"- {q}" for q in oq))
         return "\n\n".join(parts)
 
     core_solution = extract_solution_prose(raw)
     if not core_solution:
-        core_solution = json_data.get("core_solution", "")
+        # A dict or list here raised in the artifact scrub, and the run ended
+        # with no answer (WS2-8): only a string is an answer.
+        cs = json_data.get("core_solution")
+        core_solution = cs if isinstance(cs, str) else ""
     if not core_solution:
         core_solution = _reconstruct_prose(json_data)
     if not core_solution:
@@ -238,13 +253,16 @@ def finalize_solution(raw: str, state: PipelineState, services: WorkflowServices
         from reasoner.application.services.stakes_service import active_profile, scope_for
         from reasoner.domain.stakes import Jurisdiction, StakesProfile
 
-        profile = active_profile(state.problem)
+        profile = active_profile(_question(state))
+        # Never assigned before, so a high-stakes answer shipped with no scope
+        # and without the missing-facts questions below (WS2-2).
+        scope = scope_for(_question(state)) if profile else {}
         policy = (
             HighStakesPolicy(
                 StakesProfile(
                     domain=profile.domain,
                     confidence=profile.confidence,
-                    jurisdiction=Jurisdiction(country=scope_for(state.problem)["jurisdiction"]),
+                    jurisdiction=Jurisdiction(country=scope["jurisdiction"]),
                 )
             )
             if profile
@@ -310,12 +328,12 @@ def finalize_solution(raw: str, state: PipelineState, services: WorkflowServices
         coerce_list(json_data.get("critical_insights"))
     )
     open_questions, questions_changed = scrub_strings(coerce_list(json_data.get("open_questions")))
-    if scope and "Facts I am stating" not in (state.problem or ""):
+    if scope and "Facts I am stating" not in _question(state):
         # A non-interactive caller never saw the gate's questions: surface them here.
         from reasoner.application.services.stakes_service import detect_stakes, missing_facts
 
-        domain = detect_stakes(state.problem).domain
-        for question in missing_facts(state.problem, domain, scope["jurisdiction"]):
+        domain = detect_stakes(_question(state)).domain
+        for question in missing_facts(_question(state), domain, scope["jurisdiction"]):
             if question not in open_questions:
                 open_questions.append(question)
     clean_bp, blueprint_changed = _scrub_blueprint_steps(clean_bp)
