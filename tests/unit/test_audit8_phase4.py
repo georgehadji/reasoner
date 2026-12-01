@@ -154,7 +154,7 @@ async def test_the_loop_waits_a_random_jitter_before_its_first_pass(monkeypatch)
         passes.append(len(sleeps))
 
     monkeypatch.setattr(maintenance.asyncio, "sleep", fake_sleep)
-    monkeypatch.setattr(maintenance.random, "uniform", lambda a, b: 42.0)
+    monkeypatch.setattr(maintenance.secrets, "randbelow", lambda n: 42)
     monkeypatch.setattr(maintenance, "run_maintenance_once", once)
 
     with pytest.raises(asyncio.CancelledError):
