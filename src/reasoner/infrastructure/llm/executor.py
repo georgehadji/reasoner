@@ -756,14 +756,15 @@ class LLMExecutor:
 
             evt = make_event(
                 SaaSEventType.SPEND_CAP_EXCEEDED,
-                aggregate_id=state.conversation_id or subject or "unknown",
+                # The run id, never the billing subject: a user id as aggregate id
+                # left the event under a key no erase of the run's owner reaches.
+                aggregate_id=getattr(state, "run_id", "") or state.conversation_id or "unknown",
                 version=1,
                 metadata={
                     "cap_type": cap_type,
                     "cap_amount": cap_amount,
                     "total_cost": total_cost,
                     "tier": getattr(state, "subscription_tier", "") or "unknown",
-                    "billing_subject": subject,
                 },
             )
             await get_event_bus().publish(evt)

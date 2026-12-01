@@ -39,7 +39,6 @@ async def _get_dead_letter_repo():
                 PostgresBillingDeadLetterRepo,
             )
             _dead_letter_repo = PostgresBillingDeadLetterRepo(pool)
-            await _dead_letter_repo._ensure_table()
     except Exception as exc:
         logger.warning("Dead-letter repo init failed: %s", exc)
     return _dead_letter_repo

@@ -35,11 +35,14 @@ TABLES = {
     "users", "subscriptions", "usage_quotas", "query_log", "auth_audit_log",
     "account_deletion_log", "events", "events_default", "aggregates", "snapshots",
     "read_models", "user_credits", "credit_ledger", "api_keys", "failed_webhook_events",
-    "upload_usage",
+    "upload_usage", "pipeline_owners",
 }
 #: Unique keys behind the repositories' ON CONFLICT targets and idempotency checks.
 UNIQUE_KEYS = {
     ("events", ("event_id", "aggregate_type")),       # postgres_store.append_events
+    # Audit 8 WS1-2: one event per aggregate version (partial, version > 0).
+    ("events", ("aggregate_id", "aggregate_type", "version")),
+    ("pipeline_owners", ("pipeline_id",)),            # PostgresPipelineOwnershipRepository
     ("snapshots", ("aggregate_id",)),                 # postgres_store.save_snapshot
     ("aggregates", ("aggregate_id",)),
     ("read_models", ("model_name", "model_key")),
@@ -125,6 +128,10 @@ async def _assert_contract(dsn: str) -> None:
 
         dead = await conn.fetchval("SELECT 1 FROM pg_indexes WHERE indexname = 'idx_events_type'")
         assert dead is None, "idx_events_type indexes ciphertext; migration 008 drops it"
+        search = await conn.fetchval(
+            "SELECT 1 FROM pg_indexes WHERE indexname = 'idx_events_search'"
+        )
+        assert search is None, "idx_events_search has no reader; revision 001000 drops it"
     finally:
         await conn.close()
 
