@@ -22,6 +22,7 @@ from reasoner.core.exceptions import EventVersionConflictError
 from tests.integration.ownership_contract import exercise_ownership_contract
 from tests.integration.test_alembic_schema_contract import (
     ROOT,
+    _alembic_env,
     _alembic_upgrade,
     _fresh_database,
 )
@@ -159,8 +160,8 @@ async def test_an_invalid_index_is_replaced_by_a_valid_one():
 # ── WS6-2: the search index is gone; the migration stops on duplicate versions ────
 
 
-def _alembic(dsn: str, target: str) -> subprocess.CompletedProcess:
-    env = {**os.environ, "DATABASE_URL": dsn.replace("postgresql://", "postgresql+asyncpg://", 1)}
+def _alembic(dsn: str, target: str, sqlite_path: str | None = None) -> subprocess.CompletedProcess:
+    env = _alembic_env(dsn, sqlite_path)
     return subprocess.run(
         [sys.executable, "-m", "alembic", "upgrade", target],
         cwd=ROOT, env=env, capture_output=True, text=True, timeout=120,
@@ -206,6 +207,36 @@ async def test_the_version_migration_stops_on_duplicates_and_names_them():
 
 
 # ── WS6-4 / WS6-5: Postgres ownership, and erase leaves nothing behind ────────────
+
+
+async def test_the_ownership_revision_copies_the_sqlite_rows_once(tmp_path):
+    import sqlite3
+
+    import asyncpg
+
+    db = tmp_path / "events.db"
+    raw = sqlite3.connect(db)
+    raw.execute("CREATE TABLE pipeline_owners (pipeline_id TEXT, user_id TEXT, run_id TEXT)")
+    raw.execute(
+        "INSERT INTO pipeline_owners VALUES ('old-run', 'u1', 'old-run'), ('anon', NULL, 'r')"
+    )
+    raw.commit()
+    raw.close()
+
+    async with _fresh_database() as dsn:
+        result = _alembic(dsn, "head", sqlite_path=str(db))
+        assert result.returncode == 0, result.stderr[-1500:]
+        conn = await asyncpg.connect(dsn)
+        try:
+            rows = await conn.fetch("SELECT pipeline_id, user_id FROM pipeline_owners ORDER BY 1")
+        finally:
+            await conn.close()
+
+    assert [tuple(r) for r in rows] == [("anon", None), ("old-run", "u1")]
+    # Read-only: the SQLite rows are still there.
+    raw = sqlite3.connect(db)
+    assert raw.execute("SELECT count(*) FROM pipeline_owners").fetchone()[0] == 2
+    raw.close()
 
 
 async def test_the_postgres_ownership_repo_meets_the_port_contract():

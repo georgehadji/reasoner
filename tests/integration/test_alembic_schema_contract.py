@@ -87,8 +87,18 @@ async def _fresh_database():
         await admin.close()
 
 
+def _alembic_env(dsn: str, sqlite_path: str | None = None) -> dict[str, str]:
+    # Revision 20261201_001200 copies ownership rows from the SQLite event store, so
+    # point it at a file of the test's choosing, never a developer's real one.
+    return {
+        **os.environ,
+        "DATABASE_URL": dsn.replace("postgresql://", "postgresql+asyncpg://", 1),
+        "EVENT_STORE_DB_PATH": sqlite_path or str(ROOT / ".no-such-test-events.db"),
+    }
+
+
 def _alembic_upgrade(dsn: str) -> None:
-    env = {**os.environ, "DATABASE_URL": dsn.replace("postgresql://", "postgresql+asyncpg://", 1)}
+    env = _alembic_env(dsn)
     result = subprocess.run(
         [sys.executable, "-m", "alembic", "upgrade", "head"],
         cwd=ROOT, env=env, capture_output=True, text=True, timeout=120,
@@ -222,7 +232,7 @@ async def test_a_second_upgrade_waits_for_the_migration_lock():
         holder = await asyncpg.connect(dsn)
         try:
             await holder.execute("SELECT pg_advisory_lock($1)", lock_id)
-            env = {**os.environ, "DATABASE_URL": dsn.replace("postgresql://", "postgresql+asyncpg://", 1)}
+            env = _alembic_env(dsn)
             with pytest.raises(subprocess.TimeoutExpired):
                 subprocess.run(
                     [sys.executable, "-m", "alembic", "upgrade", "head"],

@@ -147,6 +147,12 @@ class EventStoreConnection:
         skipped with an error in the log (the SQLite store is for development;
         production refuses it) rather than refusing to start.
         """
+        # Only the first open pays the duplicate scan; it reads the whole table.
+        if conn.execute(
+            "SELECT 1 FROM sqlite_master "
+            "WHERE type = 'index' AND name = 'uq_events_aggregate_version'"
+        ).fetchone():
+            return
         dupes = conn.execute(
             "SELECT aggregate_id, aggregate_type, version, count(*) AS n FROM events "
             "WHERE version > 0 GROUP BY aggregate_id, aggregate_type, version "

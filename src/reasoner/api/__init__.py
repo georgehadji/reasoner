@@ -106,9 +106,13 @@ async def _check_storage_config(uvicorn_workers: int) -> None:
     if settings.DATABASE_URL:
         from reasoner.infrastructure.persistence.pg_pool import check_connection_budget
 
+        # Outside production the verdict only logs, so a stopped dev database must
+        # not hold every reload for long.
+        budget_timeout = 10.0 if settings.ENVIRONMENT == "production" else 2.0
         try:
             budget_problem = await asyncio.wait_for(
-                check_connection_budget(settings.DATABASE_URL, uvicorn_workers), timeout=10.0
+                check_connection_budget(settings.DATABASE_URL, uvicorn_workers),
+                timeout=budget_timeout,
             )
         except Exception as budget_exc:
             # An unreachable database is reported by the health probe; it is not a

@@ -32,6 +32,7 @@ from reasoner.application.flows.base import PhaseStep
 from reasoner.core.events.domain_events import EventType, make_event
 from reasoner.core.exceptions import (
     ErrorCode,
+    EventVersionConflictError,
     classify_error,
     error_code_for_exception,
     is_retryable,
@@ -95,13 +96,30 @@ class RunStream:
         await self.emit(payload)
 
     async def persist(self, event_type: EventType, **fields: Any) -> None:
-        stored = await _persist_event(
-            make_event(event_type, aggregate_id=self.run_id, version=self.event_version, **fields)
-        )
-        # Commit-then-advance: a lost event must not leave a hole in the stored
-        # sequence, which PipelineAggregate.apply refuses to replay.
-        if stored:
-            self.event_version += 1
+        for attempt in (1, 2):
+            try:
+                stored = await _persist_event(
+                    make_event(
+                        event_type, aggregate_id=self.run_id, version=self.event_version, **fields
+                    )
+                )
+            except EventVersionConflictError:
+                if attempt == 2:
+                    logger.warning(
+                        "Event %s for run %s not stored: version %d is taken again",
+                        event_type.value, self.run_id, self.event_version,
+                    )
+                    return
+                # The version is taken: a save that timed out after it committed, or
+                # a second writer on this run. Without renumbering, every later event
+                # would hit the same version and be lost (audit 8 Phase 3 review).
+                await self.continue_history()
+                continue
+            # Commit-then-advance: a lost event must not leave a hole in the stored
+            # sequence, which PipelineAggregate.apply refuses to replay.
+            if stored:
+                self.event_version += 1
+            return
 
     # ── run-level frames ─────────────────────────────────────────────
 

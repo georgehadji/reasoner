@@ -30,17 +30,23 @@ _health_postgres_pool = None
 _PROBE_TIMEOUT_S = 2.0
 
 
-async def close_health_pool() -> None:
+async def close_health_pool(pool: Any = None) -> None:
     """Close the private probe pool and forget it. Never raises.
 
     Dropping a pool without closing it kept its connections open until the worker
     exited: every failed probe leaked one, against a connection budget that counts
     on the pool being closed (audit 8 WS5-7).
+
+    A failed probe passes the pool it used. If the global no longer holds that pool,
+    another probe already closed it and may have opened a new one in use now, which
+    is left alone. Shutdown passes nothing and closes the current pool.
     """
     global _health_postgres_pool  # noqa: PLW0603
-    pool, _health_postgres_pool = _health_postgres_pool, None
     if pool is None:
+        pool = _health_postgres_pool
+    if pool is None or pool is not _health_postgres_pool:
         return
+    _health_postgres_pool = None
     try:
         await asyncio.wait_for(pool.close(), timeout=_PROBE_TIMEOUT_S)
     except Exception:
@@ -54,6 +60,7 @@ async def _probe_postgres(database_url: str | None, is_admin: bool) -> dict[str,
     if not database_url:
         return {"status": "ok", "reason": "not configured"}
     global _health_postgres_pool  # noqa: PLW0603
+    pool = None
     try:
         if _health_postgres_pool is None:
             import asyncpg
@@ -68,9 +75,8 @@ async def _probe_postgres(database_url: str | None, is_admin: bool) -> dict[str,
                 _health_postgres_pool = created
             else:
                 await created.close()
-        await asyncio.wait_for(
-            _health_postgres_pool.fetchval("SELECT 1"), timeout=_PROBE_TIMEOUT_S
-        )
+        pool = _health_postgres_pool
+        await asyncio.wait_for(pool.fetchval("SELECT 1"), timeout=_PROBE_TIMEOUT_S)
         # Deliberately NO reasoner_postgres_pool_* gauges from this pool: it is a
         # private probe pool (min 1, max 2), not a serving pool. The app's real
         # pool is the shared one in infrastructure/persistence/pg_pool.py
@@ -78,7 +84,8 @@ async def _probe_postgres(database_url: str | None, is_admin: bool) -> dict[str,
         # PostgresPoolLow/PostgresPoolExhaustion on a number unrelated to load.
         return {"status": "ok"}
     except Exception as e:
-        await close_health_pool()
+        if pool is not None:
+            await close_health_pool(pool)
         logger.warning("health check postgres failed: %s", e)
         return _failed("postgres", "error", e, is_admin)
 

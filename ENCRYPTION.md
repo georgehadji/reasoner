@@ -92,7 +92,7 @@ Security relies on the protection of `ENCRYPTION_KEY` and `BLIND_INDEX_KEY`.
 ## 4. Security Verification
 - **Network:** Inter-container traffic can be inspected via `tcpdump` inside the Docker network to confirm TLS encapsulation.
 - **Database:** Querying the database directly via `psql` or `sqlite3` will show base64-encoded ciphertexts (`gAAAAA...` for v1, `v2:...`/`v2z:...` for v2) for all protected fields.
-- **SQLite stores are development-only.** `EVENT_STORE_BACKEND=sqlite` (the event store and the pipeline ownership table that shares its file) keeps data in a local file with no database-level encryption, access control or replication, and each worker or replica sees its own copy. The app refuses to start in `ENVIRONMENT=production` with it; production uses Postgres (`EVENT_STORE_BACKEND=postgres` with `DATABASE_URL`). Moving an existing deployment: `alembic upgrade head`, then `python scripts/copy_pipeline_owners_to_postgres.py` to carry the ownership rows across.
+- **SQLite stores are development-only.** `EVENT_STORE_BACKEND=sqlite` (the event store and the pipeline ownership table that shares its file) keeps data in a local file with no database-level encryption, access control or replication, and each worker or replica sees its own copy. The app refuses to start in `ENVIRONMENT=production` with it; production uses Postgres (`EVENT_STORE_BACKEND=postgres` with `DATABASE_URL`). Moving an existing deployment: `alembic upgrade head` copies the ownership rows from the SQLite file at `EVENT_STORE_DB_PATH` into Postgres (revision `20261201_001200`).
 
 ## 5. Architecture
 

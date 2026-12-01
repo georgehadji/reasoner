@@ -92,6 +92,40 @@ def test_existing_duplicates_skip_the_index_and_do_not_stop_boot(tmp_path, caplo
     assert any("duplicate" in r.getMessage().lower() for r in caplog.records)
 
 
+
+def test_an_existing_index_skips_the_duplicate_scan(tmp_path):
+    from reasoner.infrastructure.persistence.event_store_connection import EventStoreConnection
+
+    conn = EventStoreConnection(tmp_path / "e.db")
+    conn.init_db()
+    raw = conn._get_connection()
+    statements: list[str] = []
+    raw.set_trace_callback(statements.append)
+    conn._ensure_version_unique_index(raw)
+    raw.set_trace_callback(None)
+    conn.close()
+
+    assert not any("GROUP BY" in sql for sql in statements)
+
+
+def test_ownership_rows_are_read_from_sqlite_without_writing(tmp_path):
+    import sqlite3
+
+    from reasoner.infrastructure.persistence.pipeline_ownership_repo import read_sqlite_owners
+
+    db = tmp_path / "events.db"
+    assert read_sqlite_owners(db) == []  # no file
+    sqlite3.connect(db).close()
+    assert read_sqlite_owners(db) == []  # no table
+    raw = sqlite3.connect(db)
+    raw.execute("CREATE TABLE pipeline_owners (pipeline_id TEXT, user_id TEXT, run_id TEXT)")
+    raw.execute("INSERT INTO pipeline_owners VALUES ('p1', 'u1', 'r1'), ('p2', NULL, 'r2')")
+    raw.commit()
+    raw.close()
+
+    assert sorted(read_sqlite_owners(db)) == [("p1", "u1", "r1"), ("p2", None, "r2")]
+
+
 # ── WS6-4: ownership contract, SQLite repo (the Postgres repo runs it live) ───────
 
 
@@ -271,6 +305,22 @@ async def test_two_probes_racing_to_create_keep_one_pool(monkeypatch):
     assert [p.closed for p in created].count(True) == 1
     assert health_service._health_postgres_pool in created
     await health_service.close_health_pool()
+
+
+@pytest.mark.asyncio
+async def test_a_late_failure_does_not_close_a_newer_probes_pool(monkeypatch):
+    from reasoner.application.services import health_service
+
+    old, new = _Pool(), _Pool()
+    # Another probe already closed `old` and opened `new`, which it is using now.
+    monkeypatch.setattr(health_service, "_health_postgres_pool", new)
+
+    await health_service.close_health_pool(old)
+
+    assert new.closed is False
+    assert health_service._health_postgres_pool is new
+    await health_service.close_health_pool()
+    assert new.closed is True
 
 
 @pytest.mark.parametrize(

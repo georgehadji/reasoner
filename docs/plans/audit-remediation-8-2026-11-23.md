@@ -303,8 +303,9 @@ Live tests use the `reasoner-pg-test` container on port 55499.
 - WS6-4: `PostgresPipelineOwnershipRepository` lives in `pipeline_ownership_repo.py`, not a new file:
   a new module importing the application port would have been a 47th `.importlinter` exception and
   contract 1 only falls. Chosen when `EVENT_STORE_BACKEND=postgres` and `DATABASE_URL` are set; table
-  from revision `…001200` and also in the boot DDL. `scripts/copy_pipeline_owners_to_postgres.py`
-  carries SQLite rows across (re-runnable). The port contract runs against both repos; erase leaves
+  from revision `…001200` and also in the boot DDL. The revision also copies
+  the SQLite file's rows, once, before the workers start (review fix; a manual script left a
+  window in which old runs read as unowned and could be claimed). The port contract runs against both repos; erase leaves
   no event and no owner row.
 - WS6-5: CONFIRMED. The event was stored under `conversation_id or billing_subject`, so with no
   conversation id it sat under the user id. `PipelineState.run_id` (cost group) is now set by the
