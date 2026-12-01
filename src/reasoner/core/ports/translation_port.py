@@ -16,6 +16,9 @@ class TranslationResult:
     # had been translated.
     degraded: bool = False
     degraded_reason: str = ""
+    # What the call cost, for the caller to add to its run total. The LLM
+    # fallback bills through the router, which has no run state (WS3-2).
+    cost_usd: float = 0.0
 
 
 @runtime_checkable

@@ -204,15 +204,13 @@ async def _main(args: argparse.Namespace) -> None:
 
 
     try:
-        # Determine initial_state for the pipeline
+        # A resumed run starts from a fresh state with the saved problem. Every
+        # phase runs again, and seeding the saved state made each one append to
+        # the old output: 4 candidates became 8 (audit 8, WS2-5). Skipping the
+        # completed phases is not possible here: phase_durations, the record of
+        # what completed, is written only by the WorkflowRunner, which the CLI
+        # runs with WORKFLOW_RUNNER_ENABLED off.
         initial_state = None
-        if args.resume:
-            try:
-                from reasoner.models import load as load_state
-                initial_state = load_state(args.resume)
-            except Exception as exc:
-                print(f"[ERROR] Failed to load initial state for pipeline: {exc}")
-                sys.exit(1)
 
         print(f"\n{'='*60}")
         print("  Reasoner v2.0 — Reasoner")

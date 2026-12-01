@@ -28,6 +28,7 @@ from reasoner.core.constants import (
 )
 from reasoner.core.constants_limits import get_token_budget
 from reasoner.core.degrade import degraded
+from reasoner.core.exceptions import PhaseError
 from reasoner.core.ports.decision_port import get_decision_port, jev_mode
 from reasoner.domain.core_types import CriticDimensionScore
 from reasoner.domain.pipeline_state import PipelineState
@@ -161,7 +162,7 @@ def check_convergence(rounds: list[AdversarialRound]) -> tuple[bool, str]:
         if scores and max(scores) - min(scores) < MIN_SCORE_DELTA:
             return True, "score_converged"
 
-        top_flaws = [r.flaws_identified[0]["flaw"] for r in real[-STALEMATE_FLAW_REPEAT:]
+        top_flaws = [str(r.flaws_identified[0]["flaw"]) for r in real[-STALEMATE_FLAW_REPEAT:]
                      if r.flaws_identified and r.flaws_identified[0].get("flaw")]
         if len(top_flaws) == STALEMATE_FLAW_REPEAT and len(set(top_flaws)) == 1:
             return True, "stalemate_detected"
@@ -431,13 +432,18 @@ async def _llm_critic_round(state: PipelineState, services: WorkflowServices,
         answer=answer,
         critic_model=critic_model,
         critic_score=_parse_critic_dimensions(scores),
-        flaws_identified=data.get("flaws_identified", []),
+        # Dicts only: check_convergence indexes flaws_identified[0]["flaw"] (WS2-4).
+        flaws_identified=_as_dict_list(data.get("flaws_identified")),
         verdict=coerce_verdict(data.get("verdict")) or "REVISE",
     )
 
 
 async def run_synthesis_phase(state: PipelineState, services: WorkflowServices) -> None:
     """Produce the final synthesis from the debate trail, in the shared contract."""
+    if not getattr(state, "adversarial_rounds", None):
+        # Nothing to synthesize: paying for a synthesis of the bare problem and
+        # recording it as a debate result is the WS2-1 failure (audit 8).
+        raise PhaseError("No debate round finished", phase=4, phase_name="Synthesis")
     services.log("IC", "Synthesizing debate trail", state)
 
     result = await services.call_llm(
