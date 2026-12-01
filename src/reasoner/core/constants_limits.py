@@ -803,7 +803,7 @@ RATE_LIMITER_FAILURES_BEFORE_COOLDOWN: int = 5
 # Routes that must still answer when the rate limiter is unavailable and set to fail
 # closed: a user whose limiter is down must be able to cancel a run that is spending
 # their money, and a health probe that is denied reports the whole service down.
-RATE_LIMIT_FAIL_OPEN_PATHS: tuple[str, ...] = ("/api/stop", "/api/health")
+RATE_LIMIT_FAIL_OPEN_PATHS: tuple[str, ...] = ("/api/stop", "/api/health", "/api/ready")
 # How long a caller waits for a free Valkey connection before the call fails. A pool
 # at its limit used to raise at once, which the rate limiter read as an outage.
 VALKEY_POOL_WAIT_SECONDS: float = 1.0

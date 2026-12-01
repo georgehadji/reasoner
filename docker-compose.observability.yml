@@ -10,6 +10,10 @@
 # The endpoint is IP-restricted by METRICS_ALLOWED_IPS (see settings.py);
 # Prometheus runs on the docker network so its IP must be allowed.
 # Default: add "172.16.0.0/12" to METRICS_ALLOWED_IPS in production.
+#
+# Both UIs bind to 127.0.0.1: neither has authentication, and a 0.0.0.0
+# publish put the alert silencing API on the internet (audit 8 WS8-11).
+# Reach them over an SSH tunnel: ssh -L 9090:127.0.0.1:9090 <host>
 
 services:
   prometheus:
@@ -22,7 +26,7 @@ services:
       - "--web.console.templates=/usr/share/prometheus/consoles"
       - "--web.enable-lifecycle"
     ports:
-      - "9090:9090"
+      - "127.0.0.1:9090:9090"
     volumes:
       - ./docs/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./docs/monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
@@ -52,7 +56,7 @@ services:
       - "--storage.path=/alertmanager"
       - "--web.external-url=http://localhost:9093"
     ports:
-      - "9093:9093"
+      - "127.0.0.1:9093:9093"
     volumes:
       - ./docs/monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
       - ./secrets:/etc/alertmanager/secrets:ro

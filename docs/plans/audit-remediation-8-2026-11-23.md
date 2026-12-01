@@ -499,6 +499,38 @@ Not checked by the audit and still open after this phase: a full five-service `c
 a live Caddy certificate, drain under a live run. Do the first and the third here if Docker
 is available, and record the result in the PR body.
 
+**Phase 7a outcome (2026-12-01, branch `audit8-phase7a-ops`).**
+
+- **WS8-3**: PR #200 is cherry-picked as `e3a36c0b` and finished on top of it.
+  - Done in this phase: the boot-variable table, a smoke test on `/api/ready` with `jq -e '.status == "healthy"'`, Backups and Rollback sections, the `stop_grace_period` text, an iptables step that inserts above the REJECT rule (computed, not position 6), a Linux-only note, and a gitignored `docker-compose.override.yml` instead of `mv`.
+  - `scripts/caddy_smoke.sh` runs `caddy validate`, fails on any 30x in `caddy adapt`, then sends HTTPS requests through a local Caddy with a stub upstream. It passes on the current `Caddyfile.prod` and fails on the old redirect file.
+  - The script runs in a new `caddy` job in `test.yml` and in `ci-local.sh deploy`.
+- **WS5-1 (D8)**: one memory budget, `UVICORN_WORKERS x MEMORY_LIMIT_MB + 160 MiB <= container limit`: base 3 x 288 + 160 = 1024 MiB, Oracle 3 x 960 + 160 = 3040 MiB. `docker-entrypoint.sh` refuses to start when the cgroup limit cannot hold it (drill: `MEMORY_LIMIT_MB=1024` refused with the arithmetic). Compose no longer pins the worker count. Measured idle: about 135 MB RSS per worker, 36 MB arbiter, 352 MiB for the container at 3 workers. The peak during a run was not measured (billed). The memory alerts use 224/288. `.env.example` leaves the three variables commented out: a value in `.env` overrides every compose default, and a copied `.env.example` held the Oracle deploy at 288 MB per worker (found in review).
+- **WS5-3**: multiprocess `prometheus_client` with `PROMETHEUS_MULTIPROC_DIR` on a tmpfs cleared by the entrypoint, a `MultiProcessCollector` registry per scrape, `gunicorn.conf.py` `child_exit` calling `mark_process_dead`, and a mode on all ten Gauges. Drill: one scrape returned the counters summed over the 3 workers and `liveall` gauges per pid.
+- **WS5-4/WS8-6**: `stop_grace_period: 11m` (drill: `StopTimeout` 660; an idle `stop` took 1 s, all three workers logged a clean shutdown).
+- **WS8-4**: `/api/ready` returns 503 only when a dependency probe reports an error; the Dockerfile healthcheck and both runbooks use it. `/api/health` is unchanged.
+- **WS8-5**: `production_settings_problems()` / `validate_production_settings()` collect every problem and raise once. Beyond the old checks they now cover `NEURO_INTERNAL_KEY`, the Langfuse pair, `ENCRYPTION_KEY`, `BLIND_INDEX_KEY` and memory-mode limiter/breaker with more than one worker; the separate Langfuse raise in `api/__init__` is gone. Alembic refuses the localhost default in production.
+- **WS6-6**: Valkey runs with AOF (`everysec`), `maxmemory 192mb`, `noeviction`, container limit 512M (drill: a key survived a Valkey restart; `CONFIG GET` confirmed both settings). Plan mismatch: the monthly spend counters cannot be rebuilt after a loss. `PostgresQuotaRepository.log_query` has no caller, so `query_log` is empty. DEPLOY.md says so instead of describing a rebuild.
+- **WS5-7**: Postgres `max_connections` comes from `POSTGRES_MAX_CONNECTIONS` (default 100); a test checks it covers workers x pool with headroom.
+- **WS8-11**: Prometheus and Alertmanager publish on `127.0.0.1` only.
+- **WS8-12**: `configure_logging(settings.LOG_LEVEL, json_output=settings.LOG_JSON)` runs in the app factory. Under gunicorn the root logger was unconfigured and INFO lines were lost. The diagnostic commands use Python against `/app/history/errors.db` and read `/api/metrics` from inside the container.
+- **WS8-9/WS6-12/WS11-15**: DEPLOY.md has service tables for every compose service, plus Prometheus and Alertmanager; Valkey not Redis; the full backup set; image tags before `up`; the expand-only rule; rollback by restore.
+- **Five-service drill** (`-p reasoner7a`, dummy secrets, no repo bind mounts). The stack did not boot from main, and six defects were fixed before it did:
+  1. CRLF line endings in files rewritten on Windows. The image's entrypoint failed with `no such file or directory`. The working copy is LF again; git had normalised the committed content all along.
+  2. postgres and valkey raced cert-generator on a fresh `internal_certs` volume. They now `depends_on` it completing.
+  3. `frontend.key` was root-owned 0600, but `https-server.js` reads it as `node` (uid 1000). The compose comment said the key was never read. cert-generator now chowns it.
+  4. Docker sets `HOSTNAME` to the container id. Next standalone bound the container IP while the TLS wrapper proxied to localhost, so every request returned 502. `https-server.js` pins both to 127.0.0.1.
+  5. Compose never passed `CSRF_SECRET` or `NEURO_INTERNAL_KEY` to the frontend, so every page returned 500. Both now come from the same `.env` as the backend's.
+  6. The backend's `rediss://` URL had neither the internal CA nor a client certificate (Valkey checks one by default). Every TLS handshake failed, and with `RATE_LIMITER_MODE=redis` the lifespan refused to start. The URL now carries `ssl_ca_certs`, `ssl_certfile` and `ssl_keyfile`.
+  - Found in the drill, introduced in this phase: after a container *restart* Docker remounted the metrics tmpfs root 0755. Every worker died writing its first metric file; the error was swallowed and then surfaced as `DuplicateTimeseries`. The tmpfs now mounts with `uid=10001,gid=10001,mode=0700`. Drill: a restart came back healthy.
+  - End state: all five services healthy, `/` through Caddy 200, `/api/ready` `healthy` with postgres and valkey `ok`. `tests/test_deploy_runtime.py::test_compose_wiring_found_by_the_drill` pins the fixes.
+- Counts: ruff 2025, silent-failure 89, bandit pass, mypy 382 (CI sets 423), contract 1 35, contract 2 50; all unchanged.
+- Full non-live lane: 6746 passed, 7 failed, 1 collection error. None of the failures are in this phase's code:
+  - The four MCP and `feedback.db` failures are the pre-existing ones from Phase 6.
+  - `test_old_env_var_still_enables_anonymous_runs` ×3 spawns `python -c "from reasoner..."` with no `PYTHONPATH`, so it needs `reasoner` installed. This interpreter no longer has it; with `PYTHONPATH=src` all three pass.
+  - One run of the python gate hung after an xdist worker crashed (`gw11 node down`). A rerun with `-n 8 --timeout=300` did not reproduce it.
+- Not done: drain under a live run (billed, not approved); a live Caddy certificate. The map skills are updated by hand, but `check_skill_maps.py --update` was not run, because nine maps carry older drift unrelated to this phase.
+
 ---
 
 ## Phase 7b — Image build and supply chain
