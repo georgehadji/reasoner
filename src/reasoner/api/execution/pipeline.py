@@ -211,6 +211,7 @@ def _build_run(
     )
 
     state, method = _seed_state(req, preflight, initial_state, user_id, user_tier)
+    state.run_id = run_id
 
     emitter = EventEmissionService(get_event_bus(), aggregate_id=run_id)
     set_event_emitter(emitter)

@@ -30,6 +30,26 @@ _health_postgres_pool = None
 _PROBE_TIMEOUT_S = 2.0
 
 
+async def close_health_pool() -> None:
+    """Close the private probe pool and forget it. Never raises.
+
+    Dropping a pool without closing it kept its connections open until the worker
+    exited: every failed probe leaked one, against a connection budget that counts
+    on the pool being closed (audit 8 WS5-7).
+    """
+    global _health_postgres_pool  # noqa: PLW0603
+    pool, _health_postgres_pool = _health_postgres_pool, None
+    if pool is None:
+        return
+    try:
+        await asyncio.wait_for(pool.close(), timeout=_PROBE_TIMEOUT_S)
+    except Exception:
+        try:
+            pool.terminate()
+        except Exception:
+            logger.debug("health probe pool terminate failed", exc_info=True)
+
+
 async def _probe_postgres(database_url: str | None, is_admin: bool) -> dict[str, Any]:
     if not database_url:
         return {"status": "ok", "reason": "not configured"}
@@ -39,10 +59,15 @@ async def _probe_postgres(database_url: str | None, is_admin: bool) -> dict[str,
             import asyncpg
 
             dsn = database_url.replace("+asyncpg", "")
-            _health_postgres_pool = await asyncio.wait_for(
+            created = await asyncio.wait_for(
                 asyncpg.create_pool(dsn, min_size=1, max_size=2),
                 timeout=_PROBE_TIMEOUT_S,
             )
+            # Two probes can both find no pool and both create one; keep the first.
+            if _health_postgres_pool is None:
+                _health_postgres_pool = created
+            else:
+                await created.close()
         await asyncio.wait_for(
             _health_postgres_pool.fetchval("SELECT 1"), timeout=_PROBE_TIMEOUT_S
         )
@@ -53,7 +78,7 @@ async def _probe_postgres(database_url: str | None, is_admin: bool) -> dict[str,
         # PostgresPoolLow/PostgresPoolExhaustion on a number unrelated to load.
         return {"status": "ok"}
     except Exception as e:
-        _health_postgres_pool = None
+        await close_health_pool()
         logger.warning("health check postgres failed: %s", e)
         return _failed("postgres", "error", e, is_admin)
 

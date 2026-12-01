@@ -19,6 +19,8 @@ from collections.abc import Sequence
 
 from alembic import op
 
+from reasoner.infrastructure.persistence.migration_helpers import build_index_concurrently
+
 # revision identifiers, used by Alembic.
 revision: str = "20261110_000400"
 down_revision: str | None = "20261029_000300"
@@ -48,12 +50,14 @@ def upgrade() -> None:
                 END IF;
             END $$;
         """)
-    with op.get_context().autocommit_block():
-        for column in _COLUMNS:
-            op.execute(
-                f"CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS uq_subscriptions_{column} "
-                f"ON subscriptions({column}) WHERE {column} IS NOT NULL;"
-            )
+    # The helper replaces an INVALID index left by an earlier failed build and checks
+    # the result, so a re-run is safe (audit 8 WS6-8).
+    for column in _COLUMNS:
+        build_index_concurrently(
+            f"uq_subscriptions_{column}",
+            f"CREATE UNIQUE INDEX CONCURRENTLY uq_subscriptions_{column} "
+            f"ON subscriptions({column}) WHERE {column} IS NOT NULL;",
+        )
 
 
 def downgrade() -> None:

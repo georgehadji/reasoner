@@ -22,6 +22,7 @@ folders:
 | `ci-local.sh` | Local mirror of the GitHub Actions gates. Run before pushing. |
 | `check_no_registry_bypass.py` | CI guard: `application/`, `domain/`, `core/` must not import `infrastructure.llm.registry` directly. |
 | `count_importlinter_exceptions.py` | Semantic counter for `.importlinter` `ignore_imports` — the exception ratchet. |
+| `copy_pipeline_owners_to_postgres.py` | One-time, re-runnable copy of SQLite `pipeline_owners` rows into Postgres (`ON CONFLICT DO NOTHING`) when `EVENT_STORE_BACKEND` moves from sqlite to postgres. |
 | `ruff_ratchet.py` | Ratchet for `ruff check src/` violation count. |
 | `backfill_stripe_customer_metadata.py` | One-off: writes `reasoner_user_id` onto Stripe customers named by `subscriptions` rows. Dry run unless `--apply`; never overwrites a different owner. |
 | `mypy_ratchet.py` | Ratchet for `mypy src/reasoner` violation count. |
@@ -82,7 +83,11 @@ folders:
 | `alembic/versions/20261021_000150_merge_heads.py` | Joins `…000001` (billing) and `…000100` (storage), which both revised `…000000`. No schema change. |
 | `alembic/versions/20261021_000200_webhook_lease.py` | `processed_webhooks.status` / `claimed_at`: the webhook claim is a lease a crashed worker's retry can take after `WEBHOOK_LEASE_SECONDS`. Creates the table when absent (it was made only by the receiver at first use). |
 | `alembic/versions/20261029_000300_api_key_run_scope.py` | Audit 5 SEC-19, Q1 step 1: backfills the `run` scope onto every existing API key and adds `api_keys.last_run_at`. Step 2, 30 days after deploy, removes `run` from keys with neither `write` nor a recorded run. |
-| `alembic/versions/20261114_000800_credit_ledger_reserve_index.py` | Partial index `idx_credit_ledger_reserve_created ON credit_ledger (created_at) WHERE reference_id LIKE '%:reserve'` for the orphaned-reservation sweep. The colon is escaped (`\:`) because `op.execute` reads `:reserve` as a bind parameter. Current head. |
+| `alembic/versions/20261114_000800_credit_ledger_reserve_index.py` | Partial index `idx_credit_ledger_reserve_created ON credit_ledger (created_at) WHERE reference_id LIKE '%:reserve'` for the orphaned-reservation sweep. The colon is escaped (`\:`) because `op.execute` reads `:reserve` as a bind parameter. |
+| `alembic/versions/20261201_000900_events_version_unique.py` | Audit 8 WS1-2: partial unique index `uq_events_aggregate_version ON events(aggregate_id, aggregate_type, version) WHERE version > 0`. Stops and names duplicates instead of deleting; plain (not CONCURRENTLY) because Postgres cannot build one concurrently on a partitioned table. |
+| `alembic/versions/20261201_001000_drop_events_search_index.py` | Drops `idx_events_search` (nothing read it; every insert rewrote it). Plain `DROP INDEX`: `DROP INDEX CONCURRENTLY` is refused on a partitioned index. |
+| `alembic/versions/20261201_001100_recheck_subscription_indexes.py` | Rebuilds `uq_subscriptions_*` through `build_index_concurrently` on a database where 000400 left an INVALID index. |
+| `alembic/versions/20261201_001200_pipeline_owners.py` | `pipeline_owners` table for `PostgresPipelineOwnershipRepository` (audit 8 WS6-4). Current head. |
 
 ## sdk/ — published TypeScript client
 

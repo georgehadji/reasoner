@@ -108,6 +108,10 @@ class CostTrackingState:
     subscription_tier: str = ""
     # Which ceiling stopped the run: "" | "per_run" | "monthly".
     spend_cap_hit: str = ""
+    # The run these costs belong to. Events about the run are stored under it, so
+    # an erase that finds the run's owner finds them too; the billing subject is a
+    # user id and never identifies an event row.
+    run_id: str = ""
 
 
 @dataclass
@@ -621,6 +625,7 @@ class PipelineState:
     billing_subject = PipelineField("cost_state")
     subscription_tier = PipelineField("cost_state")
     spend_cap_hit = PipelineField("cost_state")
+    run_id = PipelineField("cost_state")
     conversation_history = PipelineField("conversation_state")
     conversation_id = PipelineField("conversation_state")
     turn_number = PipelineField("conversation_state")
