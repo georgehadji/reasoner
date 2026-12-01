@@ -76,8 +76,15 @@ class PipelineService:
         from reasoner.domain.models import ClaimLabel
 
         summary = state.to_summary()
+        problem = summary["problem"]
+        if summary["attachments"]:
+            # ReasonerPipeline.run appended the rendered files to the problem for
+            # the other phases. Here they are sent once, in the list below: the
+            # consumer wraps this whole dict, which would turn the block's own
+            # markers into "[delimiter removed]" noise (WS12-3).
+            problem = problem.split(ATTACHMENT_BLOCK_START, 1)[0]
         context: dict[str, Any] = {
-            "problem": summary["problem"],
+            "problem": problem,
             "task_type": summary["task_type"],
             "language": summary["language"],
             "reflexion_memory": summary["reflexion_memory"],
@@ -101,7 +108,7 @@ class PipelineService:
             ]
 
         if compression == "aggressive":
-            context["problem"] = summary["problem"][:TRUNCATION.PROBLEM]
+            context["problem"] = problem[:TRUNCATION.PROBLEM]
             if phase in ("perspective", "constructive", "destructive", "systemic", "minimalist"):
                 context["decomposition_summary"] = _get_decomposition_summary(summary)
             elif phase in ("scoring", "critique"):
@@ -274,6 +281,7 @@ from reasoner.domain.core_types import (
     CriticScore,
     CritiqueScore,
     Decomposition,
+    EvidenceBundle,
     FinalSolution,
     GenerationCandidate,
     MetaCognitiveAudit,
@@ -286,6 +294,13 @@ from reasoner.domain.core_types import (
     VerificationResult,
 )
 from reasoner.domain.models import ClaimLabel, PerspectiveRegistry, TaskType
+
+# Where ReasonerPipeline.run appends the rendered attachments to the problem.
+ATTACHMENT_BLOCK_START = "\n\n=== ATTACHED FILES"
+
+
+def _dict(value: Any) -> dict:
+    return value if isinstance(value, dict) else {}
 
 
 class PipelineSerializationService:
@@ -659,7 +674,7 @@ class PipelineSerializationService:
             fs = core['final_solution']
             # If it's already a FinalSolution object (unlikely here but for safety)
             if hasattr(fs, '__dataclass_fields__'):
-                data['final_solution'] = fs
+                pass  # already a FinalSolution; the old branch wrote it to the wrong dict
             else:
                 # Ensure it's a dict
                 fs_dict = fs if isinstance(fs, dict) else {}
@@ -694,7 +709,18 @@ class PipelineSerializationService:
                     meta_audit=meta_audit_obj,
                     sources=fs_dict.get('sources', []),
                     generator_attribution=fs_dict.get('generator_attribution', {}),
-                    critic_weighting=fs_dict.get('critic_weighting', {})
+                    critic_weighting=fs_dict.get('critic_weighting', {}),
+                    # Dropped before, so a saved high-stakes "refer" answer came
+                    # back with no reliability, scope or evidence (WS2-6).
+                    layout_hints=_dict(fs_dict.get('layout_hints')),
+                    verification_audit=_dict(fs_dict.get('verification_audit')),
+                    evidence={
+                        str(k): EvidenceBundle.from_dict(v)
+                        for k, v in _dict(fs_dict.get('evidence')).items()
+                        if isinstance(v, dict)
+                    },
+                    scope=_dict(fs_dict.get('scope')),
+                    reliability=_dict(fs_dict.get('reliability')),
                 )
 
         # Reconstruct generation_candidates

@@ -8,7 +8,6 @@ from typing import Any
 
 import reasoner.phases as phases
 from reasoner.application.flows.base import WorkflowServices, require_survivors
-from reasoner.application.flows.iterative_critique_phases import _safe_float
 from reasoner.domain.core_types import (
     CriticDimensionScore,
     CriticScore,
@@ -18,9 +17,13 @@ from reasoner.domain.core_types import (
 )
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.models import ClaimLabel
-from reasoner.parsing import coerce_list, extract_json
+from reasoner.parsing import coerce_list, extract_json, safe_float
 
 logger = logging.getLogger(__name__)
+
+
+def _as_dict(value: Any) -> dict:
+    return value if isinstance(value, dict) else {}
 
 def _create_generation_candidate(data: dict[str, Any] | str | list[Any], generator_id: str, model_used: str) -> GenerationCandidate:
     """Factory to safely instantiate GenerationCandidate from potentially malformed LLM response data."""
@@ -38,13 +41,17 @@ def _create_generation_candidate(data: dict[str, Any] | str | list[Any], generat
     # 1. Handle potential wrapping in 'results' key
     if "results" in data and isinstance(data["results"], list) and len(data["results"]) > 0:
         data = data["results"][0]
+    if not isinstance(data, dict):
+        data = {}
 
+    # safe_float and coerce_list: "confidence": "high" or "key_claims": null
+    # discarded the whole paid generation (audit 8, WS2-7).
     return GenerationCandidate(
         generator_id=generator_id,
         model_used=model_used,
         solution=str(data.get("solution", "")),
-        confidence=float(data.get("confidence") or 0.0),
-        key_claims=list(data.get("key_claims", [])),
+        confidence=safe_float(data.get("confidence"), 0.0, 0.0, 1.0),
+        key_claims=[str(c) for c in coerce_list(data.get("key_claims"))],
         approach_summary=str(data.get("approach_summary", ""))
     )
 
@@ -118,11 +125,11 @@ async def run_jury_critique_phase(state: PipelineState, services: WorkflowServic
             if not isinstance(dims, dict):
                 continue
             candidate_scores[gen_id] = CriticDimensionScore(
-                factuality=float(dims.get('factuality') or 0),
-                reasoning=float(dims.get('reasoning') or 0),
-                completeness=float(dims.get('completeness') or 0),
-                helpfulness=float(dims.get('helpfulness') or 0),
-                confidence_vs_accuracy_penalty=float(dims.get('confidence_vs_accuracy_penalty') or 0.0)
+                factuality=safe_float(dims.get('factuality')),
+                reasoning=safe_float(dims.get('reasoning')),
+                completeness=safe_float(dims.get('completeness')),
+                helpfulness=safe_float(dims.get('helpfulness')),
+                confidence_vs_accuracy_penalty=safe_float(dims.get('confidence_vs_accuracy_penalty'))
             )
         # Built field by field: CriticScore(**data) raised on any key the model
         # added and on the critic_model it never sends, so every critic failed.
@@ -182,7 +189,7 @@ async def run_jury_verify_and_meta_eval_phase(state: PipelineState, services: Wo
                     source_generator=str(v.get("source_generator", "")),
                     verdict=verdict,
                     evidence=str(v.get("evidence", "")),
-                    confidence=float(v.get("confidence") or 0.0),
+                    confidence=safe_float(v.get("confidence"), 0.0, 0.0, 1.0),
                 ))
             except Exception as exc:
                 logger.warning("Skipping malformed VerificationResult entry: %s", exc)
@@ -191,9 +198,10 @@ async def run_jury_verify_and_meta_eval_phase(state: PipelineState, services: Wo
     def _parse_meta_evaluation(data: dict) -> MetaEvaluation:
         try:
             return MetaEvaluation(
-                critic_reliability=data.get("critic_reliability", {}),
-                bias_analysis=data.get("bias_analysis", {}),
-                agreement_rate=float(data.get("agreement_rate") or 0.0),
+                # A list here raised AttributeError in the ranking's .get().
+                critic_reliability=_as_dict(data.get("critic_reliability")),
+                bias_analysis=_as_dict(data.get("bias_analysis")),
+                agreement_rate=safe_float(data.get("agreement_rate"), 0.0, 0.0, 1.0),
                 most_reliable_critic=str(data.get("most_reliable_critic", "")),
                 least_reliable_critic=str(data.get("least_reliable_critic", "")),
                 meta_insight=str(data.get("meta_insight", "")),
@@ -217,7 +225,9 @@ async def run_jury_verify_and_meta_eval_phase(state: PipelineState, services: Wo
         state=state
     )
     v_data = extract_json(raw_v)
-    state.verification_results = _parse_verification_results(v_data.get("verifications", []))
+    state.verification_results = _parse_verification_results(
+        coerce_list(v_data.get("verifications"))
+    )
 
     # 2. Meta Evaluation
     raw_m, _ = await services.call_llm(
@@ -235,13 +245,20 @@ async def run_jury_weighted_ranking_phase(state: PipelineState, services: Workfl
     if state.meta_evaluation:
         reliability = state.meta_evaluation.critic_reliability or {}
 
-    generator_scores: dict[str, float] = {}
+    # A weighted mean, not a sum: summing ranked a generator scored by fewer
+    # critics below an equal one scored by more (audit 8, WS2-7).
+    weighted: dict[str, float] = {}
+    total_weight: dict[str, float] = {}
     for cs in state.critic_scores:
-        weight = _safe_float(reliability.get(cs.critic_id, 1.0))
+        weight = safe_float(reliability.get(cs.critic_id, 1.0), 1.0)
         for gen_id, dims in cs.candidate_scores.items():
-            score = (_safe_float(dims.factuality) + _safe_float(dims.reasoning)
-                   + _safe_float(dims.completeness) + _safe_float(dims.helpfulness))
-            generator_scores[gen_id] = generator_scores.get(gen_id, 0.0) + (score * weight)
+            score = (safe_float(dims.factuality) + safe_float(dims.reasoning)
+                     + safe_float(dims.completeness) + safe_float(dims.helpfulness))
+            weighted[gen_id] = weighted.get(gen_id, 0.0) + score * weight
+            total_weight[gen_id] = total_weight.get(gen_id, 0.0) + weight
+    generator_scores = {
+        gid: weighted[gid] / total_weight[gid] if total_weight[gid] else 0.0 for gid in weighted
+    }
 
     state.jury_weighted_ranking = sorted(
         generator_scores.keys(),

@@ -171,7 +171,8 @@ def finalize_solution(raw: str, state: PipelineState, services: WorkflowServices
 
     def _reconstruct_prose(data: dict) -> str:
         parts = []
-        insights = data.get("critical_insights", [])
+        # coerce_list: a bare string printed one bullet per character (WS2-8).
+        insights = coerce_list(data.get("critical_insights"))
         if insights:
             parts.append("Critical Insights:\n" + "\n".join(f"- {i}" for i in insights))
         # A step may be a plain string; a dict-only filter printed the heading
@@ -184,14 +185,17 @@ def finalize_solution(raw: str, state: PipelineState, services: WorkflowServices
         ]
         if steps:
             parts.append("Action Blueprint:\n" + "\n".join(steps))
-        oq = data.get("open_questions", [])
+        oq = coerce_list(data.get("open_questions"))
         if oq:
             parts.append("Open Questions:\n" + "\n".join(f"- {q}" for q in oq))
         return "\n\n".join(parts)
 
     core_solution = extract_solution_prose(raw)
     if not core_solution:
-        core_solution = json_data.get("core_solution", "")
+        # A dict or list here raised in the artifact scrub, and the run ended
+        # with no answer (WS2-8): only a string is an answer.
+        cs = json_data.get("core_solution")
+        core_solution = cs if isinstance(cs, str) else ""
     if not core_solution:
         core_solution = _reconstruct_prose(json_data)
     if not core_solution:
@@ -239,12 +243,15 @@ def finalize_solution(raw: str, state: PipelineState, services: WorkflowServices
         from reasoner.domain.stakes import Jurisdiction, StakesProfile
 
         profile = active_profile(state.problem)
+        # Never assigned before, so a high-stakes answer shipped with no scope
+        # and without the missing-facts questions below (WS2-2).
+        scope = scope_for(state.problem) if profile else {}
         policy = (
             HighStakesPolicy(
                 StakesProfile(
                     domain=profile.domain,
                     confidence=profile.confidence,
-                    jurisdiction=Jurisdiction(country=scope_for(state.problem)["jurisdiction"]),
+                    jurisdiction=Jurisdiction(country=scope["jurisdiction"]),
                 )
             )
             if profile

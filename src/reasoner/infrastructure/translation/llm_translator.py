@@ -45,7 +45,7 @@ class LLMTranslator:
             f"Translate the following text{from_clause} into {target_lang}:\n\n"
             f"{_wrap_external_content(text)}"
         )
-        translated, _ = await self._router.call(
+        translated, meta = await self._router.call(
             role="translation",
             system_prompt=harden_system_prompt(_SYSTEM),
             user_prompt=user_prompt,
@@ -54,7 +54,9 @@ class LLMTranslator:
         )
         for marker in _MARKERS:
             translated = translated.replace(marker, "")
+        cost = meta.get("cost_usd") if isinstance(meta, dict) else None
         return TranslationResult(
             text=translated.strip(),
             detected_source_language=source_lang or "unknown",
+            cost_usd=float(cost) if isinstance(cost, (int, float)) else 0.0,
         )

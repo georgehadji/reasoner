@@ -9,7 +9,11 @@ from reasoner.core.ports.translation_port import TranslationResult
 
 logger = logging.getLogger(__name__)
 
-_composite: CompositeTranslator | None = None
+# Only the DeepL client is process-wide. The LLM fallback is built per call from
+# the run's router: a cached one kept the first run's router, so every later run
+# translated with that run's models and western policy (audit 8, WS3-4).
+_UNSET = object()
+_deepl: Any = _UNSET
 
 
 class CompositeTranslator:
@@ -59,36 +63,26 @@ class CompositeTranslator:
 
 
 def get_composite_translator(router: Any | None = None) -> CompositeTranslator:
-    """Return (or lazily build) the process-wide CompositeTranslator.
-
-    Pass *router* on the first call to wire in the LLM fallback.  Subsequent
-    calls return the cached instance; *router* is ignored after initialisation.
-    """
-    global _composite
-    if _composite is None:
+    """A translator for one run: the shared DeepL client, then *router*'s LLM."""
+    global _deepl
+    if _deepl is _UNSET:
         from reasoner.infrastructure.translation.deepl_client import DeepLClient
-        from reasoner.infrastructure.translation.llm_translator import LLMTranslator
 
-        deepl: DeepLClient | None = None
         try:
-            deepl = DeepLClient()
-            if not deepl.api_key:
-                deepl = None
-        except Exception:
-            deepl = None
+            client = DeepLClient()
+            _deepl = client if client.api_key else None
+        except Exception as exc:
+            logger.warning("DeepL client unavailable, LLM fallback only: %s", exc)
+            _deepl = None
 
-        llm: LLMTranslator | None = None
-        if router is not None:
-            try:
-                llm = LLMTranslator(router)
-            except Exception:
-                pass
+    from reasoner.infrastructure.translation.llm_translator import LLMTranslator
 
-        _composite = CompositeTranslator(deepl=deepl, llm=llm)
-    return _composite
+    return CompositeTranslator(
+        deepl=_deepl, llm=LLMTranslator(router) if router is not None else None
+    )
 
 
 def reset_composite_translator() -> None:
-    """Reset the singleton (useful in tests)."""
-    global _composite
-    _composite = None
+    """Forget the DeepL client, so the next call reads its key again (tests)."""
+    global _deepl
+    _deepl = _UNSET

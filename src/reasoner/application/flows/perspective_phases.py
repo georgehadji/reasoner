@@ -32,7 +32,9 @@ from reasoner.models import (
 from reasoner.parsing import (
     _parse_critique_scores,
     _parse_review_hypotheses,
+    coerce_list,
     extract_json,
+    safe_float,
 )
 
 logger = logging.getLogger(__name__)
@@ -408,20 +410,31 @@ async def run_stress_test_phase(state: PipelineState, services: WorkflowServices
         # only meaningful to filter when the problem itself is actually English.
         filter_hallucinations = state.language == "English"
         allowed = {c.perspective.value for c in state.top_candidates}
-        state.stress_results = [
-            StressTestResult(
-                scenario=ScenarioType.coerce(st.get("scenario", "optimal")),
-                survival_rate=float(st.get("survival_rate") or 0.0),
-                failure_mode=st.get("failure_mode", ""),
-                recovery_path=st.get("recovery_path", ""),
-                perspective=persp,
-            )
-            for st in data.get("stress_tests", [])
-            if not (filter_hallucinations and any(
-                kw in st.get("failure_mode", "").lower() for kw in _HALLUCINATION_KEYWORDS
-            ))
-            and (persp := _stress_perspective(st, allowed)) is not None
-        ]
+        # Per entry: one malformed entry ("40%", null, a string) used to discard
+        # every scenario the call paid for (WS2-3).
+        results: list[StressTestResult] = []
+        for st in coerce_list(data.get("stress_tests")):
+            if not isinstance(st, dict):
+                continue
+            try:
+                failure_mode = str(st.get("failure_mode") or "")
+                if filter_hallucinations and any(
+                    kw in failure_mode.lower() for kw in _HALLUCINATION_KEYWORDS
+                ):
+                    continue
+                persp = _stress_perspective(st, allowed)
+                if persp is None:
+                    continue
+                results.append(StressTestResult(
+                    scenario=ScenarioType.coerce(st.get("scenario", "optimal")),
+                    survival_rate=safe_float(st.get("survival_rate"), 0.0, 0.0, 1.0),
+                    failure_mode=failure_mode,
+                    recovery_path=str(st.get("recovery_path") or ""),
+                    perspective=persp,
+                ))
+            except Exception as exc:
+                services.log("PHASE-4", f"Skipping malformed stress test entry: {exc}", state)
+        state.stress_results = results
     except Exception as e:
         services.log("PHASE-4", f"Stress test failed: {e}", state)
         state.errors.append(f"Stress test failed: {e}")

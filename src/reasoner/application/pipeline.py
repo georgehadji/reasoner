@@ -332,6 +332,20 @@ class ReasonerPipeline:
         else:
             state.enhanced_problem = state.problem
 
+        # ── Attachments: the uploaded text joins the problem every phase reads ──
+        # After translate-in and enhancement, so neither rewrites the file text.
+        # Neuro learns from the request's problem, so uploads never reach memory
+        # (audit 2 DAT-2, audit 8 WS12-3).
+        if state.attachments:
+            attachment_context = await self._build_attachment_context(
+                state.attachments, query=state.enhanced_problem or state.problem
+            )
+            if attachment_context:
+                # The separator is what to_context_dict splits on, so the
+                # synthesis context sends the files once (ATTACHMENT_BLOCK_START).
+                state.problem = f"{state.problem}\n\n{attachment_context}"
+                state.enhanced_problem = f"{state.enhanced_problem}\n\n{attachment_context}"
+
         # ── Mandatory: Fusion (Classification + Decomposition) ──
         await self._phase_fusion(state)
 
@@ -580,6 +594,9 @@ class ReasonerPipeline:
         try:
             translator = get_composite_translator(router=self.router)
             result = await translator.translate(original_problem, target_lang="EN", source_lang=source_lang)
+            # The LLM fallback bills outside the executor, so its cost is added
+            # here or the run under-reports it (audit 8, WS3-2).
+            state.total_cost_usd += result.cost_usd
             if result.degraded:
                 # The composite never raises -- it falls back to identity. Without
                 # this branch a failed pivot looked identical to a successful one:
@@ -599,6 +616,7 @@ class ReasonerPipeline:
             state.problem = translated
             if original_enhanced and original_enhanced != original_problem:
                 enh_result = await translator.translate(original_enhanced, target_lang="EN", source_lang=source_lang)
+                state.total_cost_usd += enh_result.cost_usd
                 enhanced = enh_result.text or original_enhanced
                 state.enhanced_problem = neutralize_for_replay(enhanced)[0]
             else:
@@ -646,6 +664,7 @@ class ReasonerPipeline:
                 if not text or not text.strip():
                     return text
                 res = await translator.translate(text, target_lang=target_lang_iso, source_lang="EN")
+                state.total_cost_usd += res.cost_usd
                 if res.degraded:
                     # Fail the whole translate-out rather than emitting a solution
                     # half in English and half in the target language.
