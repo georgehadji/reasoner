@@ -216,7 +216,14 @@ class EncryptionService:
                 blind_index_key = Fernet.generate_key().decode()
 
         try:
-            self._blind_index_key = base64.urlsafe_b64decode(blind_index_key.encode())
+            # validate=True: Python 3.15's decoder drops non-alphabet bytes, so
+            # a mistyped key silently became a short HMAC key instead of an
+            # error. Surrounding whitespace and missing padding stay accepted:
+            # they decode to the same bytes, and keys like that already run.
+            key = blind_index_key.strip()
+            self._blind_index_key = base64.b64decode(
+                (key + "=" * (-len(key) % 4)).encode(), altchars=b"-_", validate=True
+            )
         except Exception as e:
             raise ValueError(f"BLIND_INDEX_KEY is not valid urlsafe base64: {e}") from e
 

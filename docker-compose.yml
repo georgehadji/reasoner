@@ -1,6 +1,6 @@
 services:
   cert-generator:
-    image: alpine:3.24.1
+    image: alpine:3.24.1@sha256:28bd5fe8b56d1bd048e5babf5b10710ebe0bae67db86916198a6eec434943f8b
     command:
       - sh
       - -c
@@ -46,7 +46,7 @@ services:
       - internal_certs:/certs
 
   caddy:
-    image: caddy:2-alpine
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     ports:
       - "80:80"
       - "443:443"
@@ -217,7 +217,7 @@ services:
         max-file: "3"
 
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
     # Both TLS servers read their certificate at start. Without this they race
     # cert-generator on a fresh internal_certs volume, fail, and the first
     # `docker compose up` reports a dependency as unhealthy.
@@ -263,7 +263,7 @@ services:
         max-file: "3"
 
   valkey:
-    image: valkey/valkey:8.1.8
+    image: valkey/valkey:8.1.8@sha256:3e31dd49b6b742e614975e8ab7b1b19809d00ecac7657c6b34bff23582a433cd
     depends_on:
       cert-generator:
         condition: service_completed_successfully
@@ -312,7 +312,7 @@ services:
   # the container/image verbs sandbox-worker needs — no exec, networks,
   # volumes, build, swarm, or secrets access to the real Docker socket.
   docker-socket-proxy:
-    image: tecnativa/docker-socket-proxy:0.2.0
+    image: tecnativa/docker-socket-proxy:0.2.0@sha256:083bd0ed8783e366d745f332f0e4489816dd35d984bef8f16e6d89484a22c082
     environment:
       CONTAINERS: 1   # create/start/wait/logs/remove job containers
       IMAGES: 1        # inspect the sandbox image for health checks

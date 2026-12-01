@@ -8,7 +8,8 @@ on:
     branches: [main, studio-adopt]
 
 env:
-  PYTHON_VERSION: '3.14'
+  # The version the images ship (D12). coverage.yml keeps the 3.12 floor.
+  PYTHON_VERSION: '3.15'
   PYTHONPATH: src
 
 jobs:
@@ -26,6 +27,9 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
+          # The image's exact versions first (audit 8 WS10-1); the dev layer's
+          # -r requirements.txt is then already satisfied and changes nothing.
+          pip install --require-hashes -r requirements.lock.txt
           pip install -r requirements-dev.txt pytest-cov bandit mypy
 
       - name: Lint (ruff)
@@ -385,7 +389,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
         env:
           POSTGRES_PASSWORD: test
           POSTGRES_DB: reasoner_test
@@ -404,6 +408,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
+          pip install --require-hashes -r requirements.lock.txt
           pip install -r requirements-dev.txt
 
       - name: Run schema contract
@@ -430,6 +435,7 @@ jobs:
       - name: Install dependencies and the mcp extra
         run: |
           python -m pip install --upgrade pip
+          pip install --require-hashes -r requirements.lock.txt
           pip install -r requirements-dev.txt
           pip install -e ".[mcp]"
 
@@ -521,3 +527,104 @@ jobs:
 
       - name: Validate, reject explicit redirects, one HTTPS request through it
         run: bash scripts/caddy_smoke.sh
+
+  image-smoke:
+    # Builds the backend and sandbox-worker images and boots the backend
+    # against Postgres: `alembic upgrade head` in the entrypoint, gunicorn, then
+    # /api/ready must report healthy (audit 8 WS10-7, WS8-8). Nothing else in CI
+    # ever built an image, so a Dockerfile or requirements break reached main
+    # unseen. The job always reports, so it can be required, but only builds
+    # when the PR touches what goes into an image. The frontend image is built
+    # too (not run: it needs the backend's TLS certificates) when its own
+    # inputs change.
+    name: Image smoke (backend + sandbox worker)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+        env:
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: reasoner
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Does this change touch an image?
+        id: changes
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            echo "frontend=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          changed=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
+          # Everything the backend and worker Dockerfiles COPY, src/ included:
+          # a boot break in application code (a store path under the read-only
+          # src/, say) is exactly what this job exists to catch.
+          backend='^(Dockerfile|\.dockerignore|requirements[^/]*\.txt|docker-compose[^/]*\.yml|docker-entrypoint\.sh|gunicorn\.conf\.py|asgi\.py|main\.py|start_all\.py|alembic\.ini|migrations/|src/|\.github/workflows/test\.yml$)'
+          frontend='^(ui-next/(Dockerfile|\.dockerignore|package(-lock)?\.json|https-server\.js|next\.config\.[a-z]+)|\.github/workflows/test\.yml)$'
+          for flag in backend frontend; do
+            if printf '%s\n' "$changed" | grep -qE "${!flag}"; then value=true; else value=false; fi
+            [ "$flag" = backend ] && flag=build
+            echo "$flag=$value" >> "$GITHUB_OUTPUT"
+            echo "$flag=$value"
+          done
+
+      - name: Build the frontend image
+        if: steps.changes.outputs.frontend == 'true'
+        run: docker build -t reasoner-frontend:smoke ui-next
+
+      - name: Build images
+        if: steps.changes.outputs.build == 'true'
+        run: |
+          docker build -t reasoner-backend:smoke .
+          docker build -t reasoner-sandbox-worker:smoke \
+            -f src/reasoner/infrastructure/execution/sandbox_worker/Dockerfile .
+
+      - name: No local database baked into the image
+        if: steps.changes.outputs.build == 'true'
+        # WS8-7: checked on the image as built, before anything runs in it.
+        run: |
+          found=$(docker run --rm --entrypoint sh reasoner-backend:smoke \
+            -c "find /app -name '*.db' -o -name '*.db-wal' -o -name '*.sqlite*'")
+          if [ -n "$found" ]; then echo "$found"; exit 1; fi
+
+      - name: Sandbox worker imports
+        if: steps.changes.outputs.build == 'true'
+        run: |
+          docker run --rm --entrypoint python reasoner-sandbox-worker:smoke \
+            -c "import reasoner.infrastructure.execution.sandbox_worker.app"
+
+      - name: Backend boots and reports ready
+        if: steps.changes.outputs.build == 'true'
+        run: |
+          # The image keeps src/ read-only, so the SQLite stores and data dirs
+          # must point under /app/history as compose points them. Read from
+          # compose, so the two cannot drift: a local build once booted only
+          # because a stray src/reasoner/feedback.db was baked in (WS8-7).
+          paths=$(sed -nE 's/^[[:space:]]*- ([A-Z_]+_(PATH|DIR))=\$\{[A-Z_]+:-([^}]*)\}.*/-e \1=\3/p' docker-compose.yml)
+          [ -n "$paths" ] || { echo "no data paths found in docker-compose.yml"; exit 1; }
+          # shellcheck disable=SC2086 # $paths is a list of -e flags
+          docker run -d --name backend --network host \
+            -e ENVIRONMENT=development \
+            -e DATABASE_URL=postgresql+asyncpg://postgres:test@localhost:5432/reasoner \
+            -e CSRF_ENFORCE_BACKEND=false \
+            -e UVICORN_WORKERS=2 \
+            $paths \
+            reasoner-backend:smoke
+          for _ in $(seq 1 60); do
+            body=$(curl -s --max-time 5 http://localhost:8000/api/ready || true)
+            echo "$body" | jq -e '.status == "healthy" and .checks.postgres.status == "ok"' \
+              >/dev/null 2>&1 && { echo "$body"; exit 0; }
+            sleep 2
+          done
+          echo "last /api/ready answer: ${body:-<none>}"
+          exit 1
+
+      - name: Backend logs
+        if: failure() && steps.changes.outputs.build == 'true'
+        run: docker logs backend || true
