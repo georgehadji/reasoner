@@ -26,7 +26,7 @@ folders:
 | `error_handler.py` | Global exception handlers (HTTP, validation, generic); persists errors with request context. `register_error_handlers`. |
 | `history.py` | Local run-history persistence helpers (`HistoryEntry`, `_list_history`, `_save_history_entry`). |
 | `idempotency_http.py` | `register_run_or_error` — HTTP translation of the app-layer idempotency guard for `client_run_id`. |
-| `metrics.py` | Prometheus scrape endpoint + `QueryTimer`. Metric *definitions* live in `reasoner/metrics.py`. |
+| `metrics.py` | Prometheus scrape endpoint + `QueryTimer`. With `PROMETHEUS_MULTIPROC_DIR` set it merges every gunicorn worker's samples (`MultiProcessCollector`). Metric *definitions* live in `reasoner/metrics.py`. |
 | `middleware.py` | `SecurityHeadersMiddleware`, `AuditMiddleware` (IP anonymization, URL sanitizing), `MemoryLimitMiddleware`, `RequestTimeoutMiddleware`. |
 | `phase_executor.py` | Phase→router-role hints and `get_phase_start_models`. Nothing else: `_LEGACY_CRITICAL` (fatality) and `run_phase_with_keepalive` both left in Phase B-1 — fatality is `PhaseStep.critical` alone, keepalives come from `execution/sse_observer.keepalive_ticker`. |
 | `run_admission.py` | `admit_run()` + `Admission` — the one admission sequence (legacy-auth gate, preset-tier gate, anonymous cap, `client_run_id` claim, credit reservation) every HTTP pipeline route calls; `MeteredSSEResponse` releases the hold of a stream the client dropped before its first frame. `tests/architecture/test_run_admission.py` enforces it. MCP tools keep their own sequence. |
@@ -64,7 +64,7 @@ folders:
 | `feedback.py` | Feedback submission + admin stats. |
 | `gate.py` | `POST /api/gate` — HyperGate decision without executing the pipeline. |
 | `gdpr.py` | `erase_user_data`: the registry's data stores, not the account itself. |
-| `health.py` | `/api/health` — subsystem pass/fail; public response omits internals. |
+| `health.py` | `/api/health` (always 200, body says what is degraded; the UI reads it) and `/api/ready` (503 when a probe reports an error; the Docker HEALTHCHECK and deploy smoke test use it). Public response omits internals. |
 | `history.py` | History list/tagged/get/delete/clear. |
 | `images.py` | Image generation with credit reserve/release, auto model select, provenance scrub. |
 | `keys.py` | Provider API-key status + validation. |

@@ -166,6 +166,7 @@ REASONER_QUERY_DURATION = Histogram(
 REASONER_REDIS_POOL_SIZE = Gauge(
     "reasoner_redis_pool_size",
     "Current Redis connection pool size",
+    multiprocess_mode="livesum",
 )
 
 # ═══════════════════════════════════════════════════════════════
@@ -175,6 +176,7 @@ REASONER_REDIS_POOL_SIZE = Gauge(
 REASONER_VALKEY_POOL_SIZE = Gauge(
     "reasoner_valkey_pool_size",
     "Current Valkey connection pool size",
+    multiprocess_mode="livesum",
 )
 
 REASONER_VALKEY_FALLBACK_TOTAL = Counter(
@@ -187,11 +189,13 @@ REASONER_VALKEY_FALLBACK_TOTAL = Counter(
 REASONER_CACHE_HIT_RATE = Gauge(
     "reasoner_cache_hit_rate",
     "Cache hit rate (0.0–1.0)",
+    multiprocess_mode="liveall",
 )
 
 REASONER_CACHE_ENTRIES = Gauge(
     "reasoner_cache_entries",
     "Number of cache entries",
+    multiprocess_mode="livesum",
 )
 
 CACHE_HITS = Counter(
@@ -243,6 +247,7 @@ REASONER_CIRCUIT_BREAKER_STATE = Gauge(
     "reasoner_circuit_breaker_state",
     "Circuit breaker state (0=closed, 1=half_open, 2=open)",
     ["name"],
+    multiprocess_mode="livemax",
 )
 
 REASONER_CIRCUIT_BREAKER_REJECTED = Counter(
@@ -262,23 +267,27 @@ REASONER_RATE_LIMIT_REJECTED = Counter(
 REASONER_WEBSOCKET_CONNECTIONS = Gauge(
     "reasoner_websocket_connections",
     "Active WebSocket connections",
+    multiprocess_mode="livesum",
 )
 
 # Memory usage gauge (Phase 2.10 — exported by MemoryLimitMiddleware)
 REASONER_MEMORY_USAGE_MB = Gauge(
     "reasoner_memory_usage_mb",
     "Current process memory usage in MB",
+    multiprocess_mode="livemax",
 )
 
 # Cron heartbeat gauge (Phase 1.7 — set by nightly compaction/archive tasks)
 REASONER_CRON_HEARTBEAT_TIMESTAMP = Gauge(
     "reasoner_cron_heartbeat_timestamp",
     "Unix timestamp of last successful nightly cron run",
+    multiprocess_mode="max",
 )
 
 REASONER_COMPACTION_LAST_SUCCESS_TIMESTAMP = Gauge(
     "reasoner_compaction_last_success_timestamp",
     "Unix timestamp of the last completed event-store compaction",
+    multiprocess_mode="max",
 )
 
 # Webhook processing failures (Phase 0.1 — billing dead-letter)
@@ -312,6 +321,7 @@ REASONER_QUOTA_CHECK_FAILURES = Counter(
 REASONER_RUN_COST_USD = Gauge(
     "reasoner_run_cost_usd",
     "Accumulated USD cost of the current pipeline run",
+    multiprocess_mode="liveall",
 )
 
 # Spend cap exceeded counter (P1.9 — spend cap violations)

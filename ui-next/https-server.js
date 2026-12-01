@@ -32,7 +32,11 @@ if (!fs.existsSync(certPath) || !fs.existsSync(keyPath)) {
   
   process.env.NODE_ENV = 'production';
   process.env.PORT = '3001'; // Let the original server run on a different internal port
-  
+  // Next standalone binds process.env.HOSTNAME, which Docker sets to the
+  // container id (so the container IP). Keep the plain-HTTP server on loopback,
+  // where the proxy below reaches it and nothing outside the container can.
+  process.env.HOSTNAME = '127.0.0.1';
+
   // Start the original server in the background
   require('./server.js');
 
@@ -41,7 +45,7 @@ if (!fs.existsSync(certPath) || !fs.existsSync(keyPath)) {
 
   https.createServer(options, (req, res) => {
     const proxyReq = httpProxy.request({
-      host: 'localhost',
+      host: '127.0.0.1',
       port: 3001,
       path: req.url,
       method: req.method,

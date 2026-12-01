@@ -37,10 +37,11 @@ services:
         #   postgres postgres:16-alpine runs as uid 70, and refuses a key that is
         #            not 0600 and owned by that user (or root)
         #   valkey   valkey/valkey runs as uid 999 after dropping root
-        # frontend's key is never read (it only trusts ca.crt), so it stays root-only.
+        #   frontend https-server.js serves TLS as the image's `node` user (uid 1000)
         chown 10001:10001 /certs/backend.key
         chown 70:70 /certs/postgres.key
         chown 999:999 /certs/valkey.key
+        chown 1000:1000 /certs/frontend.key
     volumes:
       - internal_certs:/certs
 
@@ -84,9 +85,12 @@ services:
     build: .
     environment:
       - DATABASE_URL=postgresql+asyncpg://postgres:${POSTGRES_PASSWORD}@postgres:5432/reasoner?sslmode=require
-      - VALKEY_URL=rediss://valkey:6379/0
+      # Valkey's TLS port checks the client certificate (tls-auth-clients
+      # defaults to yes) and signs with the internal CA, which is not in the
+      # system store; the client reads both from these query parameters.
+      - VALKEY_URL=rediss://valkey:6379/0?ssl_ca_certs=/certs/ca.crt&ssl_certfile=/certs/backend.crt&ssl_keyfile=/certs/backend.key
       # Deprecated: REDIS_URL still supported for backward compat
-      - REDIS_URL=rediss://valkey:6379/0
+      - REDIS_URL=rediss://valkey:6379/0?ssl_ca_certs=/certs/ca.crt&ssl_certfile=/certs/backend.crt&ssl_keyfile=/certs/backend.key
       - SUPABASE_URL=${SUPABASE_URL}
       - SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY}
       - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY}
@@ -97,7 +101,20 @@ services:
       - STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET}
       - ENVIRONMENT=production
       - ALLOW_ANONYMOUS_RUNS=false
-      - UVICORN_WORKERS=8
+      # One memory budget (audit 8 WS5-1, D8). Workers, the per-worker cap and
+      # the container limit below are tied by
+      #   UVICORN_WORKERS x MEMORY_LIMIT_MB + 160 MiB (gunicorn master, slack)
+      #     <= deploy.resources.limits.memory
+      # tests/test_deploy_runtime.py checks it, and docker-entrypoint.sh refuses
+      # to start when the running values break it. `${VAR:-default}`, not a bare
+      # value: a plain `UVICORN_WORKERS=8` here silently overrode .env.
+      - UVICORN_WORKERS=${UVICORN_WORKERS:-3}
+      - MEMORY_LIMIT_MB=${MEMORY_LIMIT_MB:-288}
+      - MEMORY_WARNING_MB=${MEMORY_WARNING_MB:-224}
+      # prometheus_client multiprocess mode: every gunicorn worker writes its
+      # samples here and /api/metrics sums them (audit 8 WS5-3). A tmpfs, cleared
+      # by docker-entrypoint.sh on every start.
+      - PROMETHEUS_MULTIPROC_DIR=/tmp/prometheus
       - SSL_CERTFILE=/certs/backend.crt
       - SSL_KEYFILE=/certs/backend.key
       # Code execution: backend never touches Docker itself — it only calls
@@ -134,7 +151,16 @@ services:
       - ./history:/app/history
       - ./uploads:/app/uploads
       - internal_certs:/certs:ro
+    tmpfs:
+      # Owned by appuser explicitly: without uid/gid a container *restart*
+      # remounts it root:root 0755 and every worker dies writing its first
+      # metric file (a fresh create happens to get 1777).
+      - /tmp/prometheus:size=64m,uid=10001,gid=10001,mode=0700
     restart: unless-stopped
+    # Longer than GUNICORN_GRACEFUL_TIMEOUT (660s): `docker compose up` on a new
+    # image stops this container, and Docker's 10s default killed in-flight runs
+    # mid-stream instead of letting them drain (audit 8 WS5-4, WS8-6).
+    stop_grace_period: 11m
     deploy:
       resources:
         limits:
@@ -158,6 +184,11 @@ services:
       # Server-only upstream target; do not expose the root .env to Next.js.
       - API_BASE_URL=https://backend:8000
       - NODE_EXTRA_CA_CERTS=/certs/ca.crt
+      # Shared with the backend, from the same .env: Next signs the CSRF token
+      # the backend verifies and authenticates its /api/neuro/* calls. Without
+      # CSRF_SECRET every page answers 500.
+      - CSRF_SECRET=${CSRF_SECRET}
+      - NEURO_INTERNAL_KEY=${NEURO_INTERNAL_KEY}
       # Addresses of the proxies in front of this container (Caddy, a load
       # balancer, a CDN), comma-separated. Unset behind a proxy chain, every
       # user shares one rate-limit bucket; /api/health then answers with
@@ -187,6 +218,12 @@ services:
 
   postgres:
     image: postgres:16-alpine
+    # Both TLS servers read their certificate at start. Without this they race
+    # cert-generator on a fresh internal_certs volume, fail, and the first
+    # `docker compose up` reports a dependency as unhealthy.
+    depends_on:
+      cert-generator:
+        condition: service_completed_successfully
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -196,10 +233,15 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - internal_certs:/certs:ro
+    # max_connections: every backend worker holds DB_POOL_SIZE (default 8)
+    # plus 2 health-probe connections, and 10 stay back for migrations and
+    # psql. 3 workers need 30 + 10; 100 leaves room for a raised worker count.
+    # The backend checks the live value at startup (pg_pool.check_connection_budget).
     command: >
       -c ssl=on
       -c ssl_cert_file=/certs/postgres.crt
       -c ssl_key_file=/certs/postgres.key
+      -c max_connections=${POSTGRES_MAX_CONNECTIONS:-100}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s
@@ -222,9 +264,18 @@ services:
 
   valkey:
     image: valkey/valkey:8.1.8
+    depends_on:
+      cert-generator:
+        condition: service_completed_successfully
     volumes:
       - valkey_data:/data
       - internal_certs:/certs:ro
+    # Valkey holds the spend counters and run admission state. Its defaults
+    # (checked with CONFIG GET on valkey 8.1: appendonly no, maxmemory 0)
+    # lost up to an hour of writes on a crash and grew until the container
+    # was OOM-killed. AOF with a 1s fsync bounds the loss; noeviction makes a
+    # full store refuse writes instead of dropping counters (audit 8 WS6-6).
+    # maxmemory stays well under the container limit: an AOF rewrite forks.
     command: >
       valkey-server
       --port 0
@@ -232,6 +283,10 @@ services:
       --tls-cert-file /certs/valkey.crt
       --tls-key-file /certs/valkey.key
       --tls-ca-cert-file /certs/ca.crt
+      --appendonly yes
+      --appendfsync everysec
+      --maxmemory 192mb
+      --maxmemory-policy noeviction
     healthcheck:
       test: ["CMD", "valkey-cli", "--tls", "--cert", "/certs/valkey.crt", "--key", "/certs/valkey.key", "--cacert", "/certs/ca.crt", "ping"]
       interval: 5s
@@ -242,7 +297,7 @@ services:
       resources:
         limits:
           cpus: '0.25'
-          memory: 256M
+          memory: 512M
         reservations:
           cpus: '0.125'
           memory: 128M

@@ -35,8 +35,10 @@ services:
 
   backend:
     environment:
-      # docker-compose.yml's 8 workers oversubscribe 2 OCPUs.
-      - UVICORN_WORKERS=${UVICORN_WORKERS:-3}
+      # Same memory budget as docker-compose.yml, scaled to the 3G limit below:
+      # 3 workers x 960 MiB + 160 MiB = 3040 MiB (tests/test_deploy_runtime.py).
+      - MEMORY_LIMIT_MB=${MEMORY_LIMIT_MB:-960}
+      - MEMORY_WARNING_MB=${MEMORY_WARNING_MB:-768}
       # Caddy for /api/* and /ws/*, the Next.js server for its proxied calls.
       - TRUSTED_PROXIES=172.28.0.10,172.28.0.11
     deploy:

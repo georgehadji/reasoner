@@ -8,6 +8,7 @@ This file contains only the FastAPI metrics endpoint + QueryTimer.
 from __future__ import annotations
 
 import asyncio
+import os
 import time
 
 try:
@@ -49,8 +50,25 @@ async def metrics_endpoint() -> Response:
     Critical Enhancement 7.2: generate_latest is synchronous,
     so we run it in a thread to avoid blocking the event loop.
     """
-    content = await asyncio.to_thread(generate_latest)
+    content = await asyncio.to_thread(_scrape)
     return Response(content=content, media_type=CONTENT_TYPE_LATEST)
+
+
+def _scrape() -> bytes:
+    """This process's samples, or every worker's under gunicorn.
+
+    With PROMETHEUS_MULTIPROC_DIR set (docker-entrypoint.sh sets it), each worker
+    writes its samples to files there. The default registry would report only
+    the worker that took the scrape: a third of the traffic at three workers
+    (audit 8 WS5-3).
+    """
+    if not (_PROMETHEUS_AVAILABLE and os.environ.get("PROMETHEUS_MULTIPROC_DIR")):
+        return generate_latest()
+    from prometheus_client import CollectorRegistry, multiprocess
+
+    registry = CollectorRegistry()
+    multiprocess.MultiProcessCollector(registry)
+    return generate_latest(registry)
 
 
 class QueryTimer:

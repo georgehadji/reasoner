@@ -12,11 +12,16 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.engine.url import make_url
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
-# Load database URL from environment
-DATABASE_URL = os.environ.get(
-    "DATABASE_URL",
-    "postgresql+asyncpg://postgres:postgres@localhost:5432/reasoner",
-)
+# Load database URL from environment. Production must name its database: the
+# localhost default points a container's migrations at the container itself,
+# and the connection error that follows hides the missing variable (audit 8 WS8-5).
+DATABASE_URL = os.environ.get("DATABASE_URL", "")
+if not DATABASE_URL:
+    if os.environ.get("ENVIRONMENT") == "production":
+        raise RuntimeError(
+            "DATABASE_URL must be set in production; alembic will not default to localhost."
+        )
+    DATABASE_URL = "postgresql+asyncpg://postgres:postgres@localhost:5432/reasoner"
 
 
 def split_sslmode(url: str) -> tuple[str, dict]:

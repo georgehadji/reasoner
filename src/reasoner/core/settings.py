@@ -9,6 +9,7 @@ most once, even if the module is imported multiple times.
 from __future__ import annotations
 
 import os
+from collections.abc import Mapping
 from pathlib import Path
 
 from reasoner.core.constants_models import (
@@ -96,6 +97,9 @@ class Settings:
     # ── Environment / Deployment ──
     ENVIRONMENT: str = os.getenv("ENVIRONMENT", "development")
     UVICORN_WORKERS: int = int(os.getenv("UVICORN_WORKERS", "1"))
+    # Root log level and format, applied once by the api app factory.
+    LOG_LEVEL: str = os.getenv("LOG_LEVEL", "INFO")
+    LOG_JSON: bool = os.getenv("LOG_JSON", "false").lower() in ("1", "true", "yes")
     # ENABLE_LEGACY_API_KEY is the pre-rename env var; honoured so existing deploys keep behaving.
     ALLOW_ANONYMOUS_RUNS: bool = os.getenv(
         "ALLOW_ANONYMOUS_RUNS", os.getenv("ENABLE_LEGACY_API_KEY", "false")
@@ -652,25 +656,102 @@ class Settings:
 
 settings = Settings()
 
-# A denylist/AST guard cannot safely contain LLM-generated code on the API host.
-# Fail closed rather than allowing a deployment to opt into the legacy
-# subprocess executor accidentally through a copied environment file. The
-# isolated container sandbox (mode="container") is the only path permitted
-# in production; it's still gated separately at runtime by a Docker/image
-# health check (application/flows/services.py:_init_executor) before code
-# execution is actually wired in.
-if settings.ENVIRONMENT == "production" and settings.EXEC_SANDBOX_ENABLED:
-    if settings.EXEC_SANDBOX_MODE != "container":
-        raise RuntimeError(
-            f"EXEC_SANDBOX_MODE={settings.EXEC_SANDBOX_MODE!r} is not permitted in "
-            "production with EXEC_SANDBOX_ENABLED=true. Only the isolated "
-            "container sandbox (EXEC_SANDBOX_MODE=container) may run in production."
+def _truthy(value: str | None) -> bool:
+    return (value or "").strip().lower() in ("1", "true", "yes")
+
+
+def production_settings_problems(s: Settings, env: Mapping[str, str]) -> list[str]:
+    """Every value production refuses to boot without, as one message each.
+
+    Collected rather than raised one by one: an operator fixing a fresh .env
+    used to learn about the missing variables a restart at a time (audit 8
+    WS8-5). DEPLOY.md lists the same variables under "Required at boot".
+    """
+    problems: list[str] = []
+    # A denylist/AST guard cannot safely contain LLM-generated code on the API
+    # host. The isolated container sandbox is the only executor production may
+    # use; application/flows/services.py:_init_executor still health-checks the
+    # Docker image before wiring it in.
+    if s.EXEC_SANDBOX_ENABLED:
+        if s.EXEC_SANDBOX_MODE != "container":
+            problems.append(
+                f"EXEC_SANDBOX_MODE={s.EXEC_SANDBOX_MODE!r} is not permitted with "
+                "EXEC_SANDBOX_ENABLED=true; only EXEC_SANDBOX_MODE=container may run."
+            )
+        if not s.SANDBOX_WORKER_TOKEN:
+            problems.append(
+                "SANDBOX_WORKER_TOKEN must be set when EXEC_SANDBOX_ENABLED=true: an "
+                "unauthenticated sandbox worker cannot be trusted."
+            )
+    if s.ANONYMOUS_TIER.strip().lower() != "free":
+        problems.append(
+            f"ANONYMOUS_TIER={s.ANONYMOUS_TIER!r} is not permitted: it would give every "
+            "caller without an account a paid plan's limits."
         )
-    if not settings.SANDBOX_WORKER_TOKEN:
-        raise RuntimeError(
-            "SANDBOX_WORKER_TOKEN must be set when EXEC_SANDBOX_ENABLED=true "
-            "in production — an unauthenticated sandbox worker cannot be trusted."
+    for secret_name in ("CSRF_SECRET", "ADMIN_API_KEY"):
+        if len(getattr(s, secret_name) or "") < 32:
+            problems.append(f"{secret_name} must be at least 32 characters.")
+    if s.JWT_SECRET_KEY and len(s.JWT_SECRET_KEY) < 32:
+        problems.append("JWT_SECRET_KEY must be at least 32 characters when set.")
+    # A configured provider with no webhook secret 503s every paid event.
+    for provider_key, webhook_var in (
+        ("STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"),
+        ("PAYPAL_CLIENT_ID", "PAYPAL_WEBHOOK_ID"),
+    ):
+        if env.get(provider_key) and not env.get(webhook_var):
+            problems.append(f"{webhook_var} must be set when {provider_key} is.")
+    # Production auth is Supabase only: get_auth_adapter refuses the local HS256
+    # adapter, so without these every authenticated call would fail at runtime.
+    if not (s.SUPABASE_URL and s.SUPABASE_SERVICE_ROLE_KEY):
+        problems.append("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must both be set.")
+    # Without trusted proxies every caller behind the load balancer shares its
+    # IP, so per-IP rate limits and the anonymous trial cap act on one bucket.
+    if not s.TRUSTED_PROXIES and not _truthy(env.get("ALLOW_NO_TRUSTED_PROXIES")):
+        problems.append(
+            "TRUSTED_PROXIES must be set (comma-separated proxy IPs/CIDRs). Set "
+            "ALLOW_NO_TRUSTED_PROXIES=true only if no proxy sits in front of the app."
         )
+    # Neuro's endpoints are mounted on the public app and self-called over
+    # loopback. Without the shared key /audit is an unmetered LLM proxy and
+    # /learn writes into tenant memory.
+    if not s.neuro_internal_key:
+        problems.append(
+            "NEURO_INTERNAL_KEY must be set, to the same value on every API worker "
+            "and on the Next server: without it /api/neuro/* is unauthenticated."
+        )
+    if not (s.LANGFUSE_PUBLIC_KEY and s.LANGFUSE_SECRET_KEY):
+        problems.append("LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY must both be set.")
+    # security/encryption.py refuses these lazily, at the first encrypted read
+    # or write; checking here makes the missing key a boot error instead.
+    for key_name in ("ENCRYPTION_KEY", "BLIND_INDEX_KEY"):
+        if not env.get(key_name):
+            problems.append(f"{key_name} must be set: data encrypted under it is unreadable without it.")
+    # Per-process state cannot be shared between gunicorn workers.
+    if s.UVICORN_WORKERS > 1:
+        for name in ("RATE_LIMITER_MODE", "CIRCUIT_BREAKER_MODE"):
+            if getattr(s, name) == "memory":
+                problems.append(
+                    f"{name}=memory with UVICORN_WORKERS={s.UVICORN_WORKERS}: each worker "
+                    f"keeps its own state. Set {name}=redis."
+                )
+    return problems
+
+
+def validate_production_settings(
+    s: Settings | None = None, env: Mapping[str, str] | None = None
+) -> None:
+    """Raise once, naming every problem, when ENVIRONMENT=production."""
+    s = settings if s is None else s
+    env = os.environ if env is None else env
+    if s.ENVIRONMENT != "production":
+        return
+    problems = production_settings_problems(s, env)
+    if problems:
+        raise RuntimeError(
+            f"Production configuration has {len(problems)} problem(s):\n- "
+            + "\n- ".join(problems)
+        )
+
 
 # Fail fast at startup if CSRF protection is enabled but no secret is configured.
 if settings.CSRF_ENFORCE_BACKEND and not settings.CSRF_SECRET:
@@ -679,39 +760,4 @@ if settings.CSRF_ENFORCE_BACKEND and not settings.CSRF_SECRET:
         "Set CSRF_ENFORCE_BACKEND=false to disable CSRF protection (development only)."
     )
 
-if settings.ENVIRONMENT == "production":
-    if settings.ANONYMOUS_TIER.strip().lower() != "free":
-        raise RuntimeError(
-            f"ANONYMOUS_TIER={settings.ANONYMOUS_TIER!r} is not permitted in production: "
-            "it would give every caller without an account a paid plan's limits."
-        )
-    for secret_name in ("CSRF_SECRET", "ADMIN_API_KEY"):
-        secret_value = getattr(settings, secret_name) or ""
-        if len(secret_value) < 32:
-            raise RuntimeError(
-                f"{secret_name} must be configured with at least 32 characters in production."
-            )
-    if settings.JWT_SECRET_KEY and len(settings.JWT_SECRET_KEY) < 32:
-        raise RuntimeError("JWT_SECRET_KEY must be at least 32 characters in production.")
-    # A configured provider with no webhook secret 503s every paid event.
-    for provider_key, webhook_var in (
-        ("STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"),
-        ("PAYPAL_CLIENT_ID", "PAYPAL_WEBHOOK_ID"),
-    ):
-        if os.getenv(provider_key) and not os.getenv(webhook_var):
-            raise RuntimeError(f"{webhook_var} must be set in production when {provider_key} is.")
-    # Production auth is Supabase only: get_auth_adapter refuses the local HS256
-    # adapter, so without these every authenticated call would fail at runtime.
-    if not (settings.SUPABASE_URL and settings.SUPABASE_SERVICE_ROLE_KEY):
-        raise RuntimeError(
-            "SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set in production."
-        )
-    # Without trusted proxies every caller behind the load balancer shares its
-    # IP, so per-IP rate limits and the anonymous trial cap act on one bucket.
-    if not settings.TRUSTED_PROXIES and os.getenv("ALLOW_NO_TRUSTED_PROXIES", "").lower() not in (
-        "1", "true", "yes",
-    ):
-        raise RuntimeError(
-            "TRUSTED_PROXIES must be set in production (comma-separated proxy IPs/CIDRs). "
-            "Set ALLOW_NO_TRUSTED_PROXIES=true only if the app is exposed with no proxy in front."
-        )
+validate_production_settings()
