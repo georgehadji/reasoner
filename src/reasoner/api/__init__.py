@@ -61,33 +61,6 @@ security = HTTPBearer(auto_error=False)
 from reasoner.api.middleware import BodySizeLimitMiddleware, SecurityHeadersMiddleware
 from reasoner.rate_limiter import RateLimitConfig, get_rate_limiter
 
-# Module-level singleton for health-check Postgres pool (Critical Enhancement 5.6)
-_health_postgres_pool = None
-
-
-# query_log is the table every billed run writes (PostgresQuotaRepository); query_audit_logs
-# has no writer, so a gauge on it stayed at 0.
-ACTIVE_USERS_SQL = (
-    "SELECT COUNT(DISTINCT user_id) FROM query_log "
-    "WHERE created_at > NOW() - INTERVAL '24 hours'"
-)
-
-
-async def _update_active_users_loop() -> None:
-    """Background task to update active users gauge every 60s (Critical Enhancement 7.3)."""
-    from reasoner.metrics import REASONER_ACTIVE_USERS
-    while True:
-        try:
-            await asyncio.sleep(60)
-            if _health_postgres_pool is not None:
-                row = await _health_postgres_pool.fetchval(
-                    ACTIVE_USERS_SQL
-                )
-                REASONER_ACTIVE_USERS.set(row or 0)
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:
-            logger.warning("Active users update failed: %s", exc)
 
 async def _check_storage_config(uvicorn_workers: int) -> None:
     """Refuse a production storage setup that loses data or exhausts Postgres."""
@@ -271,9 +244,6 @@ async def lifespan(app: FastAPI):
     logger.info(f"Memory limit: {MEMORY_LIMIT_MB}MB (warning at {MEMORY_WARNING_MB}MB)")
     logger.info(f"Request timeout: {REQUEST_TIMEOUT_SECONDS}s")
 
-    # Background task: update active users gauge (Critical Enhancement 7.3)
-    _active_users_task = asyncio.create_task(_update_active_users_loop())
-
     # Background task: token cache eviction (B-18 fix)
     from reasoner.infrastructure.token_cache import get_token_cache
     _token_cache = get_token_cache()
@@ -301,17 +271,11 @@ async def lifespan(app: FastAPI):
     except asyncio.CancelledError:
         pass
 
-    _active_users_task.cancel()
-    try:
-        await _active_users_task
-    except asyncio.CancelledError:
-        pass
-
     # Drain event bus before closing connections
     await bus.stop()
 
     # ── Shutdown (each close wrapped in try/except so one failure doesn't skip others) ──
-    global _event_store, _health_postgres_pool
+    global _event_store
 
     try:
         # Awaits an async backend close: Postgres' is a coroutine over both pools.
@@ -355,15 +319,6 @@ async def lifespan(app: FastAPI):
         logger.warning("Resilient wrapper close failed: %s", exc)
 
     await close_tier_lookup()
-
-    try:
-        # Close health-check Postgres pool
-        if _health_postgres_pool is not None:
-            await _health_postgres_pool.close()
-    except Exception as exc:
-        logger.warning("Health-check Postgres pool close failed: %s", exc)
-    finally:
-        _health_postgres_pool = None
 
     from reasoner.application.services.health_service import close_health_pool
     await close_health_pool()

@@ -13,8 +13,9 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import random
-import time  # New import
+import time
 from collections import defaultdict
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -31,24 +32,35 @@ from reasoner.infrastructure.observability.langfuse_subscriber import (
 
 logger = logging.getLogger(__name__)
 
-# Dead-letter log for events that exhaust all retries
-_DEAD_LETTER_PATH = Path(__file__).parent.parent.parent / "logs" / "dead_letter_events.jsonl"
 _DEAD_LETTER_MAX_BYTES = 100 * 1024 * 1024  # 100 MB cap before rotation
-# Note: _DEAD_LETTER_PATH.parent.mkdir() moved to EventBus.start() to avoid
-# PermissionError on read-only filesystems at import time.
+# The directory is created in EventBus.start(), not at import, so a read-only
+# filesystem does not fail the import.
+
+
+def dead_letter_dir() -> Path:
+    """Where the logs of events that exhausted their retries live: ``DEAD_LETTER_DIR``
+    (compose puts it on the history volume; the package directory is replaced on every
+    redeploy, audit 8 WS5-10), else the package's ``logs/`` for local development."""
+    if settings.DEAD_LETTER_DIR:
+        return Path(settings.DEAD_LETTER_DIR)
+    return Path(__file__).parent.parent.parent / "logs"
+
+
+def _dead_letter_path() -> Path:
+    # One file per worker: a rename by one worker must not move the file another appends to.
+    return dead_letter_dir() / f"dead_letter_events-{os.getpid()}.jsonl"
 
 
 async def _rotate_dead_letter_if_needed() -> None:
     """Rotate the dead-letter JSONL if it exceeds the size cap."""
+    path = _dead_letter_path()
     try:
-        if _DEAD_LETTER_PATH.exists() and _DEAD_LETTER_PATH.stat().st_size > _DEAD_LETTER_MAX_BYTES:
-            import time as _time
-            archive_name = f"dead_letter_events_{_time.strftime('%Y%m%d_%H%M%S')}.jsonl"
-            archive_path = _DEAD_LETTER_PATH.with_name(archive_name)
-            _DEAD_LETTER_PATH.rename(archive_path)
+        if path.exists() and path.stat().st_size > _DEAD_LETTER_MAX_BYTES:
+            archive_path = path.with_name(f"{path.stem}-{time.strftime('%Y%m%d_%H%M%S')}.jsonl")
+            path.rename(archive_path)
             logger.info(
                 "Rotated dead-letter log: %s -> %s (size exceeded %dMB)",
-                _DEAD_LETTER_PATH.name, archive_name, _DEAD_LETTER_MAX_BYTES // (1024 * 1024),
+                path.name, archive_path.name, _DEAD_LETTER_MAX_BYTES // (1024 * 1024),
             )
     except Exception as exc:
         logger.warning("Dead-letter rotation failed: %s", exc)
@@ -140,12 +152,12 @@ class EventBus:
         if self._running:
             return
         try:
-            _DEAD_LETTER_PATH.parent.mkdir(parents=True, exist_ok=True)
+            dead_letter_dir().mkdir(parents=True, exist_ok=True)
             self._dead_letter_enabled = True
         except PermissionError:
             logger.warning(
                 "Cannot create dead-letter log directory %s — dead-letter logging disabled.",
-                _DEAD_LETTER_PATH.parent,
+                dead_letter_dir(),
             )
             self._dead_letter_enabled = False
         self._task_queue = asyncio.Queue(maxsize=self._max_queue_size)
@@ -349,7 +361,7 @@ class EventBus:
             await _rotate_dead_letter_if_needed()
             # Use asyncio.to_thread for blocking file I/O
             def _write_dead_letter():
-                with _DEAD_LETTER_PATH.open("a", encoding="utf-8") as f:
+                with _dead_letter_path().open("a", encoding="utf-8") as f:
                     f.write(json.dumps(entry, default=str) + "\n")
             await asyncio.to_thread(_write_dead_letter)
         except Exception as dl_exc:
