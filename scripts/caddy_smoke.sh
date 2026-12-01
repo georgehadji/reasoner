@@ -10,7 +10,9 @@
 #   bash scripts/caddy_smoke.sh      # from the repo root; needs docker, openssl, curl
 set -euo pipefail
 
-image=caddy:2-alpine
+# The exact image compose runs, digest included.
+image=$(sed -nE 's/^[[:space:]]*image:[[:space:]]*(caddy:[^[:space:]]+).*/\1/p' docker-compose.yml | head -1)
+[ -n "$image" ] || { echo "no caddy image in docker-compose.yml" >&2; exit 1; }
 net="caddy-smoke-$$"
 work=$(mktemp -d)
 repo=$PWD

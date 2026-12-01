@@ -32,7 +32,7 @@ folders:
 | `check_skill_maps.py` | Compares the folders each `.claude/skills/map-*` skill declares against `.map-manifest.json` and reports which map a new or deleted file made stale. `--update` re-baselines. Wired into `.githooks/pre-commit` as a warning. |
 | `scan-secrets.py` | Secret scanner for API keys and tokens in source. |
 | `lock_requirements.sh` | Hash-locked Python dependency lockfile. |
-| `pin_base_images.sh` | Pins Docker base images by digest. |
+| `pin_base_images.sh` | Pins every bare `FROM`/`image:` reference in tracked Dockerfiles and compose files to its current digest; already pinned references are left to Dependabot. |
 | `caddy_smoke.sh` | `caddy validate` on `Caddyfile.prod`, rejects explicit redirects, then one HTTPS request through it to a stub upstream (test.yml `caddy` job, `ci-local.sh deploy`). Needs docker. |
 | `update_mindmap_meta.py` | Post-commit: patches live counts into `ARCHITECTURE_MINDMAP.md` and regenerates `ui-next/src/lib/capabilities.generated.ts`. |
 | `update_openrouter_catalogue.py` | Refreshes the bundled OpenRouter model catalogue. |
@@ -126,7 +126,7 @@ folders:
 | `asgi.py` | ASGI app for uvicorn (`uvicorn asgi:app --port 8003`). |
 | `start_all.py`, `start_all.bat`, `restart_servers.bat`, `kill_servers.py` | Start and stop backend plus frontend. |
 | `mcp_server.py` | MCP server entry point. |
-| `pyproject.toml`, `requirements.txt`, `requirements.lock` | Package metadata and dependencies; the lock is hash-pinned. |
+| `pyproject.toml`, `requirements.txt`, `requirements.lock.txt` | Package metadata and dependencies; the lock is hash-pinned (`scripts/lock_requirements.sh`) and is what the image installs. `requirements-sandbox-worker.txt` holds the sandbox worker image's dependencies, at the same ranges as the root. |
 | `pytest.ini` | Test paths, markers, parallel options, coverage config. |
 | `.importlinter` | Layer contracts and the ignored-import exception list (ratcheted). |
 | `.pre-commit-config.yaml` | Pre-commit hooks. |

@@ -1,0 +1,29 @@
+# Build context for ui-next/Dockerfile (docker-compose.yml `build: ./ui-next`).
+# The builder runs `COPY . .`, so anything not listed here lands in a layer.
+
+# Installed and built inside the image; a host copy is the wrong platform.
+node_modules
+.next
+out
+
+# Local secrets (.env.local holds CSRF_SECRET). Runtime values come from
+# compose, never from a file baked into the build.
+.env
+.env.*
+
+# Test output and local data
+coverage
+playwright-report
+test-results
+**/*.db
+**/*.db-wal
+**/*.db-shm
+**/*.sqlite*
+
+# Tooling
+.git
+.vscode
+.idea
+*.log
+Dockerfile
+.dockerignore

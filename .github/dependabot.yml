@@ -55,8 +55,28 @@ updates:
         update-types: ["version-update:semver-major"]
     open-pull-requests-limit: 10
 
-  # Docker base images — root backend image
+  # TypeScript SDK (published to npm; security.yml audits it too).
+  - package-ecosystem: "npm"
+    directory: "/sdk/typescript"
+    schedule:
+      interval: "weekly"
+    groups:
+      sdk-deps:
+        patterns:
+          - "*"
+    open-pull-requests-limit: 5
+
+  # Docker base images — root backend image. The pip entry above also covers
+  # requirements-sandbox-worker.txt, which sits in the same directory.
   - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+
+  # Images in docker-compose*.yml (postgres, valkey, caddy, the socket proxy,
+  # cert-generator, the observability stack). They carry digests
+  # (scripts/pin_base_images.sh); this keeps them current.
+  - package-ecosystem: "docker-compose"
     directory: "/"
     schedule:
       interval: "weekly"

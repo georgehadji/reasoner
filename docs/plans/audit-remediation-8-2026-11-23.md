@@ -549,6 +549,20 @@ Owns `Dockerfile`, `.dockerignore`, `ui-next/.dockerignore`,
 | WS10-6 | `requirements.lock` (tracked, unused) | `git rm`, and remove the references in the ops map and docs. | Nothing references the file (grep in CI). |
 | WS10-8 | `scripts/pin_base_images.sh`, the Dockerfiles, compose | Make the script read tags from the files instead of a fixed list. Run it. Dependabot's docker ecosystem keeps the digests fresh. | A test that every `FROM` line and every compose `image:` carries a digest. |
 
+**Phase 7b outcome (2026-12-01, branch `audit8-phase7b-supply-chain`).**
+
+- **D12**: `test.yml` runs on 3.15, the images' Python. `coverage.yml`, which already runs the full non-live suite, is the 3.12 floor job and resolves `requirements.txt`'s ranges there. The lock is regenerated under 3.15 in `python:3.15-slim`: same pins, and `anyio` no longer pulls `typing-extensions`. `security.yml`'s Python job and `lockfile-freshness` use 3.15.
+- **WS10-1**: the backend image installs `requirements.lock.txt` with `--require-hashes`. The three `test.yml` lanes that install Python deps install the lock first, then the dev layer, whose `-r requirements.txt` is already satisfied.
+- **WS10-7/WS8-8**: new `image-smoke` job in `test.yml`. It builds the backend and sandbox-worker images and checks the backend image holds no `*.db` or `*.sqlite*` file. It also imports the worker app, then boots the backend against a Postgres service and requires `/api/ready` healthy with postgres ok. The job always reports, so it can be made required. It only builds when the change touches a Dockerfile, a requirements file, compose, the entrypoint, `gunicorn.conf.py`, `asgi.py`, Alembic or the worker. Making it a required check is a branch-protection setting, left to the owner.
+  - Found while testing it: the image keeps `src/` read-only, so it boots only with compose's data paths (`FEEDBACK_DB_PATH` and the others under `/app/history`). A local build had booted without them only because a stray `src/reasoner/feedback.db` was baked in. The job reads those paths from compose so the two cannot drift.
+- **WS8-7**: `.dockerignore` excludes `**/*.db`, `-wal`, `-shm`, `**/*.sqlite*` and `**/.upload_*`. New `ui-next/.dockerignore`: the frontend build ran `COPY . .` over the host's `node_modules`, `.next` and `.env.local` (which holds `CSRF_SECRET`).
+- **WS10-3**: `requirements-sandbox-worker.txt` at the root, at the root's ranges. The worker had installed `fastapi<0.117` beside an API on 0.162. pip-audit covers it, and so does Dependabot's root pip entry, which reads every requirements file in `/`.
+- **WS10-5/WS10-9/WS10-13**: Dependabot gains `npm` for `/sdk/typescript` and `docker-compose` for `/`. The npm audit step gates both `ui-next` and `sdk/typescript`. The SDK moves to vitest 5.1.2: its audit had 2 critical and 2 high findings, now 0, and its 65 tests pass with tsc clean. The picomatch ignore is gone: GHSA-fc5q-39xc-vjpf was withdrawn on 2026-11-18, and `ui-next` has no high or critical finding without it.
+- **WS10-6**: `requirements.lock` (uv, installed by nothing) is removed, and the ops map now names `requirements.lock.txt`.
+- **WS10-8**: `scripts/pin_base_images.sh` reads every `FROM` and `image:` from the tracked files instead of a fixed list, which still named `python:3.12-slim`. All 10 references now carry digests, and a second run changes nothing. `caddy_smoke.sh` takes the Caddy image from compose.
+- Tests: `tests/test_supply_chain.py`. The 17 test files that read CI, Docker or requirements files pass: 330 passed, 5 skipped. Ruff stays at 2025.
+- Local checks: both images build; the backend smoke boots against Postgres 16 with migrations to head and `/api/ready` healthy; the Caddy smoke passes on the pinned image.
+
 ---
 
 ## Phase 8 — Tests and CI gates
