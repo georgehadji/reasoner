@@ -47,7 +47,7 @@ async def close_health_pool() -> None:
         try:
             pool.terminate()
         except Exception:
-            logger.debug("health probe pool terminate failed", exc_info=True)
+            logger.warning("health probe pool terminate failed", exc_info=True)
 
 
 async def _probe_postgres(database_url: str | None, is_admin: bool) -> dict[str, Any]:
