@@ -479,6 +479,16 @@ async def close_flat_charge(charge: FlatCharge, *, served: bool) -> None:
                 logger.warning("Flat-charge release failed for %s: %s", charge.reference_id, exc)
 
 
+def gate_allowance_key(user_id: str, day: str) -> str:
+    """One user's HyperGate preview counter for a UTC day (``YYYY-MM-DD``)."""
+    return f"gate:{user_id}:{day}"
+
+
+def gate_allowance_key_pattern(user_id: str) -> str:
+    """Every day's counter for one user, for ``SCAN MATCH`` (erase, audit 8 WS6-13)."""
+    return gate_allowance_key(user_id, "*")
+
+
 async def within_gate_allowance(user_id: str) -> bool:
     """Count one HyperGate preview against the caller's free daily allowance.
 
@@ -488,7 +498,7 @@ async def within_gate_allowance(user_id: str) -> bool:
     """
     from reasoner.infrastructure.valkey.client import get_valkey_pool
 
-    key = f"gate:{user_id}:{datetime.now(UTC):%Y-%m-%d}"
+    key = gate_allowance_key(user_id, f"{datetime.now(UTC):%Y-%m-%d}")
     try:
         pool = get_valkey_pool()
         count = await pool.incr(key)

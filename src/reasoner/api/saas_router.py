@@ -64,19 +64,12 @@ async def _log_auth_event(
     user_agent: str | None,
 ) -> None:
     """Insert an auth audit log row (Critical Enhancement 6.3)."""
+    from reasoner.infrastructure.persistence.auth_audit_repo import record_auth_event
     from reasoner.infrastructure.persistence.quota_repo_postgres import PostgresQuotaRepository
     dsn = settings.DATABASE_URL.replace("+asyncpg", "")
-    repo = PostgresQuotaRepository(dsn)
-    pool = await repo._get_pool()
-    await pool.execute(
-        """
-        INSERT INTO auth_audit_log (user_id, event_type, ip_address, user_agent)
-        VALUES ($1, $2, $3, $4)
-        """,
-        str(user_id) if user_id else None,
-        event_type,
-        ip,
-        user_agent,
+    pool = await PostgresQuotaRepository(dsn)._get_pool()
+    await record_auth_event(
+        pool, str(user_id) if user_id else None, event_type, ip, user_agent,
     )
 
 
@@ -180,8 +173,8 @@ async def delete_account(
     repo = PostgresQuotaRepository(dsn)
     pool = await repo._get_pool()
 
+    # Truncated IP and no user agent: this row outlives the account (audit 8 D10).
     ip = _anonymize_ip(request.client.host if request.client else None)
-    ua = request.headers.get("User-Agent")
 
     # Phase 1: Cancel billing subscriptions (BEFORE transaction — external side-effects).
     # Every live subscription, and any failure aborts: the DELETE below cascades
@@ -237,9 +230,9 @@ async def delete_account(
     if status is DeletionStatus.ERASED:
         return {"status": "deleted", "user_id": str(user.id), "erased": [], "failed": []}
     await pool.execute(
-        "INSERT INTO account_deletion_log (user_id, ip_address, user_agent, status) "
-        "VALUES ($1, $2, $3, 'requested') ON CONFLICT (user_id) DO NOTHING",
-        str(user.id), ip, ua,
+        "INSERT INTO account_deletion_log (user_id, ip_address, status) "
+        "VALUES ($1, $2, 'requested') ON CONFLICT (user_id) DO NOTHING",
+        str(user.id), ip,
     )
     status = ACCOUNT_DELETION.move(status, DeletionStatus.ERASING)
     await pool.execute(

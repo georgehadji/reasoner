@@ -2,11 +2,7 @@
 
 from __future__ import annotations
 
-import asyncio
 import inspect
-import re
-from pathlib import Path
-from unittest.mock import MagicMock
 
 import pytest
 
@@ -27,44 +23,14 @@ def test_require_tier_is_gone():
     assert not hasattr(dependencies, "require_tier")
 
 
-@pytest.mark.asyncio
-async def test_active_users_gauge_counts_distinct_users_from_query_log(monkeypatch):
+def test_the_dead_active_users_gauge_task_is_gone():
+    """Audit 8 WS5-14: it read a pool nothing assigned, so it always reported 0."""
     import reasoner.api as api
+    from reasoner.infrastructure import metrics
 
-    seen: list[str] = []
-
-    class _Pool:
-        async def fetchval(self, sql):
-            seen.append(sql)
-            return 1
-
-    sleeps = 0
-
-    async def _sleep(_seconds):
-        nonlocal sleeps
-        sleeps += 1
-        if sleeps > 1:
-            raise asyncio.CancelledError
-
-    gauge = MagicMock()
-    monkeypatch.setattr(api, "_health_postgres_pool", _Pool())
-    monkeypatch.setattr(api.asyncio, "sleep", _sleep)
-    monkeypatch.setattr("reasoner.metrics.REASONER_ACTIVE_USERS", gauge)
-    with pytest.raises(asyncio.CancelledError):
-        await api._update_active_users_loop()
-
-    assert seen == [api.ACTIVE_USERS_SQL]
-    gauge.set.assert_called_once_with(1)
-
-
-def test_the_gauge_query_uses_columns_the_baseline_creates():
-    from reasoner.api import ACTIVE_USERS_SQL
-
-    baseline = Path("migrations/alembic/versions/df9629e72f17_baseline.py").read_text(encoding="utf-8")
-    block = re.search(r"CREATE TABLE IF NOT EXISTS query_log \((.*?)\);", baseline, re.S).group(1)
-    assert "FROM query_log" in ACTIVE_USERS_SQL
-    for column in ("user_id", "created_at"):
-        assert column in ACTIVE_USERS_SQL and column in block
+    for name in ("_update_active_users_loop", "ACTIVE_USERS_SQL", "_health_postgres_pool"):
+        assert not hasattr(api, name)
+    assert not hasattr(metrics, "REASONER_ACTIVE_USERS")
 
 
 def test_rank_orders_chunks_by_cosine_similarity():

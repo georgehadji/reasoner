@@ -156,12 +156,6 @@ REASONER_QUERY_DURATION = Histogram(
     buckets=[0.5, 1.0, 2.5, 5.0, 10.0, 30.0, 60.0, 120.0],
 )
 
-# Gauges
-REASONER_ACTIVE_USERS = Gauge(
-    "reasoner_active_users_total",
-    "Unique users in last 24h",
-)
-
 # Connection pool metrics (Critical Enhancement 7.6)
 # No reasoner_postgres_pool_{size,free} here: the only pool the app could report
 # was the health probe's private 1-2 connection pool, which says nothing about

@@ -572,6 +572,12 @@ class RateLimiter:
 _rate_limiter: RateLimiter | None = None
 
 
+def user_bucket_patterns(user_id: str) -> tuple[str, ...]:
+    """``SCAN MATCH`` patterns for every bucket key the per-user limits write: client
+    ids ``user:<id>`` (dependencies, MCP tools) and ``strict:user:<id>`` (saas_router)."""
+    return tuple(f"rate_limit:{prefix}user:{user_id}:*" for prefix in ("", "strict:"))
+
+
 def get_rate_limiter(config: RateLimitConfig | None = None) -> RateLimiter:
     """Get or create global rate limiter."""
     global _rate_limiter

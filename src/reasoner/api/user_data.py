@@ -26,12 +26,15 @@ from uuid import UUID
 from reasoner.application.ports.user_data import UserDataStore
 from reasoner.core.settings import settings
 
-ACCOUNT_STORE_NAMES = frozenset({"profile", "identity"})
+# api_keys: the route can be called with one of them, and must not revoke its own access.
+ACCOUNT_STORE_NAMES = frozenset({"profile", "identity", "api_keys"})
 # What the user owes or has paid. `DELETE /api/user/data` leaves them: erasing the
 # ledger removes the ``monthly:<period>`` row that blocks a second grant, and erasing
-# the spend counter or the quota resets the ceilings, so the next call is free again.
-# Full account deletion erases them with everything else (audit 7, finding 1).
-BILLING_STORE_NAMES = frozenset({"credit_ledger", "quota", "subscriptions", "valkey"})
+# the spend counter, the quota or the balance resets the ceilings, so the next call is
+# free again. Full account deletion erases them with everything else (audit 7, finding 1).
+BILLING_STORE_NAMES = frozenset(
+    {"credit_ledger", "user_credits", "quota", "subscriptions", "valkey"}
+)
 
 
 async def _pg_pool():
@@ -62,6 +65,7 @@ def user_data_stores() -> list[UserDataStore]:
     from reasoner.api.cache import erase_owner_cache, export_owner_cache
     from reasoner.api.error_handler import _get_error_store
     from reasoner.api.history import history_repo
+    from reasoner.api.run_admission import gate_allowance_key_pattern
     from reasoner.core.ports.memory_port import get_memory_port
     from reasoner.documents.vector_store import DocumentVectorStore
     from reasoner.infrastructure import uploader
@@ -91,7 +95,7 @@ def user_data_stores() -> list[UserDataStore]:
         NeuroStore(get_memory_port),
         RunCacheStore(export_owner_cache, erase_owner_cache),
         TokenCacheStore(existing_token_cache),
-        ValkeyStore(get_valkey_pool),
+        ValkeyStore(get_valkey_pool, extra_patterns=(gate_allowance_key_pattern,)),
         UnsettledRunsStore(),
         ErrorLogStore(_get_error_store),
         *pg_user_data_stores(_pg_pool),
