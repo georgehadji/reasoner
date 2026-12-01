@@ -453,6 +453,26 @@ Not in this phase: WS1-8 (move six ports to `core/ports`, which retires 11 contr
 exceptions) and WS1-10 (one `wire_ports` for the three entry points). Both are Nice to have
 and touch many adapters. They are the first items of the next architecture plan.
 
+**Phase 6 outcome (2026-12-01, on branch `audit8-phase6-architecture`, not committed).**
+
+- **WS1-6, WS1-11/WS10-10**: the seven contract-1 lines, and the `server_check -> api` line, matched nothing under either 2.12/3.14 or 2.17/3.20, on either Linux or Windows. They were stale entries, not a platform effect. They are deleted, and both contracts now use `unmatched_ignore_imports_alerting = error`. `import-linter==2.17` and `grimp==3.20` are pinned once, in `requirements-dev.txt`; `pr-architecture.yml` and `ci-local.sh` install from it.
+- **WS1-5**: `to_context_dict` moved into `phases/_context.py`. `PipelineService.to_context_dict` delegates down to it. `PipelineState.to_context_dict`, `to_dict` and `_from_dict` are gone (callers use `PipelineSerializationService`). `FORBIDDEN_IMPORTS["domain"]` now includes `reasoner.application`. Plan mismatch: the AST test already saw function-level imports, because it uses `ast.walk`. What it missed was `importlib.import_module("...")` literals, and it sees those now (`test_hidden_edges_are_seen`). The move put a raw web `snippet` under `tests/test_prompt_trust_boundaries.py`'s scan. It is allowlisted with its reason: `synthesis_prompt()` wraps the whole dict.
+- **WS1-4**: `core/ports/tracing_port.py` is filled by the Langfuse subscriber, and `reset_langfuse()` clears it. `core/ports/search_port.py` gained a search-client factory hook. `core/search.py`'s lazy discovery re-exports are gone.
+- **WS1-1**: the key derivation left the domain. `presets.required_env_vars()` / `missing_keys()` read the registry port at call time, and `main.py` injects the port before `--list-presets`. This replaces the plan's "build presets lazily": construction never needed the port, only the key check did. Test: `--list-presets` with the port unset and no keys reports `OPENROUTER_API_KEY` missing. `print_presets_summary` also stopped closing `sys.stdout`'s buffer, which its unflushed `TextIOWrapper` did on collection. The western twins regenerate with declared keys only, like their base presets.
+- **WS1-3**: the root shims `clients`, `llm`, `metrics`, `scraper` and `token_cache` are forbidden in contract 2. `presets` is not among them. Plan mismatch: `presets.py` is not a pure shim. Its one infrastructure import (`build_custom_router`) moved into `PresetService.build_router` instead. Real edges removed:
+  - The dead-letter metric now goes through `metrics_port.count_dead_letter`.
+  - The scraper goes through the new `core/ports/scraper_port.py`, injected by the api lifespan, `main.py`, `headless.py` and `conftest`.
+  - The token cache is built by `infrastructure/llm/executor.pipeline_token_cache()`. Plan mismatch: it does not fit `SharedCachePort`, which has a different get/set contract.
+- **WS1-9**: `core/ports/run_cancellation_port.py` is filled by `infrastructure/redis/run_state` on import. The Stop handler uses it and no longer imports `reasoner.api`. The pipeline executor default (an `importlib` reach into `api.execution`) is gone: `streaming.py` and `get_architecture_components()` pass the executor in.
+  - `/api/stop`, the admin global stop and the WebSocket stop all go through `api.stop_run` → `StopPipelineCommand`, after their own ownership checks. Infrastructure may not import the handlers, so the WebSocket route passes `stop_run` into `websocket_endpoint`.
+  - Recording `user_stopped` is best-effort: a store outage logs a warning, and `stop_run` falls back to a direct cancel if the registry cannot be built.
+  - `GetHistoryQueryHandler` and `GetHistoryQuery` had no caller and are deleted, which also closes WS2-12's dead handler.
+  - Test: an HTTP stop records exactly one `user_stopped` event.
+- **WS1-7**: all 50 contract-2 lines sit under a `# retire:` header naming the port (existing or new) and an owner. Most owners are the next architecture plan; the event-bus subscribers belong to WS1-10. Enforced by `tests/architecture/test_importlinter_retirement_headers.py`.
+- Counts: contract 1 46 → 35 (`--max 35`), contract 2 unchanged at 50 with five more modules forbidden (the shim edges were removed, not declared), ruff 2027 → 2025, silent-failure 90 → 89. mypy stays at 423: local shows 382, but CI sets that number. Vulture was not run locally (not installed); this phase only deletes code.
+- Full non-live lane after the review fixes: 6715 passed, 4 failed, 1 collection error, none in this phase's code. Three MCP tests and `test_mcp_tools.py` need `mcp<2`; the local package is 2.x. `test_admin_stats_authorized` fails for the reason below; it passes on a clean HEAD checkout.
+- Not fixed, found in review: the stdio MCP entry (`mcp_server.py`) runs no lifespan, so no port is injected there. The registry port was already missing; search and the scraper are now missing too. This belongs to WS1-10. `test_admin_stats_authorized` reads the persistent `src/reasoner/feedback.db`, so a checkout whose rows are older than 7 days fails it (pre-existing).
+
 ---
 
 ## Phase 7a — Deploy and runtime

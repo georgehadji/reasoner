@@ -372,7 +372,7 @@ _MAX_SCRAPE_URLS = 5
 
 
 async def _action_scrape(urls: list[str]) -> list[_Citation]:
-    from reasoner.scraper import scrape_urls
+    from reasoner.core.ports.scraper_port import scrape_urls
     results: list[_Citation] = []
     try:
         scraped = await scrape_urls(urls[:_MAX_SCRAPE_URLS])

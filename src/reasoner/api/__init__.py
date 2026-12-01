@@ -211,19 +211,20 @@ async def lifespan(app: FastAPI):
     # ── Inject core → infra boundary dependencies ──
     # Inverts the dependency: core defines ports, infra provides impls.
     try:
-        from reasoner.core.ports.model_registry_port import set_model_registry_port
-        from reasoner.core.search import set_build_provider
-        from reasoner.infrastructure.llm.registry import RegistryAdapter, build_provider
-        set_build_provider(build_provider)
+        # First, so a failure further down cannot leave runs without search.
+        from reasoner.infrastructure.wiring import inject_core_ports
+        inject_core_ports()
         from reasoner.api.dependencies import _get_credit_service
         from reasoner.application.services.billing_service import set_credit_service_provider
         set_credit_service_provider(_get_credit_service)
-        set_model_registry_port(RegistryAdapter())
         from reasoner.infrastructure.valkey import inject_shared_cache_port
         await inject_shared_cache_port()
         from reasoner.infrastructure.decision import inject_decision_port
         inject_decision_port()  # jev in HyperGate (JEV_MODE); a no-op when off
-        logger.info("Core→infra dependencies injected: build_provider, model_registry_port")
+        logger.info(
+            "Core→infra dependencies injected: build_provider, model_registry_port, "
+            "search_client_factory, scraper"
+        )
     except Exception as exc:
         logger.warning("Failed to inject core→infra deps: %s", exc)
 
@@ -730,7 +731,7 @@ async def search_web(
     )
     served = False
     try:
-        from reasoner.core.search import smart_search
+        from reasoner.infrastructure.search.discovery import smart_search
 
         if req.smart:
             results = await smart_search(
@@ -835,12 +836,46 @@ async def stop_pipeline(
                 detail="Admin scope required for global stop",
             )
         targets = await _run_store.request_cancel_all()
+        for rid in targets:  # already cancelled; this records user_stopped
+            try:
+                await stop_run(rid, reason="admin global stop")
+            except Exception:
+                # Every run is cancelled already: one failure must not 500 the
+                # request or skip the remaining runs' events.
+                logger.warning("global stop: run %s not recorded", rid, exc_info=True)
         return {"status": "stop requested", "cancelled": targets}
 
     for rid in targets:
-        await _run_store.request_cancel(rid)
+        await stop_run(rid)
 
     return {"status": "stop requested", "cancelled": targets}
+
+
+async def stop_run(run_id: str, reason: str = "user_requested") -> None:
+    """Stop one run through StopPipelineCommand, which records `user_stopped`.
+
+    Shared by /api/stop and the WebSocket stop message; each checks ownership
+    first. Before audit 8 WS1-9 both cancelled the run store directly, so the
+    handler, and the event it records, never ran on the real path.
+    """
+    import time
+    import uuid
+
+    from reasoner.application.commands import StopPipelineCommand
+
+    # Cancel before building the registry: get_architecture_components() is
+    # synchronous and builds providers on first use, and cancelling a billed
+    # run matters more than the event. The handler's own cancel is idempotent.
+    await _run_store.request_cancel(run_id)
+    try:
+        _, registry = get_architecture_components()
+    except Exception:
+        logger.warning("stop_run: no handler registry, user_stopped not recorded", exc_info=True)
+        return
+    await registry.handle_command(StopPipelineCommand(
+        command_id=str(uuid.uuid4()), timestamp=time.time(),
+        pipeline_id=run_id, reason=reason,
+    ))
 
 
 # ─────────────────────────────────────────────────────────────────────

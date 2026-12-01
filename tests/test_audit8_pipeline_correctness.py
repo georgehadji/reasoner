@@ -46,6 +46,7 @@ from reasoner.domain.core_types import (
     SolutionCandidate,
 )
 from reasoner.domain.pipeline_state import PipelineState
+from reasoner.phases._context import to_context_dict
 
 pytestmark = pytest.mark.unit
 
@@ -447,7 +448,7 @@ async def test_synthesis_gets_the_attachment_once_and_without_delimiter_noise():
     state = PipelineState(problem=f"Summarise the attachment\n\n{block}")
     state.attachments = [dict(_ATTACHMENT)]
 
-    assert state.to_context_dict(phase="synthesis")["problem"] == "Summarise the attachment"
+    assert to_context_dict(state, phase="synthesis")["problem"] == "Summarise the attachment"
     prompt = synthesis_prompt(state)
     assert prompt.count(_FILE_TEXT) == 1
     assert "[delimiter removed]" not in prompt

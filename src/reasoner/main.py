@@ -120,6 +120,12 @@ async def main(args: argparse.Namespace) -> None:
 
 
 async def _main(args: argparse.Namespace) -> None:
+    # Inject core → infra DI hooks (mirrors api/__init__.py lifespan wiring;
+    # the CLI entry point has no lifespan, so it must wire this itself). First,
+    # because --list-presets reads the registry port for each preset's keys.
+    from reasoner.infrastructure.wiring import inject_core_ports
+    inject_core_ports()
+
     if args.list_presets:
         print_presets_summary()
         return
@@ -225,11 +231,6 @@ async def _main(args: argparse.Namespace) -> None:
         from reasoner.sanitization import sanitize_for_prompt
         problem, _ = sanitize_for_prompt(problem)
 
-        # Inject core → infra DI hooks (mirrors api/__init__.py lifespan wiring;
-        # the CLI entry point has no lifespan, so it must wire this itself).
-        from reasoner.core.ports.model_registry_port import set_model_registry_port
-        from reasoner.infrastructure.llm.registry import RegistryAdapter
-        set_model_registry_port(RegistryAdapter())
         from reasoner.infrastructure.decision import inject_decision_port
         inject_decision_port()  # jev in HyperGate (JEV_MODE); a no-op when off
 

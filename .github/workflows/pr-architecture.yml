@@ -85,10 +85,9 @@ jobs:
       - name: Install project dependencies
         run: |
           pip install -r requirements.txt
-          # Pin toolchain: grimp's import-resolution granularity decides which
-          # ignore_imports entries match. Unpinning causes drift and spurious
-          # contract breaks. Bump deliberately, re-verifying the ignore list.
-          pip install 'import-linter==2.12' 'grimp==3.14'
+          # The toolchain pin lives in requirements-dev.txt, the same one
+          # scripts/ci-local.sh uses, so local and CI resolve the same graph.
+          pip install $(grep -E '^(import-linter|grimp)==' requirements-dev.txt)
       - name: Run import-linter
         run: PYTHONPATH=src lint-imports --no-cache
       - name: Check no direct application→registry import
@@ -120,5 +119,8 @@ jobs:
           # Contract 2 is where those 13 really belong, along with the 39 sibling
           # imports that had no entry at all. It is at 52 and falls as D-1..D-3
           # invert each dependency through a port.
-          PYTHONPATH=src python scripts/count_importlinter_exceptions.py --contract 1 --max 46
+          #
+          # Audit 8 WS1-6 deleted seven contract-1 lines that matched nothing
+          # on Linux or Windows: 46 -> 39. WS1-1/3/5/9 inverted four more: 39 -> 35.
+          PYTHONPATH=src python scripts/count_importlinter_exceptions.py --contract 1 --max 35
           PYTHONPATH=src python scripts/count_importlinter_exceptions.py --contract 2 --max 50

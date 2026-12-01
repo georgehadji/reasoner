@@ -5,12 +5,13 @@ exclude_type_checking_imports = True
 [importlinter:contract:1]
 name = Layered Architecture
 type = layers
-# grimp's chain-resolution granularity differs across platforms (Linux CI vs
-# Windows dev) even on the same pinned version, so some ignore_imports edges
-# match on one OS but appear "unused" on the other. `warn` (not `error`) so
-# a Windows-only "unused" edge never fails the build — it only surfaces in
-# the log, letting stale exceptions be spotted and cleaned up over time.
-unmatched_ignore_imports_alerting = warn
+# `error`: an ignore line that matches no import fails the build. This was
+# `warn`, on the belief that grimp resolves chains differently on Linux CI and
+# Windows. It does not: the same seven lines were unmatched on both, under
+# both 2.12/3.14 and 2.17/3.20 (audit 8, WS1-6). They were plain stale
+# entries, and `warn` let them sit unnoticed. The toolchain is pinned once,
+# in requirements-dev.txt.
+unmatched_ignore_imports_alerting = error
 # D-5: healing, documents, neuro, phases and utils were ungoverned -- absent
 # from this list, so no import of theirs violated anything. Placed by measured
 # direction, not by intuition:
@@ -57,23 +58,16 @@ ignore_imports=
     reasoner.infrastructure.persistence.postgres_store -> reasoner.application.event_bus.bus
     reasoner.infrastructure.persistence.quota_repo_postgres -> reasoner.application.ports.quota_repository
     reasoner.infrastructure.persistence.pipeline_ownership_repo -> reasoner.application.ports.pipeline_ownership_port
-    reasoner.infrastructure.websocket.manager -> reasoner.application.ports.auth_port
     reasoner.infrastructure.websocket.manager -> reasoner.application.ports.pipeline_ownership_port
     # ── infrastructure → application (renderer family + event-bus + webhooks) ──
     reasoner.infrastructure.renderer -> reasoner.application.services.renderers.*
     reasoner.infrastructure.websocket.manager -> reasoner.application.event_bus
-    reasoner.infrastructure.websocket.manager -> reasoner.application.services.auth_service
     reasoner.infrastructure.server_check -> reasoner.application.handlers
     reasoner.infrastructure.billing.webhooks -> reasoner.application.services.billing_service
     reasoner.infrastructure.billing.webhooks -> reasoner.application.event_bus.bus
     reasoner.infrastructure.persistence.billing_deadletter_repo -> reasoner.application.ports.billing_deadletter_port
-    # ── application → api (handler renders via api serializer) ──
-    reasoner.application.handlers.handlers -> reasoner.api
-    # ── infrastructure → api (Linux-grimp resolves server_check chain here) ──
-    reasoner.infrastructure.server_check -> reasoner.api
     # ── hypergate → infrastructure (router/ports — needs DI to remove) ──
     reasoner.hypergate.hyperagent -> reasoner.infrastructure.llm.router
-    reasoner.hypergate.gate_agent -> reasoner.infrastructure.llm.router
     reasoner.hypergate.base_sub_agent -> reasoner.infrastructure.llm.router
     reasoner.hypergate.base_sub_agent -> reasoner.infrastructure.llm.ports
     # ── subagents → infrastructure (router — needs DI to remove) ──
@@ -84,7 +78,6 @@ ignore_imports=
     reasoner.subagents.base -> reasoner.application.services.event_emission_service
     # ── quality → infrastructure ──
     reasoner.quality.monitor -> reasoner.infrastructure.llm.router
-    reasoner.quality.monitor -> reasoner.infrastructure.llm.ports
     # ── D-5 back-edges, surfaced the moment these packages entered `layers` ──
     # neuro/server.py:587 reaches api.dependencies for get_optional_user. The
     # lazy import there is cycle-avoidance, not layering: reasoner.api imports
@@ -95,28 +88,18 @@ ignore_imports=
     reasoner.neuro.server -> reasoner.api.dependencies
     # reasoner/documents/ and reasoner/infrastructure/documents/ are two
     # different packages, and the second imports the first. documents sits
-    # above infrastructure because api and application both import it; these
-    # two are the back-edge.
-    reasoner.infrastructure.uploader -> reasoner.documents.vector_store
+    # above infrastructure because api and application both import it; this
+    # is the back-edge.
     reasoner.infrastructure.documents.index_queue -> reasoner.documents.vector_store
     # ── backward-compat shim packages (pure re-exports from infrastructure) ──
     reasoner.clients -> reasoner.infrastructure.clients
     reasoner.scraper -> reasoner.infrastructure.scraper
     reasoner.token_cache -> reasoner.infrastructure.token_cache
     reasoner.metrics -> reasoner.infrastructure.metrics
-    reasoner.presets -> reasoner.infrastructure.llm.router
     # ── core → application (models shim) ──
     reasoner.models -> reasoner.application.services.pipeline_service
     # ── domain → core (TYPE_CHECKING + preset/model constants) ──
     reasoner.domain.preset_core -> reasoner.core.constants_models
-    reasoner.domain.preset_core -> reasoner.core.protocol
-    # domain → core: preset key-preflight derivation. PRESETS is built at
-    # module import (presets.py:25), so DI cannot reach it — a resolver hook
-    # would always be unset at call time. Retire this by making preset
-    # construction lazy, then injecting.
-    reasoner.domain.preset_core -> reasoner.core.ports.model_registry_port
-    # ── domain → application (deprecated lazy compat delegations) ──
-    reasoner.domain.pipeline_state -> reasoner.application.services.pipeline_service
     # core→infra imports eliminated via DI (set_build_provider)
 
 
@@ -149,56 +132,80 @@ source_modules =
     reasoner.application
 forbidden_modules =
     reasoner.infrastructure
+    # Root shims that re-export infrastructure. Importing one hid an
+    # application -> infrastructure edge from this contract (audit 8, WS1-3).
+    reasoner.clients
+    reasoner.llm
+    reasoner.metrics
+    reasoner.scraper
+    reasoner.token_cache
 allow_indirect_imports = True
-unmatched_ignore_imports_alerting = warn
+unmatched_ignore_imports_alerting = error
+# WS1-7: each line sits under a `# retire:` header naming the port that
+# removes it and who owns that work. tests/architecture/test_importlinter_
+# retirement_headers.py fails on a line with no header.
 ignore_imports =
-    reasoner.application.event_bus.bus -> reasoner.infrastructure.email.resend_adapter
-    reasoner.application.event_bus.bus -> reasoner.infrastructure.observability.langfuse_subscriber
-    reasoner.application.event_bus.bus -> reasoner.infrastructure.persistence.event_store
+    # retire: core/ports/search_port.py (exists, WS1-4); owner: next architecture plan (unscheduled; see audit 8 plan, Deferred)
     reasoner.application.flows.article_phases -> reasoner.infrastructure.search.discovery
     reasoner.application.flows.brainstorming -> reasoner.infrastructure.search.discovery
     reasoner.application.flows.coding_phases -> reasoner.infrastructure.search.discovery
     reasoner.application.flows.debate -> reasoner.infrastructure.search.discovery
     reasoner.application.flows.dialectical_phases -> reasoner.infrastructure.search.discovery
-    reasoner.application.flows.egress_rewrite_phase -> reasoner.infrastructure.watermark.rewriter
     reasoner.application.flows.jury -> reasoner.infrastructure.search.discovery
     reasoner.application.flows.perspective_phases -> reasoner.infrastructure.search.discovery
     reasoner.application.flows.research_phases -> reasoner.infrastructure.search.discovery
     reasoner.application.flows.search_phases -> reasoner.infrastructure.search.discovery
     reasoner.application.flows.search_phases -> reasoner.infrastructure.search.tavily_adapter
-    reasoner.application.flows.services -> reasoner.infrastructure.execution.container_sandbox
-    reasoner.application.flows.services -> reasoner.infrastructure.execution.noop_executor
-    reasoner.application.flows.services -> reasoner.infrastructure.execution.subprocess_executor
     reasoner.application.flows.writing_phases -> reasoner.infrastructure.search.discovery
+    # retire: core/ports/llm_port.py (exists): routers built at the entry point; owner: next architecture plan (unscheduled; see audit 8 plan, Deferred)
     reasoner.application.handlers.handlers -> reasoner.infrastructure.llm.base
     reasoner.application.handlers.handlers -> reasoner.infrastructure.llm.router
-    reasoner.application.handlers.handlers -> reasoner.infrastructure.widgets
     reasoner.application.orchestrator -> reasoner.infrastructure.llm.router
-    reasoner.application.orchestrator -> reasoner.infrastructure.metrics
     reasoner.application.pipeline -> reasoner.infrastructure.llm.executor
     reasoner.application.pipeline -> reasoner.infrastructure.llm.router
-    reasoner.application.pipeline -> reasoner.infrastructure.translation
-    reasoner.application.services.adaptive_routing -> reasoner.infrastructure.llm.capability_registry
+    reasoner.application.services.gate_service -> reasoner.infrastructure.llm.router
+    reasoner.application.services.pipeline_service -> reasoner.infrastructure.llm.router
+    reasoner.application.services.preset_service -> reasoner.infrastructure.llm.router
+    # retire: core/ports/metrics_port.py (exists); owner: next architecture plan (unscheduled; see audit 8 plan, Deferred)
+    reasoner.application.orchestrator -> reasoner.infrastructure.metrics
+    reasoner.application.services.gate_service -> reasoner.infrastructure.metrics
+    reasoner.application.services.health_service -> reasoner.infrastructure.metrics
+    # retire: core/ports/shared_cache_port.py (exists); owner: next architecture plan (unscheduled; see audit 8 plan, Deferred)
     reasoner.application.services.anonymous_trial_policy -> reasoner.infrastructure.valkey.client
-    reasoner.application.services.billing_service -> reasoner.infrastructure.persistence.cached_subscription_repo
-    reasoner.application.services.billing_service -> reasoner.infrastructure.persistence.subscription_repo
+    reasoner.application.services.health_service -> reasoner.infrastructure.valkey.client
+    reasoner.application.services.ws_ticket -> reasoner.infrastructure.valkey.client
+    # retire: a run-state port (new; core/ports/run_cancellation_port.py is its first slice); owner: next architecture plan (unscheduled; see audit 8 plan, Deferred)
+    reasoner.application.services.idempotency -> reasoner.infrastructure.redis.run_state
+    # retire: core/ports/routing_constraint_port.py (exists); owner: next architecture plan (unscheduled; see audit 8 plan, Deferred)
     reasoner.application.services.constraint_resolver -> reasoner.infrastructure.llm.constraints.bloc_diversity
     reasoner.application.services.constraint_resolver -> reasoner.infrastructure.llm.constraints.budget_ceiling
     reasoner.application.services.constraint_resolver -> reasoner.infrastructure.llm.constraints.circuit_state
     reasoner.application.services.constraint_resolver -> reasoner.infrastructure.llm.constraints.concurrency
     reasoner.application.services.constraint_resolver -> reasoner.infrastructure.llm.constraints.no_repeat_lab
-    reasoner.application.services.estimate_service -> reasoner.infrastructure.llm.pricing_resolver
-    reasoner.application.services.gate_service -> reasoner.infrastructure.llm.router
-    reasoner.application.services.gate_service -> reasoner.infrastructure.metrics
-    reasoner.application.services.health_service -> reasoner.infrastructure.metrics
-    reasoner.application.services.health_service -> reasoner.infrastructure.valkey.client
-    reasoner.application.services.idempotency -> reasoner.infrastructure.redis.run_state
-    reasoner.application.services.pipeline_service -> reasoner.infrastructure.llm.router
-    reasoner.application.services.preset_service -> reasoner.infrastructure.llm.router
+    # retire: core/ports/code_executor.py (exists); owner: next architecture plan (unscheduled; see audit 8 plan, Deferred)
+    reasoner.application.flows.services -> reasoner.infrastructure.execution.container_sandbox
+    reasoner.application.flows.services -> reasoner.infrastructure.execution.noop_executor
+    reasoner.application.flows.services -> reasoner.infrastructure.execution.subprocess_executor
+    # retire: core/ports/watermark_port.py (exists); owner: next architecture plan (unscheduled; see audit 8 plan, Deferred)
+    reasoner.application.flows.egress_rewrite_phase -> reasoner.infrastructure.watermark.rewriter
+    reasoner.application.services.watermark_service -> reasoner.infrastructure.watermark.pixel.noop
+    # retire: core/ports/translation_port.py (exists); owner: next architecture plan (unscheduled; see audit 8 plan, Deferred)
+    reasoner.application.pipeline -> reasoner.infrastructure.translation
+    # retire: core/ports/telemetry_port.py (exists); owner: next architecture plan (unscheduled; see audit 8 plan, Deferred)
     reasoner.application.services.scorecard_service -> reasoner.infrastructure.persistence.telemetry_store
+    # retire: a pricing port (new): pricing, spend tracking, capabilities; owner: next architecture plan (unscheduled; see audit 8 plan, Deferred)
+    reasoner.application.services.adaptive_routing -> reasoner.infrastructure.llm.capability_registry
+    reasoner.application.services.estimate_service -> reasoner.infrastructure.llm.pricing_resolver
     reasoner.application.services.spend_limit_service -> reasoner.infrastructure.llm.pricing_resolver
     reasoner.application.services.spend_limit_service -> reasoner.infrastructure.llm.spend_tracker
+    # retire: a subscription repository port (new, application/ports); owner: next architecture plan (unscheduled; see audit 8 plan, Deferred)
+    reasoner.application.services.billing_service -> reasoner.infrastructure.persistence.cached_subscription_repo
+    reasoner.application.services.billing_service -> reasoner.infrastructure.persistence.subscription_repo
     reasoner.application.services.spend_limit_service -> reasoner.infrastructure.persistence.cached_subscription_repo
     reasoner.application.services.spend_limit_service -> reasoner.infrastructure.persistence.subscription_repo
-    reasoner.application.services.watermark_service -> reasoner.infrastructure.watermark.pixel.noop
-    reasoner.application.services.ws_ticket -> reasoner.infrastructure.valkey.client
+    # retire: a widget registry port (new); owner: next architecture plan (unscheduled; see audit 8 plan, Deferred)
+    reasoner.application.handlers.handlers -> reasoner.infrastructure.widgets
+    # retire: subscribers registered by the composition root, not imported by the bus; owner: WS1-10 (one wire_ports for the three entry points)
+    reasoner.application.event_bus.bus -> reasoner.infrastructure.email.resend_adapter
+    reasoner.application.event_bus.bus -> reasoner.infrastructure.observability.langfuse_subscriber
+    reasoner.application.event_bus.bus -> reasoner.infrastructure.persistence.event_store

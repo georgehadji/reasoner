@@ -237,10 +237,8 @@ async def smart_search(
 
     Falls back to a single keyword-extracted search on decomposition failure.
     """
-    # Imported inside the function: reasoner.core.search imports this module at
-    # module level, so a top-level import here would be circular. These names
-    # were referenced without any import at all -> NameError once this function
-    # got past decomposition.
+    # These names were once referenced without any import at all -> NameError
+    # once this function got past decomposition.
     from reasoner.core.rerank import rerank_documents
     from reasoner.core.search import _bm25_score, _normalize_url
 

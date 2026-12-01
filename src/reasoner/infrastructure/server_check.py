@@ -50,7 +50,7 @@ def main():
         # provider ends up inside calls complete_with_retry(), which only the
         # base one defines. The ports version constructed fine, so this check
         # reported healthy on a router that could not serve a single call.
-        from reasoner.application.handlers import get_handler_registry
+        from reasoner.application.handlers import HandlerRegistry
         from reasoner.infrastructure.llm.base import BaseLLMProvider
 
         class DummyProvider(BaseLLMProvider):
@@ -68,7 +68,9 @@ def main():
             def provider_name(self):
                 return "test"
 
-        registry = get_handler_registry(DummyProvider(model="test"), None)
+        # Built directly: get_handler_registry() would pin this dummy router
+        # as the process-wide registry, with no pipeline executor.
+        HandlerRegistry(DummyProvider(model="test"), None)
         return True
     checks.append(check_component("Handlers", check_handlers))
 
