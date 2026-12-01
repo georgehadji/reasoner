@@ -1,0 +1,13 @@
+# Sandbox-worker service image (src/reasoner/infrastructure/execution/
+# sandbox_worker/Dockerfile): the input requirements-sandbox-worker.lock.txt is
+# compiled from (scripts/lock_requirements.sh). The image installs that lock
+# with --require-hashes (audit 8 WS10-1, WS10-3).
+#
+# No versions here: the constraint below pins every package, transitive ones
+# included, to what the API's own lock holds, so the worker never runs a
+# FastAPI or pydantic the API was not tested against and the two cannot drift.
+-c requirements.lock.txt
+fastapi
+uvicorn[standard]
+httpx
+pydantic

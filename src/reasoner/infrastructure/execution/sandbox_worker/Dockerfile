@@ -6,17 +6,16 @@
 # Build context is the repo root (docker-compose.yml build.context: .) so
 # this can COPY the reasoner package.
 
-FROM docker:29-cli AS docker-cli
+FROM docker:29-cli@sha256:4e60c31615e83523afbb59773b25d055c0da9edcd5f80a4c6a6eebad49de1a25 AS docker-cli
 
-FROM python:3.15-slim
+FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
 COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
 
 WORKDIR /app
-RUN pip install --no-cache-dir \
-    "fastapi>=0.109.0,<0.117.0" \
-    "uvicorn[standard]>=0.27.0,<0.35.0" \
-    "httpx>=0.27.0,<0.29.0" \
-    "pydantic>=2.0"
+# Hash-pinned, at the API lock's versions (scripts/lock_requirements.sh): this
+# is the one container that drives Docker, so a swapped wheel must fail here.
+COPY requirements-sandbox-worker.lock.txt .
+RUN pip install --no-cache-dir --require-hashes -r requirements-sandbox-worker.lock.txt
 
 COPY src/reasoner /app/reasoner
 ENV PYTHONPATH=/app

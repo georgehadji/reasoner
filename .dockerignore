@@ -58,6 +58,15 @@ uploads
 tmp*
 *.log
 
+# Local databases and upload scratch files, at any depth: a bare `*.db` only
+# matches the context root, and runtime stores under src/ were being copied
+# into the image (audit 8 WS8-7).
+**/*.db
+**/*.db-wal
+**/*.db-shm
+**/*.sqlite*
+**/.upload_*
+
 # CI / CD
 .github
 .gitlab-ci.yml

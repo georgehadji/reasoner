@@ -1,5 +1,5 @@
 # ── Backend Dockerfile ──
-FROM python:3.15-slim AS builder
+FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS builder
 
 WORKDIR /app
 
@@ -12,11 +12,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# The hash-pinned lock, not the ranges in requirements.txt: every build installs
+# the versions CI tested, and a tampered or re-uploaded wheel fails its hash
+# (audit 8 WS10-1). scripts/lock_requirements.sh regenerates it under 3.15.
+COPY requirements.lock.txt .
+RUN pip install --no-cache-dir --require-hashes -r requirements.lock.txt
 
 # ── Runtime stage ──
-FROM python:3.15-slim AS runtime
+FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS runtime
 
 WORKDIR /app
 
