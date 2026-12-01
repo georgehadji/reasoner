@@ -23,8 +23,8 @@ jobs:
       # <reason>, expires <date>` inline, reviewed in the PR that adds it.
       # No blanket / unreviewed suppression.
       - run: pip-audit --requirement requirements.txt
-      # The sandbox worker image installs its own file (audit 8 WS10-3).
-      - run: pip-audit --requirement requirements-sandbox-worker.txt
+      # The sandbox worker image installs its own lock (audit 8 WS10-3).
+      - run: pip-audit --requirement requirements-sandbox-worker.lock.txt
       # Two steps before: `bandit ... -o bandit-report.json` then a bare
       # `bandit -r src/`. The first still exits 1 on any finding -- `-o`
       # redirects the report, not the exit code -- and nothing in this repo
@@ -155,13 +155,16 @@ jobs:
         with:
           python-version: '3.15'  # the image's Python (D12)
       - run: pip install pip-tools
-      - name: Verify requirements.lock.txt exists and is current
+      - name: Verify the lockfiles exist and are current
         run: |
-          if [ ! -f requirements.lock.txt ]; then
-            echo "::error::requirements.lock.txt is missing. Run 'bash scripts/lock_requirements.sh' locally and commit the result."
-            exit 1
-          fi
-          cp requirements.lock.txt /tmp/requirements.lock.txt.committed
+          locks="requirements.lock.txt requirements-sandbox-worker.lock.txt"
+          for lock in $locks; do
+            if [ ! -f "$lock" ]; then
+              echo "::error::$lock is missing. Run 'bash scripts/lock_requirements.sh' locally and commit the result."
+              exit 1
+            fi
+            cp "$lock" "/tmp/$lock.committed"
+          done
           bash scripts/lock_requirements.sh
           # Compare dependency content, not the pip-compile provenance header.
           # `pip install pip-tools` above is unpinned, and the header records the
@@ -170,8 +173,10 @@ jobs:
           # matched still failed on a one-line comment diff. Only the top-level
           # `^#` header block is dropped; the indented `# via` provenance lines
           # and every requirement+hash line are still compared byte for byte.
-          if ! diff -q <(grep -v '^#' /tmp/requirements.lock.txt.committed) <(grep -v '^#' requirements.lock.txt) > /dev/null; then
-            echo "::error::requirements.lock.txt is stale. Run 'bash scripts/lock_requirements.sh' locally and commit the result."
-            diff /tmp/requirements.lock.txt.committed requirements.lock.txt || true
-            exit 1
-          fi
+          for lock in $locks; do
+            if ! diff -q <(grep -v '^#' "/tmp/$lock.committed") <(grep -v '^#' "$lock") > /dev/null; then
+              echo "::error::$lock is stale. Run 'bash scripts/lock_requirements.sh' locally and commit the result."
+              diff "/tmp/$lock.committed" "$lock" || true
+              exit 1
+            fi
+          done
