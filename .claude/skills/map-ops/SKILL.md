@@ -22,7 +22,6 @@ folders:
 | `ci-local.sh` | Local mirror of the GitHub Actions gates. Run before pushing. |
 | `check_no_registry_bypass.py` | CI guard: `application/`, `domain/`, `core/` must not import `infrastructure.llm.registry` directly. |
 | `count_importlinter_exceptions.py` | Semantic counter for `.importlinter` `ignore_imports` — the exception ratchet. |
-| `copy_pipeline_owners_to_postgres.py` | One-time, re-runnable copy of SQLite `pipeline_owners` rows into Postgres (`ON CONFLICT DO NOTHING`) when `EVENT_STORE_BACKEND` moves from sqlite to postgres. |
 | `ruff_ratchet.py` | Ratchet for `ruff check src/` violation count. |
 | `backfill_stripe_customer_metadata.py` | One-off: writes `reasoner_user_id` onto Stripe customers named by `subscriptions` rows. Dry run unless `--apply`; never overwrites a different owner. |
 | `mypy_ratchet.py` | Ratchet for `mypy src/reasoner` violation count. |
@@ -87,7 +86,7 @@ folders:
 | `alembic/versions/20261201_000900_events_version_unique.py` | Audit 8 WS1-2: partial unique index `uq_events_aggregate_version ON events(aggregate_id, aggregate_type, version) WHERE version > 0`. Stops and names duplicates instead of deleting; plain (not CONCURRENTLY) because Postgres cannot build one concurrently on a partitioned table. |
 | `alembic/versions/20261201_001000_drop_events_search_index.py` | Drops `idx_events_search` (nothing read it; every insert rewrote it). Plain `DROP INDEX`: `DROP INDEX CONCURRENTLY` is refused on a partitioned index. |
 | `alembic/versions/20261201_001100_recheck_subscription_indexes.py` | Rebuilds `uq_subscriptions_*` through `build_index_concurrently` on a database where 000400 left an INVALID index. |
-| `alembic/versions/20261201_001200_pipeline_owners.py` | `pipeline_owners` table for `PostgresPipelineOwnershipRepository` (audit 8 WS6-4). Current head. |
+| `alembic/versions/20261201_001200_pipeline_owners.py` | `pipeline_owners` table for `PostgresPipelineOwnershipRepository`; copies the rows of the SQLite file at `EVENT_STORE_DB_PATH` once (audit 8 WS6-4). Current head. |
 
 ## sdk/ — published TypeScript client
 

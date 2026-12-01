@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import logging
+import sqlite3
 from pathlib import Path
 
 from reasoner.application.ports.pipeline_ownership_port import (
@@ -37,23 +38,45 @@ _LEGACY_PIPELINE_OWNERS_PATH = (
 )
 
 
+def default_sqlite_path() -> Path:
+    """The SQLite file a bare PipelineOwnershipRepository() uses.
+
+    Mirrors EventStore's own EVENT_STORE_DB_PATH fallback (see event_store.py), so it
+    lands on the same file EventStore would use in a deployment that points it at a
+    mounted volume. Before revision 20261201_001200, a Postgres deployment kept its
+    ownership rows here too.
+    """
+    from reasoner.core.settings import settings
+
+    return Path(settings.EVENT_STORE_DB_PATH or Path(__file__).parent.parent.parent / "events.db")
+
+
+def read_sqlite_owners(db_path: Path) -> list[tuple[str, str | None, str]]:
+    """Every ``(pipeline_id, user_id, run_id)`` row in a SQLite file, read-only.
+
+    An absent file or one without the table has no rows; nothing is created.
+    """
+    if not db_path.is_file():
+        return []
+    conn = sqlite3.connect(f"file:{db_path.as_posix()}?mode=ro", uri=True)
+    try:
+        has_table = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pipeline_owners'"
+        ).fetchone()
+        if not has_table:
+            return []
+        return conn.execute("SELECT pipeline_id, user_id, run_id FROM pipeline_owners").fetchall()
+    finally:
+        conn.close()
+
+
 class PipelineOwnershipRepository:
     """SQLite-backed pipeline ownership store, sharing the event store DB."""
 
     def __init__(self, db_path: str | Path | None = None) -> None:
-        if db_path is None:
-            from reasoner.core.settings import settings
-
-            # Mirrors EventStore's own EVENT_STORE_DB_PATH fallback (see
-            # event_store.py) so a bare PipelineOwnershipRepository() lands
-            # on the same file EventStore would use, in a deployment that
-            # points it at a mounted volume. get_pipeline_ownership_repo()
-            # below still prefers the *running* EventStore's actual
-            # db_path when one is available.
-            db_path = settings.EVENT_STORE_DB_PATH or (
-                Path(__file__).parent.parent.parent / "events.db"
-            )
-        self._conn = EventStoreConnection(Path(db_path))
+        # get_pipeline_ownership_repo() below still prefers the *running*
+        # EventStore's actual db_path when one is available.
+        self._conn = EventStoreConnection(Path(db_path or default_sqlite_path()))
         self._conn.init_db()
 
     async def get_owner(self, pipeline_id: str) -> OwnershipRecord | None:
@@ -232,7 +255,8 @@ class PostgresPipelineOwnershipRepository:
         return [r["pipeline_id"] for r in rows]
 
     async def backfill_from_json(self) -> int:
-        """The retired JSON ownership file never existed on a Postgres deployment."""
+        """Nothing to do: the retired JSON file never existed on a Postgres deployment,
+        and revision 20261201_001200 copied the SQLite rows such a deployment had."""
         return 0
 
     def close(self) -> None:
