@@ -510,3 +510,14 @@ jobs:
 
       - name: Test
         run: npm test
+
+  caddy:
+    # Caddyfile.prod is the only Caddy config production loads, and nothing else
+    # in CI parses it. A redirect loop once shipped in it (audit 8 WS8-3).
+    name: Caddyfile.prod smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Validate, reject explicit redirects, one HTTPS request through it
+        run: bash scripts/caddy_smoke.sh

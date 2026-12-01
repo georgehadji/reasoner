@@ -164,7 +164,7 @@ folders:
 | `websocket/manager.py` (22KB) | `WebSocketManager`, sessions, event-bus integration, pipeline authorization. |
 | `websocket/ws_security.py` | Pre-accept Origin validation and per-IP connect rate limiting. |
 | `observability/langfuse_subscriber.py` | Maps `LLMGenerationCompleted` events to Langfuse traces. |
-| `metrics.py` | Prometheus metric definitions (queries, quota, LLM errors, durations, pool stats). |
+| `metrics.py` | Prometheus metric definitions (queries, quota, LLM errors, durations, pool stats). Every `Gauge` declares a `multiprocess_mode` for gunicorn's multiple workers. |
 | `token_cache.py` (17KB) | Semantic cache keyed by (problem hash, phase) with token-based eviction. |
 | `translation/composite.py`, `deepl_client.py`, `llm_translator.py` | `TranslationPort`: DeepL → LLM → identity fallback chain. |
 | `telemetry/call_telemetry_store.py` | SQLite per-call telemetry (ACR Phase 1). |

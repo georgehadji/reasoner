@@ -17,7 +17,14 @@ from reasoner.core.constants import (
     CORS_MAX_AGE_SECONDS,
     TRUNCATION,
 )
+from reasoner.core.logging_utils import configure_logging
 from reasoner.core.settings import settings
+
+# Gunicorn configures only its own loggers, so the root logger sat at WARNING
+# with no handler and every INFO line from the app was dropped; LOG_LEVEL in
+# .env did nothing (audit 8 WS8-12). basicConfig leaves an already-configured
+# root alone (main.py, pytest).
+configure_logging(settings.LOG_LEVEL, json_output=settings.LOG_JSON)
 
 # Setup logger
 logger = logging.getLogger(__name__)
@@ -32,8 +39,7 @@ init_sentry()
 
 # --- Action 1.2: Observability Strictness & Metrics --- START
 if settings.ENVIRONMENT == "production":
-    if not settings.LANGFUSE_PUBLIC_KEY or not settings.LANGFUSE_SECRET_KEY:
-        raise RuntimeError("CRITICAL: Langfuse keys (LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY) are missing in production environment. Observability is mandatory in production.")
+    # validate_production_settings() has already refused a boot without the keys.
     # Lightweight Langfuse connectivity probe: verify the SDK is reachable
     # by attempting a simple public-key check.  Connection errors are logged
     # but non-fatal — the app can run without observability in degraded mode.
@@ -130,50 +136,25 @@ async def lifespan(app: FastAPI):
                 probe_exc,
             )
 
-    # Warn if running in multi-worker mode with in-memory rate limiting / circuit breaker
+    # Production refuses these at import (core/settings.validate_production_settings);
+    # elsewhere they are only warnings.
     uvicorn_workers = settings.UVICORN_WORKERS
     if uvicorn_workers > 1:
-        if settings.RATE_LIMITER_MODE == "memory":
-            message = (
-                f"Rate limiter is in 'memory' mode but UVICORN_WORKERS={uvicorn_workers}. "
-                "Each worker maintains its own token bucket, allowing rate-limit bypass. "
-                "Set RATE_LIMITER_MODE to a shared backend (e.g., 'redis')."
-            )
-            # Raise ONLY in production environment to avoid blocking non-prod.
-            if settings.ENVIRONMENT == "production":
-                logger.critical(message)
-                raise RuntimeError(
-                    f"Unsafe rate limiter configuration: RATE_LIMITER_MODE=memory with "
-                    f"UVICORN_WORKERS={uvicorn_workers} in {settings.ENVIRONMENT}. "
-                    f"Set RATE_LIMITER_MODE=redis."
+        for name in ("RATE_LIMITER_MODE", "CIRCUIT_BREAKER_MODE"):
+            if getattr(settings, name) == "memory":
+                logger.warning(
+                    "%s=memory but UVICORN_WORKERS=%d: each worker keeps its own state. "
+                    "Set %s=redis.", name, uvicorn_workers, name,
                 )
-            logger.warning(message)
-        if settings.CIRCUIT_BREAKER_MODE == "memory":
-            message = (
-                "Circuit breaker is in 'memory' mode but UVICORN_WORKERS=%d. "
-                "Circuit state is not shared across workers. "
-                "Set CIRCUIT_BREAKER_MODE to a shared backend (e.g., 'redis') for production."
-            )
-            # Raise ONLY in production environment to avoid blocking non-prod.
-            if settings.ENVIRONMENT == "production":
-                raise RuntimeError(message % uvicorn_workers)
-            logger.warning(message, uvicorn_workers)
 
     await _check_storage_config(uvicorn_workers)
 
-    # Neuro's endpoints are mounted on the public app and self-called over
-    # loopback. Without the shared key they are open: /audit is an unmetered
-    # LLM proxy and /learn writes into tenant memory.
     if not settings.neuro_internal_key:
-        message = (
+        logger.warning(
             "NEURO_INTERNAL_KEY is unset: /api/neuro/* is unauthenticated. "
             "Set the same value on every API worker and on the Next server "
             "(its /api/neuro/* proxy routes forward it upstream)."
         )
-        if settings.ENVIRONMENT == "production":
-            logger.critical(message)
-            raise RuntimeError(message)
-        logger.warning(message)
 
     # Single-worker SSE warning: health checks time out during long pipeline runs
     if uvicorn_workers == 1 and settings.ENVIRONMENT != "development":

@@ -231,6 +231,15 @@ def _import_settings(**extra):
         "ALLOW_NO_TRUSTED_PROXIES": "",
         "SUPABASE_URL": "https://example.supabase.co",
         "SUPABASE_SERVICE_ROLE_KEY": "k" * 40,
+        # validate_production_settings checks these too (audit 8 WS8-5); pinned
+        # so a developer's .env cannot decide the outcome.
+        "NEURO_INTERNAL_KEY": "n" * 40,
+        "RATE_LIMITER_MODE": "redis",
+        "CIRCUIT_BREAKER_MODE": "redis",
+        "LANGFUSE_PUBLIC_KEY": "pk-lf-test",
+        "LANGFUSE_SECRET_KEY": "sk-lf-test",
+        "ENCRYPTION_KEY": "e" * 44,
+        "BLIND_INDEX_KEY": "b" * 44,
         **extra,
     }
     return subprocess.run(

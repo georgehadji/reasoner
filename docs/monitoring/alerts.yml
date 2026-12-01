@@ -99,22 +99,22 @@ groups:
 
       # ── Memory Usage (Phase 2.10) ────────────────────────────────────────────
       - alert: MemoryWarning
-        expr: reasoner_memory_usage_mb > on(instance) (reasoner_memory_usage_mb * 0) + 3072
+        expr: reasoner_memory_usage_mb > on(instance) (reasoner_memory_usage_mb * 0) + 224
         for: 5m
         labels:
           severity: warning
         annotations:
           summary: "Memory usage above warning threshold"
-          description: "Current memory: {{ $value | printf \"%.0f\" }}MB (threshold: 3072MB)"
+          description: "Current memory: {{ $value | printf \"%.0f\" }}MB (threshold: 224MB, MEMORY_WARNING_MB)"
 
       - alert: MemoryCritical
-        expr: reasoner_memory_usage_mb > on(instance) (reasoner_memory_usage_mb * 0) + 4096
+        expr: reasoner_memory_usage_mb > on(instance) (reasoner_memory_usage_mb * 0) + 288
         for: 2m
         labels:
           severity: critical
         annotations:
           summary: "Memory usage approaching hard limit"
-          description: "Current memory: {{ $value | printf \"%.0f\" }}MB (hard limit: 4096MB)"
+          description: "Current memory: {{ $value | printf \"%.0f\" }}MB (MemoryLimitMiddleware sheds load at MEMORY_LIMIT_MB=288)"
 
       # ── Heartbeat / Stale Cron (Phase 1.7) ───────────────────────────────────
       - alert: CronHeartbeatStale

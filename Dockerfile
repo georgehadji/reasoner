@@ -41,6 +41,7 @@ COPY src/ src/
 COPY asgi.py .
 COPY main.py .
 COPY start_all.py .
+COPY gunicorn.conf.py .
 
 # Copy Alembic config + migrations: docker-entrypoint.sh runs
 # `alembic upgrade head` under `set -e` on every boot, and alembic.ini's
@@ -71,9 +72,11 @@ EXPOSE 8000
 # rejects a CA certificate that lacks the keyUsage extension. Volumes created
 # before the cert-generator started adding keyUsage still hold such a CA, so
 # strict checking is cleared here (hostname and chain checks stay on).
-# start-period covers `alembic upgrade head` plus gunicorn booting 8 workers.
+# start-period covers `alembic upgrade head` plus gunicorn booting its workers.
+# The probe hits /api/ready, which answers 503 while a dependency it checks is
+# down; /api/health stays a cheap liveness answer for the UI.
 HEALTHCHECK --interval=30s --timeout=10s --start-period=90s --retries=3 \
-    CMD python -c "import os,ssl,urllib.request; scheme='https' if os.environ.get('SSL_CERTFILE') and os.environ.get('SSL_KEYFILE') else 'http'; ctx=(ssl.create_default_context(cafile='/certs/ca.crt') if os.path.exists('/certs/ca.crt') else ssl._create_unverified_context()) if scheme=='https' else None; ctx and setattr(ctx,'verify_flags',ctx.verify_flags & ~ssl.VERIFY_X509_STRICT); urllib.request.urlopen(scheme+'://localhost:8000/api/health', context=ctx)" || exit 1
+    CMD python -c "import os,ssl,urllib.request; scheme='https' if os.environ.get('SSL_CERTFILE') and os.environ.get('SSL_KEYFILE') else 'http'; ctx=(ssl.create_default_context(cafile='/certs/ca.crt') if os.path.exists('/certs/ca.crt') else ssl._create_unverified_context()) if scheme=='https' else None; ctx and setattr(ctx,'verify_flags',ctx.verify_flags & ~ssl.VERIFY_X509_STRICT); urllib.request.urlopen(scheme+'://localhost:8000/api/ready', context=ctx)" || exit 1
 
 # Use entrypoint to support env-driven worker count and memory-leak prevention
 ENTRYPOINT ["./docker-entrypoint.sh"]

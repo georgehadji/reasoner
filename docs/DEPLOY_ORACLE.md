@@ -3,7 +3,8 @@
 Runs the whole `docker-compose.yml` stack (Caddy, backend, frontend, Postgres,
 Valkey) on one Always Free Arm VM, with `docker-compose.oracle.yml` on top.
 This is a delta on `DEPLOY.md`: read that for the full `.env` reference,
-data-directory ownership and day-two commands.
+data-directory ownership, backups, rollback and day-two commands. Every command
+runs on the VM (Ubuntu, Linux), not on your own machine.
 
 Nothing here has been run on a real Oracle VM. What was checked locally:
 `docker compose config` merges the two files as intended, and `caddy adapt`
@@ -37,14 +38,21 @@ domain.
 
 1. In the VCN's security list (or the instance's NSG), add ingress rules for
    TCP 80 and 443 from `0.0.0.0/0`. Restrict TCP 22 to your own IP.
-2. Oracle's Ubuntu images ship host firewall rules that reject inbound traffic
-   other than SSH. Allow 80 and 443 there too and persist the rules:
+2. Oracle's Ubuntu images ship host firewall rules that end the `INPUT` chain
+   with a `REJECT`. Insert the accept rule just above that `REJECT`, wherever
+   it sits (the position differs between image versions, so a fixed index such
+   as `-I INPUT 6` can land below it), then persist the rules:
 
    ```bash
-   sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT
-   sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT
+   n=$(sudo iptables -L INPUT --line-numbers | awk '/REJECT/ {print $1; exit}')
+   sudo iptables -I INPUT "${n:-1}" -p tcp -m state --state NEW -m multiport --dports 80,443 -j ACCEPT
    sudo netfilter-persistent save
    ```
+
+   Docker's published ports are DNAT-ed in `PREROUTING` and pass through
+   `FORWARD`, where Docker's own chains come before Oracle's `REJECT`, so this
+   rule may not be needed for Caddy at all. It is cheap and harmless; that it
+   is unnecessary is unverified.
 
 ## 3. Point a domain at the VM
 
@@ -95,7 +103,8 @@ then build and start. The first build on 2 OCPUs takes a while.
 ```bash
 docker compose up -d --build
 docker compose ps
-curl -fsS "https://$DOMAIN/api/health"
+# 503 while Postgres or Valkey is down; jq fails unless every check passed
+curl -fsS "https://$DOMAIN/api/ready" | jq -e '.status == "healthy"'
 ```
 
 ## What the override changes
@@ -103,7 +112,7 @@ curl -fsS "https://$DOMAIN/api/health"
 | Service | Change |
 |---------|--------|
 | caddy | Mounts `Caddyfile.prod` (HTTPS, security headers) instead of the dev `:80` file; gets `DOMAIN`, `ACME_EMAIL` |
-| backend | 3 workers instead of 8 (`UVICORN_WORKERS` in `.env` overrides); limit 1.5 CPU, 3 GB |
+| backend | Limit 1.5 CPU and 3 GB; `MEMORY_LIMIT_MB` 960 per worker, so 3 workers x 960 + 160 MiB fits (the memory budget in `DEPLOY.md` Step 1) |
 | caddy, frontend | Fixed addresses `172.28.0.10` and `.11`, named in `TRUSTED_PROXIES` |
 | docker-socket-proxy, sandbox-worker | Behind the `sandbox` profile, so they do not start. Code execution stays off, as `EXEC_SANDBOX_ENABLED` defaults to false |
 
@@ -119,15 +128,15 @@ accounts are exempt from idle reclaim. Set a budget alert if you upgrade.
 
 ## Backups
 
-- Database: `pg_dump` as in `DEPLOY.md` ("Backup database"), copied off the VM.
+- Everything in `DEPLOY.md` "Backups" (Postgres, `history/`, `uploads/`,
+  Valkey `/data`, the encryption keys), copied off the VM.
 - Volumes: a boot-volume backup policy within the five free backups.
 
 ## Updating
 
-```bash
-git pull
-docker compose up -d --build
-```
+Follow `DEPLOY.md` "Updating to a New Version": back up, tag the running
+images, then `git pull` and `docker compose up -d --build`. The old backend
+gets up to 11 minutes to finish in-flight runs before it stops.
 
 ## Not verified
 
