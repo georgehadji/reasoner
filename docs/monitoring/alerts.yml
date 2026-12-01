@@ -98,6 +98,9 @@ groups:
           description: "Events are being written to the dead-letter file — check EventBus handlers"
 
       # ── Memory Usage (Phase 2.10) ────────────────────────────────────────────
+      # The thresholds are docker-compose.yml's MEMORY_WARNING_MB and
+      # MEMORY_LIMIT_MB. Change them with the budget: the Oracle override runs
+      # 768 / 960, where these values would fire on healthy workers.
       - alert: MemoryWarning
         expr: reasoner_memory_usage_mb > on(instance) (reasoner_memory_usage_mb * 0) + 224
         for: 5m
