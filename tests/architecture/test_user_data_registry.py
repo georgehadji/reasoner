@@ -20,6 +20,8 @@ pytestmark = pytest.mark.unit
 REQUIRED = {
     "profile", "subscriptions", "quota", "query_log", "credit_ledger",
     "events", "uploads", "vectors", "history", "valkey", "unsettled_runs", "neuro", "identity",
+    # Audit 8 WS6-9: erased by the users cascade but missing from the export.
+    "user_credits", "auth_audit_log", "api_keys",
 }
 
 
@@ -50,8 +52,10 @@ def test_vectors_run_before_uploads_because_they_need_the_upload_ids():
 def test_the_data_route_erases_everything_except_the_account_and_its_billing_state():
     kept = ACCOUNT_STORE_NAMES | BILLING_STORE_NAMES
     assert set(_names(data_stores())) == set(_names(user_data_stores())) - kept
-    assert ACCOUNT_STORE_NAMES == {"profile", "identity"}
-    assert BILLING_STORE_NAMES == {"credit_ledger", "quota", "subscriptions", "valkey"}
+    assert ACCOUNT_STORE_NAMES == {"profile", "identity", "api_keys"}
+    assert BILLING_STORE_NAMES == {
+        "credit_ledger", "user_credits", "quota", "subscriptions", "valkey",
+    }
     assert BILLING_STORE_NAMES <= set(_names(user_data_stores())), "account delete erases them"
 
 

@@ -345,6 +345,47 @@ Owns `api/maintenance.py`, `api/cron.py`, `infrastructure/persistence/user_data_
 | WS5-10 | `event_bus/bus.py:35-54` | Put the dead-letter log path under the mounted history directory, from a setting like the other database paths. Use per-worker file names. | The path resolves under the configured directory, not the package directory. |
 | WS5-8 | `neuro/server.py:743` | `await asyncio.to_thread(sessions.search_hot, ...)`. Measure the two `search` calls on the next lines and move them too if they block. | The handler does not call `search_hot` on the event loop thread. |
 
+**Phase 4 outcome (2026-12-01, on branch `audit8-phase4-retention`, not committed).**
+
+- WS6-3, WS5-9: `cron.run_compaction` (moved out of the admin route, which now calls it) and
+  `run_neuro_maintenance` are in `_jobs()`, after the prunes. The "external cron" wording is gone from
+  `cron.py`, the admin route and `compaction_service.py`.
+- WS6-10 (D10): prunes on the owning code: `PostgresQuotaRepository.prune_query_log` (13 months),
+  new `auth_audit_repo.py` (`record_auth_event`, `prune_auth_events`, 90 days; `saas_router` writes
+  through it) and `webhooks.prune_processed_webhooks` (90 days). All three are in `_jobs()`.
+  IP truncation already existed: `_anonymize_ip` has run on every stored IP since before
+  `account_deletion_log` was created, so only the user agent needed to go. `delete_account` no longer
+  stores it, and revision `20261201_001300` nulls the stored ones. The column stays for rolling deploys.
+- Telemetry (part of WS6-10): no path change and no prune. `phase_telemetry`, `run_telemetry` and
+  `llm_call_telemetry` have no production writer; every production `PipelineOrchestrator` is built
+  with `telemetry_store=None`, and the leaderboard and scorecard only read. Deleting the stores is
+  left to Phase 10 (Lean).
+- WS6-9: `user_credits`, `auth_audit_log` and `api_keys` (never `key_hash`) are exported and erased.
+  `api_keys` is an account store and `user_credits` a billing store, so `DELETE /api/user/data` keeps
+  both: that route can be called with an API key, and erasing the balance would reset the ceilings.
+- WS6-13: `gate_allowance_key` (run_admission), `subscription_key` (renamed from `_cache_key`) and
+  `user_bucket_patterns` (rate_limiter) sit next to their writers. `ValkeyStore.erase` uses them; the
+  gate pattern lives in `api` and is passed in by the registry, since infrastructure may not import api.
+- WS5-15: start jitter `random.uniform(0, 60)`. On a Valkey error the pass runs under
+  `pg_pool.try_advisory_lock`, held while the jobs run; with no `DATABASE_URL` it runs unguarded. The
+  try-lock stops two passes overlapping, but not a second pass later in the same interval, so with
+  Valkey down the jobs can run up to once per worker per interval. They are idempotent.
+- WS5-14, WS6-14: the active-users loop, its pool global, its shutdown block and the
+  `reasoner_active_users_total` gauge are deleted, not moved. Metrics here are per worker with no
+  multiprocess mode, so a gauge set only by the lock holder would read 0 on most scrapes. With the
+  gauge gone, no `query_log (created_at)` index is needed (WS6-14).
+- WS5-10: `DEAD_LETTER_DIR` (compose: `/app/history/dead-letter`); file per worker,
+  `dead_letter_events-<pid>.jsonl`, rotated to `…-<pid>-<timestamp>.jsonl`. Replay reads every file
+  in the directory, off the event loop.
+- WS5-8: `search_hot`, `l1.search` and `l2.search` all run in `asyncio.to_thread`. L1 and L2 can
+  re-read a whole index from disk on a change, so they block like the hot scan. Their state is an
+  immutable snapshot swapped by assignment, so the reader thread is safe.
+- Gates: see the PR body. `/code-review`: four nits, none fixed: the Valkey lock TTL can expire during a
+  very long pass, the repeated-pass note above, the fallback lock holds a pool connection for the
+  pass, and old dead-letter files in the image's `logs/` are not moved (deploy note).
+- Deploy notes for Phase 7a: set `DEAD_LETTER_DIR` and copy any unreplayed `logs/dead_letter_events*`
+  files into it first; run revision `001300`; drop `reasoner_active_users_total` from any dashboard.
+
 ---
 
 ## Phase 5 — Pipeline correctness

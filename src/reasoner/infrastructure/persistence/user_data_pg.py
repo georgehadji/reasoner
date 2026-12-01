@@ -1,5 +1,5 @@
 """Postgres user-data stores (DAT-10, DAT-11): profile, subscriptions, quota,
-query log and credit ledger.
+query log, credit ledger and balance, auth audit log and API keys.
 
 One generic store over (table, key column, export columns). Each table's export
 columns are one module-level tuple, and ``EXPORT_FIELDS`` collects them so a
@@ -30,6 +30,12 @@ QUERY_LOG_FIELDS = ("preset", "method", "tokens_in", "tokens_out", "cost_usd", "
 CREDIT_LEDGER_FIELDS = (
     "delta", "balance_after", "reason", "reference_id", "description", "created_at",
 )
+CREDIT_BALANCE_FIELDS = ("balance", "lifetime_granted", "lifetime_spent", "updated_at")
+AUTH_AUDIT_FIELDS = ("event_type", "ip_address", "user_agent", "created_at")
+# Never key_hash: it is a credential, and the export is a document the user passes around.
+API_KEY_FIELDS = (
+    "name", "key_prefix", "scopes", "last_used_at", "expires_at", "revoked_at", "created_at",
+)
 
 # table -> exported columns; tests/integration/test_user_data_pg.py checks them
 # against information_schema.columns.
@@ -39,6 +45,9 @@ EXPORT_FIELDS: dict[str, tuple[str, ...]] = {
     "usage_quotas": QUOTA_FIELDS,
     "query_log": QUERY_LOG_FIELDS,
     "credit_ledger": CREDIT_LEDGER_FIELDS,
+    "user_credits": CREDIT_BALANCE_FIELDS,
+    "auth_audit_log": AUTH_AUDIT_FIELDS,
+    "api_keys": API_KEY_FIELDS,
 }
 
 # Rows fetched per round trip. The export pages through all of them: a cap
@@ -131,6 +140,11 @@ def pg_user_data_stores(get_pool: Callable[[], Awaitable[Any]]) -> list[Any]:
         PgUserDataStore(
             "credit_ledger", "credit_ledger", "user_id", get_pool, order_by="created_at"
         ),
+        PgUserDataStore("user_credits", "user_credits", "user_id", get_pool, one_row=True),
+        PgUserDataStore(
+            "auth_audit_log", "auth_audit_log", "user_id", get_pool, order_by="created_at"
+        ),
+        PgUserDataStore("api_keys", "api_keys", "user_id", get_pool, order_by="created_at"),
         PgUserDataStore("quota", "usage_quotas", "user_id", get_pool, one_row=True),
         PgUserDataStore("subscriptions", "subscriptions", "user_id", get_pool),
         PgUserDataStore("profile", "users", "id", get_pool, one_row=True),

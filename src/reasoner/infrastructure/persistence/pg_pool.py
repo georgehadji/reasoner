@@ -125,13 +125,31 @@ async def advisory_lock(dsn: str, key: str):
         try:
             yield
         finally:
-            try:
-                await conn.execute("SELECT pg_advisory_unlock(hashtext($1))", str(key))
-            except Exception:
-                # Closing the session releases the lock; the pool drops a closed
-                # connection instead of reusing it.
-                logger.warning("Advisory unlock failed; terminating the connection")
-                conn.terminate()
+            await _unlock(conn, key)
+
+
+@asynccontextmanager
+async def try_advisory_lock(dsn: str, key: str):
+    """Like ``advisory_lock``, but never waits: yields False when another session
+    holds *key*, True when this one took it (and holds it until the block ends)."""
+    pool = await get_shared_pool(dsn)
+    async with pool.acquire(timeout=10.0) as conn:
+        got = bool(await conn.fetchval("SELECT pg_try_advisory_lock(hashtext($1))", str(key)))
+        try:
+            yield got
+        finally:
+            if got:
+                await _unlock(conn, key)
+
+
+async def _unlock(conn, key: str) -> None:
+    try:
+        await conn.execute("SELECT pg_advisory_unlock(hashtext($1))", str(key))
+    except Exception:
+        # Closing the session releases the lock; the pool drops a closed
+        # connection instead of reusing it.
+        logger.warning("Advisory unlock failed; terminating the connection")
+        conn.terminate()
 
 
 # Connections Postgres keeps back for superusers, migrations and psql sessions.
