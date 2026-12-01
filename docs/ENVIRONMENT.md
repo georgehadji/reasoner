@@ -129,6 +129,7 @@ All VS flags are controlled via `VSFeatureFlags` in code; env vars are not yet w
 | `HISTORY_STORAGE_DIR` | — (in-package `history/`) | Run-history directory (one subdirectory per owner). Keep it off the directory that holds the `*.db` files |
 | `RUN_CACHE_DIR` | — (in-package `cache/`) | Run-replay cache directory. Mount it in production, or a redeploy drops every cached run |
 | `NEURO_DATA_DIR` | — (`~/.neuro`) | Neuro long-term-memory data directory. Mount it in production |
+| `DEAD_LETTER_DIR` | — (in-package `logs/`) | Event-bus dead-letter logs, one file per worker. Mount it in production, or a redeploy drops events not yet replayed |
 | `SENTRY_TRACES_SAMPLE_RATE` | `0.1` | Sentry sampling rate |
 | `DEBUG` | `false` | Debug mode |
 | `LOG_LEVEL` | `INFO` | Logging level |

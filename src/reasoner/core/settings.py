@@ -425,6 +425,8 @@ class Settings:
     HISTORY_STORAGE_DIR: str = os.getenv("HISTORY_STORAGE_DIR", "")
     RUN_CACHE_DIR: str = os.getenv("RUN_CACHE_DIR", "")
     NEURO_DATA_DIR: str = os.getenv("NEURO_DATA_DIR", "")
+    # Event-bus dead-letter logs, one file per worker (audit 8 WS5-10).
+    DEAD_LETTER_DIR: str = os.getenv("DEAD_LETTER_DIR", "")
 
     @property
     def asyncpg_dsn(self) -> str:

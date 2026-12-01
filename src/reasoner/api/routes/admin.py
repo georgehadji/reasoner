@@ -39,20 +39,9 @@ async def trigger_compaction(request: Request, dry_run: bool = False):
     Requires X-Admin-Key header.
     """
     _require_admin(request)
+    from reasoner.api.cron import run_compaction
 
-    from reasoner.infrastructure.persistence.event_store import get_event_store
-    store = get_event_store()  # the store the events go to (PER-1)
-
-    from reasoner.application.services.compaction_service import CompactionService
-    service = CompactionService(store)
-    result = await service.run_once(dry_run=dry_run)
-    if not dry_run:
-        import time
-
-        from reasoner.infrastructure.metrics import REASONER_COMPACTION_LAST_SUCCESS_TIMESTAMP
-
-        REASONER_COMPACTION_LAST_SUCCESS_TIMESTAMP.set(int(time.time()))
-    return {"status": "ok", **result}
+    return {"status": "ok", **await run_compaction(dry_run=dry_run)}
 
 
 # ── Dead-Letter Queue (Phase 0.3) ─────────────────────────────────────────────
@@ -125,9 +114,8 @@ async def replay_unsettled_runs(request: Request, max_count: int = 50):
 async def trigger_neuro_maintenance(request: Request):
     """Run neuro lifecycle maintenance: archive hot→warm→cold sessions.
 
-    Sets the cron heartbeat metric on success.
-    Requires X-Admin-Key header.
-    Called by external scheduler (e.g., cron: curl -X POST .../api/admin/cron/neuro-maintenance).
+    Sets the cron heartbeat metric on success. The maintenance loop already runs
+    this every interval; the route is for running it now. Requires X-Admin-Key header.
     """
     _require_admin(request)
     from reasoner.api.cron import run_neuro_maintenance

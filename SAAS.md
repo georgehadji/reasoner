@@ -423,7 +423,6 @@ GET  /api/account/export  # Export all personal data as JSON
 ```
 reasoner_queries_total{tier, preset, status}
 reasoner_query_duration_seconds{preset}
-reasoner_active_users_total
 reasoner_quota_exceeded_total{tier}
 reasoner_llm_errors_total{provider}
 ```

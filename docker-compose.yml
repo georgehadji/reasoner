@@ -119,6 +119,7 @@ services:
       - HISTORY_STORAGE_DIR=${HISTORY_STORAGE_DIR:-/app/history/runs}
       - RUN_CACHE_DIR=${RUN_CACHE_DIR:-/app/cache}
       - NEURO_DATA_DIR=${NEURO_DATA_DIR:-/app/history/neuro}
+      - DEAD_LETTER_DIR=${DEAD_LETTER_DIR:-/app/history/dead-letter}
     env_file:
       - .env
     depends_on:
