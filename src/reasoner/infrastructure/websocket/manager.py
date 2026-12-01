@@ -19,6 +19,7 @@ import uuid
 from collections import OrderedDict, deque
 from dataclasses import dataclass
 from enum import StrEnum
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from fastapi import WebSocket, WebSocketDisconnect
@@ -510,9 +511,13 @@ async def websocket_endpoint(
     user_id: str | None = None,
     origin: str | None = None,
     subprotocol: str | None = None,
+    stop_run: Callable[[str], Awaitable[Any]] | None = None,
 ):
     """
     WebSocket endpoint for real-time updates.
+
+    ``stop_run`` is the api's StopPipelineCommand path. Infrastructure may not
+    import the application handlers, so the caller passes it in.
 
     Authentication happens entirely in the caller (``api/routes/websocket.py``)
     *before* this is invoked: a single-use ticket redeemed via
@@ -568,7 +573,7 @@ async def websocket_endpoint(
             try:
                 message = safe_json_loads(data, max_depth=50)
                 await handle_websocket_message(
-                    manager, connection_id, message
+                    manager, connection_id, message, stop_run=stop_run
                 )
             except (json.JSONDecodeError, JSONDepthExceededError):
                 await manager.send_to_connection(
@@ -590,6 +595,7 @@ async def handle_websocket_message(
     manager: WebSocketManager,
     connection_id: str,
     message: dict[str, Any],
+    stop_run: Callable[[str], Awaitable[Any]] | None = None,
 ) -> None:
     """Handle incoming WebSocket message."""
     msg_type = message.get('type')
@@ -638,8 +644,12 @@ async def handle_websocket_message(
                     ),
                 )
                 return
-            from reasoner.infrastructure.redis.run_state import _run_state_manager as _run_store
-            await _run_store.request_cancel(pipeline_id)
+            if stop_run is None:
+                # No api caller (a bare test): cancel without the command.
+                from reasoner.infrastructure.redis.run_state import _run_state_manager as _run_store
+                await _run_store.request_cancel(pipeline_id)
+            else:
+                await stop_run(pipeline_id)
             await manager.send_to_connection(
                 connection_id,
                 WebSocketMessage(

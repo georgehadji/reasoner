@@ -201,14 +201,31 @@ class TestOpenRouterPresets:
 
     def test_all_presets_have_required_api_key(self):
         """All presets should require at least one valid API key."""
-        # PRESETS values are raw config dicts; required_env_vars is derived and
-        # only exists on the PipelinePreset that get_preset() builds.
+        # The model-implied keys come from presets.required_env_vars(), which
+        # reads the registry port; the dataclass field holds only declared keys.
+        from reasoner.presets import required_env_vars
         valid_keys = {"OPENROUTER_API_KEY", "NVIDIA_API_KEY", "OLLAMA_API_KEY", "DEEPSEEK_API_KEY"}
         for preset_name in PRESETS:
-            preset = get_preset(preset_name)
-            assert any(k in valid_keys for k in preset.required_env_vars), (
-                f"{preset_name} has no recognized API key in required_env_vars: {preset.required_env_vars}"
+            keys = required_env_vars(get_preset(preset_name))
+            assert any(k in valid_keys for k in keys), (
+                f"{preset_name} has no recognized API key in required_env_vars: {keys}"
             )
+
+    def test_list_presets_reports_missing_keys(self, monkeypatch, capsys):
+        """--list-presets with no keys set must say which keys are missing.
+
+        Runs the CLI path with the registry port unset: the model-implied keys
+        read the port, so main must inject it before --list-presets.
+        """
+        import asyncio
+
+        from reasoner import main as cli
+        from reasoner.core.ports import model_registry_port
+        monkeypatch.setattr(model_registry_port, "_REGISTRY_PORT", None)
+        for var in ("OPENROUTER_API_KEY", "NVIDIA_API_KEY", "OLLAMA_API_KEY", "DEEPSEEK_API_KEY"):
+            monkeypatch.delenv(var, raising=False)
+        asyncio.run(cli._main(cli.parse_args(["--list-presets"])))
+        assert "OPENROUTER_API_KEY" in capsys.readouterr().out
 
     def test_method_presets_exist(self):
         """All method-based Budget/Premium presets should exist."""

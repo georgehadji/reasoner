@@ -14,6 +14,7 @@ import tempfile
 
 import pytest
 
+from reasoner.application.services.pipeline_service import PipelineSerializationService
 from reasoner.domain.core_types import (
     GenerationCandidate,
     ScenarioType,
@@ -21,6 +22,7 @@ from reasoner.domain.core_types import (
 )
 from reasoner.domain.pipeline_state import PipelineState as PS
 from reasoner.models import load, save
+from reasoner.phases._context import to_context_dict
 
 
 class TestPipelineStateBackwardCompat:
@@ -110,12 +112,12 @@ class TestPipelineStateDirect:
     def test_to_context_dict(self):
         """Serialization works with no-op context."""
         ps = PS(problem="ctx-test")
-        d = ps.to_context_dict(phase="test")
+        d = to_context_dict(ps, phase="test")
         assert d["problem"] == "ctx-test"
         assert "language" in d
 
     def test_to_dict(self):
         """to_dict produces serializable dict."""
         ps = PS(problem="dict-test")
-        d = ps.to_dict()
+        d = PipelineSerializationService.to_dict(ps)
         assert d["core"]["problem"] == "dict-test"

@@ -34,6 +34,7 @@ except ImportError:
     _LANGFUSE_AVAILABLE = False
 
 from reasoner.core.events.domain_events import LLMGenerationCompleted
+from reasoner.core.ports.tracing_port import set_tracing_client
 from reasoner.metrics import OBSERVABILITY_EVENTS_DROPPED_TOTAL  # New import
 
 logger = logging.getLogger(__name__)
@@ -65,6 +66,7 @@ def _setup_langfuse() -> None:
             try:
                 _langfuse_client = _Langfuse(public_key=public_key, secret_key=secret_key, host=host)
                 _is_langfuse_enabled = True
+                set_tracing_client(_langfuse_client)  # phase spans read it from the port
                 logger.info("Langfuse client initialized successfully.")
             except Exception as e:
                 logger.error(f"Failed to initialize Langfuse client: {e}")
@@ -231,4 +233,5 @@ def reset_langfuse() -> None:
         _langfuse_client = None
     _is_langfuse_enabled = False
     _langfuse_subscriber = None
+    set_tracing_client(None)  # or phase spans keep writing to the dropped client
     logger.debug("Langfuse global state reset.")

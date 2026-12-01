@@ -658,9 +658,9 @@ class PipelineState:
     def to_summary(self) -> dict[str, Any]:
         """Return raw data summary — minimal, no I/O, no compression logic.
 
-        Used by PipelineService.to_context_dict() for full serialization.
+        Used by phases._context.to_context_dict() for full serialization.
         This method lives on the domain object because it describes the data;
-        the heavy formatting lives in the service layer.
+        the heavy formatting lives in phases/.
         """
         return {
             "problem": self.problem,
@@ -680,18 +680,7 @@ class PipelineState:
             "method_state_data": dict(self.method_state.data) if hasattr(self.method_state, 'data') else {},
         }
 
-    def to_context_dict(self, phase: str = "default", compression: str = "balanced", use_neuro: bool = False) -> dict[str, Any]:
-        # COMPAT: Delegated to PipelineService — this method is deprecated.
-        from reasoner.application.services.pipeline_service import PipelineService
-        return PipelineService.to_context_dict(self, phase=phase, compression=compression, use_neuro=use_neuro)
-
-    def to_dict(self) -> dict[str, Any]:
-        """Serialize state to a plain dict (delegates to PipelineSerializationService)."""
-        from reasoner.application.services.pipeline_service import PipelineSerializationService
-        return PipelineSerializationService.to_dict(self)
-
-    @classmethod
-    def _from_dict(cls, data: dict[str, Any]) -> PipelineState:
-        """Reconstruct PipelineState from a plain dict (delegates to PipelineSerializationService)."""
-        from reasoner.application.services.pipeline_service import PipelineSerializationService
-        return PipelineSerializationService._from_dict(data)
+    # to_context_dict, to_dict and _from_dict used to sit here and reach up into
+    # application for their bodies, which made domain depend on application
+    # (audit 8, WS1-5). Call phases._context.to_context_dict and
+    # PipelineSerializationService.to_dict / _from_dict directly.

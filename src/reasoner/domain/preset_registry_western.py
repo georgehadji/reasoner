@@ -310,7 +310,7 @@ WESTERN_PRESETS: dict[str, dict] = {
             'verifier': 'gemini-2.5-flash-lite',
             'post_synthesis_verify': 'sonar',
         },
-        'required_env_vars': ['DEEPL_API_KEY', 'OPENROUTER_API_KEY'],
+        'required_env_vars': ['DEEPL_API_KEY'],
         'tags': ['budget', 'translation', 'multilingual', 'western-only'],
     },
     'cross-language-western-premium': {
@@ -330,7 +330,7 @@ WESTERN_PRESETS: dict[str, dict] = {
             'verifier': 'grok-4.3',
             'post_synthesis_verify': 'sonar-pro',
         },
-        'required_env_vars': ['DEEPL_API_KEY', 'OPENROUTER_API_KEY'],
+        'required_env_vars': ['DEEPL_API_KEY'],
         'tags': ['premium', 'translation', 'multilingual', 'western-only'],
     },
     'debate-western-budget': {

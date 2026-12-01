@@ -4,6 +4,7 @@ import json
 
 from reasoner.core.constants import DEFAULT_SEARCH_RESULTS, JSON_ONLY_FOOTER, TRUNCATION
 from reasoner.domain.pipeline_state import PipelineState
+from reasoner.phases._context import to_context_dict
 from reasoner.phases._shared import (
     HUMANIZATION_RULES,
     _followup_context,
@@ -162,7 +163,7 @@ SYNTHESIS_OUTPUT_FORMAT = (
 
 
 def synthesis_prompt(state: PipelineState) -> str:
-    final_context = state.to_context_dict(phase="synthesis")
+    final_context = to_context_dict(state, phase="synthesis")
     # Preserve full candidate content when context window allows (qwen3.6-plus: 1M).
     # Fallback models will truncate server-side if prompt exceeds their context.
     if 'candidates' in final_context:

@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from reasoner.core.search import _decompose_query
+from reasoner.infrastructure.search.discovery import _decompose_query
 
 
 @pytest.mark.asyncio
@@ -17,9 +17,8 @@ async def test_decompose_malformed_json_graceful():
     """
     # Patch the lazy provider getter so no real LLM is called.
     #
-    # _decompose_query's real implementation lives in
-    # reasoner.infrastructure.search.discovery (core.search re-exports it
-    # lazily via __getattr__ for import convenience only). discovery.py keeps
+    # _decompose_query lives in reasoner.infrastructure.search.discovery.
+    # discovery.py keeps
     # its own independent _get_build_provider()/_build_provider cache rather
     # than reusing core.search's DI-injected one -- core.search's version is
     # set by api/__init__.py at FastAPI bootstrap but is never read by

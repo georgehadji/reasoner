@@ -164,6 +164,38 @@ def test_stop_specific_run_owner_can_cancel(
     assert resp.json()["cancelled"] == ["run-a"]
 
 
+def test_http_stop_records_user_stopped_once(
+    stop_client, user_a_token, monkeypatch
+):
+    """/api/stop runs StopPipelineCommand: one user_stopped event, run cancelled.
+
+    Before audit 8 WS1-9 the route cancelled the run store directly, so the
+    handler that records the event never ran on the real path.
+    """
+    import reasoner.api as api_module
+    from reasoner.application.handlers.handlers import HandlerRegistry
+
+    saved = []
+
+    class FakeEventStore:
+        async def save_events(self, events):
+            saved.extend(events)
+
+    registry = HandlerRegistry(llm_router=None, event_store=FakeEventStore())
+    monkeypatch.setattr(api_module, "get_architecture_components", lambda: (None, registry))
+
+    client, store, sign_csrf = stop_client
+    _run(store.add("run-a", user_id="11111111-1111-1111-1111-111111111111"))
+    resp = client.post(
+        "/api/stop?run_id=run-a",
+        headers={"Authorization": f"Bearer {user_a_token}", "X-CSRF-Token": sign_csrf("test-csrf")},
+    )
+
+    assert resp.status_code == 200
+    assert [e.phase_name for e in saved] == ["user_stopped"]
+    assert _run(store.is_cancelled("run-a"))
+
+
 def test_stop_anonymous_run_requires_auth(
     stop_client, user_a_token
 ):

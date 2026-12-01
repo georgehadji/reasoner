@@ -15,12 +15,12 @@ records duration, tokens, cost, model, and handles error capture.
 from __future__ import annotations
 
 import contextlib
-import importlib
 import logging
 from typing import Any
 
 from reasoner.core.degrade import degraded
 from reasoner.core.ports.clock import Clock, SystemClock
+from reasoner.core.ports.tracing_port import get_tracing_client
 
 logger = logging.getLogger(__name__)
 
@@ -63,16 +63,7 @@ async def PhaseSpan(
     # recorded a start seconds-since-boot and an end in epoch seconds.
     t0_wall = _clock.time()
 
-    try:
-        langfuse_subscriber = importlib.import_module(
-            "reasoner.infrastructure.observability.langfuse_subscriber"
-        )
-        _lf_client = getattr(langfuse_subscriber, "_langfuse_client", None)
-        _lf_enabled = getattr(langfuse_subscriber, "_is_langfuse_enabled", False)
-        if _lf_client and _lf_enabled:
-            _langfuse = _lf_client
-    except Exception:
-        _langfuse = None
+    _langfuse = get_tracing_client()
 
     # Capture model info from router on entry
     model_hint = ""

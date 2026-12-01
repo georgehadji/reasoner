@@ -56,11 +56,15 @@ import pytest
 
 from reasoner.application.event_bus.bus import reset_event_bus
 from reasoner.core.ports.model_registry_port import set_model_registry_port
+from reasoner.core.ports.scraper_port import set_scraper
+from reasoner.core.ports.search_port import set_search_client_factory
 from reasoner.core.ports.shared_cache_port import set_shared_cache_port
 from reasoner.core.rerank import reset_rerank_circuit
 from reasoner.infrastructure.llm.registry import RegistryAdapter
 from reasoner.infrastructure.observability.langfuse_subscriber import reset_langfuse
 from reasoner.infrastructure.rate_limiter import reset_rate_limiter_state
+from reasoner.infrastructure.scraper import scrape_urls
+from reasoner.infrastructure.search.discovery import get_search_client
 from reasoner.token_cache import reset_token_cache
 
 # CI job `mcp-extra` sets REQUIRE_MCP=1: there the optional `mcp` extra is installed,
@@ -94,6 +98,8 @@ def pytest_sessionfinish(session, exitstatus):
 # collection order and on how xdist sharded the run. Done at import time rather
 # than in a fixture so it is in place before collection, and once per worker.
 set_model_registry_port(RegistryAdapter())
+set_search_client_factory(get_search_client)
+set_scraper(scrape_urls)
 
 
 @pytest.fixture(autouse=True)

@@ -144,10 +144,16 @@ async def _ask(
 
     from reasoner.application.services.preset_service import PresetService
     from reasoner.core.ports.model_registry_port import set_model_registry_port
+    from reasoner.core.ports.scraper_port import set_scraper
+    from reasoner.core.ports.search_port import set_search_client_factory
     from reasoner.infrastructure.decision import inject_decision_port
     from reasoner.infrastructure.llm.registry import RegistryAdapter
+    from reasoner.infrastructure.scraper import scrape_urls
+    from reasoner.infrastructure.search.discovery import get_search_client
 
     set_model_registry_port(RegistryAdapter())
+    set_search_client_factory(get_search_client)
+    set_scraper(scrape_urls)
     inject_decision_port()  # jev in HyperGate (JEV_MODE); a no-op when off
 
     # Headless has no server to call, so before this the pipeline's HTTP

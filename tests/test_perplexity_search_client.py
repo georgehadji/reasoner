@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import pytest
 
-from reasoner.core.search import PerplexitySearchClient, get_search_client
+from reasoner.infrastructure.search.discovery import PerplexitySearchClient, get_search_client
 
 
 class TestPerplexitySearchClient:

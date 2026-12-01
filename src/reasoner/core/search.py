@@ -5,7 +5,6 @@ Provides internal web search capabilities for context enrichment.
 
 from __future__ import annotations
 
-import importlib
 import logging
 import re
 
@@ -26,19 +25,6 @@ def set_build_provider(fn):
 def _get_build_provider():
     global _BUILD_PROVIDER
     return _BUILD_PROVIDER
-
-# Re-export search client helpers so tests can import them from core.search.
-# Lazy to avoid circular imports at module load time.
-_DISCOVERY_MODULE = None
-
-
-def _get_discovery_module():
-    global _DISCOVERY_MODULE
-    if _DISCOVERY_MODULE is None:
-        _DISCOVERY_MODULE = importlib.import_module(
-            "reasoner.infrastructure.search.discovery"
-        )
-    return _DISCOVERY_MODULE
 
 
 logger = logging.getLogger(__name__)
@@ -239,29 +225,3 @@ def _should_include_result(result: dict[str, Any]) -> bool:
                 return False
 
     return True
-
-
-# ─────────────────────────────────────────────
-#  Discovery Client
-# ─────────────────────────────────────────────
-
-
-_DISCOVERY_EXPORTS = {
-    "PerplexitySearchClient",
-    "get_search_client",
-    "smart_search",
-    "_decompose_query",
-    "_extract_search_keywords",
-    "_DECOMPOSITION_CACHE",
-    "_DECOMPOSITION_TTL_SECONDS",
-}
-
-
-def __getattr__(name: str):
-    if name in _DISCOVERY_EXPORTS:
-        value = getattr(_get_discovery_module(), name)
-        globals()[name] = value
-        return value
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-
-

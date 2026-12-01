@@ -11,6 +11,7 @@ Covers:
 
 from __future__ import annotations
 
+from reasoner.application.services.pipeline_service import PipelineSerializationService
 from reasoner.core.parsing import _parse_review_hypotheses
 from reasoner.domain.core_types import ReviewHypothesis
 from reasoner.domain.pipeline_state import PipelineState
@@ -145,16 +146,16 @@ def test_stress_prompt_noop_without_hypotheses():
 def test_review_hypotheses_survive_serialization_round_trip():
     st = _state_with_candidates()
     st.review_hypotheses = _parse_review_hypotheses([_raw("flaw one", 0.6), _raw("flaw two", 0.3)])
-    restored = PipelineState._from_dict(st.to_dict())
+    restored = PipelineSerializationService._from_dict(PipelineSerializationService.to_dict(st))
     assert [h.claim for h in restored.review_hypotheses] == ["flaw one", "flaw two"]
     assert restored.review_hypotheses[0].severity == "MED"
     assert all(isinstance(h, ReviewHypothesis) for h in restored.review_hypotheses)
 
 
 def test_old_state_without_hypotheses_loads_clean():
-    data = PipelineState(problem="x").to_dict()
+    data = PipelineSerializationService.to_dict(PipelineState(problem="x"))
     data["core"].pop("review_hypotheses", None)  # simulate pre-feature state file
-    restored = PipelineState._from_dict(data)
+    restored = PipelineSerializationService._from_dict(data)
     assert restored.review_hypotheses == []
 
 

@@ -140,3 +140,25 @@ def count_quota_exceeded(tier: str) -> None:
         # QuotaExceededSpike alerts on this counter, so a DEBUG line here would
         # hide the alert going dark.
         logger.warning("quota-exceeded metric failed for tier=%s", tier, exc_info=True)
+
+
+#: Set by `infrastructure.metrics` at import. The event bus counts dead-lettered
+#: events through it instead of importing `reasoner.metrics` (audit 8, WS1-3).
+_DEAD_LETTER_COUNTER: Callable[[str], None] | None = None
+
+
+def set_dead_letter_counter(counter: Callable[[str], None] | None) -> None:
+    """Install the sink for dead-lettered events. Accepts None so a test can reset."""
+    global _DEAD_LETTER_COUNTER
+    _DEAD_LETTER_COUNTER = counter
+
+
+def count_dead_letter(event_type: str) -> None:
+    """Record one dead-lettered event. Never raises: metrics must not break a caller."""
+    counter = _DEAD_LETTER_COUNTER
+    if counter is None:
+        return
+    try:
+        counter(event_type)
+    except Exception:
+        logger.warning("dead-letter metric failed for event_type=%s", event_type, exc_info=True)

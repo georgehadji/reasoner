@@ -173,7 +173,7 @@ class TestPipelineExternalContentSanitization:
             }
         ]
 
-        with patch("reasoner.scraper.scrape_urls", new_callable=AsyncMock) as mock_scrape:
+        with patch("reasoner.core.ports.scraper_port.scrape_urls", new_callable=AsyncMock) as mock_scrape:
             mock_scrape.return_value = scraped_blocked
             await run_deep_read_phase(state, _svc(pipeline), domain=pipeline.domain)
 
@@ -226,7 +226,7 @@ class TestPipelineExternalContentSanitization:
             }
         ]
 
-        with patch("reasoner.scraper.scrape_urls", new_callable=AsyncMock) as mock_scrape:
+        with patch("reasoner.core.ports.scraper_port.scrape_urls", new_callable=AsyncMock) as mock_scrape:
             mock_scrape.return_value = scraped_clean
             await run_deep_read_phase(state, _svc(pipeline), domain=pipeline.domain)
 
@@ -276,7 +276,7 @@ class TestPipelineExternalContentSanitization:
             }
         ]
 
-        with patch("reasoner.scraper.scrape_urls", new_callable=AsyncMock) as mock_scrape:
+        with patch("reasoner.core.ports.scraper_port.scrape_urls", new_callable=AsyncMock) as mock_scrape:
             mock_scrape.return_value = scraped
             await run_deep_read_phase(state, _svc(pipeline), domain=pipeline.domain)
 

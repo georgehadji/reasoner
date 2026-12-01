@@ -8,6 +8,7 @@ Critical Enhancements:
 from __future__ import annotations
 
 from reasoner.core.ports.metrics_port import (
+    set_dead_letter_counter,
     set_degradation_counter,
     set_illegal_transition_counter,
     set_quota_exceeded_counter,
@@ -293,6 +294,7 @@ DEAD_LETTER_EVENTS = Counter(
     "Events written to dead-letter queue after handler retry exhaustion",
     ["event_type"],
 )
+set_dead_letter_counter(lambda event_type: DEAD_LETTER_EVENTS.labels(event_type=event_type).inc())
 
 # Quota-check failures (E-policy). check_quota fails open on any backend
 # error, returning a small emergency allowance. That is a deliberate

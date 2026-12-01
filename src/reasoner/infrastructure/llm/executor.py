@@ -40,6 +40,20 @@ from reasoner.infrastructure.llm.utils import _requests_strict_json
 logger = logging.getLogger(__name__)
 
 
+def pipeline_token_cache() -> Any:
+    """The process token cache ReasonerPipeline hands to its executor.
+
+    Built here rather than in application/pipeline.py, which imported
+    ``reasoner.token_cache`` (a shim over infrastructure) to do it, an
+    application -> infrastructure edge contract 2 never saw (audit 8, WS1-3).
+    Same configuration as before: the singleton is configured by its first
+    caller, and pipeline.py still calls this at import.
+    """
+    from reasoner.infrastructure.token_cache import get_token_cache
+
+    return get_token_cache(max_tokens=1_000_000, ttl_seconds=3600, cache_dir="cache/tokens")
+
+
 def _get_event_bus() -> EventPublisher:
     """Lazy import to avoid circular dependency with api/__init__.py."""
     from reasoner.application.event_bus.bus import get_event_bus
