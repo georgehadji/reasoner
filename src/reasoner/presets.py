@@ -159,18 +159,20 @@ def print_presets_summary() -> None:
     table.add_column("Primary Model", width=18)
     table.add_column("API Keys Needed", width=40)
 
-    for preset in _all_presets:
-        missing = missing_keys(preset)
-        key_status = (
-            "[green]✓ All set[/green]" if not missing
-            else f"[red]Missing: {', '.join(missing)}[/red]"
-        )
-        table.add_row(preset.id, preset.name, preset.primary_id, key_status)
+    try:
+        for preset in _all_presets:
+            missing = missing_keys(preset)
+            key_status = (
+                "[green]✓ All set[/green]" if not missing
+                else f"[red]Missing: {', '.join(missing)}[/red]"
+            )
+            table.add_row(preset.id, preset.name, preset.primary_id, key_status)
 
-    console.print(table)
-    # Detach, or collecting the wrapper closes sys.stdout's buffer with it.
-    safe_out.flush()
-    safe_out.detach()
+        console.print(table)
+    finally:
+        # Detach, or collecting the wrapper closes sys.stdout's buffer with it.
+        safe_out.flush()
+        safe_out.detach()
 
 
 __all__ = [

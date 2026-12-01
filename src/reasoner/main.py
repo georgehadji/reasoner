@@ -123,15 +123,8 @@ async def _main(args: argparse.Namespace) -> None:
     # Inject core → infra DI hooks (mirrors api/__init__.py lifespan wiring;
     # the CLI entry point has no lifespan, so it must wire this itself). First,
     # because --list-presets reads the registry port for each preset's keys.
-    from reasoner.core.ports.model_registry_port import set_model_registry_port
-    from reasoner.core.ports.scraper_port import set_scraper
-    from reasoner.core.ports.search_port import set_search_client_factory
-    from reasoner.infrastructure.llm.registry import RegistryAdapter
-    from reasoner.infrastructure.scraper import scrape_urls
-    from reasoner.infrastructure.search.discovery import get_search_client
-    set_model_registry_port(RegistryAdapter())
-    set_search_client_factory(get_search_client)
-    set_scraper(scrape_urls)
+    from reasoner.infrastructure.wiring import inject_core_ports
+    inject_core_ports()
 
     if args.list_presets:
         print_presets_summary()
