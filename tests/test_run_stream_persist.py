@@ -75,3 +75,46 @@ async def test_successful_saves_stay_contiguous() -> None:
         await _failed(stream)
 
     assert [v for _, v in store.saved] == [1, 2]
+
+
+class _TakenVersionStore:
+    """Holds versions 1..head already; a save at a taken version conflicts."""
+
+    def __init__(self, head: int, always_conflict: bool = False) -> None:
+        self.head = head
+        self.always_conflict = always_conflict
+        self.saved: list[int] = []
+
+    async def save_events(self, events) -> None:
+        from reasoner.core.exceptions import EventVersionConflictError
+
+        for event in events:
+            if self.always_conflict or event.version <= self.head:
+                raise EventVersionConflictError("taken")
+            self.saved.append(event.version)
+            self.head = event.version
+
+    async def get_aggregate_state(self, _aggregate_id):
+        return {"version": self.head}
+
+
+async def test_a_taken_version_is_renumbered_after_the_stored_head() -> None:
+    # Version 1 committed although its save timed out, so the stream still holds 1.
+    store = _TakenVersionStore(head=1)
+    stream = _stream()
+    with patch(_GET_STORE, return_value=store):
+        await _started(stream)
+        await _failed(stream)
+
+    assert store.saved == [2, 3]
+    assert stream.event_version == 4
+
+
+async def test_a_second_conflict_drops_the_event_without_breaking_the_run() -> None:
+    store = _TakenVersionStore(head=0, always_conflict=True)
+    stream = _stream()
+    with patch(_GET_STORE, return_value=store):
+        await _started(stream)
+
+    assert store.saved == []
+    assert stream.event_version == 1

@@ -35,11 +35,14 @@ TABLES = {
     "users", "subscriptions", "usage_quotas", "query_log", "auth_audit_log",
     "account_deletion_log", "events", "events_default", "aggregates", "snapshots",
     "read_models", "user_credits", "credit_ledger", "api_keys", "failed_webhook_events",
-    "upload_usage",
+    "upload_usage", "pipeline_owners",
 }
 #: Unique keys behind the repositories' ON CONFLICT targets and idempotency checks.
 UNIQUE_KEYS = {
     ("events", ("event_id", "aggregate_type")),       # postgres_store.append_events
+    # Audit 8 WS1-2: one event per aggregate version (partial, version > 0).
+    ("events", ("aggregate_id", "aggregate_type", "version")),
+    ("pipeline_owners", ("pipeline_id",)),            # PostgresPipelineOwnershipRepository
     ("snapshots", ("aggregate_id",)),                 # postgres_store.save_snapshot
     ("aggregates", ("aggregate_id",)),
     ("read_models", ("model_name", "model_key")),
@@ -84,8 +87,18 @@ async def _fresh_database():
         await admin.close()
 
 
+def _alembic_env(dsn: str, sqlite_path: str | None = None) -> dict[str, str]:
+    # Revision 20261201_001200 copies ownership rows from the SQLite event store, so
+    # point it at a file of the test's choosing, never a developer's real one.
+    return {
+        **os.environ,
+        "DATABASE_URL": dsn.replace("postgresql://", "postgresql+asyncpg://", 1),
+        "EVENT_STORE_DB_PATH": sqlite_path or str(ROOT / ".no-such-test-events.db"),
+    }
+
+
 def _alembic_upgrade(dsn: str) -> None:
-    env = {**os.environ, "DATABASE_URL": dsn.replace("postgresql://", "postgresql+asyncpg://", 1)}
+    env = _alembic_env(dsn)
     result = subprocess.run(
         [sys.executable, "-m", "alembic", "upgrade", "head"],
         cwd=ROOT, env=env, capture_output=True, text=True, timeout=120,
@@ -125,6 +138,10 @@ async def _assert_contract(dsn: str) -> None:
 
         dead = await conn.fetchval("SELECT 1 FROM pg_indexes WHERE indexname = 'idx_events_type'")
         assert dead is None, "idx_events_type indexes ciphertext; migration 008 drops it"
+        search = await conn.fetchval(
+            "SELECT 1 FROM pg_indexes WHERE indexname = 'idx_events_search'"
+        )
+        assert search is None, "idx_events_search has no reader; revision 001000 drops it"
     finally:
         await conn.close()
 
@@ -215,7 +232,7 @@ async def test_a_second_upgrade_waits_for_the_migration_lock():
         holder = await asyncpg.connect(dsn)
         try:
             await holder.execute("SELECT pg_advisory_lock($1)", lock_id)
-            env = {**os.environ, "DATABASE_URL": dsn.replace("postgresql://", "postgresql+asyncpg://", 1)}
+            env = _alembic_env(dsn)
             with pytest.raises(subprocess.TimeoutExpired):
                 subprocess.run(
                     [sys.executable, "-m", "alembic", "upgrade", "head"],

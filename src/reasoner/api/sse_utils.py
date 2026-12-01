@@ -67,13 +67,21 @@ async def _persist_event(event: Any) -> bool:
     Fire-and-forget: event-store failure must never break the caller. Returns
     whether the event was stored, so a caller that numbers events (RunStream)
     advances its version only for events that exist.
+
+    The one exception that propagates is ``EventVersionConflictError``: the
+    version is already taken, and only the caller that numbers events can pick
+    the next free one.
     """
+    from reasoner.core.exceptions import EventVersionConflictError
+
     try:
         from reasoner.infrastructure.persistence.event_store import get_event_store
         store = get_event_store()
         # Bounded: a stalled store must not stall the run, which awaits this inline.
         await asyncio.wait_for(store.save_events([event]), timeout=_PERSIST_TIMEOUT_S)
         return True
+    except EventVersionConflictError:
+        raise
     except Exception as e:
         logger.warning(
             "EventStore persistence failed for event %s: %s",

@@ -79,6 +79,7 @@ folders:
 | `feedback_store.py` | SQLite feedback store (migrates legacy JSONL on first init). |
 | `api_key_repo_postgres.py` / `api_key_repo_memory.py` | `ApiKeyRepository` adapters. |
 | `pg_pool.py` | One asyncpg pool per worker, keyed by DSN and bound to the running loop: `get_shared_pool`, `advisory_lock` (lock/unlock on one pooled connection, holders capped at `DB_POOL_SIZE // 2`), `close_shared_pools`. Every Postgres repo, the webhook guard and the event store acquire from it; `DB_POOL_SIZE` is the per-worker total. |
+| `migration_helpers.py` | `build_index_concurrently(name, create_sql)` for Alembic revisions: drops a `NOT indisvalid` index of that name (a failed `CREATE INDEX CONCURRENTLY` leaves one that `IF NOT EXISTS` then skips forever), builds, and raises if the result is not valid. Used by `20261110_000400` and `20261201_001100`. |
 | `credit_repo_postgres.py` / `credit_repo_memory.py` | `CreditRepository` adapters; Postgres locks the balance row (`SELECT … FOR UPDATE`). |
 | `quota_repo_postgres.py` | `QuotaRepository` on asyncpg, transactional writes. |
 | `upload_usage_repo.py` | Per-user upload bytes (`upload_usage`): atomic `reserve` against the cap, `adjust` to bytes really written, `forget` on account deletion. Postgres when configured, else SQLite in `UPLOAD_DIR` (PER-8). |

@@ -129,12 +129,45 @@ class EventStoreConnection:
             );
         """)
         conn.commit()
+        self._ensure_version_unique_index(conn)
         self._migrate_pipeline_owners_nullable(conn)
         # After the migration: it rebuilds the table and would drop an earlier
         # index. list_pipeline_ids_for_user filters on user_id for every
         # GET /api/pipelines, and without this it scans the whole table.
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_pipeline_owners_user ON pipeline_owners(user_id)"
+        )
+        conn.commit()
+
+    def _ensure_version_unique_index(self, conn: sqlite3.Connection) -> None:
+        """One event per (aggregate, type, version) for version > 0 (audit 8 WS1-2).
+
+        Version 0 holds the audit copies the event bus writes, so it is exempt. A
+        database that already holds duplicates cannot take the index: it is
+        skipped with an error in the log (the SQLite store is for development;
+        production refuses it) rather than refusing to start.
+        """
+        # Only the first open pays the duplicate scan; it reads the whole table.
+        if conn.execute(
+            "SELECT 1 FROM sqlite_master "
+            "WHERE type = 'index' AND name = 'uq_events_aggregate_version'"
+        ).fetchone():
+            return
+        dupes = conn.execute(
+            "SELECT aggregate_id, aggregate_type, version, count(*) AS n FROM events "
+            "WHERE version > 0 GROUP BY aggregate_id, aggregate_type, version "
+            "HAVING count(*) > 1 LIMIT 5"
+        ).fetchall()
+        if dupes:
+            logger.error(
+                "event store has duplicate (aggregate, version) rows, e.g. %s: the "
+                "unique version index was not created",
+                [tuple(r)[:3] for r in dupes],
+            )
+            return
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_events_aggregate_version "
+            "ON events(aggregate_id, aggregate_type, version) WHERE version > 0"
         )
         conn.commit()
 
