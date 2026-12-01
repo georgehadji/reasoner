@@ -389,3 +389,47 @@ async def test_stop_from_another_worker_cancels_a_hung_preflight(harness, monkey
 
     assert outcome.status == "cancelled"
     assert any(e.get("type") == "cancelled" for e in events)
+
+
+@pytest.mark.asyncio
+async def test_web_driver_attaches_uploads_before_the_phases_run(harness, monkeypatch):
+    """Audit 8 WS12-3: this driver never calls ReasonerPipeline.run, where the
+    attachment block used to be added, so an upload reached no phase prompt."""
+    import reasoner.api.execution.pipeline as mod
+    from reasoner.api.execution.pipeline import PipelineExecutionService
+    from reasoner.api.schemas import RunRequest
+
+    seen: list[tuple[int, list]] = []
+
+    async def _attach_files(state):
+        seen.append((harness.phase_runs, list(state.attachments)))
+
+    class _PipelineService:
+        def create_pipeline(self, **kw):
+            return SimpleNamespace(
+                _get_method_from_preset=lambda: "multi-perspective",
+                router=MagicMock(),
+                _log=lambda phase, message, state: None,
+                _attach_files=_attach_files,
+            )
+
+    monkeypatch.setattr(mod, "PipelineService", _PipelineService)
+    attachment = {
+        "file_id": "0a1b2c3d", "filename": "notes.txt",
+        "mime_type": "text/plain", "extracted_text": "The launch moved to March.",
+    }
+    req = RunRequest(problem="Summarise the attachment", attachments=[attachment])
+    command = RunPipelineCommand(
+        command_id="attach-test", timestamp=0.0, problem=req.problem,
+        preset="multi-perspective-budget", metadata={"request": req},
+    )
+
+    async def sse_emit(payload):
+        return None
+
+    await PipelineExecutionService().execute_run(command, MagicMock(), sse_emit, user_id=None)
+
+    assert len(seen) == 1
+    phase_runs_at_call, attachments = seen[0]
+    assert phase_runs_at_call == 0
+    assert attachments[0]["extracted_text"] == "The launch moved to March."

@@ -45,8 +45,10 @@ class IterativeCritiqueFlow(WorkflowStrategy):
 
     def get_phases(self, state: PipelineState) -> list[PhaseStep]:
         return [
+            # Non-critical so a timeout keeps the rounds already finished. A debate
+            # with no finished round fails in Synthesis, which is critical (WS2-1).
             PhaseStep(3, _DEBATE_PHASE, self._run_debate_loop, _ser_5, critical=False),
-            PhaseStep(4, "Synthesis", run_synthesis_phase, _ser_synthesis),
+            PhaseStep(4, "Synthesis", run_synthesis_phase, _ser_synthesis, critical=True),
         ]
 
     async def _run_debate_loop(self, state: PipelineState, services: WorkflowServices) -> None:

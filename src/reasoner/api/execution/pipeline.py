@@ -144,6 +144,9 @@ def _seed_state(
     apply_spend_limits(state, user_tier, user_id)
     if preflight.recalled_chunks:
         state.neuro_context = preflight.recalled_chunks
+    if getattr(req, "attachments", None):
+        # ReasonerPipeline.run renders these into the problem (WS12-3).
+        state.attachments = [a.model_dump() for a in req.attachments]
 
     file_ids = list(getattr(req, "file_ids", []) or [])
     if not file_ids and getattr(req, "attachments", None):
@@ -572,6 +575,8 @@ class PipelineExecutionService:
             track_run_spend(lambda: run_state.total_cost_usd or 0.0)
             await _announce_start(req, preflight, method, emitter, user_id, stream)
             await _enhance_prompt(req, pipeline, state, stream)
+            if state.attachments:
+                await pipeline._attach_files(state)  # this driver never calls run() (WS12-3)
 
             run_start = time.monotonic()
             if not await _run_phases(

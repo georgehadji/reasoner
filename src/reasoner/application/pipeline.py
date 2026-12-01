@@ -244,6 +244,27 @@ class ReasonerPipeline:
             + "\n=== END OF ATTACHED FILES ==="
         )
 
+    async def _attach_files(self, state: PipelineState) -> None:
+        """Append the uploaded files to the problem every phase reads.
+
+        Called by run() and by the web driver, which runs the phases itself
+        (audit 2 DAT-2, audit 8 WS12-3). Neuro learns from the request's
+        problem, so uploads never reach memory. to_context_dict and the stakes
+        checks split on ATTACHMENT_BLOCK_START to get the question back.
+        """
+        from reasoner.application.services.pipeline_service import ATTACHMENT_BLOCK_START
+
+        if not state.attachments or ATTACHMENT_BLOCK_START in (state.problem or ""):
+            return  # nothing attached, or a seeded state that already has the block
+        block = await self._build_attachment_context(
+            state.attachments, query=state.enhanced_problem or state.problem
+        )
+        if not block:
+            return
+        state.problem = f"{state.problem}\n\n{block}"
+        if state.enhanced_problem:
+            state.enhanced_problem = f"{state.enhanced_problem}\n\n{block}"
+
     async def _call_llm_cached(
         self,
         role: str,
@@ -331,6 +352,9 @@ class ReasonerPipeline:
             await self._phase_enhance_prompt(state)
         else:
             state.enhanced_problem = state.problem
+
+        # After translate-in and enhancement, so neither rewrites the file text.
+        await self._attach_files(state)
 
         # ── Mandatory: Fusion (Classification + Decomposition) ──
         await self._phase_fusion(state)
@@ -580,6 +604,9 @@ class ReasonerPipeline:
         try:
             translator = get_composite_translator(router=self.router)
             result = await translator.translate(original_problem, target_lang="EN", source_lang=source_lang)
+            # The LLM fallback bills outside the executor, so its cost is added
+            # here or the run under-reports it (audit 8, WS3-2).
+            state.total_cost_usd += result.cost_usd
             if result.degraded:
                 # The composite never raises -- it falls back to identity. Without
                 # this branch a failed pivot looked identical to a successful one:
@@ -599,6 +626,7 @@ class ReasonerPipeline:
             state.problem = translated
             if original_enhanced and original_enhanced != original_problem:
                 enh_result = await translator.translate(original_enhanced, target_lang="EN", source_lang=source_lang)
+                state.total_cost_usd += enh_result.cost_usd
                 enhanced = enh_result.text or original_enhanced
                 state.enhanced_problem = neutralize_for_replay(enhanced)[0]
             else:
@@ -646,6 +674,7 @@ class ReasonerPipeline:
                 if not text or not text.strip():
                     return text
                 res = await translator.translate(text, target_lang=target_lang_iso, source_lang="EN")
+                state.total_cost_usd += res.cost_usd
                 if res.degraded:
                     # Fail the whole translate-out rather than emitting a solution
                     # half in English and half in the target language.

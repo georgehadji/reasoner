@@ -129,17 +129,21 @@ class ArticleFlow(WorkflowStrategy):
         return self._get_phases_legacy(state)
 
     def _get_phases_legacy(self, state: PipelineState) -> list[PhaseStep]:
-        """Original 9-phase sequence (direct phase functions, no adapters)."""
+        """Original 9-phase sequence (direct phase functions, no adapters).
+
+        First Draft and Synthesis are critical in both sequences: without a
+        draft every later phase edits nothing (audit 8, WS2-1).
+        """
         return [
             PhaseStep(2,   "Evidence Collection",     run_article_retrieve_sources_phase,    _ser_2),
             PhaseStep(2.5, "Argument Map / Outline",   run_article_outline_phase,             _ser_2),
-            PhaseStep(3,   "First Draft",              run_article_draft_phase,               _ser_3),
+            PhaseStep(3,   "First Draft",              run_article_draft_phase,               _ser_3, critical=True),
             PhaseStep(4,   "Fact Check + Ledger",      run_article_adversarial_verify_phase,  _ser_4),
             PhaseStep(4.5, "Structural Review",         run_article_structural_review_phase,   _ser_4),
             PhaseStep(5,   "Developmental Edit",        run_article_developmental_edit_phase,  _ser_4),
             PhaseStep(6,   "Style + Copy Edit",        run_article_style_copy_edit_phase,     _ser_5),
             PhaseStep(7,   "Final Audit",              run_article_final_audit_phase,         _ser_5),
-            PhaseStep(8,   "Synthesis",                run_synthesis_phase,                   _ser_5),
+            PhaseStep(8,   "Synthesis",                run_synthesis_phase,                   _ser_5, critical=True),
         ]
 
     def _get_phases_adapter(self, state: PipelineState) -> list[PhaseStep]:
@@ -167,7 +171,8 @@ class ArticleFlow(WorkflowStrategy):
         return [
             PhaseStep(2,   "Evidence Collection",      bridge(adapter_retrieve_sources),    _ser_2),
             PhaseStep(2.5, "Argument Map / Outline",    bridge(adapter_build_outline),      _ser_2),
-            PhaseStep(3,   "First Draft",               bridge(adapter_draft),              _ser_3),
+            PhaseStep(3,   "First Draft",               bridge(adapter_draft),              _ser_3,
+                      critical=True),
             PhaseStep(4,   "Fact Check + Ledger",       bridge(adapter_fact_check),         _ser_4),
             PhaseStep(4.5, "Gap Retrieval",             bridge(adapter_gap_retrieval),      _ser_2),
             PhaseStep(5,   "Structural Review",          bridge(adapter_structural_review),  _ser_4),
@@ -175,5 +180,6 @@ class ArticleFlow(WorkflowStrategy):
             PhaseStep(6,   "Style + Copy Edit",         bridge(adapter_style_copy_edit),    _ser_5),
             PhaseStep(7,   "Final Audit",               bridge(adapter_final_audit),        _ser_5),
             PhaseStep(7.5, "Surface Signals",           bridge(adapter_surface_signals),    _ser_5),
-            PhaseStep(8,   "Synthesis",                 bridge(adapter_synthesis),          _ser_5),
+            PhaseStep(8,   "Synthesis",                 bridge(adapter_synthesis),          _ser_5,
+                      critical=True),
         ]
