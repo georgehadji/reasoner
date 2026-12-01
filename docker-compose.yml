@@ -312,7 +312,7 @@ services:
   # the container/image verbs sandbox-worker needs — no exec, networks,
   # volumes, build, swarm, or secrets access to the real Docker socket.
   docker-socket-proxy:
-    image: tecnativa/docker-socket-proxy:0.2.0@sha256:083bd0ed8783e366d745f332f0e4489816dd35d984bef8f16e6d89484a22c082
+    image: tecnativa/docker-socket-proxy:3.4@sha256:027f9fa5ee70be5836eeaa10ce889d7a83f34a8db16a7f412818b92997e0beab
     environment:
       CONTAINERS: 1   # create/start/wait/logs/remove job containers
       IMAGES: 1        # inspect the sandbox image for health checks
