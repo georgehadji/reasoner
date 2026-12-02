@@ -1,7 +1,7 @@
 # Third Whole-Repo Audit: Remediation Plan
 
 **Date:** 2026-10-21
-**Status:** Draft for review
+**Status:** Historical. Its fixes merged in the PRs that name it. Audit 8 (2026-11-23) re-audited the whole repo afterwards, so any item still open is tracked in `docs/plans/audit-remediation-8-2026-11-23.md`, not here.
 **Source:** the read-only audit run on 2026-10-21 against `main` (`c636eda2`) plus every open PR
 (#143 to #153). Five slices were audited:
 

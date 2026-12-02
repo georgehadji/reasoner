@@ -6,8 +6,8 @@
 [![FastAPI](https://img.shields.io/badge/FastAPI-009688.svg?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![Next.js 16](https://img.shields.io/badge/Next.js_16-000000.svg?style=flat-square&logo=next.js&logoColor=white)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-3178C6.svg?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![Tests](https://img.shields.io/badge/tests-286%20files-brightgreen.svg?style=flat-square)](./tests)
-[![Coverage gate](https://img.shields.io/badge/coverage_gate-30%25_floor-yellow.svg?style=flat-square)](.github/workflows/coverage.yml)
+[![Tests](https://img.shields.io/badge/tests-pytest-brightgreen.svg?style=flat-square)](./tests)
+[![Coverage gate](https://img.shields.io/badge/coverage_gate-60%25_floor-yellow.svg?style=flat-square)](.github/workflows/coverage.yml)
 [![License: BUSL-1.1](https://img.shields.io/badge/license-BUSL--1.1-blue.svg?style=flat-square)](LICENSE)
 
 [Quick Start](#quick-start) · [Architecture](#architecture) · [Reasoning Methods & Presets](#reasoning-methods--presets) · [Programmatic Usage](#programmatic-usage) · [Security](#security--encryption) · [Configuration](#configuration-reference) · [Development](#development)
@@ -18,7 +18,7 @@
 
 Reasoner treats reasoning as a first-class engineering problem rather than a one-shot LLM call. Given a question, strategic decision, or research task, it:
 
-1. **Classifies and routes** the request to one of 24 reasoning methodologies via the HyperGate pre-router (6 parallel sub-agents).
+1. **Classifies and routes** the request to one of the reasoning methodologies listed below via the HyperGate pre-router (parallel sub-agents plus a tie-breaker).
 2. **Decomposes** the problem into atomic sub-questions and assumptions.
 3. **Vets context** through iterative, web-grounded retrieval (Perplexity Sonar / Brave / Tavily) with token-aware compression.
 4. **Generates competing answers** from cross-lab model ensembles (Anthropic, OpenAI, Google, DeepSeek, Mistral, xAI, and more) to reduce single-vendor bias.
@@ -27,7 +27,7 @@ Reasoner treats reasoning as a first-class engineering problem rather than a one
 
 The system is built for production deployment: real-time Server-Sent Events (SSE) streaming, per-phase cost telemetry, a self-healing CI loop, internal TLS with an auto-provisioned PKI, application-layer envelope encryption, and Bearer-token endpoints designed for autonomous AI agents.
 
-**Version:** 2.1.0 (single source of truth: `src/reasoner/__init__.py`) · **License:** BUSL-1.1 (converts to Apache-2.0 on 2030-08-17) · **Python:** 3.12+
+**Version:** 2.1.0 (single source of truth: `src/reasoner/__init__.py`) · **License:** BUSL-1.1 (converts to Apache-2.0 on 2030-08-17) · **Python:** 3.12+ (CI runs the main suite on 3.15 and the coverage gate on 3.12)
 
 ---
 
@@ -80,9 +80,9 @@ Internally, the codebase follows **hexagonal architecture** (domain logic depend
 
 ### Prerequisites
 
-- **Python 3.12+**
+- **Python 3.12+** (tested in CI on 3.12 for the coverage gate and 3.15 for the main suite; see `.github/workflows/test.yml`)
 - **Node.js 20+** (frontend web UI)
-- **OpenRouter API key** (recommended — one billing interface for 350+ models)
+- **OpenRouter API key** (recommended — one billing interface for hundreds of models)
 - **Redis** (optional — recommended in production for distributed rate limiting)
 
 ### 1. Installation
@@ -143,7 +143,7 @@ Useful flags: `--top-k N`, `--source-type {general,academic,social,news,code}`, 
 
 ## Reasoning Methods & Presets
 
-Reasoner ships with **50 presets across 24 methodologies**. Each method ships a cost-efficient **Budget** preset and a quality-focused **Premium** preset; the UI orders methods from most to least cost-effective.
+Reasoner ships one Budget and one Premium preset per methodology, plus a few special presets. Live counts of methods, presets and models are on the site's `/capabilities` page, generated from the code in `ui-next/src/lib/capabilities.generated.ts`; this table is not a count. Each method ships a cost-efficient **Budget** preset and a quality-focused **Premium** preset; the UI orders methods from most to least cost-effective.
 
 | Methodology | Budget | Premium | Strategy | Recommended Use Case |
 | :--- | :--- | :--- | :--- | :--- |
@@ -163,6 +163,7 @@ Reasoner ships with **50 presets across 24 methodologies**. Each method ships a 
 | **Tree-of-Thoughts** | `tot-budget` | `tot-premium` | DFS/BFS search with heuristic evaluation | Planning and multi-step math |
 | **Program-of-Thoughts** | `pot-budget` | `pot-premium` | Generates and executes Python to compute exact answers | Quantitative analysis |
 | **Self-Discover** | `self-discover-budget` | `self-discover-premium` | Selects, adapts, and composes reasoning modules on the fly | Novel, unstructured problems |
+| **Self-Refine** | `self-refine-budget` | `self-refine-premium` | One model drafts, scores its own answer against a rubric and revises until it self-scores 9/10 or the round or time limit is reached; the score is self-assessed, not independent | Polishing a single answer when one voice is enough |
 | **Writing** | `writing-budget` | `writing-premium` | Long-form generation with hallucination guards | Professional documentation |
 | **Article** | `article-budget` | `article-premium` | Augmented pre-research (debate/jury/socratic) before drafting | Publication-grade articles |
 | **Brainstorming** | `brainstorming-budget` | `brainstorming-premium` | Verbalized sampling with clustering | Divergent ideation |
@@ -433,7 +434,7 @@ All configuration is environment-driven via `.env` (copy `.env.example`; `src/re
 
 | Variable | Purpose |
 | :--- | :--- |
-| `OPENROUTER_API_KEY` | Unified access to 350+ models (recommended). |
+| `OPENROUTER_API_KEY` | Unified access to hundreds of models (recommended). |
 | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY` | Direct provider access (optional). |
 | `DEEPSEEK_API_KEY`, `MISTRAL_API_KEY`, `XAI_API_KEY`, `PERPLEXITY_API_KEY` | Additional direct providers (optional). |
 | `DEEPL_API_KEY` | Premium translation for the English Pivot (optional). |
@@ -495,7 +496,7 @@ python -m pytest --run-slow
 python -m pytest tests/ --cov=src/reasoner --cov-report=html
 ```
 
-The suite contains 2,100+ tests across 244 files, including architecture fitness functions (`tests/architecture/test_layer_boundaries.py`) that enforce layer dependency rules. Frontend unit tests use Vitest (`cd ui-next && npm run test`); E2E tests use Playwright (`npm run test:e2e`).
+The pytest suite (`tests/`) includes architecture fitness functions (`tests/architecture/test_layer_boundaries.py`) that enforce layer dependency rules. Frontend unit tests use Vitest (`cd ui-next && npm run test`); E2E tests use Playwright (`npm run test:e2e`).
 
 ### Linting & Formatting
 
