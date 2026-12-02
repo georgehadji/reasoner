@@ -10,6 +10,7 @@ import {
   rateLimit,
   proxyErrorResponse,
   SECURITY_SERVER_HASH,
+  upstreamFetch,
 } from '@/lib/security-server';
 import { API } from '@/lib/config';
 
@@ -24,6 +25,10 @@ void SECURITY_SERVER_HASH;
  * deployment (a standalone Node server behind Caddy, not a serverless
  * function with an imposed request ceiling).
  */
+// A synchronous run is a whole pipeline. Wait out the backend's own 300s
+// request timeout (RequestTimeoutMiddleware) rather than cutting it short.
+const AGENT_SYNC_TIMEOUT_MS = 310_000;
+
 export async function POST(req: NextRequest) {
   let upstreamUrl: string | undefined;
   try {
@@ -49,12 +54,11 @@ export async function POST(req: NextRequest) {
 
     const headers = new Headers(sanitizeRequestHeaders(req.headers));
     headers.set('Content-Type', 'application/json');
-    const upstream = await fetch(upstreamUrl, {
+    const upstream = await upstreamFetch(req, upstreamUrl, {
       method: 'POST',
       headers,
       body: JSON.stringify(payload),
-      signal: req.signal,
-    });
+    }, AGENT_SYNC_TIMEOUT_MS);
 
     const text = await upstream.text();
     const responseHeaders = sanitizeResponseHeaders(upstream);

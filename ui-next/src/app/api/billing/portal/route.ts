@@ -5,6 +5,7 @@ import {
   sanitizeRequestHeaders,
   sanitizeResponseHeaders,
   rateLimit,
+  upstreamFetch,
 } from '@/lib/security-server';
 
 export async function POST(req: NextRequest) {
@@ -22,7 +23,7 @@ export async function POST(req: NextRequest) {
 
     const apiBase = validateUpstreamUrl(getApiBaseUrl());
     const headers = sanitizeRequestHeaders(req.headers);
-    const upstream = await fetch(`${apiBase}/api/billing/portal`, {
+    const upstream = await upstreamFetch(req, `${apiBase}/api/billing/portal`, {
       method: 'POST',
       headers,
     });

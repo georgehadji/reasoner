@@ -73,3 +73,28 @@ describe('chat/page.tsx research steps (audit 7, finding 12)', () => {
     expect(src).not.toMatch(/messages\.find\([^)]*\)\?\.researchSteps/);
   });
 });
+
+describe('chat/page.tsx keeps stopped and failed runs (audit 8 WS9-3, WS9-6)', () => {
+  // The run was saved only on `done`, so a stopped or failed run vanished on
+  // reload, and a failed save was only logged.
+  it('saves in finally, whatever ended the run', () => {
+    const tail = src.slice(src.indexOf('runErrors.push(msg);'));
+    expect(tail).toMatch(/^runErrors\.push\(msg\);\s*\} finally \{[\s\S]*?\n\s+persistRun\(\);/);
+  });
+
+  it('records the error and the stop in the saved run', () => {
+    expect(src).toContain("runErrors.push(ev.message || 'Pipeline error')");
+    expect(src).toContain("runErrors.push(ev.message || 'Stopped by user')");
+    expect(src).toContain('errors: [...new Set([...finalErrors, ...runErrors])]');
+  });
+
+  it('saves while phases arrive, throttled', () => {
+    expect(src).toMatch(/Date\.now\(\) - lastSaveAt >= RUN_SAVE_INTERVAL_MS/);
+  });
+
+  it('tells the user when a save fails, including for images', () => {
+    const saves = src.match(/saveConversation\([\s\S]*?\.catch\(onSaveFailed\)/g) ?? [];
+    expect(saves).toHaveLength(2);
+    expect(src).not.toContain('await saveConversation(');
+  });
+});

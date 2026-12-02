@@ -29,7 +29,7 @@ import { PhaseEvent, Conversation, RunFollowupRequest, ConversationTurn, GateRes
 import { METHOD_PHASES, LIMITS, PIPELINE_DEFAULTS } from '@/lib/config';
 import { buildMarkdownFromPhases } from '@/lib/markdown';
 import { saveConversation } from '@/lib/db';
-import { conversationToMessages } from '@/lib/conversation-history';
+import { conversationToMessages, saveFailureNotice } from '@/lib/conversation-history';
 import { readSSEStream } from '@/lib/sse-reader';
 import { AttachmentUploadError, uploadAttachments, type UploadedAttachment } from '@/lib/attachments';
 import { copyToClipboard } from '@/lib/utils';
@@ -161,6 +161,9 @@ function getMethodPhases(method: string) {
   return METHOD_PHASES[normalized] || METHOD_PHASES['multi-perspective'] || [];
 }
 
+/** How often a running pipeline is saved while its phases arrive (audit 8 WS9-3). */
+const RUN_SAVE_INTERVAL_MS = 2000;
+
 const IMAGE_PROMPT_MAX_CHARS = LIMITS.imagePromptMaxChars;
 
 /** Strip model-name prefixes like "DALL-E 3, Midjourney, Flux prompt:" or "**DALL-E 3, Midjourney, Flux Prompt:**" from enhanced prompts for display. */
@@ -216,7 +219,7 @@ export default function ChatPage() {
   const pickedMethod = useAppStore((s) => s.method);
   const toggleAutoMethodAlways = useAppStore((s) => s.toggleAutoMethodAlways);
 
-  const { history, refresh: refreshHistory, remove: removeHistory } = useConversationHistory();
+  const { history, refresh: refreshHistory, remove: removeHistory, clear: clearHistory } = useConversationHistory();
   const { startRun, startFollowup } = usePipelineStream();
   const { connect: wsConnect, disconnect: wsDisconnect, sendStop: wsSendStop, status: wsStatus, lastError: wsLastError } = useWebSocketPipeline();
   // Owns the active run's ticket: its abort signal, run id and conversation id.
@@ -400,6 +403,20 @@ export default function ChatPage() {
     // Dispatch action to add user message and initial assistant message
     dispatchMessages({ type: 'ADD_MESSAGES', payload: isImageMode ? [userMsg] : [userMsg, assistantMsg] });
 
+    // Audit 8 WS9-6: a failed save was only logged, so the user believed the
+    // conversation was kept. Say so once per run.
+    let saveFailureShown = false;
+    const onSaveFailed = (err: unknown) => {
+      console.error('Saving the conversation failed:', err);
+      if (saveFailureShown) return;
+      saveFailureShown = true;
+      const notice = saveFailureNotice(err);
+      dispatchMessages({ type: 'ADD_MESSAGES', payload: [{ id: 'info-save-' + Date.now(), role: 'info', content: notice.content }] });
+      if (notice.offerClear && window.confirm('Storage on this device is full. Clear saved conversation history to make room?')) {
+        clearHistory().catch(console.error);
+      }
+    };
+
     // ── Image Generation mode ──
     if (isImageMode) {
       const genStart = performance.now();
@@ -493,7 +510,9 @@ export default function ChatPage() {
             loadingKind: undefined,
             loadingPrompt: undefined,
           }}});
-          await saveConversation({
+          // Not awaited into this try: a failed save must not replace the image
+          // the user already has with an error.
+          saveConversation({
             id: assistantId,
             conversation_id: assistantId,
             turn_number: 1,
@@ -512,8 +531,7 @@ export default function ChatPage() {
                 : `Generated image using **${formattedImages[0]?.model || 'model'}**`,
             images: formattedImages,
             prompt_meta: { original: problem, enhanced: enhancedPrompt },
-          }, ticket.historyOwner);
-          refreshHistory();
+          }, ticket.historyOwner).then(refreshHistory).catch(onSaveFailed);
         } else {
           showImageResult(replyAdded, {
             content: `**Image generation failed:** ${result.error || 'Unknown error'}`,
@@ -551,6 +569,39 @@ export default function ChatPage() {
     let finalTokens = { input: 0, output: 0, total: 0 };
     // Track the method discovered from the 'start' event within this run
     let runMethod = PIPELINE_DEFAULTS.method;
+    // Errors and stop notices seen before (or instead of) `done`.
+    const runErrors: string[] = [];
+    let runDuration: number | undefined;
+    let lastSaveAt = 0;
+
+    // Audit 8 WS9-3: the run used to be saved only on `done`, so a stopped or
+    // failed run vanished on reload. Save while phases arrive (throttled) and
+    // once more in `finally`. Same record id each time, so saves overwrite.
+    const persistRun = () => {
+      // Into the thread this run started in, not whichever thread New/Load has
+      // opened since (UI-3).
+      const convId = ticket.conversationId || assistantId;
+      const historyTurns: ConversationTurn[] = messages
+        .filter((m): m is ChatFeedMessage & { role: 'user' | 'assistant' } => m.role === 'user' || m.role === 'assistant')
+        .map((m) => ({ role: m.role, content: m.content || '' }));
+      const conv: Conversation = {
+        id: assistantId,
+        conversation_id: convId,
+        turn_number: Math.floor(Math.max(1, (historyTurns.length / 2) + 1)),
+        timestamp: new Date().toISOString(),
+        problem,
+        phases: phases.map((p) => ({ phase: p.phase, name: p.name, data: p.data })),
+        errors: [...new Set([...finalErrors, ...runErrors])],
+        preset: runPreset,
+        method: runMethod,
+        total_tokens: finalTokens,
+        duration: runDuration,
+        kind: 'pipeline',
+        response_content: buildMarkdownFromPhases(phases),
+        pipeline_id: ticket.clientRunId || undefined,
+      };
+      saveConversation(conv, ticket.historyOwner).then(refreshHistory).catch(onSaveFailed);
+    };
 
     // Shared event handler for SSE stream processing
     const onEvent = (ev: PhaseEvent) => {
@@ -684,6 +735,10 @@ export default function ChatPage() {
               phaseCompleteUpdates.phaseModels = phaseModels;
             }
             dispatchMessages({ type: 'UPDATE_MESSAGE', payload: { messageId: assistantId, updates: phaseCompleteUpdates } });
+            if (Date.now() - lastSaveAt >= RUN_SAVE_INTERVAL_MS) {
+              lastSaveAt = Date.now();
+              persistRun();
+            }
           }
           break;
         case 'phase_quality':
@@ -731,6 +786,7 @@ export default function ChatPage() {
           // `done` lists the error. Ending the stream here hid a live run.
           if (ev.fatal === false) break;
           shownErrors.add(ev.message || 'Pipeline error');
+          runErrors.push(ev.message || 'Pipeline error');
           // Flush any remaining buffered text before stopping
           if (chunkFlushRafRef.current !== null) {
             cancelAnimationFrame(chunkFlushRafRef.current);
@@ -794,6 +850,7 @@ export default function ChatPage() {
             dispatchMessages({ type: 'ADD_STREAMING_CONTENT', payload: { messageId: assistantId, text: cancelledChunk } });
           }
           // Add a cancellation message
+          runErrors.push(ev.message || 'Stopped by user');
           dispatchMessages({ type: 'ADD_MESSAGES', payload: [{ id: 'info-' + Date.now(), role: 'error', content: ev.message || 'Stopped by user' }] });
           break;
         }
@@ -811,6 +868,7 @@ export default function ChatPage() {
           finalErrors = ev.errors || [];
           finalTokens = ev.total_tokens || { input: 0, output: 0, total: 0 };
           const totalDuration = ev.duration;
+          runDuration = totalDuration;
 
           const finalContent = buildMarkdownFromPhases(phases);
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -835,31 +893,6 @@ export default function ChatPage() {
             dispatchMessages({ type: 'ADD_MESSAGES', payload: finalErrors.filter((err) => !shownErrors.has(err)).map((err, i) => ({ id: 'err-' + Date.now() + '-' + i, role: 'error', content: err })) });
           }
 
-          // Save conversation to DB -- into the thread this run started in,
-          // not whichever thread New/Load has opened since (UI-3).
-          const convId = ticket.conversationId || assistantId;
-          const historyTurns: ConversationTurn[] = messages
-            .filter((m): m is ChatFeedMessage & { role: 'user' | 'assistant' } => m.role === 'user' || m.role === 'assistant')
-            .map((m) => ({ role: m.role, content: m.content || '' }));
-          const turnNumber = Math.max(1, (historyTurns.length / 2) + 1);
-
-          const conv: Conversation = {
-            id: assistantId,
-            conversation_id: convId,
-            turn_number: Math.floor(turnNumber),
-            timestamp: new Date().toISOString(),
-            problem,
-            phases: phases.map((p) => ({ phase: p.phase, name: p.name, data: p.data })),
-            errors: finalErrors,
-            preset: runPreset,
-            method: runMethod,
-            total_tokens: finalTokens,
-            duration: totalDuration,
-            kind: 'pipeline',
-            response_content: buildMarkdownFromPhases(phases),
-            pipeline_id: ticket.clientRunId || undefined,
-          };
-          saveConversation(conv, ticket.historyOwner).then(refreshHistory).catch(console.error);
           break;
         }
       }
@@ -967,8 +1000,11 @@ export default function ChatPage() {
       // Update assistant message with connection error
       dispatchMessages({ type: 'UPDATE_MESSAGE', payload: { messageId: assistantId, updates: { isStreaming: false } } });
       dispatchMessages({ type: 'ADD_MESSAGES', payload: [{ id: 'err-' + Date.now(), role: 'error', content: msg }] });
+      runErrors.push(msg);
     } finally {
       dispatchMessages({ type: 'UPDATE_MESSAGE', payload: { messageId: assistantId, updates: { isStreaming: false } } });
+      // Done, stopped or failed: the run is kept either way.
+      persistRun();
       // After Stop + a quick resubmit this run is stale: it must not clear the new run's state or WS.
       if (!run.superseded(ticket)) {
         wsDisconnect();
@@ -976,7 +1012,7 @@ export default function ChatPage() {
       }
       clearAttachments();
     }
-  }, [run, attachments, isImageMode, isLocal, user, tier, messages, startRun, startFollowup, wsConnect, wsDisconnect, dispatchMessages, setRunning, setComposerText, clearAttachments, refreshHistory, setErrorPhases, setAutoSelectedMethod, setPhaseOpenMode, getAutoPreset, autoMethodAlways, pickedMethod]);
+  }, [run, attachments, isImageMode, isLocal, user, tier, messages, startRun, startFollowup, wsConnect, wsDisconnect, dispatchMessages, setRunning, setComposerText, clearAttachments, refreshHistory, clearHistory, setErrorPhases, setAutoSelectedMethod, setPhaseOpenMode, getAutoPreset, autoMethodAlways, pickedMethod]);
 
   const handleSubmit = useCallback(async (
     providedText?: string,

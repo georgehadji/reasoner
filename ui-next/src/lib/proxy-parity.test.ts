@@ -16,6 +16,7 @@ import { csrfExempt } from '../proxy';
 
 afterEach(() => {
   delete process.env.TRUSTED_PROXIES;
+  delete process.env.TRUST_X_REAL_IP;
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
@@ -46,11 +47,22 @@ describe('getClientIp', () => {
   });
 
   // UI-11: X-Real-IP is client-writable wherever nothing in front overwrites it.
-  it('ignores x-real-ip unless proxies are declared trusted', () => {
+  // Audit 8 WS4-5: and only when TRUST_X_REAL_IP says the proxy overwrites it.
+  it('ignores x-real-ip unless proxies are trusted and TRUST_X_REAL_IP is set', () => {
     const bare = new NextRequest('http://localhost/', { headers: { 'x-real-ip': '198.51.100.4' } });
     expect(getClientIp(bare)).toBe('unknown');
     process.env.TRUSTED_PROXIES = '10.0.0.2';
+    expect(getClientIp(bare)).toBe('unknown');
+    process.env.TRUST_X_REAL_IP = 'true';
     expect(getClientIp(bare)).toBe('198.51.100.4');
+  });
+
+  it('does not let a spoofed x-real-ip pick the client behind a trusted proxy', () => {
+    process.env.TRUSTED_PROXIES = '10.0.0.2';
+    const spoofed = new NextRequest('http://localhost/', {
+      headers: { 'x-forwarded-for': '10.0.0.2', 'x-real-ip': '6.6.6.6' },
+    });
+    expect(getClientIp(spoofed)).toBe('unknown');
   });
 });
 

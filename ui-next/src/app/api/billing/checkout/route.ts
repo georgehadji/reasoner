@@ -5,6 +5,7 @@ import {
   sanitizeRequestHeaders,
   sanitizeResponseHeaders,
   rateLimit,
+  upstreamFetch,
 } from '@/lib/security-server';
 
 export async function POST(req: NextRequest) {
@@ -50,7 +51,7 @@ export async function POST(req: NextRequest) {
     if (provider) upstreamUrl.searchParams.set('provider', provider);
 
     const headers = sanitizeRequestHeaders(req.headers);
-    const upstream = await fetch(upstreamUrl.toString(), {
+    const upstream = await upstreamFetch(req, upstreamUrl.toString(), {
       method: 'POST',
       headers,
     });

@@ -9,7 +9,7 @@ import { STATUS_RULE, StatusBands } from '@/components/site/StatusBands';
 import { PROVIDERS } from '@/lib/capabilities.generated';
 import { METHOD_HINTS_DATA } from '@/lib/method-hints';
 import { REVIEW_STATUS_LABEL, SECTORS, getSector, type ReviewStatus } from '@/lib/sectors';
-import { absoluteUrl } from '@/lib/site';
+import { PENDING_FACTS_ROBOTS, absoluteUrl } from '@/lib/site';
 
 /**
  * /for/[sector] in the site world "The product performs" (spec/art-direction.md).
@@ -37,6 +37,7 @@ export async function generateMetadata({ params }: SectorParams): Promise<Metada
     title: `${sector.name}: ${sector.gate}`,
     description: `${sector.use} ${sector.limit}`,
     alternates: { canonical: absoluteUrl(`/for/${sector.slug}`) },
+    robots: PENDING_FACTS_ROBOTS,
   };
 }
 

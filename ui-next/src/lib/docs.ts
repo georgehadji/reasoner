@@ -93,7 +93,7 @@ Treating "we don't know" as a first-class output is the point. A confident answe
 
 ## Where to go next
 
-- [Reasoning methods](/docs/reasoning-methods) — what each of the 19 methods is good at.
+- [Reasoning methods](/docs/reasoning-methods) — what each of the ${CAPABILITIES.methods} methods is good at.
 - [Presets and models](/docs/presets-and-models) — controlling cost and depth.
 - [Article generation](/docs/article-generation) — sourced, fact-checked long-form writing.
 - [Code generation](/docs/code-generation) — spec, generate, security-review, test.
@@ -105,7 +105,7 @@ Treating "we don't know" as a first-class output is the point. A confident answe
     slug: 'reasoning-methods',
     title: 'Reasoning methods',
     description:
-      'The 19 reasoning methods Reasoner can run, what problem shape each one suits, and how to pick between them.',
+      `The ${CAPABILITIES.methods} reasoning methods Reasoner can run, what problem shape each one suits, and how to pick between them.`,
     section: 'Reasoning',
     minutes: 8,
     keywords: ['methods', 'debate', 'jury', 'bayesian', 'tree of thoughts', 'reasoning'],
@@ -185,6 +185,24 @@ Divergent generation, clustering, then development of the most promising cluster
 
 ### Coding
 Code-focused structured reasoning with explicit attention to failure modes and edge cases.
+
+### Iterative Critique
+Two models from different labs take turns: one answers, the other lists its flaws, and the first revises against each one. The loop stops when the critic accepts, when scores stop improving, or at the round limit.
+
+### Self-Refine
+One model drafts, scores its own answer against a strict rubric, and revises until it reaches 9 out of 10 or runs out of rounds or time. The score is the model's own assessment, not an independent check.
+
+### Article
+A researched long-form article: a source search, an outline, a draft, a fact-check against the sources, a critique and a revision.
+
+### Sub-agent
+Multi-perspective in which the critique is split across specialist sub-agents, each checking for one thing: bias, counter-arguments, evidence and logic.
+
+### Cross-language
+Multi-perspective with routing chosen for translation, for questions asked in a language other than English.
+
+### Image generation
+Produces images rather than a written answer.
 
 ## Why models come from different labs
 

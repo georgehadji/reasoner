@@ -29,12 +29,16 @@ export async function readSSEStream(
   const reader = stream.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
+  let finished = false;
 
   try {
     while (true) {
       if (signal?.aborted) break;
       const { done, value } = await reader.read();
-      if (done) break;
+      if (done) {
+        finished = true;
+        break;
+      }
       buffer += decoder.decode(value, { stream: true });
       const lines = buffer.split('\n');
       buffer = lines.pop() ?? '';
@@ -46,6 +50,9 @@ export async function readSSEStream(
     buffer += decoder.decode();
     for (const line of buffer.split('\n')) dispatch(line, onEvent);
   } finally {
+    // Leaving early (abort, or onEvent threw) must cancel the body, or the
+    // connection stays open and the server keeps streaming into nothing.
+    if (!finished) await reader.cancel().catch(() => {});
     reader.releaseLock();
   }
 }

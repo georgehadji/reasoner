@@ -6,6 +6,7 @@ import {
   sanitizeResponseHeaders,
   rateLimit,
   proxyErrorResponse,
+  upstreamFetch,
 } from '@/lib/security-server';
 import { API } from '@/lib/config';
 
@@ -21,7 +22,7 @@ export async function DELETE(req: NextRequest) {
 
     const apiBase = validateUpstreamUrl(getApiBaseUrl());
     const headers = sanitizeRequestHeaders(req.headers);
-    const upstream = await fetch(`${apiBase}${API.CACHE}`, {
+    const upstream = await upstreamFetch(req, `${apiBase}${API.CACHE}`, {
       method: 'DELETE',
       headers,
     });

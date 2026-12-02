@@ -29,7 +29,7 @@ describe('CommandPalette — Clear server cache', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /clear server cache/i }));
+    fireEvent.click(screen.getByRole('option', { name: /clear server cache/i }));
     expect(onClearCache).toHaveBeenCalledOnce();
   });
 });

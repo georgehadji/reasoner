@@ -60,3 +60,18 @@ export function conversationToMessages(
 
   return messages;
 }
+
+/**
+ * What to tell the user when saving a conversation to this device fails
+ * (audit 8 WS9-6). A full IndexedDB raises `QuotaExceededError`; offering to
+ * clear history is the only fix the user has, so `offerClear` says when to ask.
+ */
+export function saveFailureNotice(err: unknown): { content: string; offerClear: boolean } {
+  const quota = (err as { name?: string } | null)?.name === 'QuotaExceededError';
+  return {
+    content: quota
+      ? 'This conversation could not be saved on this device: its storage is full.'
+      : 'This conversation could not be saved on this device.',
+    offerClear: quota,
+  };
+}
