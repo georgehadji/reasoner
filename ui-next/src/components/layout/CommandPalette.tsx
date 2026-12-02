@@ -57,9 +57,18 @@ export function CommandPalette({
   onRecordCommand,
 }: CommandPaletteProps) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const rootRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
+  // Each opening starts from an empty search. Reset while rendering, when
+  // `isOpen` turns true, rather than in the effect below (a second render).
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen);
+    if (isOpen) {
+      setQuery('');
+      setSelectedIndex(0);
+    }
+  }
   const router = useRouter();
 
   const commands: CommandItem[] = useMemo(
@@ -86,151 +95,142 @@ export function CommandPalette({
     return commands.filter((c) => c.label.toLowerCase().includes(q));
   }, [commands, query]);
 
+  /* A modal <dialog>, as ShortcutModal uses: the browser traps Tab, turns
+     Escape into a close, and keeps the closed palette out of focus and the
+     accessibility tree. */
+  const dialogRef = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    if (!isOpen) return;
+    const el = dialogRef.current;
+    if (!el) return;
+    if (!isOpen) {
+      if (el.open) el.close();
+      return;
+    }
     const opener = document.activeElement as HTMLElement | null;
-    const root = rootRef.current;
-    const raf = requestAnimationFrame(() => {
-      setQuery('');
-      setSelectedIndex(0);
-      inputRef.current?.focus();
-    });
+    if (!el.open) el.showModal();
+    inputRef.current?.focus();
     return () => {
-      cancelAnimationFrame(raf);
-      // Closing makes the palette inert, which drops focus to <body>; hand it
-      // back to the opener, unless the command just run moved focus elsewhere.
+      // Hand focus back to the opener, unless the command just run moved it.
       const active = document.activeElement;
-      if (!active || active === document.body || root?.contains(active)) {
-        opener?.focus();
-      }
+      if (!active || active === document.body || el.contains(active)) opener?.focus();
     };
   }, [isOpen]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    function handler(e: KeyboardEvent) {
-      if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        setSelectedIndex((i) => (i + 1) % filtered.length);
-      } else if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        setSelectedIndex((i) => (i - 1 + filtered.length) % filtered.length);
-      } else if (e.key === 'Enter') {
-        e.preventDefault();
-        const cmd = filtered[selectedIndex];
-        if (cmd) {
-          cmd.action();
-          onRecordCommand?.(cmd.id);
-          onClose();
-        }
-      } else if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
+  const run = (cmd: CommandItem) => {
+    cmd.action();
+    onRecordCommand?.(cmd.id);
+    onClose();
+  };
+
+  // Only the search field handles keys. A document-wide Enter handler ran the
+  // highlighted command even when Tab had put focus on a different one.
+  const onInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (filtered.length === 0) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setSelectedIndex((i) => (i + 1) % filtered.length);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setSelectedIndex((i) => (i - 1 + filtered.length) % filtered.length);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const cmd = filtered[Math.min(selectedIndex, filtered.length - 1)];
+      if (cmd) run(cmd);
     }
-    document.addEventListener('keydown', handler);
-    return () => document.removeEventListener('keydown', handler);
-  }, [isOpen, filtered, selectedIndex, onClose, onRecordCommand]);
+  };
 
   if (!isEnabled('command-palette')) return null;
 
+  const optionId = (id: string) => `command-option-${id}`;
+  const active = filtered[Math.min(selectedIndex, filtered.length - 1)];
+
   return (
-    // Closed, it stays mounted only to animate out; `inert` keeps its input out
-    // of the Tab order and the accessibility tree, as `pointer-events-none` does not.
-    <div
-      ref={rootRef}
-      inert={!isOpen}
-      role="dialog"
-      aria-modal="true"
+    // No `display` utility on the <dialog>: it would override the UA's display:none while closed.
+    <dialog
+      ref={dialogRef}
       aria-label="Command palette"
-      className={cn(
-        'fixed inset-0 z-[400] flex items-start justify-center p-4 pt-[20vh] transition-all duration-[var(--dur-component)]',
-        isOpen
-          ? 'bg-[var(--scrim)] opacity-100'
-          : 'bg-transparent opacity-0 pointer-events-none',
-      )}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+      onClose={onClose}
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      className="m-0 h-full max-h-none w-full max-w-none border-0 bg-[var(--scrim)] p-0 text-[var(--text)]"
     >
       <div
-        className={cn(
-          'w-full max-w-lg overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-lg)] transition-all duration-[var(--dur-component)]',
-          isOpen ? 'translate-y-0 opacity-100' : '-translate-y-2 opacity-0',
-        )}
+        className="flex h-full items-start justify-center p-4 pt-[20vh]"
+        onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
       >
-        <div className="flex items-center gap-3 border-b border-[var(--border)] px-4 py-3">
-          <Command className="h-4 w-4 text-[var(--text-muted)]" />
-          <input
-            ref={inputRef}
-            type="text"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setSelectedIndex(0);
-            }}
-            placeholder="Type a command..."
-            aria-label="Search commands"
-            className="-my-[var(--space-1)] flex-1 rounded-[var(--radius-sm)] bg-transparent px-[var(--space-2)] py-[var(--space-1)] text-[length:var(--text-sm)] text-[var(--text)] placeholder:text-[var(--text-muted)]"
-          />
-          <kbd className="rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-[length:var(--text-2xs)] text-[var(--text-muted)]">ESC</kbd>
-        </div>
+        <div className="animate-phase-reveal w-full max-w-lg overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-lg)]">
+          <div className="flex items-center gap-3 border-b border-[var(--border)] px-4 py-3">
+            <Command className="h-4 w-4 text-[var(--text-muted)]" />
+            <input
+              ref={inputRef}
+              type="text"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setSelectedIndex(0);
+              }}
+              onKeyDown={onInputKeyDown}
+              placeholder="Type a command..."
+              aria-label="Search commands"
+              role="combobox"
+              aria-expanded="true"
+              aria-controls="command-listbox"
+              aria-activedescendant={active ? optionId(active.id) : undefined}
+              className="-my-[var(--space-1)] flex-1 rounded-[var(--radius-sm)] bg-transparent px-[var(--space-2)] py-[var(--space-1)] text-[length:var(--text-sm)] text-[var(--text)] placeholder:text-[var(--text-muted)]"
+            />
+            <kbd className="rounded bg-[var(--surface-2)] px-1.5 py-0.5 text-[length:var(--text-2xs)] text-[var(--text-muted)]">ESC</kbd>
+          </div>
 
-        {recentCommands.length > 0 && !query && (
-          <div className="px-2 py-2">
-            <p className="mb-1 px-2 text-[length:var(--text-2xs)] font-medium text-[var(--text-muted)]">Recent</p>
-            {recentCommands.map((id) => {
-              const cmd = commands.find((c) => c.id === id);
-              if (!cmd) return null;
-              return (
-                <button
-                  key={cmd.id}
-                  type="button"
-                  onClick={() => {
-                    cmd.action();
-                    onRecordCommand?.(cmd.id);
-                    onClose();
-                  }}
-                  className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-[length:var(--text-sm)] text-[var(--text)] transition-colors hover:bg-[var(--surface-2)]"
-                >
+          {recentCommands.length > 0 && !query && (
+            <div className="px-2 py-2">
+              <p className="mb-1 px-2 text-[length:var(--text-2xs)] font-medium text-[var(--text-muted)]">Recent</p>
+              {recentCommands.map((id) => {
+                const cmd = commands.find((c) => c.id === id);
+                if (!cmd) return null;
+                return (
+                  <button
+                    key={cmd.id}
+                    type="button"
+                    onClick={() => run(cmd)}
+                    className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-[length:var(--text-sm)] text-[var(--text)] transition-colors hover:bg-[var(--surface-2)]"
+                  >
+                    <span className="text-[var(--text-muted)]">{cmd.icon}</span>
+                    <span>{cmd.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <div id="command-listbox" role="listbox" aria-label="Commands" className="max-h-[50vh] overflow-y-auto px-2 py-2">
+            {filtered.map((cmd, idx) => (
+              <button
+                key={cmd.id}
+                id={optionId(cmd.id)}
+                type="button"
+                role="option"
+                aria-selected={cmd === active}
+                onClick={() => run(cmd)}
+                onMouseEnter={() => setSelectedIndex(idx)}
+                className={cn(
+                  'flex w-full items-center justify-between rounded-lg px-2 py-2 text-left text-[length:var(--text-sm)] transition-colors',
+                  cmd === active ? 'bg-[var(--surface-2)] text-[var(--text)]' : 'text-[var(--text)] hover:bg-[var(--surface-2)]'
+                )}
+              >
+                <div className="flex items-center gap-3">
                   <span className="text-[var(--text-muted)]">{cmd.icon}</span>
                   <span>{cmd.label}</span>
-                </button>
-              );
-            })}
+                </div>
+                {cmd.shortcut && (
+                  <kbd className="rounded bg-[var(--surface-3)] px-1.5 py-0.5 text-[length:var(--text-2xs)] text-[var(--text-muted)]">{cmd.shortcut}</kbd>
+                )}
+              </button>
+            ))}
+            {filtered.length === 0 && (
+              <div className="px-2 py-4 text-center text-[length:var(--text-sm)] text-[var(--text-muted)]">No commands found</div>
+            )}
           </div>
-        )}
-
-        <div className="max-h-[50vh] overflow-y-auto px-2 py-2">
-          {filtered.map((cmd, idx) => (
-            <button
-              key={cmd.id}
-              type="button"
-              onClick={() => {
-                cmd.action();
-                onRecordCommand?.(cmd.id);
-                onClose();
-              }}
-              onMouseEnter={() => setSelectedIndex(idx)}
-              className={cn(
-                'flex w-full items-center justify-between rounded-lg px-2 py-2 text-left text-[length:var(--text-sm)] transition-colors',
-                idx === selectedIndex ? 'bg-[var(--surface-2)] text-[var(--text)]' : 'text-[var(--text)] hover:bg-[var(--surface-2)]'
-              )}
-            >
-              <div className="flex items-center gap-3">
-                <span className="text-[var(--text-muted)]">{cmd.icon}</span>
-                <span>{cmd.label}</span>
-              </div>
-              {cmd.shortcut && (
-                <kbd className="rounded bg-[var(--surface-3)] px-1.5 py-0.5 text-[length:var(--text-2xs)] text-[var(--text-muted)]">{cmd.shortcut}</kbd>
-              )}
-            </button>
-          ))}
-          {filtered.length === 0 && (
-            <div className="px-2 py-4 text-center text-[length:var(--text-sm)] text-[var(--text-muted)]">No commands found</div>
-          )}
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

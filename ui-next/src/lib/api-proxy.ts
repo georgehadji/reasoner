@@ -8,6 +8,7 @@ import {
   readJsonBody,
   requireCsrfToken,
   proxyErrorResponse,
+  upstreamFetch,
 } from './security-server';
 
 /**
@@ -62,7 +63,7 @@ export async function proxyJson(
     }
 
     const query = forwardQuery ? req.nextUrl.search : '';
-    const upstream = await fetch(`${apiBase}${path}${query}`, { method, headers, body });
+    const upstream = await upstreamFetch(req, `${apiBase}${path}${query}`, { method, headers, body });
 
     const text = await upstream.text();
     const responseHeaders = sanitizeResponseHeaders(upstream);
@@ -73,6 +74,6 @@ export async function proxyJson(
       headers: responseHeaders,
     });
   } catch (err) {
-    return proxyErrorResponse(err, `Proxy ${path}`);
+    return proxyErrorResponse(err, `Proxy ${path}`, undefined, req);
   }
 }

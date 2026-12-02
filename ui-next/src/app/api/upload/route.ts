@@ -8,6 +8,7 @@ import {
   rateLimit,
   proxyErrorResponse,
   SECURITY_SERVER_HASH,
+  upstreamFetch,
 } from '@/lib/security-server';
 import { API } from '@/lib/config';
 
@@ -31,7 +32,7 @@ export async function POST(req: NextRequest) {
 
     // Forward the multipart body directly — do NOT parse it in Next.js
     const headers = sanitizeRequestHeaders(req.headers);
-    const upstream = await fetch(upstreamUrl, {
+    const upstream = await upstreamFetch(req, upstreamUrl, {
       method: 'POST',
       headers,
       body: req.body,

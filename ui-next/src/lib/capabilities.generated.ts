@@ -6,7 +6,7 @@
  */
 
 export const CAPABILITIES = {
-  methods: 32,
+  methods: 25,
   presets: 102,
   directModels: 156,
   routableModels: 515,

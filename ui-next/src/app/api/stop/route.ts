@@ -8,6 +8,7 @@ import {
   rateLimit,
   ValidationError,
   proxyErrorResponse,
+  upstreamFetch,
 } from '@/lib/security-server';
 import { API } from '@/lib/config';
 
@@ -28,7 +29,7 @@ export async function POST(req: NextRequest) {
     if (!runId) throw new ValidationError('run_id is required');
     const apiBase = validateUpstreamUrl(getApiBaseUrl());
     const headers = sanitizeRequestHeaders(req.headers);
-    const upstream = await fetch(`${apiBase}${API.STOP}?run_id=${encodeURIComponent(runId)}`, {
+    const upstream = await upstreamFetch(req, `${apiBase}${API.STOP}?run_id=${encodeURIComponent(runId)}`, {
       method: 'POST',
       headers,
     });
