@@ -30,6 +30,7 @@ folders:
 | `vulture_whitelist.py` | vulture false positives, one symbol per line with its reason. Adding one lowers the ratchet count. |
 | `package_coverage_gate.py` | Per-package coverage floor read from `coverage.xml`. |
 | `check_skill_maps.py` | Compares the folders each `.claude/skills/map-*` skill declares against `.map-manifest.json` and reports which map a new or deleted file made stale. `--update` re-baselines. Wired into `.githooks/pre-commit` as a warning. |
+| `gen_environment_doc.py` | Writes the `<!-- gen:env -->` table in `docs/ENVIRONMENT.md` from an AST scan of every `os.getenv`/`os.environ` read under `src/`; descriptions live in its `DOCS` dict. `--check` exits non-zero when the table is stale. |
 | `scan-secrets.py` | Secret scanner for API keys and tokens in source. |
 | `lock_requirements.sh` | Regenerates both hash-locked lockfiles (`requirements.lock.txt`, `requirements-sandbox-worker.lock.txt`) with pip-compile; run under Python 3.15. |
 | `pin_base_images.sh` | Pins every bare `FROM`/`image:` reference in tracked Dockerfiles, compose files and workflow services to its current digest (bash 3.2 and BSD sed safe); already pinned references are left to Dependabot. |

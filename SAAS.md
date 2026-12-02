@@ -1,8 +1,10 @@
 # Plan: Reasoner — Production SaaS Launch
 
+> **Status: historical proposal, partly superseded.** This plan was written before billing, credits and quotas were built, so its "Current State" table and its "New Files" list below are not the present state. Billing, credits and quotas now live in `src/reasoner/api/billing_router.py`, `src/reasoner/application/services/billing_service.py`, `src/reasoner/application/services/credit_service.py`, `src/reasoner/application/services/quota_service.py` and `src/reasoner/domain/credits.py`. Read the code for what exists. Counts of methods, presets and models are not stated here; see `/capabilities` on the site or `ui-next/src/lib/capabilities.generated.ts`.
+
 ## Context
 
-Reasoner is a research-grade multi-model reasoning engine with 16 methods, HyperGate auto-routing, and solid infrastructure primitives (rate limiting, circuit breaker, input sanitization). It is currently a single-tenant tool: no user accounts, no billing, no persistent auth, no deployment packaging. This plan describes everything needed to launch it as a fully operational, secure SaaS product.
+Reasoner is a research-grade multi-model reasoning engine with many reasoning methods, HyperGate auto-routing, and solid infrastructure primitives (rate limiting, circuit breaker, input sanitization). It is currently a single-tenant tool: no user accounts, no billing, no persistent auth, no deployment packaging. This plan describes everything needed to launch it as a fully operational, secure SaaS product.
 
 ---
 
@@ -10,7 +12,7 @@ Reasoner is a research-grade multi-model reasoning engine with 16 methods, Hyper
 
 | Component | Status |
 |-----------|--------|
-| FastAPI backend (32 presets, 70+ models) | ✅ Solid |
+| FastAPI backend (see the capabilities page for counts) | ✅ Solid |
 | HyperGate auto-method selection | ✅ Done |
 | Rate limiting (token bucket + sliding window) | ✅ Done |
 | Input sanitization + prompt injection defense | ✅ Done |
@@ -44,8 +46,8 @@ Reasoner is a research-grade multi-model reasoning engine with 16 methods, Hyper
               ┌──────────────┼──────────────┐
               ▼              ▼              ▼
         ┌──────────┐  ┌──────────┐  ┌──────────┐
-        │ Next.js  │  │ FastAPI  │  │ SearXNG  │
-        │ Frontend │  │ Backend  │  │  Search  │
+        │ Next.js  │  │ FastAPI  │  │  Search  │
+        │ Frontend │  │ Backend  │  │ (hosted) │
         └──────────┘  └────┬─────┘  └──────────┘
                            │
               ┌────────────┼────────────┐
@@ -160,7 +162,7 @@ than listing three fixed tiers before the niche is proven.
 
 ### Implementation
 
-**New file: `src/reasoner/quota/manager.py`**
+**Proposed file: src/reasoner/quota/manager.py**
 ```python
 class QuotaManager:
     async def check_and_increment(user_id, preset_name) -> QuotaResult
@@ -328,7 +330,6 @@ services:
   nginx:        # TLS termination + static files
   backend:      # FastAPI
   frontend:     # Next.js
-  searxng:      # Search
   postgres:     # Primary database
   redis:        # Session cache + rate limit state
 ```
@@ -453,7 +454,7 @@ reasoner_llm_errors_total{provider}
 |------|--------|
 | `src/reasoner/api/__init__.py` | Add auth deps to `/api/run`, update CORS |
 | `src/reasoner/rate_limiter.py` | Use user_id as bucket key |
-| `src/reasoner/auth.py` | Replace in-memory with Supabase JWT validation |
+| src/reasoner/auth.py (no such file now) | Replace in-memory with Supabase JWT validation |
 | `src/reasoner/presets.py` | Tag presets with required_tier |
 | `ui-next/src/app/page.tsx` | Add auth gate, usage badge |
 | `ui-next/src/stores/app-store.ts` | Add user/session state |
@@ -463,13 +464,13 @@ reasoner_llm_errors_total{provider}
 
 | File | Purpose |
 |------|---------|
-| `src/reasoner/auth/supabase_client.py` | Supabase JWT validation |
-| `src/reasoner/auth/dependencies.py` | FastAPI deps: get_current_user, require_tier |
-| `src/reasoner/quota/manager.py` | Per-user quota enforcement |
-| `src/reasoner/billing/stripe_client.py` | Stripe wrapper |
-| `src/reasoner/billing/webhooks.py` | Stripe event handlers |
-| `src/reasoner/billing/router.py` | /api/billing/* routes |
-| `src/reasoner/billing/coupons.py` | Custom coupon logic (optional) |
+| src/reasoner/auth/supabase_client.py (proposed, not built) | Supabase JWT validation |
+| src/reasoner/auth/dependencies.py (proposed, not built) | FastAPI deps: get_current_user, require_tier |
+| src/reasoner/quota/manager.py (proposed, not built) | Per-user quota enforcement |
+| src/reasoner/billing/stripe_client.py (proposed, not built) | Stripe wrapper |
+| src/reasoner/billing/webhooks.py (proposed, not built) | Stripe event handlers |
+| src/reasoner/billing/router.py (proposed, not built) | /api/billing/* routes |
+| src/reasoner/billing/coupons.py (proposed, not built) | Custom coupon logic (optional) |
 | `migrations/` | Alembic migrations for new tables |
 | `Dockerfile` | Backend container |
 | `ui-next/Dockerfile` | Frontend container |

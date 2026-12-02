@@ -1,7 +1,7 @@
 # Whole-Repo Audit — Remediation Plan
 
 **Date:** 2026-10-20
-**Status:** Draft for review
+**Status:** Historical. Its fixes merged in the PRs that name it. Audit 8 (2026-11-23) re-audited the whole repo afterwards, so any item still open is tracked in `docs/plans/audit-remediation-8-2026-11-23.md`, not here.
 **Source:** the read-only audit run on 2026-10-20 (four slices: auth/billing, persistence/concurrency,
 pipeline/LLM core, sandbox/SSRF/uploads/frontend proxy). The 20 ranked findings and the ~20 smaller ones
 listed under "left out" are all covered here.

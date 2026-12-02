@@ -1,5 +1,7 @@
 # Audit remediation plan
 
+Status: Historical. Its fixes merged in the PRs that name it. Audit 8 (2026-11-23) re-audited the whole repo afterwards, so any item still open is tracked in `docs/plans/audit-remediation-8-2026-11-23.md`, not here.
+
 Date: 2026-09-08. Branch at time of writing: `studio-adopt` at `ea93825`.
 
 Source: `docs/plans/implementation_audit_report.md`, the audit of `779586c..HEAD`

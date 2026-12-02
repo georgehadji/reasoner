@@ -1,8 +1,7 @@
 # Fifth Whole-Repo Audit: Remediation Plan
 
 **Date:** 2026-10-29
-**Status:** Draft. Revised the same day after an independent review; section 8 lists what that
-review changed.
+**Status:** Historical. Its fixes merged in the PRs that name it. Audit 8 (2026-11-23) re-audited the whole repo afterwards, so any item still open is tracked in `docs/plans/audit-remediation-8-2026-11-23.md`, not here.
 **Source:** the read-only `/ponytail-audit` run on 2026-10-29 against `docs/audit4-plan`
 (`f1fa2261`). That audit reported 20 numbered findings and named 3 smaller ones it left out. This
 plan covers all 23. Four read-only sub-agents each read one area: money, security,
