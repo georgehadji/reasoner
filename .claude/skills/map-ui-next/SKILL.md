@@ -92,6 +92,8 @@ Each route forwards to the backend with CSRF and auth handling. Every entry in `
 | `api-proxy.ts` | `proxyJson` — shared server-side helper for the `/api` routes. |
 | `server-config.ts` | Backend base URL, WebSocket host/port allowlist. |
 | `sse-reader.ts` | `readSSEStream` over a `ReadableStream`. |
+| `sse-reader.test.ts` | Vitest cases for `readSSEStream` chunking and framing. |
+| `methods.ts` (+ `methods.test.ts`) | `METHOD_OPTIONS`: the composer's explicit method menu. Each slug is a preset-family prefix; the run sends `<slug>[-western]-<tier>`. `tests/unit/test_ui_method_presets.py` fails if a slug lacks a preset. |
 | `http-error.ts` (+ test) | `describeHttpError` — one readable line for a backend error body; a 429 gets its retry time. |
 | `local-host.ts` (+ test) | `isLocalHost`, `useIsLocalHost` — hides sign-in and upgrade prompts when served from this machine. |
 | `markdown.ts` (51KB) | `buildMarkdownFromPhase(s)` — renders backend phase payloads into markdown; paired with an 11KB edge-case test. |
@@ -119,6 +121,7 @@ Each route forwards to the backend with CSRF and auth handling. Every entry in `
 | `stores/app-store.ts` | Zustand global state with persistence and migration (`useAppStore`, `ComposerAttachment`, `Tier`). |
 | `proxy.ts` | Middleware-level proxy (`proxy`, `config` matcher); CSRF gating for POST routes. |
 | `test/setup.ts`, `test/utils.tsx` | Vitest setup, `renderWithProviders`, mock factories. |
+| `app/api/**/route.test.ts` | Vitest cases for proxy routes: `agent/run`, `agent/run/sync`, `pipelines/[pipelineId]/resume-stream`, `run`, `run-followup`. |
 
 ## Key entry points & gotchas
 

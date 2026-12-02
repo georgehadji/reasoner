@@ -1,7 +1,7 @@
 """Widget endpoints are rate-limited and keep blocking calls off the loop (OPS-6).
 
 /api/stocks, /api/weather and /api/discover were anonymous with no rate limit,
-and /api/widget/execute had CSRF only. Stock quotes (yahooquery/yfinance) and
+and /api/widget/execute had CSRF only. Stock quotes (yahooquery) and
 the asteval calculator ran synchronously on the event loop.
 See docs/plans/audit-remediation-2026-10-20.md, OPS-6.
 """

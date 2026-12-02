@@ -211,12 +211,19 @@ def sanitize_for_prompt(text: str) -> tuple[str, list[str]]:
     conservative than egress: it uses domain.watermark's default (safe)
     options, never the aggressive/strip-everything modes, so legitimate
     multilingual input is not corrupted on the way in either.
+
+    ``WATERMARK_INGRESS_INSPECT=false`` turns the scrub off: the text then
+    reaches the injection check and the prompt with its carriers intact.
     """
+    from reasoner.core.settings import settings
     from reasoner.domain.watermark import scrub_text
 
-    scrub_result = scrub_text(text)
-    if scrub_result.stats.total_changed:
-        text = scrub_result.text
+    removed = 0
+    if settings.WATERMARK_INGRESS_INSPECT:
+        scrub_result = scrub_text(text)
+        removed = scrub_result.stats.total_changed
+        if removed:
+            text = scrub_result.text
 
     sanitizer = InputSanitizer(
         max_length=DEFAULT_SANITIZER_MAX_LENGTH,
@@ -229,10 +236,10 @@ def sanitize_for_prompt(text: str) -> tuple[str, list[str]]:
         raise ValueError("Input blocked: potential prompt injection detected")
 
     warnings = result.warnings
-    if scrub_result.stats.total_changed:
+    if removed:
         warnings = [
             *warnings,
-            f"Removed {scrub_result.stats.total_changed} invisible/format Unicode "
+            f"Removed {removed} invisible/format Unicode "
             "character(s) from input",
         ]
 

@@ -6,12 +6,12 @@
  */
 
 export const CAPABILITIES = {
-  methods: 32,
+  methods: 23,
   presets: 102,
   directModels: 156,
   routableModels: 515,
   providerAdapters: 8,
-  testFiles: 371,
+  testFiles: 353,
   generatedAt: '2026-12-02',
 } as const;
 

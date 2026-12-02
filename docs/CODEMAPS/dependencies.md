@@ -1,4 +1,4 @@
-<!-- Generated: 2026-12-02 | Files scanned: 544 | Token estimate: ~650 -->
+<!-- Generated: 2026-12-02 | Files scanned: 527 | Token estimate: ~650 -->
 
 # Dependencies — Reasoner
 
