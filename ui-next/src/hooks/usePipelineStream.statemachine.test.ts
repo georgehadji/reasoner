@@ -42,3 +42,16 @@ describe('SM-U3 usePipelineStream terminal state', () => {
     expect(remove).toHaveBeenCalledWith('abort', expect.any(Function)); // bug: never called
   });
 });
+
+describe('usePipelineStream error exit', () => {
+  // Audit 8 WS9-4: a handler that threw left the fetch running.
+  it('aborts the fetch when the event handler throws', async () => {
+    mocked.fetchWithCsrf.mockResolvedValue(sse([JSON.stringify({ type: 'phase_start', phase: 1 })]));
+    const { result } = renderHook(() => usePipelineStream());
+    await expect(
+      result.current.startRun({} as never, () => { throw new Error('handler failed'); }, new AbortController().signal),
+    ).rejects.toThrow('handler failed');
+    const { signal } = mocked.fetchWithCsrf.mock.calls[0][1] as RequestInit;
+    expect(signal?.aborted).toBe(true);
+  });
+});

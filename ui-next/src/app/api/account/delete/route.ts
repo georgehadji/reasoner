@@ -7,6 +7,7 @@ import {
   rateLimit,
   requireCsrfToken,
   proxyErrorResponse,
+  upstreamFetch,
 } from '@/lib/security-server';
 import { API } from '@/lib/config';
 
@@ -26,7 +27,7 @@ export async function POST(req: NextRequest) {
     const headers = new Headers(sanitizeRequestHeaders(req.headers));
     headers.set('Content-Type', 'application/json');
 
-    const upstream = await fetch(`${apiBase}${API.ACCOUNT_DELETE}`, {
+    const upstream = await upstreamFetch(req, `${apiBase}${API.ACCOUNT_DELETE}`, {
       method: 'POST',
       headers,
     });

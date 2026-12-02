@@ -4,6 +4,7 @@ import {
   validateUpstreamUrl,
   sanitizeRequestHeaders,
   sanitizeResponseHeaders,
+  upstreamFetch,
 } from '@/lib/security-server';
 
 export async function POST(req: NextRequest) {
@@ -12,7 +13,7 @@ export async function POST(req: NextRequest) {
     const headers = sanitizeRequestHeaders(req.headers);
     const body = await req.arrayBuffer();
 
-    const upstream = await fetch(`${apiBase}/api/billing/paypal/webhook`, {
+    const upstream = await upstreamFetch(req, `${apiBase}/api/billing/paypal/webhook`, {
       method: 'POST',
       headers,
       body,

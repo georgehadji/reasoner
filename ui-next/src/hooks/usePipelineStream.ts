@@ -83,6 +83,9 @@ export function usePipelineStream() {
         if (!sawTerminal && !controller.signal.aborted) throw new Error('Stream ended early');
       } catch (err) {
         if (controller.signal.aborted || isAbortError(err)) return;
+        // Stop the request before reporting: an event handler that threw must
+        // not leave the fetch running.
+        controller.abort();
         throw err;
       } finally {
         signal.removeEventListener('abort', onRunAbort);

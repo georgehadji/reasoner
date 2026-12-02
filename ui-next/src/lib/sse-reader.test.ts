@@ -27,4 +27,19 @@ describe('readSSEStream', () => {
     const onEvent = vi.fn(() => { throw new Error('handler failed'); });
     await expect(readSSEStream(streamOf('data: {"type":"done"}'), onEvent)).rejects.toThrow('handler failed');
   });
+
+  // Audit 8 WS9-4: leaving the loop by exception left the body unread and the
+  // connection open, with the server still streaming.
+  it('cancels the stream when the handler throws mid-stream', async () => {
+    const cancel = vi.fn();
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('data: {"type":"phase_start"}\n'));
+      },
+      cancel,
+    });
+    const onEvent = vi.fn(() => { throw new Error('handler failed'); });
+    await expect(readSSEStream(stream, onEvent)).rejects.toThrow('handler failed');
+    expect(cancel).toHaveBeenCalledOnce();
+  });
 });

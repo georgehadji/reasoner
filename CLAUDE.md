@@ -253,9 +253,10 @@ HyperGate → Phase 0: Classification (task type, language)
 The 19 rows above the divider are the text-reasoning methods usually described
 as the product. The five below are also distinct `method` values in
 `preset_registry.py`, which is why the count is 24 and not 19. Counts here are
-derived from `{p["method"] for p in PRESETS.values()}`; the 31 reported by
-`scripts/update_mindmap_meta.py` is a different measure, the number of prompt
-modules in `phases/`.
+derived from `{p["method"] for p in PRESETS.values()}`, and
+`scripts/update_mindmap_meta.py` writes that same count into the site and the
+mindmaps (audit 8 D9). The number of prompt modules in `phases/` is not a
+method count.
 
 ### Presets (98)
 

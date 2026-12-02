@@ -54,7 +54,7 @@ jobs:
       - run: npm run build
 
       - name: Accessibility (axe, WCAG 2.2 AA)
-        run: npx playwright install --with-deps chromium && npx playwright test e2e/a11y.spec.ts
+        run: npx playwright install --with-deps chromium && npx playwright test e2e/a11y.spec.ts e2e/command-palette.spec.ts
         # Blocking since audit 8 WS8-13: baseline 2026-12-02 was 2 passed, zero
         # axe violations on /.
 

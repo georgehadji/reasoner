@@ -2,7 +2,7 @@
 
 > High-fidelity codebase reconstruction.  
 > **Last updated:** 2026-12-02  
-> **Python source files:** 544 | **Models:** 203 | **Presets:** 102 | **Methods:** 32 | **Phase modules:** 32
+> **Python source files:** 544 | **Models:** 203 | **Presets:** 102 | **Methods:** 25 | **Phase modules:** 32
 
 ---
 

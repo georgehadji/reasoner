@@ -55,16 +55,6 @@ def _count_presets() -> int:
         return 0
 
 
-def _count_methods() -> int:
-    phases_dir = ROOT / "src" / "reasoner" / "phases"
-    if not phases_dir.exists():
-        return 0
-    return len([
-        f for f in phases_dir.glob("*.py")
-        if not f.stem.startswith("_") and f.stem != "__init__"
-    ])
-
-
 def _count_reasoning_models() -> int:
     """Direct-registry models usable for text reasoning.
 
@@ -316,13 +306,11 @@ def _count_test_files() -> int:
 
 
 def _count_distinct_preset_methods() -> int:
-    """Distinct ``method`` values across every preset -- CLAUDE.md's own "24 distinct" claim.
+    """Distinct ``method`` values across every preset: the one public method count.
 
-    Not the same number as ``_count_methods()`` above (31, the count of prompt
-    modules under ``phases/``): CLAUDE.md §5 already documents that these two
-    numbers measure different things and must not be confused. Wiring the
-    phase-module count into the "Reasoning Methods (N distinct...)" heading
-    would silently make that documented distinction false.
+    Audit 8 D9. The site, CLAUDE.md and the mindmaps used to show the number of
+    prompt modules under ``phases/`` here, which counts shared helpers and
+    variants, not methods.
     """
     try:
         import importlib
@@ -468,10 +456,8 @@ def _update_claude_md(models: int, presets: int) -> bool:
     instead of whole-line patterns, since these numbers sit inside prose
     sentences and table cells rather than a dedicated metadata line.
 
-    Takes ``models``/``presets`` (not ``methods``) from the caller because
-    CLAUDE.md's "24 distinct" reasoning-methods claim and
-    ``main()``'s ``methods`` (31, phase-module files) are different metrics --
-    see ``_count_distinct_preset_methods()``.
+    Takes ``models``/``presets`` from the caller and reads the method count from
+    ``_count_distinct_preset_methods()``, the same number ``main()`` uses.
     """
     if not CLAUDE_MD.exists():
         return False
@@ -637,7 +623,9 @@ def main() -> None:
     py = _count_py_files()
     models = _count_models()
     presets = _count_presets()
-    methods = _count_methods()
+    # Audit 8 D9: one public method count everywhere, the distinct preset
+    # methods. The prompt-module count under phases/ is not a number of methods.
+    methods = _count_distinct_preset_methods()
 
     # Both counts read 0 only when `reasoner` failed to import (the counters
     # swallow the exception). Writing that 0 into CLAUDE.md and the mindmaps is
