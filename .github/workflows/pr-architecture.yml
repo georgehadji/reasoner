@@ -122,5 +122,6 @@ jobs:
           #
           # Audit 8 WS1-6 deleted seven contract-1 lines that matched nothing
           # on Linux or Windows: 46 -> 39. WS1-1/3/5/9 inverted four more: 39 -> 35.
+          # Contract 2: Phase 10 deleted the two search_phases ignores: 50 -> 48.
           PYTHONPATH=src python scripts/count_importlinter_exceptions.py --contract 1 --max 35
-          PYTHONPATH=src python scripts/count_importlinter_exceptions.py --contract 2 --max 50
+          PYTHONPATH=src python scripts/count_importlinter_exceptions.py --contract 2 --max 48
