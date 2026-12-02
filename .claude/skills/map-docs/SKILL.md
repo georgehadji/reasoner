@@ -20,7 +20,7 @@ folders:
 | `methods_and_presets.md` | Methods-to-presets reference. |
 | `METHOD_COMPARISON.md` | Method comparison guide (Greek). |
 | `MCP.md` | MCP server surface and tools. |
-| `VS.md` | Verbalized Sampling architecture. |
+| `VS.md` | Where Verbalized Sampling still runs (brainstorming, critique) and what was removed. |
 | `prompting.md` | Prompting guide with per-method examples. |
 | `DESIGN.md`, `Color Palette.txt`, `Temperature Values.txt` | Design system, palette, recommended per-phase temperatures. |
 
@@ -68,6 +68,11 @@ folders:
 | `AUDIT_REPORT.md`, `architecture-audit-2026-06-02.md`, `architecture-audit-finale-2026-06-02.md` | Earlier audits. |
 | `bug_hunt_report.md` | Precision bug hunt. |
 | `plans/high-stakes-reliability.md` | Plan for health/law/finance reliability: stakes detection, authority-gated VERIFIED, jurisdiction, missing facts, abstain-and-refer, eval. Owner decisions recorded 2026-11-14. |
+| `audits/audit-8-2026-11-23.md`, `audits/audit-8-2026-11-23/ws01.md` to `ws12.md` | Audit 8 production-readiness report and its 12 read-only workstream write-ups. |
+| `plans/production-readiness-audit-8-2026-11-23.md`, `plans/audit-remediation-8-2026-11-23.md` | Audit 8 method (Part A) and its remediation plan. |
+| `plans/audit-remediation-7-2026-11-20.md` | Remediation plan for the 20 findings of the 2026-11-20 ponytail audit. |
+| `plans/self-refine-review-fixes-2026-11-19.md` | Fix plan for the 8 `/code-review` findings on the Self-Refine PR (#248). |
+| `DEPLOY_ORACLE.md` | Deploy the compose stack on an Oracle Cloud Always Free Arm VM; a delta on `DEPLOY.md`. |
 
 `audits/` also holds the one-off root reports moved there on 2026-11-13 (`ARCH_SCORE_9.5_PLAN.md`, `CI_FIX_PLAN.md`, `SSOT_FIX_PLAN.md`, `bug_hunt_report.md`, the two `ARCH*AUDIT*V2*` reports, and others). `research/` holds third-party design notes (`DESIGN-CURSOR.md`, `DESIGN-EXPO.md`, `DESIGN-HASHICORP.md`, `BACKGROUND-FX.md`, `HUMANIZER.md`); `spec/` and `tokens.css` are binding, these are not.
 

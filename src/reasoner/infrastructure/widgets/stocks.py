@@ -7,10 +7,13 @@ Provides real-time stock prices using Yahoo Finance.
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 from typing import Any
 
 from reasoner.infrastructure.widgets.protocol import BaseWidget, WidgetType
+
+logger = logging.getLogger(__name__)
 
 
 class StockWidget(BaseWidget):
@@ -65,7 +68,6 @@ class StockWidget(BaseWidget):
         if not symbol:
             return {'error': 'Stock symbol not specified'}
 
-        # Try yahooquery first, then yfinance
         data = await self._fetch_stock_data(symbol)
 
         if 'error' in data:
@@ -81,39 +83,21 @@ class StockWidget(BaseWidget):
         return await asyncio.to_thread(self._fetch_stock_data_sync, symbol)
 
     def _fetch_stock_data_sync(self, symbol: str) -> dict[str, Any]:
-        # yahooquery and yfinance do blocking network I/O.
-        # Try yahooquery
+        # yahooquery does blocking network I/O.
         try:
             from yahooquery import Ticker
-
-            ticker = Ticker(symbol)
-            price = ticker.price(symbol)
-
-            if price and symbol in price:
-                quote = price[symbol]
-                return self._parse_yahoo_data(quote)
-
         except ImportError:
-            pass
-        except Exception:
-            pass
-
-        # Try yfinance
+            return {'error': 'Stock data unavailable (install yahooquery)'}
         try:
-            import yfinance as yf
-
-            ticker = yf.Ticker(symbol)
-            info = ticker.info
-
-            if info and 'currentPrice' in info:
-                return self._parse_yfinance_info(info)
-
-        except ImportError:
-            pass
+            price = Ticker(symbol).price(symbol)
         except Exception:
-            pass
-
-        return {'error': 'Stock data unavailable (install yahooquery or yfinance)'}
+            logger.warning("yahooquery lookup failed for %s", symbol, exc_info=True)
+            return {'error': 'Stock data unavailable'}
+        quote = price.get(symbol) if isinstance(price, dict) else None
+        if not isinstance(quote, dict):
+            # yahooquery reports an unknown symbol as a string, not an exception.
+            return {'error': f'No quote for {symbol}'}
+        return self._parse_yahoo_data(quote)
 
     def _parse_yahoo_data(self, quote: dict[str, Any]) -> dict[str, Any]:
         """Parse yahooquery data."""
@@ -130,29 +114,5 @@ class StockWidget(BaseWidget):
             'day_low': quote.get('regularMarketDayLow'),
             'fifty_two_week_high': quote.get('fiftyTwoWeekHigh'),
             'fifty_two_week_low': quote.get('fiftyTwoWeekLow'),
-            'source': 'Yahoo Finance',
-        }
-
-    def _parse_yfinance_info(self, info: dict[str, Any]) -> dict[str, Any]:
-        """Parse yfinance info."""
-        current_price = info.get('currentPrice', 0)
-        previous_close = info.get('previousClose', current_price)
-
-        change = current_price - previous_close
-        change_percent = (change / previous_close * 100) if previous_close else 0
-
-        return {
-            'price': current_price,
-            'change': change,
-            'change_percent': change_percent,
-            'currency': info.get('currency', 'USD'),
-            'market_cap': info.get('marketCap'),
-            'volume': info.get('volume'),
-            'previous_close': previous_close,
-            'open': info.get('open'),
-            'day_high': info.get('dayHigh'),
-            'day_low': info.get('dayLow'),
-            'fifty_two_week_high': info.get('fiftyTwoWeekHigh'),
-            'fifty_two_week_low': info.get('fiftyTwoWeekLow'),
             'source': 'Yahoo Finance',
         }

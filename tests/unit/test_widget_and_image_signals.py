@@ -24,13 +24,28 @@ from reasoner.infrastructure.widgets.stocks import StockWidget
 
 
 def test_a_missing_finance_library_is_reported_as_missing(monkeypatch):
-    """Neither quote library importable: the error names them, not an ImportError."""
+    """Quote library not importable: the error names it, not an ImportError."""
     monkeypatch.setitem(sys.modules, "yahooquery", None)
-    monkeypatch.setitem(sys.modules, "yfinance", None)
 
     result = StockWidget()._fetch_stock_data_sync("AAPL")
 
     assert "yahooquery" in result["error"]
+
+
+def test_a_failed_quote_lookup_is_logged_not_swallowed(monkeypatch, caplog):
+    """Audit 8 WS10-11: the lookup used to end in a bare ``except: pass``."""
+    import types
+
+    class _Ticker:
+        def __init__(self, symbol):
+            raise ConnectionError("yahoo unreachable")
+
+    monkeypatch.setitem(sys.modules, "yahooquery", types.SimpleNamespace(Ticker=_Ticker))
+    with caplog.at_level(logging.WARNING):
+        result = StockWidget()._fetch_stock_data_sync("AAPL")
+
+    assert "error" in result
+    assert any("AAPL" in r.getMessage() and r.exc_info for r in caplog.records)
 
 
 @pytest.mark.asyncio

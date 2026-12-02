@@ -74,7 +74,6 @@ class Settings:
     MISTRAL_API_KEY: str | None = os.getenv("MISTRAL_API_KEY")
     DEEPSEEK_API_KEY: str | None = os.getenv("DEEPSEEK_API_KEY")
     XAI_API_KEY: str | None = os.getenv("XAI_API_KEY")
-    FINE_TUNED_API_KEY: str | None = os.getenv("FINE_TUNED_API_KEY")
     PERPLEXITY_API_KEY: str | None = os.getenv("PERPLEXITY_API_KEY")
     NVIDIA_API_KEY: str | None = os.getenv("NVIDIA_API_KEY")
     OLLAMA_BASE_URL: str = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
@@ -83,7 +82,6 @@ class Settings:
     # Comma-separated user ids whose interactive (JWT) login carries the admin
     # scope. The only way to hold it: API keys can never be granted admin.
     ADMIN_USER_IDS: str = os.getenv("ADMIN_USER_IDS", "")
-    REASONER_DEEP_READ_LLM: bool = os.getenv("REASONER_DEEP_READ_LLM", "1") != "0"
 
     # ── Phase Subagent Feature Flags ──
     USE_SUBAGENT_ENHANCEMENT: bool = os.getenv("USE_SUBAGENT_ENHANCEMENT", "false").lower() == "true"
@@ -128,7 +126,6 @@ class Settings:
     PRISM_CLASSIFIER_ENABLED: bool = os.getenv("PRISM_CLASSIFIER_ENABLED", "false").lower() in ("1", "true", "yes")
     PRISM_FILE_SEARCH_ENABLED: bool = os.getenv("PRISM_FILE_SEARCH_ENABLED", "false").lower() in ("1", "true", "yes")
     PRISM_RERANK_ENABLED: bool = os.getenv("PRISM_RERANK_ENABLED", "false").lower() in ("1", "true", "yes")
-    PRISM_TOOL_CALLING_ENABLED: bool = os.getenv("PRISM_TOOL_CALLING_ENABLED", "false").lower() in ("1", "true", "yes")
 
     # ── Document Semantic Retrieval (Phase 4, opt-in) ──
     DOCUMENT_SEMANTIC_RETRIEVAL_ENABLED: bool = os.getenv("DOCUMENT_SEMANTIC_RETRIEVAL_ENABLED", "false").lower() in ("1", "true", "yes")
@@ -199,7 +196,6 @@ class Settings:
 
     # ── Auth / Supabase ──
     SUPABASE_URL: str | None = os.getenv("SUPABASE_URL")
-    SUPABASE_ANON_KEY: str | None = os.getenv("SUPABASE_ANON_KEY")
     SUPABASE_SERVICE_ROLE_KEY: str | None = os.getenv("SUPABASE_SERVICE_ROLE_KEY")
     JWT_SECRET_KEY: str | None = os.getenv("JWT_SECRET_KEY")
 
@@ -363,7 +359,6 @@ class Settings:
     BRAVE_SEARCH_ENABLED: bool = os.getenv("BRAVE_SEARCH_ENABLED", "true").lower() == "true"
     TAVILY_API_KEY: str = os.getenv("TAVILY_API_KEY", "")
     TAVILY_SEARCH_ENABLED: bool = os.getenv("TAVILY_SEARCH_ENABLED", "true").lower() == "true"
-    TAVILY_EXTRACT_ENABLED: bool = os.getenv("TAVILY_EXTRACT_ENABLED", "true").lower() == "true"
     # Despite the name, this does NOT enable OpenRouter's `openrouter:web_search`
     # server tool — nothing in this codebase sends that tool. It selects which of
     # two lanes serves a HyperGate `web_search` decision (api/execution/pipeline.py):
@@ -395,9 +390,6 @@ class Settings:
     NEMOTRON_RERANK_ENABLED: bool = os.getenv("NEMOTRON_RERANK_ENABLED", "false").lower() in ("1", "true", "yes")
     NEMOTRON_RERANK_MODEL: str = os.getenv("NEMOTRON_RERANK_MODEL", "")
     NEMOTRON_RERANK_CONCURRENCY: int = int(os.getenv("NEMOTRON_RERANK_CONCURRENCY", "5"))
-    # When true, applies semantic cross-encoder reranking after BM25+freshness sort and before LLM vetting.
-    # Adds ~1-2s latency but meaningfully improves context quality for research/article methods.
-    SEMANTIC_RERANK_VETTING: bool = os.getenv("SEMANTIC_RERANK_VETTING", "false").lower() in ("1", "true", "yes")
 
     # ── Database ──
     DATABASE_URL: str = os.getenv("DATABASE_URL", "")
@@ -556,18 +548,6 @@ class Settings:
         os.getenv("ACR_EXPLORATION_RATE_PREMIUM", "0.05")
     )
     """Explore rate for premium presets (5% by default)."""
-
-    ACR_TELEMETRY_DB: str = os.getenv(
-        "ACR_TELEMETRY_DB",
-        str(Path.home() / ".reasoner" / "acr" / "telemetry.db"),
-    )
-    """Path to the ACR telemetry SQLite database."""
-
-    ACR_PROFILES_PATH: str = os.getenv(
-        "ACR_PROFILES_PATH",
-        str(Path.home() / ".reasoner" / "acr" / "capability_profiles.json"),
-    )
-    """Path to the ACR capability profiles JSON file."""
 
     ACR_BENCHMARK_WARMUP_CALLS: int = int(
         os.getenv("ACR_BENCHMARK_WARMUP_CALLS", "50")

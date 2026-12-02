@@ -1,6 +1,6 @@
 ---
 name: map-phases
-description: Folder map of src/reasoner/phases — the prompt library. One module per reasoning method, each exporting *_SYSTEM constants and *_prompt() builders, plus shared helpers and the Verbalized Sampling stages. Use when writing or editing any LLM prompt.
+description: Folder map of src/reasoner/phases — the prompt library. One module per reasoning method, each exporting *_SYSTEM constants and *_prompt() builders, plus shared helpers. Use when writing or editing any LLM prompt.
 folders:
   - src/reasoner/phases
 ---
@@ -46,20 +46,6 @@ folders:
 | `writing.py` (26KB) | Creative/long-form writing with CoVe-style draft/verify/answer/revise and hallucination guards. |
 | `article.py` (27KB) | Article pipeline: retrieval plan, Sonar retrieval, draft, verify, revise. |
 | `direct.py` | HyperGate DIRECT/WEB_SEARCH path: `DirectProfile`, analytical vs creative system prompts, `select_direct_profile`, `build_direct_prompt`. |
-
-## Verbalized Sampling stages (vs_*)
-
-| File | Stage |
-|------|-------|
-| `vs_decomposition.py` | `decompose_with_vs` — QueryDecompositionStage. |
-| `vs_generation.py` | `generate_with_vs` — critical-path generation with NLI gate and strategies. |
-| `vs_probe_generation.py` | Intent-consistency probes; `DOMAIN_PROBE_TEMPLATES`, semantic distance. |
-| `vs_claim_extraction.py` | Extract claims from VS candidates. |
-| `vs_coverage_audit.py` | Gap detection: paraphrase + evidence-overlap check. |
-| `vs_conflict_surfacing.py` | Cross-candidate contradiction detection via NLI gate. |
-| `vs_verification_routing.py` | `route_claim_by_vs_probability` — two-tier verification routing. |
-| `vs_calibration.py` | `compute_vs_calibrated_confidence` from extracted signals. |
-| `vs_behavioral_audit.py` | Entropy store + `log_vs_behavioral_audit` observability. |
 
 ## Key entry points & gotchas
 
