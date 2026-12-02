@@ -79,17 +79,22 @@ describe('chat/page.tsx keeps stopped and failed runs (audit 8 WS9-3, WS9-6)', (
   // reload, and a failed save was only logged.
   it('saves in finally, whatever ended the run', () => {
     const tail = src.slice(src.indexOf('runErrors.push(msg);'));
-    expect(tail).toMatch(/^runErrors\.push\(msg\);\s*\} finally \{[\s\S]*?\n\s+persistRun\(\);/);
+    expect(tail).toMatch(/^runErrors\.push\(msg\);\s*\} finally \{[\s\S]*?\n\s+persistRun\(true\);/);
   });
 
   it('records the error and the stop in the saved run', () => {
     expect(src).toContain("runErrors.push(ev.message || 'Pipeline error')");
     expect(src).toContain("runErrors.push(ev.message || 'Stopped by user')");
-    expect(src).toContain('errors: [...new Set([...finalErrors, ...runErrors])]');
+    expect(src).toContain('const errors = [...new Set([...finalErrors, ...runErrors])]');
   });
 
   it('saves while phases arrive, throttled', () => {
     expect(src).toMatch(/Date\.now\(\) - lastSaveAt >= RUN_SAVE_INTERVAL_MS/);
+    expect(src).toContain('persistRun(false);');
+  });
+
+  it('saves nothing for a run that neither started nor failed', () => {
+    expect(src).toContain('if (phases.length === 0 && errors.length === 0) return;');
   });
 
   it('tells the user when a save fails, including for images', () => {

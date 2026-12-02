@@ -6,6 +6,7 @@ import {
   sanitizeResponseHeaders,
   rateLimit,
   upstreamFetch,
+  isUpstreamTimeout,
 } from '@/lib/security-server';
 
 export async function POST(req: NextRequest) {
@@ -33,6 +34,9 @@ export async function POST(req: NextRequest) {
       headers: sanitizeResponseHeaders(upstream),
     });
   } catch (err) {
+    if (isUpstreamTimeout(err)) {
+      return NextResponse.json({ detail: 'Billing service timed out' }, { status: 504 });
+    }
     // The error text names the upstream host; log it here, send a fixed string.
     console.error('Billing portal proxy error:', err instanceof Error ? err.message : err);
     return NextResponse.json({ detail: 'Billing service unavailable' }, { status: 502 });

@@ -13,7 +13,7 @@ import * as path from 'path';
 import { PENDING_FACTS_PATHS } from './site';
 
 /** Lower this when a placeholder is filled in; it must never rise. */
-const MAX_PLACEHOLDERS = 22;
+const MAX_PLACEHOLDERS = 21;
 
 const SRC = path.join(__dirname, '..');
 const APP = path.join(SRC, 'app');
@@ -48,6 +48,15 @@ describe('[INPUT REQUIRED] placeholders', () => {
       .filter(({ file }) => file.startsWith(APP + path.sep) && /(page|layout)\.tsx$/.test(file))
       .map(({ file }) => routeOf(file));
     for (const route of routes) expect(PENDING_FACTS_PATHS).toContain(route);
+  });
+
+  // Placeholders inside components are not tied to a route above. The home
+  // page must stay indexed, so nothing it renders may carry one.
+  it('keeps them off the home page', () => {
+    const home = [path.join(APP, 'page.tsx'), ...sourceFiles(path.join(SRC, 'components', 'landing'))];
+    for (const file of home) {
+      expect(fs.readFileSync(file, 'utf-8'), file).not.toContain('[INPUT REQUIRED:');
+    }
   });
 
   it('sets noindex on every pending route', () => {
