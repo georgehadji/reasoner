@@ -70,7 +70,7 @@ if want arch; then
     gate "import-linter"  lint-imports --no-cache
     gate "registry-guard" python scripts/check_no_registry_bypass.py
     gate "exception-count" python scripts/count_importlinter_exceptions.py --contract 1 --max 35
-    gate "app-infra-count" python scripts/count_importlinter_exceptions.py --contract 2 --max 50
+    gate "app-infra-count" python scripts/count_importlinter_exceptions.py --contract 2 --max 48
 fi
 
 # ── frontend (test.yml: tsc job) ───────────────────────────────────────
