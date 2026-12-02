@@ -47,7 +47,8 @@ def _render_cove(state: PipelineState) -> None:
         for a in answers:
             verdict = a.get("verdict", "unknown")
             color = "green" if verdict == "supports" else "red" if verdict == "contradicts" else "yellow"
-            a_text.append(f"Verdict: [{color}]{verdict}[/{color}]\n", style="bold")
+            a_text.append("Verdict: ", style="bold")
+            a_text.append(f"{verdict}\n", style=f"bold {color}")
             a_text.append(f"  Answer: {a.get('answer', '')}\n", style="white")
             a_text.append(f"  Reasoning: {a.get('reasoning', '')}\n\n", style="dim")
         console.print(Panel(a_text, title="[cyan]Independent Verification[/cyan]", box=box.ROUNDED))

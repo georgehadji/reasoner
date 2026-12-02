@@ -1,0 +1,43 @@
+        Round 1 — Independent Expert Estimates
+
+  Expert       Estimate   Confidence   Key Assumption
+ ─────────────────────────────────────────────────────
+  E1           10 units   high         Stable demand
+  E2           20         low
+
+╭──────────────────────────────── Anonymous Aggregated Statistics ─────────────────────────────────╮
+│ Median: 15                                                                                       │
+│ Spread (IQR): 10-20                                                                              │
+│ Outlier expert: E2                                                                               │
+│                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+                Round 2 — Revised Estimates
+
+  Expert       Revised Estimate   Position       Rationale
+ ──────────────────────────────────────────────────────────
+  E1           12 units           revised        Heard E2
+  E2           20                 held           Data
+
+╭─────────────────────────────────────── Convergence Result ───────────────────────────────────────╮
+│ CONVERGED                                                                                        │
+│ Consensus: 14                                                                                    │
+│ Remaining disagreement: Tail risk                                                                │
+│                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────── Minority Dissent Report ─────────────────────────────────────╮
+│ E2 disagrees.                                                                                    │
+│                                                                                                  │
+│ What the consensus misses:                                                                       │
+│   x Supply shock                                                                                 │
+│                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+                          Action Blueprint
+
+  #     Action              Horizon        Go Criteria   Fallback
+ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  1     Ship pilot          30d            p95 < 2s      Roll back
+        Plain string step
+
+╭───────────────────────────────────── Pipeline Warnings (1) ──────────────────────────────────────╮
+│ • something degraded                                                                             │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯

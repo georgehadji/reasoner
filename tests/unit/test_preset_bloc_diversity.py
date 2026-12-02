@@ -32,15 +32,25 @@ _EXEMPT = {p for p in PRESETS if "test" in p or "experimental" in PRESETS[p].get
 
 _NON_EXEMPT = sorted(p for p in PRESETS if p not in _EXEMPT)
 
+# Parametrize only over presets each invariant applies to, instead of skipping
+# the rest at run time (audit 8 WS7-12: 108 skips per run).
+_GENERATOR_ROLES = {
+    "multi-perspective": ("constructive", "destructive", "systemic", "minimalist"),
+    "debate": ("constructive", "destructive", "systemic"),
+}
+_SCORED = [
+    p for p in _NON_EXEMPT
+    if {"synthesis", "scoring"} <= {r for r, m in PRESETS[p].get("routing", {}).items() if m}
+]
+_GENERATING = [p for p in _NON_EXEMPT if PRESETS[p].get("method") in _GENERATOR_ROLES]
+
 
 @pytest.mark.unit
-@pytest.mark.parametrize("preset_id", _NON_EXEMPT)
+@pytest.mark.parametrize("preset_id", _SCORED)
 def test_synthesis_and_scoring_are_cross_bloc(preset_id):
     """Invariant A: the final voice and its pruning critic must differ in bloc."""
     routing = PRESETS[preset_id].get("routing", {})
-    synth, score = routing.get("synthesis"), routing.get("scoring")
-    if not synth or not score:
-        pytest.skip("preset has no synthesis/scoring pair")
+    synth, score = routing["synthesis"], routing["scoring"]
     b_synth, b_score = bloc_of(synth), bloc_of(score)
     if b_synth == "OTHER":
         pytest.skip("synthesis bloc unknown")
@@ -52,17 +62,11 @@ def test_synthesis_and_scoring_are_cross_bloc(preset_id):
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("preset_id", _NON_EXEMPT)
+@pytest.mark.parametrize("preset_id", _GENERATING)
 def test_generation_spans_multiple_blocs(preset_id):
     """Invariant B: generator roles span >=2 blocs, <=2 of any single bloc."""
     preset = PRESETS[preset_id]
-    method = preset.get("method")
-    if method == "multi-perspective":
-        roles = ("constructive", "destructive", "systemic", "minimalist")
-    elif method == "debate":
-        roles = ("constructive", "destructive", "systemic")
-    else:
-        pytest.skip("method has no explicit generator roles")
+    roles = _GENERATOR_ROLES[preset["method"]]
 
     routing = preset.get("routing", {})
     primary = preset.get("primary_id", "")

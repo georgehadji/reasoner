@@ -46,16 +46,16 @@ def _render_jury(state: PipelineState) -> None:
         console.print("\n[bold cyan]Critic Scores Matrix[/bold cyan]")
         for cs in state.critic_scores:
             score_text = Text()
-            score_text.append(f"[bold]{cs.critic_id}[/bold] ({cs.critic_model})\n", style="cyan")
+            score_text.append(f"{cs.critic_id} ({cs.critic_model})\n", style="cyan")
             for gen_id, ds in cs.candidate_scores.items():
                 score_text.append(f"  {gen_id}: ", style="white")
                 score_text.append(f"F={ds.factuality:.1f} ", style="green")
                 score_text.append(f"R={ds.reasoning:.1f} ", style="blue")
                 score_text.append(f"C={ds.completeness:.1f} ", style="yellow")
                 score_text.append(f"H={ds.helpfulness:.1f} ", style="magenta")
-                score_text.append(f"[bold]Avg={ds.total:.1f}[/bold]\n", style="bold")
+                score_text.append(f"Avg={ds.total:.1f}\n", style="bold")
             if cs.dissenting_note:
-                score_text.append(f"  [yellow]Dissenting:[/yellow] {cs.dissenting_note[:100]}\n", style="yellow")
+                score_text.append(f"  Dissenting: {cs.dissenting_note[:100]}\n", style="yellow")
             console.print(Panel(score_text, box=box.ROUNDED))
 
     # Verification Results
@@ -80,7 +80,7 @@ def _render_jury(state: PipelineState) -> None:
     if state.meta_evaluation:
         meta = state.meta_evaluation
         meta_text = Text()
-        meta_text.append("[bold]Critic Reliability:[/bold]\n", style="cyan")
+        meta_text.append("Critic Reliability:\n", style="cyan")
         for cid, rel in _get_attr(meta, 'critic_reliability', {}).items():
             rel_val = rel if isinstance(rel, (int, float)) else (
                 rel.get("score", rel.get("value", rel.get("reliability", 0)))
@@ -90,11 +90,11 @@ def _render_jury(state: PipelineState) -> None:
                 meta_text.append(f"  {cid}: {float(rel_val):.1f}/10\n", style="white")
             except (TypeError, ValueError):
                 meta_text.append(f"  {cid}: {rel_val}\n", style="white")
-        meta_text.append(f"\n[bold]Agreement Rate:[/bold] {_get_attr(meta, 'agreement_rate', 0):.0%}\n", style="cyan")
-        meta_text.append(f"[bold]Most Reliable:[/bold] {_get_attr(meta, 'most_reliable_critic', '')}\n", style="green")
-        meta_text.append(f"[bold]Least Reliable:[/bold] {_get_attr(meta, 'least_reliable_critic', '')}\n", style="red")
+        meta_text.append(f"\nAgreement Rate: {_get_attr(meta, 'agreement_rate', 0):.0%}\n", style="cyan")
+        meta_text.append(f"Most Reliable: {_get_attr(meta, 'most_reliable_critic', '')}\n", style="green")
+        meta_text.append(f"Least Reliable: {_get_attr(meta, 'least_reliable_critic', '')}\n", style="red")
         if _get_attr(meta, 'meta_insight', ''):
-            meta_text.append(f"\n[bold]Meta Insight:[/bold] {_get_attr(meta, 'meta_insight', '')}\n", style="yellow")
+            meta_text.append(f"\nMeta Insight: {_get_attr(meta, 'meta_insight', '')}\n", style="yellow")
         console.print(Panel(meta_text, title="[cyan]Meta-Evaluation (Judge-the-Judges)[/cyan]", box=box.ROUNDED))
 
     # Final Solution
@@ -112,7 +112,7 @@ def _render_jury(state: PipelineState) -> None:
         if _get_attr(fs, 'generator_attribution', {}):
             attr_text = Text()
             for gid, desc in _get_attr(fs, 'generator_attribution', {}).items():
-                attr_text.append(f"[bold]{gid}:[/bold] {desc}\n", style="cyan")
+                attr_text.append(f"{gid}: {desc}\n", style="cyan")
             console.print(Panel(attr_text, title="[cyan]Generator Attribution[/cyan]", box=box.ROUNDED))
 
         # Critic Weighting

@@ -1,7 +1,7 @@
 # CODEBASE_MINDMAP.md — Reasoner (v3.0 Post-Refactor)
 
 > High-fidelity codebase reconstruction.  
-> **Last updated:** 2026-12-01  
+> **Last updated:** 2026-12-02  
 > **Python source files:** 544 | **Models:** 203 | **Presets:** 102 | **Methods:** 32 | **Phase modules:** 32
 
 ---

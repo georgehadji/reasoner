@@ -132,7 +132,8 @@ jobs:
           # 2109: one widget stack deleted widgets_legacy.py and its shim (net -13).
           # 2052: audit 13-19 deleted the dead _fire_and_forget helper (-1).
           # 2050: audit 7 phase 8 deleted the router stream branch and require_tier (-2).
-          python scripts/ruff_ratchet.py --max 2025
+          # 2024: audit 8 Phase 8 removed the duplicate dict key in test_article_presets (-1).
+          python scripts/ruff_ratchet.py --max 2024
 
       - name: Security scan (bandit)
         run: |
@@ -342,15 +343,13 @@ jobs:
           # through degraded(), as the legacy search_web did.
           python scripts/silent_failure_ratchet.py --max 89
 
-      - name: Dead-code ratchet (vulture, ADVISORY)
-        # P-5 (docs/plans/phaseoutput-retirement-2026-09-12.md): advisory for
-        # one week, because the false-positive rate is unmeasured and 391 was
-        # counted on Python 3.12 while this job runs 3.14. Make it blocking by
-        # deleting continue-on-error, from 2026-10-03 on, once the counts
-        # agree -- and in ci-local.sh, move it from `advisory` to `gate`.
-        continue-on-error: true
+      - name: Dead-code ratchet (vulture)
+        # Blocking since audit 8 WS8-13. It was advisory from P-5 on, and while
+        # advisory the ratchet (which fails in both directions) sat at 372
+        # against a real 288 and failed every run unseen. 288 measured
+        # 2026-12-02 with vulture 2.16 on Python 3.12 and 3.14 alike.
         run: |
-          python scripts/vulture_ratchet.py --max 372
+          python scripts/vulture_ratchet.py --max 288
 
       - name: Run tests
         run: |
@@ -411,12 +410,17 @@ jobs:
           pip install --require-hashes -r requirements.lock.txt
           pip install -r requirements-dev.txt
 
-      - name: Run schema contract
-        run: pytest tests/integration/test_alembic_schema_contract.py tests/integration/test_audit2_billing_pg.py -v -m integration -p no:randomly
+      # Every file that reads REASONER_TEST_PG_DSN, found by grep so a new one runs
+      # here without editing this line. Only two of ten used to: webhook lease,
+      # money state machines, GDPR erase and the event store skipped everywhere.
+      # REQUIRE_PG=1 turns a "DSN not set" skip into a failure (tests/conftest.py).
+      - name: Run schema contract and Postgres integration tests
+        run: pytest $(grep -l REASONER_TEST_PG_DSN tests/integration/*.py) -v -m integration -p no:randomly
         env:
           PYTHONPATH: ${{ env.PYTHONPATH }}
           CSRF_ENFORCE_BACKEND: 'false'
           REASONER_TEST_PG_DSN: postgresql://postgres:test@localhost:5432/reasoner_test
+          REQUIRE_PG: '1'
 
   mcp-extra:
     # The main job does not install the `mcp` extra, so every MCP test skips there
