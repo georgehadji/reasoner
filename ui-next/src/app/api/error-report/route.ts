@@ -7,6 +7,7 @@ import {
   readJsonBody,
   rateLimit,
   proxyErrorResponse,
+  upstreamFetch,
 } from '@/lib/security-server';
 import { API } from '@/lib/config';
 
@@ -31,7 +32,7 @@ export async function POST(req: NextRequest) {
 
     const headers = new Headers(sanitizeRequestHeaders(req.headers));
     headers.set('Content-Type', 'application/json');
-    const upstream = await fetch(`${apiBase}${API.ERROR_REPORT}`, {
+    const upstream = await upstreamFetch(req, `${apiBase}${API.ERROR_REPORT}`, {
       method: 'POST',
       headers,
       body: JSON.stringify(body),

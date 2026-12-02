@@ -1,7 +1,7 @@
 import type { MetadataRoute } from 'next';
 import { DOCS } from '@/lib/docs';
 import { SECTORS } from '@/lib/sectors';
-import { absoluteUrl } from '@/lib/site';
+import { PENDING_FACTS_PATHS, absoluteUrl } from '@/lib/site';
 
 /**
  * XML sitemap, served at /sitemap.xml.
@@ -37,11 +37,17 @@ const MARKETING_PAGES: Entry[] = [
   { path: '/cookies', changeFrequency: 'yearly', priority: 0.3 },
 ];
 
+function isPendingFacts(path: string): boolean {
+  return PENDING_FACTS_PATHS.some((p) => (p.endsWith('/') ? path.startsWith(p) : path === p));
+}
+
 export default function sitemap(): MetadataRoute.Sitemap {
   const lastModified = new Date();
 
   return [
-    ...MARKETING_PAGES.map(({ path, changeFrequency, priority }) => ({
+    // A page still showing an unfilled fact is noindex; listing it here would
+    // contradict that.
+    ...MARKETING_PAGES.filter(({ path }) => !isPendingFacts(path)).map(({ path, changeFrequency, priority }) => ({
       url: absoluteUrl(path),
       lastModified,
       changeFrequency,

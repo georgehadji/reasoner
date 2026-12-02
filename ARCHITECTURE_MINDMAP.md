@@ -17,7 +17,7 @@
 | **Frontend** | Next.js 16 (App Router), React 19, TypeScript 5, Tailwind CSS v4 |
 | **State Model** | `PipelineState` (~60 fields) + `PipelineAggregate` (event-sourced) |
 | **LLM Routing** | OpenRouter primary (350+ models), 12+ direct provider adapters, Ollama local |
-| **Reasoning Methods** | 23 (multi-perspective, debate, jury, research, scientific, socratic, pre-mortem, bayesian, dialectical, analogical, delphi, cove, sot, tot, pot, self-discover, writing) |
+| **Reasoning Methods** | 25 (multi-perspective, debate, jury, research, scientific, socratic, pre-mortem, bayesian, dialectical, analogical, delphi, cove, sot, tot, pot, self-discover, writing) |
 | **Presets** | 102+ declarative presets (budget, balanced, premium, experimental tiers per method) |
 | **Models Supported** | 203+ directly registered (350+ via OpenRouter: Anthropic, OpenAI, Google, xAI, Perplexity, Mistral, DeepSeek, Qwen, Kimi, GLM, MiniMax, plus local Ollama) |
 | **Web Search** | SearXNG (self-hosted Docker) + Perplexity Sonar |

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { conversationToMessages } from './conversation-history';
+import { conversationToMessages, saveFailureNotice } from './conversation-history';
 import { Conversation } from './types';
 
 describe('conversationToMessages', () => {
@@ -65,5 +65,18 @@ describe('conversationToMessages', () => {
       content: 'Rendered markdown',
     });
     expect(messages[1].phases).toHaveLength(1);
+  });
+});
+
+describe('saveFailureNotice', () => {
+  it('offers to clear history only when storage is full', () => {
+    const full = saveFailureNotice(new DOMException('full', 'QuotaExceededError'));
+    expect(full.offerClear).toBe(true);
+    expect(full.content).toMatch(/storage is full/);
+
+    const other = saveFailureNotice(new Error('blocked'));
+    expect(other.offerClear).toBe(false);
+    expect(other.content).toBe('This conversation could not be saved on this device.');
+    expect(saveFailureNotice(null).offerClear).toBe(false);
   });
 });

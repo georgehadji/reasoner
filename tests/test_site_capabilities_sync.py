@@ -50,7 +50,7 @@ def test_capabilities_generated_ts_matches_live_counts() -> None:
     fresh = mindmap._render_capabilities_ts(
         today,
         mindmap._count_presets(),
-        mindmap._count_methods(),
+        mindmap._count_distinct_preset_methods(),
     )
 
     assert _strip_volatile(committed) == _strip_volatile(fresh), (
@@ -193,3 +193,36 @@ def test_capabilities_excludes_image_generation_models() -> None:
         "image-generation aliases are excluded — if this fails, either the "
         "filter broke or the registry stopped carrying image models."
     )
+
+
+def test_one_method_count_everywhere() -> None:
+    """Audit 8 D9: the site, CLAUDE.md and the mindmaps state one method count.
+
+    The site said "19 methods" in one place and "32" in another: 19 was a
+    hand-written number and 32 the prompt modules under ``phases/``. The public
+    count is the distinct preset methods, and copy reads it from CAPABILITIES.
+    """
+    methods = mindmap._count_distinct_preset_methods()
+    committed = mindmap.CAPABILITIES_TS.read_text(encoding="utf-8")
+    assert re.search(rf"\bmethods: {methods},", committed)
+
+    claude = Path("CLAUDE.md").read_text(encoding="utf-8")
+    assert f"<!-- gen:methods -->{methods}<!-- /gen -->" in claude
+    arch = Path("ARCHITECTURE_MINDMAP.md").read_text(encoding="utf-8")
+    assert f"| **Reasoning Methods** | {methods} " in arch
+    codebase = Path("docs/CODEBASE_MINDMAP.md").read_text(encoding="utf-8")
+    assert f"**Methods:** {methods} " in codebase
+
+    # A number typed next to "methods" or "N+ models" in site copy drifts. Read
+    # it from CAPABILITIES instead. Comments may quote old copy.
+    literal = re.compile(r"\b\d+\+? (?:reasoning )?methods\b|\b\d+\+ models\b")
+    offenders = []
+    for path in sorted(Path("ui-next/src").rglob("*.ts*")):
+        if ".test." in path.name or path.name.endswith(".generated.ts"):
+            continue
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if line.lstrip().startswith(("*", "//", "/*")):
+                continue
+            if literal.search(line):
+                offenders.append(f"{path}:{n}: {line.strip()}")
+    assert not offenders, "hard-coded counts:\n" + "\n".join(offenders)

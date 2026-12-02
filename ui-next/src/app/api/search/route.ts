@@ -9,6 +9,7 @@ import {
   requireCsrfToken,
   rateLimit,
   ValidationError,
+  upstreamFetch,
 } from '@/lib/security-server';
 import { API } from '@/lib/config';
 
@@ -29,7 +30,7 @@ export async function POST(req: NextRequest) {
 
     const headers = new Headers(sanitizeRequestHeaders(req.headers));
     headers.set('Content-Type', 'application/json');
-    const upstream = await fetch(`${apiBase}${API.SEARCH}`, {
+    const upstream = await upstreamFetch(req, `${apiBase}${API.SEARCH}`, {
       method: 'POST',
       headers,
       body: JSON.stringify(payload),

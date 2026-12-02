@@ -1,21 +1,21 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import {
   getApiBaseUrl,
   validateUpstreamUrl,
   neuroKeyHeader,
   sanitizeResponseHeaders,
+  upstreamFetch,
 } from '@/lib/security-server';
 import { API } from '@/lib/config';
 
-// No parameter: this route reads nothing off the request. It previously took
-// `request` only to forward the browser's cookie header upstream, which the
-// Neuro backend never reads.
-export async function GET() {
+// `req` is read for its abort signal only. It used to forward the browser's
+// cookie header upstream too, which the Neuro backend never reads.
+export async function GET(req: NextRequest) {
   try {
     const apiBase = validateUpstreamUrl(getApiBaseUrl());
     const upstream = new URL(`${apiBase}${API.NEURO_HEALTH}`);
 
-    const resp = await fetch(upstream.toString(), {
+    const resp = await upstreamFetch(req, upstream.toString(), {
       // No cookie forwarding. sanitizeRequestHeaders' allowlist deliberately
       // omits `cookie`, and these two routes were the only ones bypassing it.
       // The Neuro backend authenticates on X-Neuro-Key alone (neuro/server.py
