@@ -40,6 +40,8 @@ export async function POST(req: NextRequest) {
       headers: sanitizeResponseHeaders(upstream),
     });
   } catch (err) {
+    // The client went away: nobody reads this response, so skip the error log.
+    if (req.signal.aborted) return new Response(null, { status: 499 });
     if (err instanceof ValidationError) {
       return NextResponse.json({ error: err.message }, { status: 400 });
     }

@@ -48,7 +48,7 @@ export function softwareApplicationSchema(): Record<string, unknown> {
     url: SITE.url,
     description: SITE.description,
     featureList: [
-      `${CAPABILITIES.methods} reasoning methods including debate, jury, Bayesian, and chain-of-verification`,
+      `${CAPABILITIES.methods} methods, including debate, jury, Bayesian, and chain-of-verification`,
       `Cross-lab model routing across ${CAPABILITIES.routableModels}+ models`,
       'Independent critique and adversarial stress testing of every candidate answer',
       'VERIFIED / HYPOTHESIS / UNKNOWN epistemic labelling',

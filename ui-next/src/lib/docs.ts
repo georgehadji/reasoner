@@ -105,7 +105,7 @@ Treating "we don't know" as a first-class output is the point. A confident answe
     slug: 'reasoning-methods',
     title: 'Reasoning methods',
     description:
-      `The ${CAPABILITIES.methods} reasoning methods Reasoner can run, what problem shape each one suits, and how to pick between them.`,
+      `The ${CAPABILITIES.methods} methods Reasoner can run, what problem shape each one suits, and how to pick between them.`,
     section: 'Reasoning',
     minutes: 8,
     keywords: ['methods', 'debate', 'jury', 'bayesian', 'tree of thoughts', 'reasoning'],
