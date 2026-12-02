@@ -143,11 +143,8 @@ async def test_non_critical_phase_error_continues_pipeline():
 
     Deep Read isn't part of MultiPerspectiveFlow's phase list (it's a
     method-specific step, not wired for multi-perspective-budget), and
-    Synthesis/Context Vetting are no longer ReasonerPipeline methods — the
-    strategy calls the standalone run_synthesis_phase/run_context_vetting_phase
-    functions instead. Context Vetting itself is currently dead code in
-    api/execution/pipeline.py (defined but never invoked), so no patch is
-    needed for it.
+    Synthesis is no longer a ReasonerPipeline method — the strategy calls
+    the standalone run_synthesis_phase function instead.
     """
     req = RunRequest(problem="test non-critical error", preset="multi-perspective-budget")
 

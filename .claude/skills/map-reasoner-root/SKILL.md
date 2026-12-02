@@ -1,6 +1,6 @@
 ---
 name: map-reasoner-root
-description: Folder map of src/reasoner top-level files (which are backward-compat shims and which are real modules like main.py, headless.py, presets.py, start_all.py) plus the small packages security/, quality/, utils/, documents/, vs_vertical_configs/. Use to tell a shim from an implementation before editing.
+description: Folder map of src/reasoner top-level files (which are backward-compat shims and which are real modules like main.py, headless.py, presets.py, start_all.py) plus the small packages security/, quality/, utils/, documents/. Use to tell a shim from an implementation before editing.
 folders:
   - src/reasoner/*
   - src/reasoner/security
@@ -8,7 +8,6 @@ folders:
   - src/reasoner/utils
   - src/reasoner/documents
   - src/reasoner/shared
-  - src/reasoner/vs_vertical_configs
 ---
 
 # src/reasoner (top level) and small packages — Folder Map
@@ -47,8 +46,6 @@ folders:
 | `suggestions.py` | `application/services/suggestions.py` |
 | `token_cache.py` | `infrastructure/token_cache.py` |
 | `uploader.py` | `infrastructure/uploader.py` |
-| `vs_config.py` | `core/vs_config.py` |
-| `reasoner_verbalized_sampling.py` | `core/verbalized_sampling.py` |
 | `reasoner_vs_constants.py` | `core/vs_constants.py` |
 
 Several shims emit a `DeprecationWarning` on import: `circuit_breaker`, `exceptions`, `logging_utils`, `pipeline`, `rate_limiter`.
@@ -75,7 +72,6 @@ Several shims emit a `DeprecationWarning` on import: `circuit_breaker`, `excepti
 | `utils/json_safe.py` | `safe_json_loads` with depth limits; `JSONDepthExceededError`. |
 | `utils/atomic_file.py` | `atomic_write_text` (temp + fsync + `os.replace`), `locked` (cross-process advisory lock), `read_json_or_quarantine` (moves a corrupt file aside). Used by the upload hash index, the Neuro L2 index and `api/cache.py`. |
 | `documents/vector_store.py` | `DocumentVectorStore` — per-session chunking, Neuro embeddings, cosine retrieval over uploaded files, owner-checked. Also the research flow's `FileSearchPort`. |
-| `vs_vertical_configs/` | Verbalized Sampling verticals: `radiology_config.py`, `legal_config.py`, `aerospace_config.py`, each setting k and tail thresholds. |
 | `shared/` | Empty package marker. |
 
 ## Runtime artifacts in this directory (do not edit or commit)

@@ -666,6 +666,17 @@ anything unused, grep the whole tree, including tests, fixtures, config and stri
 
 Lower the ruff `--max` in this PR by the number of violations the deletions remove.
 
+**Phase 10 outcome (2026-12-02, branch `audit8-phase10-lean`).** About 5,400 lines deleted across 88 files.
+
+- **WS12-8**: 13 repo-root scratch files removed with `git rm` (pytest dumps, transcripts, `todo.*`, `plan_tmp.md`, `entities.json`, `check_config.py`, `article.md` and others). The `.gitignore` entries stay.
+- **WS12-5**: the dead `_is_*` predicates and `_ser_0`, `_ser_1`, `_ser_1_5`, `_ser_writing_*` serializers are gone, with their re-exports in `api/serializers.py` and the unused import block in `api/__init__.py`.
+- **WS12-2, WS2-9**: `run_context_vetting_phase`, `run_deep_read_phase` and `validate_evidence_coverage` deleted from `flows/search_phases.py`. The SEC-10 test now drives Prism's live scrape action into the synthesis prompt, with and without a forged end marker; an identity wrap fails both cases. Three settings only those phases read (`REASONER_DEEP_READ_LLM`, `TAVILY_EXTRACT_ENABLED`, `SEMANTIC_RERANK_VETTING`) went with them.
+- **WS12-1 (D5)**: the VS stage library, its flags and profiles, the three verticals, the two root shims, the VS benchmarks and their tests are deleted. `core/vs_constants.py` stays: brainstorming and multi-perspective critique use it. `docs/VS.md` describes only those two uses, and a test fails if it names a module that does not exist.
+- **WS12-6**: `FINE_TUNED_API_KEY`, `PRISM_TOOL_CALLING_ENABLED`, `SUPABASE_ANON_KEY` (the backend field; the frontend still reads the env var through docker-compose), `ACR_TELEMETRY_DB` and `ACR_PROFILES_PATH` deleted. `cors_origins_list` stays: `effective_allowed_origins` reads it now, so the audit row is stale. `WATERMARK_INGRESS_INSPECT` is wired, on the user's decision: `sanitize_for_prompt` skips the ingress scrub when it is false, `.env.example` says that this also weakens the hidden-character injection defence, and a test covers both settings. `tests/architecture/test_settings_fields_are_read.py` fails on any Settings field nothing reads; a planted dead flag fails it.
+- **WS10-11 (D11)**: `stocks.py` uses yahooquery only. A failed lookup is logged with its traceback instead of `except Exception: pass`, and an unknown symbol returns an error naming it. `yfinance` left `requirements.txt`; the lock, recompiled in `python:3.15-slim`, loses yfinance, peewee, platformdirs, protobuf and pytz with no other version change. `numpy` was already declared.
+- **WS12-15**: `test_mixins_{cognitive,delphi,jury}.py` renamed to `test_{cognitive,delphi,jury}_phases.py`; `CLAUDE.md` no longer lists `application/mixins/`. The skill maps were brought back in line with the tree.
+- Ratchets: ruff 2024 to 1945, silent-failure 89 to 87, vulture 288 to 269, bandit 88 to 84. Two `.importlinter` ignores for the deleted `search_phases` imports are gone, so contract 2 goes from 50 to 48. Each was measured on `main` first in a clean worktree and matched the CI value there. mypy is left at 423: it counts 11 fewer here, but this machine already counts 41 fewer than CI on `main`.
+
 ---
 
 ## Phase 11 — Docs truth and close

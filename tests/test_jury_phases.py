@@ -1,4 +1,4 @@
-"""Tests for the JuryMixin phase methods."""
+"""Tests for the Jury phase flows."""
 
 import json
 from unittest.mock import AsyncMock

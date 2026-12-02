@@ -4,22 +4,6 @@ from typing import Any
 
 from reasoner.domain.pipeline_state import PipelineState
 
-# `_event` is defined in sse_utils to avoid duplication across
-# serializers.py and streaming.py.  Imported here for backward
-# compatibility so consumers of api.serializers still find it.
-
-
-def _is_orchestrated(preset: str) -> bool:
-    return preset in ("jury", "jury-budget", "jury-premium", "orchestrated")
-
-def _is_debate(preset: str) -> bool:
-    return "debate" in preset
-
-def _is_scientific(preset: str) -> bool:
-    return "scientific" in preset
-
-def _is_socratic(preset: str) -> bool:
-    return "socratic" in preset
 
 def _get_v(obj, key, default=None):
     if obj is None: return default
@@ -28,76 +12,6 @@ def _get_v(obj, key, default=None):
         return default if val is None else val
     val = getattr(obj, key, default)
     return default if val is None else val
-
-def _ser_0(state: PipelineState) -> dict:
-    tt = _get_v(state, 'task_type')
-    return {
-        "task_type": tt.value if hasattr(tt, 'value') else str(tt or "unknown"),
-        "rationale": _get_v(state, 'task_type_rationale', ''),
-        "language": _get_v(state, 'language', 'English'),
-        "tokens": state.phase_tokens.get("Phase 0: Classification", {"input": 0, "output": 0}),
-    }
-
-def _ser_1(state: PipelineState) -> dict:
-    dec = _get_v(state, 'decomposition')
-    if dec is None: return {}
-
-    # Handle both object and dict formats
-    sub_problems = _get_v(dec, 'sub_problems', [])
-    assumptions = _get_v(dec, 'assumptions', [])
-
-    return {
-        "sub_problems": [
-            {
-                "id": _get_v(sp, 'id', ''),
-                "description": _get_v(sp, 'description', ''),
-                "constraints": _get_v(sp, 'constraints', [])
-            } for sp in sub_problems
-        ],
-        "assumptions": [
-            {
-                "text": _get_v(a, 'text', ''),
-                "label": (lambda x: x.value if hasattr(x, 'value') else str(x))(_get_v(a, 'label', 'UNKNOWN')),
-                "rationale": _get_v(a, 'rationale', ''),
-                # W2 premise audit (docs/plans/sycophancy-mitigation.md)
-                "origin": _get_v(a, 'origin', 'analyst'),
-                "load_bearing": _get_v(a, 'load_bearing', False),
-                "falsifier": _get_v(a, 'falsifier', ''),
-                "resolvable_by": _get_v(a, 'resolvable_by', ''),
-            } for a in assumptions
-        ],
-        "failure_modes": _get_v(dec, 'failure_modes', []),
-        "tokens": state.phase_tokens.get("Phase 1: Decomposition", {"input": 0, "output": 0}),
-    }
-
-def _ser_1_5(state: PipelineState) -> dict:
-    """Deep Read serializer."""
-    # Fallback to web_discovery_results if vetted_context is empty
-    raw = _get_v(state, "vetted_context", [])
-    if not raw:
-        raw = _get_v(state, "web_discovery_results", [])
-
-    # Return vetted results that contain deep read extractions
-    clean = []
-    for r in raw:
-        item = {
-            "url": r.get("url"),
-            "title": r.get("title"),
-            "date": r.get("date") or r.get("published"),
-            "summary": r.get("summary", ""),
-            "key_facts": r.get("key_facts", []),
-            "relevant_quotes": r.get("relevant_quotes", []),
-            "extraction_success": r.get("extraction_success", False),
-        }
-        if item["url"] and item["title"] and item.get("extraction_success"):
-            clean.append(item)
-
-    return {
-        "vetted_context": clean,
-        "tokens": state.phase_tokens.get(
-            "Phase 1.5: Deep Read", {"input": 0, "output": 0}
-        ),
-    }
 
 def _ser_2(state: PipelineState) -> dict:
     # ── Method-specific Phase 2 data ──
@@ -775,48 +689,6 @@ def _ser_4(state: PipelineState) -> dict:
         }
 
     return result
-
-
-def _ser_writing_premortem(state: PipelineState) -> dict:
-    """Serializer dedicated to the article Pre-Mortem phase (4.25)."""
-    writing = _get_v(state, 'writing_state', {})
-    pm = writing.get("pre_mortem", {}) if writing else {}
-    # Prefer the revised article if corrections were applied, else show original
-    # We check for 'article_original' first (set by C2 fix), falling back to 'article'
-    article_original = (writing.get("article_original") or writing.get("article", "")) if writing else ""
-    article_revised = writing.get("article_revised", "") if writing else ""
-    return {
-        "writing_state": {
-            "pre_mortem": {
-                "failure_narrative": pm.get("failure_narrative", ""),
-                "root_causes": pm.get("root_causes", []),
-                "weak_sections": pm.get("weak_sections", []),
-                "challenged_claims": pm.get("challenged_claims", []),
-                "missing_counterarguments": pm.get("missing_counterarguments", []),
-                "overgeneralizations": pm.get("overgeneralizations", []),
-                "early_warnings": pm.get("early_warnings", []),
-            },
-            # surface the current article draft alongside so the UI can show both
-            "article": article_revised if article_revised else article_original,
-            "article_original": article_original if article_revised else "",
-        },
-        "tokens": state.phase_tokens.get("Phase 4.25: Pre-Mortem", {"input": 0, "output": 0}),
-    }
-
-
-def _ser_writing_critic(state: PipelineState) -> dict:
-    """Serializer dedicated to the article Journal Review phase (4.5)."""
-    writing = _get_v(state, 'writing_state', {})
-    return {
-        "writing_state": {
-            "critic_corrections": writing.get("critic_corrections", []) if writing else [],
-            "critic_score": writing.get("critic_score", 0) if writing else 0,
-            "must_revise": writing.get("must_revise", False) if writing else False,
-            "article_revised": writing.get("article_revised", "") if writing else "",
-            "article": writing.get("article", "") if writing else "",
-        },
-        "tokens": state.phase_tokens.get("Phase 4.5: Journal Review", {"input": 0, "output": 0}),
-    }
 
 
 def _ser_citations(state: PipelineState) -> list[dict]:

@@ -183,16 +183,6 @@ def test_sse_event_type_cancelled() -> None:
     assert "message" in data
 
 
-def test_sse_event_serializer_0_empty() -> None:
-    """Serializer _ser_0 returns no extras (empty phase)."""
-    from reasoner.api.serializers import _ser_0
-    from reasoner.domain.pipeline_state import PipelineState
-    state = PipelineState(problem="test")
-    result = _ser_0(state)
-    # Should return a dict (may be empty or with specific keys)
-    assert isinstance(result, dict)
-
-
 def test_sse_event_valid_json() -> None:
     """Every _event output must be valid JSON."""
     from reasoner.api.sse_utils import _event
