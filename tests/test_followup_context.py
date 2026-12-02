@@ -88,6 +88,7 @@ async def test_direct_answer_emits_full_sse_sequence():
     ])
 
     assert [e["type"] for e in events] == ["start", "phase_start", "phase_complete", "done"]
+    assert events[1]["name"] == events[2]["name"] == "Direct Response"
     assert events[2]["data"]["solution"] == "Direct answer"
     assert events[2]["data"]["tokens"] == {"input": 5, "output": 7}
     assert events[3]["errors"] == []

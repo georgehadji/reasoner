@@ -415,7 +415,11 @@ jobs:
       # money state machines, GDPR erase and the event store skipped everywhere.
       # REQUIRE_PG=1 turns a "DSN not set" skip into a failure (tests/conftest.py).
       - name: Run schema contract and Postgres integration tests
-        run: pytest $(grep -l REASONER_TEST_PG_DSN tests/integration/*.py) -v -m integration -p no:randomly
+        # An empty list would make pytest collect all of tests/ -m integration,
+        # including the billed OpenRouter lane, so fail instead.
+        run: |
+          files=$(grep -l REASONER_TEST_PG_DSN tests/integration/*.py) || { echo "::error::no PG integration files found"; exit 1; }
+          pytest $files -v -m integration -p no:randomly
         env:
           PYTHONPATH: ${{ env.PYTHONPATH }}
           CSRF_ENFORCE_BACKEND: 'false'
