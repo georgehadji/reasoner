@@ -154,8 +154,6 @@ ignore_imports =
     reasoner.application.flows.jury -> reasoner.infrastructure.search.discovery
     reasoner.application.flows.perspective_phases -> reasoner.infrastructure.search.discovery
     reasoner.application.flows.research_phases -> reasoner.infrastructure.search.discovery
-    reasoner.application.flows.search_phases -> reasoner.infrastructure.search.discovery
-    reasoner.application.flows.search_phases -> reasoner.infrastructure.search.tavily_adapter
     reasoner.application.flows.writing_phases -> reasoner.infrastructure.search.discovery
     # retire: core/ports/llm_port.py (exists): routers built at the entry point; owner: next architecture plan (unscheduled; see audit 8 plan, Deferred)
     reasoner.application.handlers.handlers -> reasoner.infrastructure.llm.base

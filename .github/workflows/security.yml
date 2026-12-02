@@ -43,7 +43,7 @@ jobs:
       # which carried two findings.
       # 88: audit 8 Phase 6 replaced the event bus try/except/pass around the
       # dead-letter metric with metrics_port.count_dead_letter.
-      - run: python scripts/bandit_ratchet.py --max 88
+      - run: python scripts/bandit_ratchet.py --max 84
       - run: python scripts/scan-secrets.py
 
   frontend:
