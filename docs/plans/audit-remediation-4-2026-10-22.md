@@ -1,8 +1,7 @@
 # Fourth Whole-Repo Audit: Remediation Plan
 
 **Date:** 2026-10-22
-**Status:** Draft for review. Revised the same day after an independent review; section 8 lists
-what that review changed.
+**Status:** Historical. Its fixes merged in the PRs that name it. Audit 8 (2026-11-23) re-audited the whole repo afterwards, so any item still open is tracked in `docs/plans/audit-remediation-8-2026-11-23.md`, not here.
 **Source:** the read-only `/ponytail-audit` run on 2026-10-22 against `main` (`d1c94d7f`). Every
 finding was re-read for this plan, and two came out larger than the audit report said:
 
