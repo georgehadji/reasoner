@@ -5,6 +5,7 @@ import {
   sanitizeRequestHeaders,
   sanitizeResponseHeaders,
   proxyErrorResponse,
+  upstreamFetch,
 } from '@/lib/security-server';
 import { API } from '@/lib/config';
 
@@ -17,7 +18,7 @@ export async function GET(req: NextRequest) {
 
     const apiBase = validateUpstreamUrl(getApiBaseUrl());
     const headers = sanitizeRequestHeaders(req.headers);
-    const upstream = await fetch(
+    const upstream = await upstreamFetch(req, 
       `${apiBase}${API.STOCKS}?symbol=${encodeURIComponent(symbol)}`,
       { headers }
     );

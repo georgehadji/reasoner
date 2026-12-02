@@ -130,3 +130,17 @@ for (const name of ['localStorage', 'sessionStorage'] as const) {
     });
   }
 }
+
+// jsdom 31 implements <dialog> without showModal/close. Enough of both for
+// components that open a modal dialog: toggle `open` and fire `close`. Focus
+// trapping and the top layer are browser behaviour; e2e covers those.
+if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.showModal) {
+  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+    if (!this.hasAttribute('open')) return;
+    this.removeAttribute('open');
+    this.dispatchEvent(new Event('close'));
+  };
+}

@@ -618,6 +618,35 @@ change beyond the tokens named below.
 | WS9-11 | `ui-next/next.config.ts` or `ui-next/AGENTS.md` | Stop `next dev` from rewriting a tracked file: commit Next's generated form, or turn the feature off. Check the option name in the installed Next docs first. | `git status` is clean after `npm run dev`. |
 | WS4-5 (Nice to have) | `lib/security-server.ts:585-605` | Ignore `X-Real-IP` unless `TRUST_X_REAL_IP=true`. Phase 7a documents that Next must be reachable only from the proxy. | A spoofed header does not change the resolved client. |
 
+**Phase 9 outcome (2026-12-02, branch `audit8-phase9-ui`).**
+
+- **WS9-1** (D1 fallback): `lib/site.ts` lists the routes that still show `[INPUT REQUIRED]` (`PENDING_FACTS_PATHS`). Each sets `robots: PENDING_FACTS_ROBOTS` (`noindex, follow`), and `sitemap.ts` leaves them out. `lib/placeholders.test.ts` holds the count at exactly 22. It fails if a page with a placeholder is missing from the list, or a listed route has no `noindex`. The landing page keeps its one placeholder and stays indexed: it sits under an explicit "Unknown" label.
+- **WS9-2**: `CommandPalette` is a native modal `<dialog>` (`showModal()`), like `ShortcutModal`. Only the search field handles ArrowUp, ArrowDown and Enter, and an empty list ignores them. The input is a `combobox` with `aria-activedescendant` over a `listbox`. The document key listener, `inert` and `z-[400]` are gone, because the top layer needs no z-index. Each opening resets the search during render, not in an effect. The unit tests run under a jsdom `showModal` stub in `test/setup.ts`. The new `e2e/command-palette.spec.ts` checks the real browser: Tab never reaches the page behind the dialog, and Escape closes it. It runs in the blocking `quality.yml` step.
+- **WS9-3**: `chat/page.tsx` saves the run through one `persistRun()`, which keeps the same record id each time:
+  - every 2 s while phases arrive;
+  - once more in `finally`, so a stopped or failed run is kept too.
+
+  The saved errors include fatal `error` events, the stop notice and connection errors. The record stores the run id. The `done` handler no longer saves on its own.
+- **WS9-4**: `sse-reader.ts` cancels the stream when the loop exits by exception. `usePipelineStream` aborts its controller before rethrowing.
+- **WS9-5**: `upstreamFetch(req, url, init, timeoutMs)` in `security-server.ts` passes `AbortSignal.any([req.signal, AbortSignal.timeout(N)])`, with N = 60 s by default.
+  - It is used by `proxyJson` and the 28 hand-written non-streaming routes, which were moved onto the helper rather than rewritten as `proxyJson` calls: they differ in validation and response handling.
+  - `agent/run/sync` waits 310 s (the backend's own limit is 300 s), `generate-image` 120 s and `health` 6 s.
+  - The streaming routes (`run`, `run-followup`, `agent/run`, `resume-stream`) keep `req.signal` alone.
+  - `proxyErrorResponse` maps `TimeoutError` to 504. It matches the error by name, because the `DOMException` class differs between Node and jsdom: the new test failed on `instanceof`.
+- **WS9-6**: one `onSaveFailed` per run shows a single info message, and on `QuotaExceededError` offers to clear history (`saveFailureNotice` in `lib/conversation-history.ts`). The image path now uses it too. Its `await saveConversation` sat inside the image `try`, so a failed save replaced the finished image with an error.
+- **WS9-8**: `e2e/a11y.spec.ts` covers `/`, `/chat`, `/pricing`, `/how-it-works`, `/docs`, `/capabilities`, `/login` and `/signup`. All 16 tests pass with zero axe violations. `spec/qa-report.md` records the run, its conditions and what it did not cover.
+- **WS9-9, WS11-1** (D9): `update_mindmap_meta.py` now writes one method count, the distinct preset methods (25), into `capabilities.generated.ts`, both mindmaps and CLAUDE.md. `_count_methods()`, which counted the prompt modules in `phases/`, is deleted.
+  - `schema.ts` and `docs.ts` read the method and model counts from `CAPABILITIES`.
+  - The methods doc now describes all 25 methods. It gains short entries for Iterative Critique, Self-Refine, Article, Sub-agent, Cross-language and Image generation, taken from their phase modules and preset routing.
+  - `test_one_method_count_everywhere` checks that the generated file, CLAUDE.md and the mindmaps agree. It also fails on a number typed next to "methods" or "N+ models" in site code; putting "19 reasoning methods" back in `schema.ts` makes it fail.
+  - Phase 10 is not merged into this branch yet. When it is, the `methods:` line conflicts and is regenerated, still 25.
+- **WS9-11**: the working `AGENTS.md` is Next 16.4.6's generated block. Next's guide (`02-guides/ai-agents.md`) says to commit that form, so it is committed. Playwright's `next dev` then left `AGENTS.md` unchanged.
+- **WS4-5**: `resolveClientIp` falls back to `X-Real-IP` only when `TRUST_X_REAL_IP=true`, and still only after `TRUSTED_PROXIES` is set. A spoofed header behind a trusted proxy now resolves to `unknown`. The flag is documented in `DEPLOY.md` and `docs/ENVIRONMENT.md`.
+- **Checks**: `tsc` 0 errors. vitest: 80 files, 486 tests. Lint: 0 errors and 25 warnings, none from this change. Playwright: 17 of 17.
+- **Not covered**:
+  - The WS9-3 and WS9-6 page wiring is pinned by source-pattern tests in `chat/page.patterns.test.ts`, not by a reload in a browser. A mutation that drops the `finally` save fails them.
+  - Only the message text has a unit test.
+
 ---
 
 ## Phase 10 — Lean

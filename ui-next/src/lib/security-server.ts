@@ -296,6 +296,34 @@ export async function readJsonBody(req: NextRequest, maxBytes = 1024 * 1024): Pr
 }
 
 /**
+ * How long a non-streaming proxy waits for the backend (audit 8 WS9-5). Without
+ * a deadline an upstream that accepts the connection and never answers holds the
+ * route, and the browser, until the platform kills it.
+ */
+export const UPSTREAM_TIMEOUT_MS = 60_000;
+
+/**
+ * `fetch` to the backend that stops when the client leaves or after
+ * `timeoutMs`, whichever comes first. A timeout raises `TimeoutError`, which
+ * `proxyErrorResponse` turns into 504. Streaming routes (`/api/run`,
+ * `/api/run-followup`, `/api/agent/run`) pass `req.signal` alone instead: a run
+ * legitimately streams for longer than any fixed deadline.
+ */
+export function upstreamFetch(
+  req: { signal: AbortSignal },
+  url: string,
+  init: RequestInit = {},
+  timeoutMs: number = UPSTREAM_TIMEOUT_MS,
+): Promise<Response> {
+  return fetch(url, { ...init, signal: AbortSignal.any([req.signal, AbortSignal.timeout(timeoutMs)]) });
+}
+
+/** True when `upstreamFetch` gave up waiting. By name: the DOMException class differs between realms (Node, jsdom). */
+export function isUpstreamTimeout(err: unknown): boolean {
+  return (err as { name?: string } | null)?.name === 'TimeoutError';
+}
+
+/**
  * The response a proxy route returns when the upstream call threw.
  *
  * Error text from `fetch` carries the upstream host, port and resolver output
@@ -316,6 +344,10 @@ export function proxyErrorResponse(
   }
   if (err instanceof PayloadTooLargeError) {
     return NextResponse.json({ error: err.message }, { status: 413 });
+  }
+  if (isUpstreamTimeout(err)) {
+    console.error(`${label} proxy timeout upstream=${upstreamUrl || 'N/A'}`);
+    return NextResponse.json({ error: 'Backend timed out' }, { status: 504 });
   }
   const msg = err instanceof Error ? err.message : 'Proxy error';
   const errName = err instanceof Error ? err.constructor.name : 'Unknown';
@@ -600,7 +632,10 @@ export function resolveClientIp(headers: Headers): string {
       if (!trusted.has(hops[i])) return hops[i];
     }
   }
-  // X-Real-IP is only as trustworthy as the proxy that sets it (UI-11).
+  // X-Real-IP is only as trustworthy as the proxy that sets it (UI-11), and
+  // the backend never reads it. Believed only when the operator says the proxy
+  // in front overwrites it (audit 8 WS4-5).
+  if (process.env.TRUST_X_REAL_IP !== 'true') return 'unknown';
   return headers.get('x-real-ip') || 'unknown';
 }
 

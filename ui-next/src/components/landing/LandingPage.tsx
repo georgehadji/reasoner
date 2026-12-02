@@ -42,7 +42,7 @@ const OWN_CLAIMS = [
   { label: 'Verified', rule: 'epistemic-verified', claim: 'One call erases a user’s stored data. The code is source-available, converts to Apache-2.0 in 2030, and runs self-hosted.' },
   { label: 'Hypothesis', rule: 'epistemic-hypothesis', claim: 'That cross-lab critique gives better-calibrated answers than a single model. The benchmark harness exists; results are not published yet.' },
   { label: 'Unknown', rule: 'epistemic-unknown', claim: 'Air-gapped deployment. Local models run through Ollama, but there is no documented setup with no connection to OpenRouter.' },
-  { label: 'Unknown', rule: 'epistemic-unknown', claim: 'Data residency. [INPUT REQUIRED: which regions data is stored and processed in]' },
+  { label: 'Unknown', rule: 'epistemic-unknown', claim: 'Data residency. The regions where data is stored and processed are not published yet.' },
 ] as const;
 
 export default function LandingPage() {

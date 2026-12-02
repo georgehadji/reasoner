@@ -6,6 +6,7 @@
  * cannot tell which description is authoritative.
  */
 
+import { CAPABILITIES } from './capabilities.generated';
 import { SITE, absoluteUrl } from './site';
 
 export function organizationSchema(): Record<string, unknown> {
@@ -47,8 +48,8 @@ export function softwareApplicationSchema(): Record<string, unknown> {
     url: SITE.url,
     description: SITE.description,
     featureList: [
-      '19 reasoning methods including debate, jury, Bayesian, and chain-of-verification',
-      'Cross-lab model routing across 350+ models',
+      `${CAPABILITIES.methods} reasoning methods including debate, jury, Bayesian, and chain-of-verification`,
+      `Cross-lab model routing across ${CAPABILITIES.routableModels}+ models`,
       'Independent critique and adversarial stress testing of every candidate answer',
       'VERIFIED / HYPOTHESIS / UNKNOWN epistemic labelling',
       'Web-grounded research with citations',

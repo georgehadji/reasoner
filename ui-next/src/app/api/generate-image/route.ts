@@ -8,6 +8,7 @@ import {
   requireCsrfToken,
   rateLimit,
   ValidationError,
+  upstreamFetch,
 } from '@/lib/security-server';
 import { API } from '@/lib/config';
 
@@ -27,19 +28,12 @@ export async function POST(req: NextRequest) {
 
     const headers = new Headers(sanitizeRequestHeaders(req.headers));
     headers.set('Content-Type', 'application/json');
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 120_000); // 120s — covers 90s backend + network overhead
-    let upstream: Response;
-    try {
-      upstream = await fetch(`${apiBase}${API.GENERATE_IMAGE}`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(body),
-        signal: controller.signal,
-      });
-    } finally {
-      clearTimeout(timeout);
-    }
+    // 120s covers the 90s backend budget plus network overhead.
+    const upstream = await upstreamFetch(req, `${apiBase}${API.GENERATE_IMAGE}`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+    }, 120_000);
 
     return new Response(upstream.body, {
       status: upstream.status,
@@ -49,7 +43,7 @@ export async function POST(req: NextRequest) {
     if (err instanceof ValidationError) {
       return NextResponse.json({ error: err.message }, { status: 400 });
     }
-    const isTimeout = err instanceof DOMException && err.name === 'AbortError';
+    const isTimeout = (err as { name?: string } | null)?.name === 'TimeoutError';
     if (isTimeout) {
       return NextResponse.json(
         { error: 'Image generation timed out. Try a simpler prompt or fewer images.' },

@@ -93,6 +93,7 @@ user's problem, to TypeSafe.
 | `CSRF_SECRET` | — | HMAC secret for CSRF tokens |
 | `CSRF_ENFORCE_BACKEND` | `true` | Require CSRF on state-changing ops |
 | `TRUSTED_PROXIES` | — | Comma-separated proxy IPs/CIDRs whose `X-Forwarded-For` is believed. Required when `ENVIRONMENT=production`: startup is refused when empty, because every client behind the proxy would share one rate-limit and anonymous-trial bucket |
+| `TRUST_X_REAL_IP` | `false` | Frontend only. `true` lets the Next.js proxy fall back to `X-Real-IP` once `TRUSTED_PROXIES` is set. Set it only when the proxy in front overwrites that header |
 | `ALLOW_NO_TRUSTED_PROXIES` | — | `true` lets production start with `TRUSTED_PROXIES` empty. Only for a deployment with no proxy in front |
 | `ALLOW_ANONYMOUS_RUNS` | `false` | `true` lets callers run pipelines without an account, capped per client IP. Falls back to the retired `ENABLE_LEGACY_API_KEY` when unset |
 

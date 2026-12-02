@@ -6,6 +6,7 @@ import {
   rateLimit,
   sanitizeRequestHeaders,
   sanitizeResponseHeaders,
+  upstreamFetch,
 } from '@/lib/security-server';
 import { API } from '@/lib/config';
 
@@ -25,7 +26,7 @@ export async function GET(request: NextRequest) {
       upstream.searchParams.set(key, value);
     });
 
-    const resp = await fetch(upstream.toString(), {
+    const resp = await upstreamFetch(request, upstream.toString(), {
       // No cookie forwarding. sanitizeRequestHeaders' allowlist deliberately
       // omits `cookie`, and these two routes were the only ones bypassing it.
       // The Neuro backend authenticates on X-Neuro-Key alone (neuro/server.py

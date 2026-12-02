@@ -7,6 +7,7 @@ import {
   rateLimit,
   requireCsrfToken,
   proxyErrorResponse,
+  upstreamFetch,
 } from '@/lib/security-server';
 import { API } from '@/lib/config';
 
@@ -24,7 +25,7 @@ export async function POST(req: NextRequest) {
     const apiBase = validateUpstreamUrl(getApiBaseUrl());
 
     const headers = new Headers(sanitizeRequestHeaders(req.headers));
-    const upstream = await fetch(`${apiBase}${API.WEBSOCKET_TICKET}`, {
+    const upstream = await upstreamFetch(req, `${apiBase}${API.WEBSOCKET_TICKET}`, {
       method: 'POST',
       headers,
     });

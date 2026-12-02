@@ -50,6 +50,27 @@ export function absoluteUrl(path = '/'): string {
 }
 
 /**
+ * Public pages that still render an unfilled `[INPUT REQUIRED]` fact
+ * (prices, effective dates, governing law, retention, hosting region). They
+ * stay reachable but are kept out of search and the sitemap until the owner
+ * supplies the values (audit 8, decision D1). Remove a path once its page has
+ * none; `placeholders.test.ts` checks the list against the source.
+ */
+export const PENDING_FACTS_PATHS: readonly string[] = [
+  '/contact',
+  '/cookies',
+  '/for/',
+  '/pricing',
+  '/privacy',
+  '/security',
+  '/subprocessors',
+  '/terms',
+];
+
+/** Robots metadata for a page listed in PENDING_FACTS_PATHS. */
+export const PENDING_FACTS_ROBOTS = { index: false, follow: true } as const;
+
+/**
  * Routes that must never be indexed: authenticated surfaces, transactional
  * flows, and API endpoints. Kept here so robots.ts and sitemap.ts cannot drift.
  */
