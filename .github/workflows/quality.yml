@@ -29,6 +29,13 @@ jobs:
           cache-dependency-path: ui-next/package-lock.json
       - run: npm ci
 
+      - name: Throwaway CSRF secret for the dev server
+        # Without one every page answers 500 ("CSRF_SECRET must be set"), and
+        # axe and Lighthouse audited that error page, passing only through
+        # continue-on-error (audit 8 WS8-13). A fresh random value per job, never
+        # a stored secret: nothing here signs a token that outlives the job.
+        run: echo "CSRF_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+
       - name: Contrast gate (WCAG AA, every ink x every ground, both themes)
         working-directory: .
         run: node scripts/check-contrast.mjs
@@ -48,10 +55,16 @@ jobs:
 
       - name: Accessibility (axe, WCAG 2.2 AA)
         run: npx playwright install --with-deps chromium && npx playwright test e2e/a11y.spec.ts
-        # Advisory until the baseline /qa-gate report is triaged.
-        continue-on-error: true
+        # Blocking since audit 8 WS8-13: baseline 2026-12-02 was 2 passed, zero
+        # axe violations on /.
 
       - name: Performance budgets (Lighthouse CI)
         working-directory: .
         run: npx --yes @lhci/cli autorun
+        # WAIVER, dated 2026-12-02, review by 2027-03-01: advisory. lighthouserc
+        # starts `next dev`, so the performance numbers measure the dev bundle,
+        # and the production build cannot serve this job (its SSRF guard blocks
+        # the localhost backend; CLAUDE.md). The accessibility floor is enforced
+        # by the axe step above. Make this blocking once it runs a production
+        # build.
         continue-on-error: true

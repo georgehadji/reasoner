@@ -70,16 +70,20 @@ def test_app_machine_is_sound(machine):
 
 
 @pytest.mark.parametrize("machine", APP_MACHINES, ids=lambda m: m.name)
-def test_enforcing_app_machine_raises_on_every_illegal_edge(machine):
-    if not machine.enforce:
-        pytest.skip("observe mode: illegal moves are counted, not raised")
+def test_app_machine_handles_every_edge_as_its_mode_says(machine, counted):
+    # Was enforce-only and skipped all 8 observe-mode machines (audit 8 WS7-12).
+    illegal = []
     for src in machine.states:
         for dst in machine.states:
             if machine.can(src, dst):
                 assert machine.move(src, dst) == dst
-            else:
+            elif machine.enforce:
                 with pytest.raises(InvalidTransitionError):
                     machine.move(src, dst)
+            else:
+                assert machine.move(src, dst) == dst
+                illegal.append(machine.name)
+    assert [name for name, _, _ in counted] == illegal
 
 
 # ── The helper itself ────────────────────────────────────────────────────────

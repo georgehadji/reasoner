@@ -67,28 +67,34 @@ from reasoner.infrastructure.scraper import scrape_urls
 from reasoner.infrastructure.search.discovery import get_search_client
 from reasoner.token_cache import reset_token_cache
 
-# CI job `mcp-extra` sets REQUIRE_MCP=1: there the optional `mcp` extra is installed,
-# so an importorskip("mcp") that fires means the extra is broken, not absent. Fail the
-# run instead of reporting green with every MCP test skipped (audit 8 WS7-1).
-_MCP_SKIPS: list[str] = []
+# A CI job that provides an optional dependency sets its REQUIRE_* flag. There a skip
+# for that dependency means the job is broken, not that the dependency is absent, so
+# fail the run instead of reporting green with every such test skipped.
+#   REQUIRE_MCP: job `mcp-extra` installs the `mcp` extra (audit 8 WS7-1).
+#   REQUIRE_PG: job `alembic-schema-contract` runs a Postgres service (audit 8 WS7-3).
+_REQUIRED = {"REQUIRE_MCP": "mcp", "REQUIRE_PG": "REASONER_TEST_PG_DSN not set"}
+_REQUIRED_SKIPS: list[str] = []
 
 
-def _note_mcp_skip(report) -> None:
-    if os.environ.get("REQUIRE_MCP") == "1" and report.skipped and "mcp" in str(report.longrepr):
-        _MCP_SKIPS.append(report.nodeid)
+def _note_required_skip(report) -> None:
+    if not report.skipped:
+        return
+    for flag, reason in _REQUIRED.items():
+        if os.environ.get(flag) == "1" and reason in str(report.longrepr):
+            _REQUIRED_SKIPS.append(f"{flag}: {report.nodeid}")
 
 
 def pytest_collectreport(report):
-    _note_mcp_skip(report)
+    _note_required_skip(report)
 
 
 def pytest_runtest_logreport(report):
-    _note_mcp_skip(report)
+    _note_required_skip(report)
 
 
 def pytest_sessionfinish(session, exitstatus):
-    if _MCP_SKIPS:
-        print(f"\nREQUIRE_MCP=1 but {len(_MCP_SKIPS)} MCP test(s) were skipped: {_MCP_SKIPS[:5]}")
+    if _REQUIRED_SKIPS:
+        print(f"\n{len(_REQUIRED_SKIPS)} required test(s) were skipped: {_REQUIRED_SKIPS[:5]}")
         session.exitstatus = 1
 
 # The port is a process-global injected by each composition root (api/__init__.py,

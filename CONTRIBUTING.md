@@ -43,7 +43,10 @@ Be respectful, be constructive, assume good intent. Harassment of any kind is no
 git clone https://github.com/<your-username>/Reasoner.git
 cd Reasoner
 git remote add upstream https://github.com/tesse/Reasoner.git
+git config core.hooksPath .githooks
 ```
+
+The last line is a one-time step per clone, and it is required. The tracked hooks in `.githooks/` scan staged changes for secrets before each commit and run `scripts/ci-local.sh` (the same gates as CI) before each push. Git does not activate them on its own, so a clone without this line commits and pushes unchecked. See `.githooks/README.md`.
 
 ### 2. Configure environment
 

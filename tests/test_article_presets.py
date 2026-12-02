@@ -15,7 +15,12 @@ from __future__ import annotations
 import pytest
 
 from reasoner.domain.preset_registry import PRESETS
-from reasoner.domain.pricing import PRICING_DB, get_pricing
+from reasoner.domain.pricing import PRICING_DB
+
+# The resolver, not domain.pricing.get_pricing: presets route by registry alias
+# ("claude-sonnet"), and the domain lookup returns the uniform _default price for
+# every alias, which made article-budget and article-premium cost the same.
+from reasoner.infrastructure.llm.pricing_resolver import get_pricing
 
 # ═════════════════════════════════════════════════════════════════════
 # Preset structure
@@ -106,21 +111,6 @@ class TestArticlePresetCostBaseline:
         "article-premium": {"min": 0.05, "max": 0.60},
     }
 
-    def _get_model_key(self, role_model_id: str) -> str:
-        """Resolve a role model ID to the pricing DB key.
-
-        Handles registry shorthand IDs (e.g. 'claude-sonnet') and
-        direct OpenRouter paths (e.g. 'anthropic/claude-sonnet-5').
-        """
-        # Try direct lookup first
-        if role_model_id in PRICING_DB:
-            return role_model_id
-        # Try with '/completion' suffix that some entries use
-        if f"{role_model_id}/completion" in PRICING_DB:
-            return f"{role_model_id}/completion"
-        # Fall back to default pricing
-        return "_default"
-
     def _estimate_preset_cost(self, preset_name: str) -> float:
         """Estimate total LLM cost for a single run of this preset."""
         preset = PRESETS.get(preset_name, {})
@@ -131,7 +121,7 @@ class TestArticlePresetCostBaseline:
             model_id = routing.get(role, "")
             if not model_id:
                 continue
-            pricing = get_pricing(self._get_model_key(model_id))
+            pricing = get_pricing(model_id)
             role_cost = pricing.calculate_cost(estimates["input"], estimates["output"])
             total += role_cost
 
@@ -147,18 +137,13 @@ class TestArticlePresetCostBaseline:
             )
 
     def test_budget_cheaper_than_premium(self):
-        """Soft check: budget should be cheaper than premium.
-
-        This may fail if the pricing DB doesn't have entries for all role
-        model IDs (falling back to uniform default pricing).
-        """
+        # Was a soft check that skipped on failure (audit 8 WS7-12): both presets
+        # priced at the _default rate, so it skipped on every run.
         budget_cost = self._estimate_preset_cost("article-budget")
         premium_cost = self._estimate_preset_cost("article-premium")
-        if budget_cost >= premium_cost:
-            pytest.skip(
-                f"Budget (${budget_cost:.4f}) >= premium (${premium_cost:.4f}) — "
-                f"likely due to missing pricing DB entries"
-            )
+        assert budget_cost < premium_cost, (
+            f"Budget (${budget_cost:.4f}) >= premium (${premium_cost:.4f})"
+        )
 
     def test_model_pricing_available_for_article_roles(self):
         """Every role model in both article presets must have pricing data."""
@@ -169,8 +154,8 @@ class TestArticlePresetCostBaseline:
                 model_id = routing.get(role)
                 if not model_id:
                     continue
-                pricing = get_pricing(self._get_model_key(model_id))
-                assert pricing is not None, (
+                pricing = get_pricing(model_id)
+                assert pricing is not PRICING_DB["_default"], (
                     f"{preset_name}/{role}: no pricing for model '{model_id}'"
                 )
                 # Pricing must be positive
@@ -203,7 +188,6 @@ class TestArticlePresetRoutingDiversity:
         "gpt-mini-latest": "openai",
         # Google
         "gemini-flash": "google",
-        "claude-sonnet": "anthropic",  # aliased in this config
         # DeepSeek
         "deepseek-v4-flash": "deepseek",
         "deepseek-v4-pro": "deepseek",

@@ -313,22 +313,25 @@ def test_reserved_seconds_is_what_route_may_hold_the_gate_for(jev_mode, mode, po
 async def test_a_slow_jev_does_not_cost_the_llm_fallback_its_budget(jev_mode, monkeypatch):
     """Review on #87: jev used its full timeout, then the LLMs ran out of gate.
 
-    jev times out after 0.2s; the LLM sub-agents then need 0.2s of their own
-    against a 0.3s gate budget. Before reserved_seconds(), /api/gate cut them
-    off at 0.3s and returned the budget fallback instead of their decision.
+    jev times out after 2s; the LLM sub-agents then need 1s of their own
+    against a 2s gate budget. Before reserved_seconds(), /api/gate cut them
+    off at 2s and returned the budget fallback instead of their decision.
+    The work (3s) sits 1s past the old cut-off and 1s inside the new one
+    (budget + reserved = 4s): the margins were 0.1s, which a loaded Windows
+    runner overran (audit 8 WS7-9).
     """
     from unittest.mock import patch
 
     from reasoner.application.services import gate_service
 
-    monkeypatch.setattr(gate_service, "HYPERGATE_TOTAL_BUDGET_SECONDS", 0.3)
-    monkeypatch.setattr(jev_router, "JEV_ACTIVE_TIMEOUT_SECONDS", 0.2)
-    jev_mode("active", FakePort(delay=5.0))
+    monkeypatch.setattr(gate_service, "HYPERGATE_TOTAL_BUDGET_SECONDS", 2.0)
+    monkeypatch.setattr(jev_router, "JEV_ACTIVE_TIMEOUT_SECONDS", 2.0)
+    jev_mode("active", FakePort(delay=10.0))
 
     async def _jev_then_llms(problem):
         attempt = await jev_router.route(problem)
         assert attempt.reason == "timeout"
-        await asyncio.sleep(0.2)
+        await asyncio.sleep(1.0)
         return GateDecision(action="direct", confidence=0.9, reasoning="llm sub-agents")
 
     with patch("reasoner.application.services.gate_service.HyperGateAgent") as mock_cls:
@@ -508,11 +511,13 @@ async def test_shadow_returns_the_gate_decision_untouched(jev_mode, no_cache):
 
 @pytest.mark.asyncio
 async def test_a_slow_shadow_adds_no_latency(jev_mode, no_cache):
-    jev_mode("shadow", FakePort(delay=0.5))
+    # A 5s shadow against a 1s bound: waiting on it cannot pass, and scheduler
+    # noise on a loaded runner cannot fail it (was 0.5s against 0.1s).
+    jev_mode("shadow", FakePort(delay=5.0))
     loop = asyncio.get_running_loop()
     started = loop.time()
     await run_gate_cached(_FakeGate(_gate()), _PROBLEM)
-    assert loop.time() - started < 0.1
+    assert loop.time() - started < 1.0
     for task in list(jev_router._PENDING):
         task.cancel()
     await asyncio.gather(*jev_router._PENDING, return_exceptions=True)

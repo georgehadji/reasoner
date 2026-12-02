@@ -43,3 +43,27 @@ ignore_errors = true
 [[tool.mypy.overrides]]
 module = "reasoner.infrastructure.widgets.*"
 ignore_errors = true
+
+# Moved from pytest.ini, which coverage.py never reads (audit 8 WS7-10).
+[tool.coverage.run]
+source = ["src/reasoner"]
+omit = [
+    # CI-only analysis scripts run by self-healing-ci.yml as `python <file>`;
+    # the application never imports them (healing/README.md), so their 504
+    # statements measured 0% and only diluted the gate.
+    "*/reasoner/healing/*",
+    "*/tests/*",
+    "*/__pycache__/*",
+]
+
+[tool.coverage.report]
+skip_covered = false
+show_missing = true
+sort = "Cover"
+exclude_lines = [
+    "pragma: no cover",
+    "def __repr__",
+    "raise AssertionError",
+    "raise NotImplementedError",
+    "if __name__ == .__main__.:",
+]

@@ -1,0 +1,61 @@
+╭─────────────────────────────────── Abstract Problem Structure ───────────────────────────────────╮
+│ Flow through a bottleneck.                                                                       │
+│                                                                                                  │
+│ Constraints:                                                                                     │
+│   • Fixed capacity                                                                               │
+│                                                                                                  │
+│ Objectives:                                                                                      │
+│   • Throughput                                                                                   │
+│                                                                                                  │
+│ Actors:                                                                                          │
+│   • Producers                                                                                    │
+│                                                                                                  │
+│ Core Dynamics:                                                                                   │
+│   • Queueing                                                                                     │
+│                                                                                                  │
+│ Structural Type: network                                                                         │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+        Source Domains with Isomorphic Solutions
+
+  Domain    Solved Problem   Key Mechanism   Relevance
+ ───────────────────────────────────────────────────────
+  Traffic   Congestion       Metering        high
+
+                   Structural Analogy Mappings
+
+  Source Element   Target Element   Mapping Type     Confidence
+ ───────────────────────────────────────────────────────────────
+  Car              Request          1:1              high
+
+╭───────────────────────────────────────── Transfer Plan ──────────────────────────────────────────╮
+│ Transfer Steps:                                                                                  │
+│   1. Add metering                                                                                │
+│                                                                                                  │
+│ Adaptations Required:                                                                            │
+│   ~ Tune rate                                                                                    │
+│                                                                                                  │
+│ Caveats:                                                                                         │
+│   ! Not physical                                                                                 │
+│                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─────────────────────────── Transferred Solution (confidence: medium) ────────────────────────────╮
+│ Rate-limit ingress.                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭────────────────────────────────────── Analogy Limitations ───────────────────────────────────────╮
+│ Where the analogy breaks down:                                                                   │
+│   x Cars cannot be copied                                                                        │
+│                                                                                                  │
+│ Unmapped Source Elements:                                                                        │
+│   ? Weather                                                                                      │
+│                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+                          Action Blueprint
+
+  #     Action              Horizon        Go Criteria   Fallback
+ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  1     Ship pilot          30d            p95 < 2s      Roll back
+        Plain string step
+
+╭───────────────────────────────────── Pipeline Warnings (1) ──────────────────────────────────────╮
+│ • something degraded                                                                             │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
