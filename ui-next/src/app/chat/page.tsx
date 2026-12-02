@@ -577,7 +577,11 @@ export default function ChatPage() {
     // Audit 8 WS9-3: the run used to be saved only on `done`, so a stopped or
     // failed run vanished on reload. Save while phases arrive (throttled) and
     // once more in `finally`. Same record id each time, so saves overwrite.
-    const persistRun = () => {
+    const persistRun = (final: boolean) => {
+      const errors = [...new Set([...finalErrors, ...runErrors])];
+      // Nothing ran and nothing failed (a 429 that opened the upgrade modal):
+      // there is nothing to keep, and an empty entry would clutter history.
+      if (phases.length === 0 && errors.length === 0) return;
       // Into the thread this run started in, not whichever thread New/Load has
       // opened since (UI-3).
       const convId = ticket.conversationId || assistantId;
@@ -591,7 +595,7 @@ export default function ChatPage() {
         timestamp: new Date().toISOString(),
         problem,
         phases: phases.map((p) => ({ phase: p.phase, name: p.name, data: p.data })),
-        errors: [...new Set([...finalErrors, ...runErrors])],
+        errors,
         preset: runPreset,
         method: runMethod,
         total_tokens: finalTokens,
@@ -600,7 +604,9 @@ export default function ChatPage() {
         response_content: buildMarkdownFromPhases(phases),
         pipeline_id: ticket.clientRunId || undefined,
       };
-      saveConversation(conv, ticket.historyOwner).then(refreshHistory).catch(onSaveFailed);
+      const saved = saveConversation(conv, ticket.historyOwner);
+      // Only the last save reloads the sidebar: a reload re-reads every record.
+      (final ? saved.then(refreshHistory) : saved).catch(onSaveFailed);
     };
 
     // Shared event handler for SSE stream processing
@@ -737,7 +743,7 @@ export default function ChatPage() {
             dispatchMessages({ type: 'UPDATE_MESSAGE', payload: { messageId: assistantId, updates: phaseCompleteUpdates } });
             if (Date.now() - lastSaveAt >= RUN_SAVE_INTERVAL_MS) {
               lastSaveAt = Date.now();
-              persistRun();
+              persistRun(false);
             }
           }
           break;
@@ -1004,7 +1010,7 @@ export default function ChatPage() {
     } finally {
       dispatchMessages({ type: 'UPDATE_MESSAGE', payload: { messageId: assistantId, updates: { isStreaming: false } } });
       // Done, stopped or failed: the run is kept either way.
-      persistRun();
+      persistRun(true);
       // After Stop + a quick resubmit this run is stale: it must not clear the new run's state or WS.
       if (!run.superseded(ticket)) {
         wsDisconnect();

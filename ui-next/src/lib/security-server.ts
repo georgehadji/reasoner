@@ -296,14 +296,6 @@ export async function readJsonBody(req: NextRequest, maxBytes = 1024 * 1024): Pr
 }
 
 /**
- * The response a proxy route returns when the upstream call threw.
- *
- * Error text from `fetch` carries the upstream host, port and resolver output
- * (`connect ECONNREFUSED 10.0.3.7:8003`), so it is logged here and never sent
- * to the browser. Only a ValidationError message is user-facing: the validators
- * write it for the caller.
- */
-/**
  * How long a non-streaming proxy waits for the backend (audit 8 WS9-5). Without
  * a deadline an upstream that accepts the connection and never answers holds the
  * route, and the browser, until the platform kills it.
@@ -326,6 +318,19 @@ export function upstreamFetch(
   return fetch(url, { ...init, signal: AbortSignal.any([req.signal, AbortSignal.timeout(timeoutMs)]) });
 }
 
+/** True when `upstreamFetch` gave up waiting. By name: the DOMException class differs between realms (Node, jsdom). */
+export function isUpstreamTimeout(err: unknown): boolean {
+  return (err as { name?: string } | null)?.name === 'TimeoutError';
+}
+
+/**
+ * The response a proxy route returns when the upstream call threw.
+ *
+ * Error text from `fetch` carries the upstream host, port and resolver output
+ * (`connect ECONNREFUSED 10.0.3.7:8003`), so it is logged here and never sent
+ * to the browser. Only a ValidationError message is user-facing: the validators
+ * write it for the caller.
+ */
 export function proxyErrorResponse(
   err: unknown,
   label: string,
@@ -340,8 +345,7 @@ export function proxyErrorResponse(
   if (err instanceof PayloadTooLargeError) {
     return NextResponse.json({ error: err.message }, { status: 413 });
   }
-  // By name: the DOMException class differs between realms (Node, jsdom).
-  if ((err as { name?: string } | null)?.name === 'TimeoutError') {
+  if (isUpstreamTimeout(err)) {
     console.error(`${label} proxy timeout upstream=${upstreamUrl || 'N/A'}`);
     return NextResponse.json({ error: 'Backend timed out' }, { status: 504 });
   }
