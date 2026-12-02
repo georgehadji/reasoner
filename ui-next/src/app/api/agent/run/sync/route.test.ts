@@ -20,12 +20,16 @@ import { POST } from './route';
 afterEach(() => vi.unstubAllGlobals());
 
 describe('POST /api/agent/run/sync proxy', () => {
-  it('forwards the request signal upstream', async () => {
+  it('aborts upstream when the client leaves', async () => {
     const upstream = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => new Response('{}'));
     vi.stubGlobal('fetch', upstream);
-    const req = new NextRequest('http://localhost/api/agent/run/sync', { method: 'POST' });
+    const ctrl = new AbortController();
+    const req = new NextRequest('http://localhost/api/agent/run/sync', { method: 'POST', signal: ctrl.signal });
     await POST(req);
-    expect(upstream.mock.calls[0][1].signal).toBe(req.signal);
+    const sent = upstream.mock.calls[0][1].signal!;
+    expect(sent.aborted).toBe(false);
+    ctrl.abort();
+    expect(sent.aborted).toBe(true);
   });
 
   it('answers an aborted client with 499 and no error log', async () => {

@@ -156,6 +156,11 @@ every hop between the internet and the app (CDN egress ranges, the load
 balancer, Caddy). The rate-limit buckets in the Next.js proxy are per Node
 instance; the backend limiter is the shared, authoritative one.
 
+**`TRUST_X_REAL_IP`.** The frontend falls back to `X-Real-IP` only when this is
+`true`, and only after `TRUSTED_PROXIES` is set. Any client can send that header,
+so set it only when the proxy in front overwrites it on every request. Next.js
+must be reachable from that proxy alone.
+
 **Never commit `.env`.** It is already in `.gitignore`.
 
 ---

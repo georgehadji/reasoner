@@ -13,13 +13,14 @@ import {
   ROW,
 } from '@/components/site/ArgumentSection';
 import { MODEL_VENDORS, PROVIDERS } from '@/lib/capabilities.generated';
-import { absoluteUrl } from '@/lib/site';
+import { PENDING_FACTS_ROBOTS, absoluteUrl } from '@/lib/site';
 
 export const metadata: Metadata = {
   title: 'Sub-processors',
   description:
     'Every outside service a Reasoner run can send data to, and what each receives. Model makers are generated from the routing registry.',
   alternates: { canonical: absoluteUrl('/subprocessors') },
+  robots: PENDING_FACTS_ROBOTS,
 };
 
 /**
