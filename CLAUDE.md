@@ -54,7 +54,7 @@ Every folder has a **map skill** in `.claude/skills/` listing what the folder co
 | `PipelineState` fields, the <!-- gen:presets -->102<!-- /gen --> presets, pricing, credits, SaaS entities, ACR value objects, watermark domain | `src/reasoner/domain/` | `map-domain` |
 | Adding a model or provider, routing and fallback, event stores and repos, Valkey/Redis, search adapters, code sandbox, widgets, websocket | `src/reasoner/infrastructure/` | `map-infrastructure` |
 | Routing decision (DIRECT / WEB_SEARCH / PIPELINE), method classification, fast-path regexes | `src/reasoner/hypergate/` | `map-hypergate` |
-| Writing or editing any prompt; per-method prompt modules; Verbalized Sampling stages | `src/reasoner/phases/` | `map-phases` |
+| Writing or editing any prompt; per-method prompt modules | `src/reasoner/phases/` | `map-phases` |
 | Intra-phase sub-agents (enhancement, decomposition, critique, search, synthesis) | `src/reasoner/subagents/` | `map-subagents` |
 | Long-term memory, L1/L2/L3 cache, compression, self-healing loop | `src/reasoner/neuro/`, `src/reasoner/healing/` | `map-neuro-healing` |
 | Telling a shim from the real module; CLI and headless entry points; security, quality, utils, documents, VS verticals | `src/reasoner/` root + small packages | `map-reasoner-root` |
@@ -88,12 +88,11 @@ src/reasoner/
 │   ├── run_observability.py # CreditSink/PrometheusObserver bindings for run_metering.metered()
 │   ├── mcp/                # MCP server (driving adapter, optional 'mcp' extra) — see docs/MCP.md
 │   └── routes/             # Modular route handlers (includes routes/agent.py — bearer-key agent endpoints)
-├── application/            # CQRS commands, queries, event bus, flows, mixins
+├── application/            # CQRS commands, queries, event bus, flows
 │   ├── pipeline.py         # ReasonerPipeline orchestrator (real impl — pipeline.py root is a shim)
 │   ├── orchestrator.py     # PipelineOrchestrator + preflight (HyperGate, preset resolution)
 │   ├── flows/              # Phase functions bound to ReasonerPipeline by flow registry
 │   ├── handlers/           # RunPipelineCommandHandler, ResumePipelineCommandHandler, etc.
-│   ├── mixins/             # Method-specific mixins (debate, jury, research, writing, etc.)
 │   └── services/           # PresetService, SearchService, RendererService
 ├── core/                   # Domain core: protocols, constants, settings, events, aggregates
 │   ├── constants.py        # → re-exports constants_limits + constants_models
@@ -131,7 +130,7 @@ ui-next/src/
 ├── lib/                    # api-client, db (IndexedDB), types, utils, security, markdown
 └── stores/                 # app-store.ts (Zustand global state with persistence)
 
-tests/                      # pytest suite (<!-- gen:test_files -->502<!-- /gen --> test_*.py files, recursive)
+tests/                      # pytest suite (<!-- gen:test_files -->485<!-- /gen --> test_*.py files, recursive)
 scripts/
 └── update_mindmap_meta.py  # Patches live counts into ARCHITECTURE_MINDMAP.md (run manually — see §10)
 ```
@@ -221,7 +220,7 @@ HyperGate → Phase 0: Classification (task type, language)
           → Phase 5: Synthesis (VERIFIED/HYPOTHESIS/UNKNOWN + Action Blueprint)
 ```
 
-### Reasoning Methods (<!-- gen:methods -->25<!-- /gen --> distinct, + Verbalized Sampling sub-phases)
+### Reasoning Methods (<!-- gen:methods -->25<!-- /gen --> distinct)
 
 | Method | Description |
 |--------|-------------|

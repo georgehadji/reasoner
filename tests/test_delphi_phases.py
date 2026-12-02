@@ -1,4 +1,4 @@
-"""Tests for the DelphiMixin phase methods."""
+"""Tests for the Delphi phase flows."""
 
 import json
 from unittest.mock import AsyncMock

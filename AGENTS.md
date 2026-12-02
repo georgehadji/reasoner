@@ -36,7 +36,7 @@ It is not a chatbot. It is a **reasoning orchestrator** that treats reasoning as
 | Billing | Stripe (checkout, webhooks, pro/enterprise tiers), PayPal webhooks |
 | File Processing | pypdf, python-docx, python-magic |
 | Web Scraping | lxml |
-| Financial Data | yfinance, yahooquery |
+| Financial Data | yahooquery |
 | Math | AST whitelist evaluator (`widgets/calculator.py`) |
 | Memory/Cache | Custom token cache, Neuro-based long-term memory with embedding search |
 | Security | Custom auth manager, token-bucket rate limiter, circuit breaker, input sanitization, prompt-injection filtering, CSRF HMAC-SHA256 |
@@ -217,7 +217,6 @@ Copy `.env.example` to `.env` and fill in:
 | `DASHSCOPE_API_KEY` | Alibaba Qwen access (optional) |
 | `MOONSHOT_API_KEY` | Moonshot Kimi access (optional) |
 | `ZHIPUAI_API_KEY` | ZhipuAI GLM access (optional) |
-| `FINE_TUNED_API_KEY` | Fine-tuned model access (optional) |
 | `NVIDIA_API_KEY` | NVIDIA API access (optional) |
 
 **Security & Admin**
@@ -296,7 +295,6 @@ Copy `.env.example` to `.env` and fill in:
 **Feature Flags**
 | Variable | Purpose |
 |----------|---------|
-| `REASONER_DEEP_READ_LLM` | Enable deep-read LLM mode (default: 1) |
 
 **NEVER commit `.env` with real values.**
 

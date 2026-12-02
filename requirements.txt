@@ -57,7 +57,6 @@ python-magic>=0.4.27,<0.5.0
 # Do not re-add pymupdf.
 
 # Stock Data
-yfinance>=1.8.0,<1.9.0
 yahooquery>=2.3.0,<3.0.0
 
 # Database (PostgreSQL support)

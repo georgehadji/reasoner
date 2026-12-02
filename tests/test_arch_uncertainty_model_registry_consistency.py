@@ -31,7 +31,7 @@ def test_every_flow_method_has_phase_module() -> None:
     existing_phases = {
         f.stem.replace("_", "-")
         for f in phases_dir.glob("*.py")
-        if not f.name.startswith("_") and not f.name.startswith("vs_")
+        if not f.name.startswith("_")
     }
 
     # Map flow strategy names to phase module names
@@ -204,58 +204,15 @@ def test_phase_token_budget_has_default() -> None:
     assert result == PHASE_TOKEN_BUDGETS["default"]
 
 
-# ── Vertical solution (VS) phases ─────────────────────────────────────
+# ── Verbalized Sampling docs ──────────────────────────────────────────
 
 
-def test_vs_phase_modules_exist() -> None:
-    """All 9 documented VS phases must have corresponding modules."""
-    expected_vs_modules = [
-        "vs_behavioral_audit",
-        "vs_calibration",
-        "vs_claim_extraction",
-        "vs_conflict_surfacing",
-        "vs_coverage_audit",
-        "vs_decomposition",
-        "vs_generation",
-        "vs_probe_generation",
-        "vs_verification_routing",
-    ]
+def test_vs_doc_names_only_modules_that_exist() -> None:
+    """The VS stage library had no caller and was deleted (audit 8 D5), while
+    docs/VS.md still described it as integrated. Keep the doc honest."""
+    import re
 
-    phases_dir = (
-        Path(__file__).parent.parent / "src" / "reasoner" / "phases"
-    )
-
-    for mod_name in expected_vs_modules:
-        mod_path = phases_dir / f"{mod_name}.py"
-        assert mod_path.is_file(), (
-            f"VS phase module {mod_name}.py missing from phases/ directory"
-        )
-
-
-def test_vs_phase_modules_importable() -> None:
-    """All VS phase modules must be importable."""
-    import importlib
-
-    vs_modules = [
-        "vs_behavioral_audit",
-        "vs_calibration",
-        "vs_claim_extraction",
-        "vs_conflict_surfacing",
-        "vs_coverage_audit",
-        "vs_decomposition",
-        "vs_generation",
-        "vs_probe_generation",
-        "vs_verification_routing",
-    ]
-
-    for mod_name in vs_modules:
-        module_path = f"reasoner.phases.{mod_name}"
-        try:
-            mod = importlib.import_module(module_path)
-            assert mod is not None
-        except ImportError as exc:
-            if "No module named" in str(exc):
-                missing = str(exc).split("'")[1] if "'" in str(exc) else str(exc)
-                if any(skip in missing for skip in ["anthropic", "openai", "google_genai", "httpx"]):
-                    continue
-            raise
+    root = Path(__file__).parent.parent
+    doc = (root / "docs" / "VS.md").read_text(encoding="utf-8")
+    for path in re.findall(r"`((?:phases|core)/[\w/]+\.py)`", doc):
+        assert (root / "src" / "reasoner" / path).is_file(), f"docs/VS.md names missing {path}"

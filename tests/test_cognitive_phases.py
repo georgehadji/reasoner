@@ -1,4 +1,4 @@
-"""Tests for the CognitiveMixin phase methods (CoVe, SoT, ToT, PoT, Self-Discover)."""
+"""Tests for the cognitive phase flows (CoVe, SoT, ToT, PoT, Self-Discover)."""
 
 import json
 from unittest.mock import AsyncMock
