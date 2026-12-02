@@ -82,6 +82,12 @@ async def _fresh_database():
         try:
             yield _with_db(name)
         finally:
+            # A shared pool a test left open on this database would otherwise
+            # retry its connection floor against the dropped name for the rest of
+            # the session (the loop is session-scoped).
+            from reasoner.infrastructure.persistence.pg_pool import close_shared_pools
+
+            await close_shared_pools()
             await admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
     finally:
         await admin.close()
