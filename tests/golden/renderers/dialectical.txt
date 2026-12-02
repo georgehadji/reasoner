@@ -1,0 +1,44 @@
+╭───────────────────────────────── Thesis — Affirmative Position ──────────────────────────────────╮
+│ Centralise.                                                                                      │
+│                                                                                                  │
+│ Key Commitments:                                                                                 │
+│ • Single owner                                                                                   │
+│                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭───────────────────────────────────── Antithesis — Negation ──────────────────────────────────────╮
+│ Decentralise.                                                                                    │
+│                                                                                                  │
+│ Contradictions Exposed:                                                                          │
+│ ✗ Speed vs control                                                                               │
+│                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+          Contradiction Analysis
+
+  Type                 Contradiction
+ ────────────────────────────────────────
+  Irreconcilable       Owner vs autonomy
+  Compatible           Shared tooling
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ Aufhebung — Qualitative Transcendence ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Federate with guardrails.                                                                        ┃
+┃                                                                                                  ┃
+┃ Preserved from Thesis:                                                                           ┃
+┃ ✓ Standards                                                                                      ┃
+┃                                                                                                  ┃
+┃ Preserved from Antithesis:                                                                       ┃
+┃ ✓ Autonomy                                                                                       ┃
+┃                                                                                                  ┃
+┃ Genuine Novelty:                                                                                 ┃
+┃ ★ Guardrails scale                                                                               ┃
+┃                                                                                                  ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+                          Action Blueprint
+
+  #     Action              Horizon        Go Criteria   Fallback
+ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  1     Ship pilot          30d            p95 < 2s      Roll back
+        Plain string step
+
+╭───────────────────────────────────── Pipeline Warnings (1) ──────────────────────────────────────╮
+│ • something degraded                                                                             │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯

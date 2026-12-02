@@ -35,8 +35,8 @@ def _render_socratic(state: PipelineState) -> None:
             a_text.append(f"Refining {a.get('question_id')}:\n", style="bold")
             a_text.append(f"  Answer: {a.get('answer')}\n", style="white")
             if a.get("contradiction_found"):
-                a_text.append(f"  [red]Aporia:[/red] {a.get('contradiction_found')}\n", style="red")
-            a_text.append(f"  [green]Insight:[/green] {a.get('insight')}\n\n", style="green")
+                a_text.append(f"  Aporia: {a.get('contradiction_found')}\n", style="red")
+            a_text.append(f"  Insight: {a.get('insight')}\n\n", style="green")
         console.print(Panel(a_text, title="[cyan]Phase 3 — Dialectic Answers[/cyan]", box=box.ROUNDED))
 
     if state.final_solution:

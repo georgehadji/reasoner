@@ -67,7 +67,7 @@ def _completion_payload(state: PipelineState, *, started_at: float) -> dict[str,
     return {
         "solution": {"core_solution": getattr(fs, "core_solution", "") or "" if fs else ""},
         "total_tokens": {"total": tokens},
-        "total_duration_seconds": max(_time.monotonic() - started_at, 0.0),
+        "total_duration_seconds": max(_time.perf_counter() - started_at, 0.0),
         "phases_completed": len(state.phase_results or []),
     }
 
@@ -140,7 +140,7 @@ class RunPipelineCommandHandler:
         below, both of which already know how to consume it.
         """
         import time as _time
-        _started_at = _time.monotonic()
+        _started_at = _time.perf_counter()
 
         # Create aggregate
         aggregate = PipelineAggregate(aggregate_id=command.command_id)

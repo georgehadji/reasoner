@@ -1,0 +1,79 @@
+──────────────────────────────── EVIDENCE SYNTHESIS REPORT  (12.0s) ────────────────────────────────
+                     Research Infrastructure
+
+  Phase / Role             Model                  Type
+ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  Ph0  Classification      model/a                Offline
+  Ph3  Scoring             model/b                Offline
+  custom_role              perplexity/sonar-pro   Web-grounded
+
+╭────────────────────────────────── Research Question Breakdown ───────────────────────────────────╮
+│ RQ RQ1: What is known?                                                                           │
+│   Constraints: peer reviewed, post-2020                                                          │
+│                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+       Evidence Status of Assumptions
+
+  Status         Assumption      Rationale
+ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  HYPOTHESIS     Sources agree   Untested
+
+                              Evidence Quality by Perspective
+
+  Perspective    Logic   Evidence   Resilience   Feasibility   Total   Potential Bias
+ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  constructive    8.0      7.0         6.0           9.0        7.5    optimism, anchoring
+  destructive     5.0      6.0         7.0           4.0        5.5    —
+
+╭───────────────────────────────────── Adversarial Challenge ──────────────────────────────────────╮
+│ [OPTIMAL] Survival: 90%                                                                          │
+│   Failure: none                                                                                  │
+│   Recovery: n/a                                                                                  │
+│                                                                                                  │
+│ [CONSTRAINT_VIOLATION] Survival: 50%                                                             │
+│   Failure: budget cut                                                                            │
+│   Recovery: descope                                                                              │
+│                                                                                                  │
+│ [ADVERSARIAL] Survival: 20%                                                                      │
+│   Failure: attacker                                                                              │
+│   Recovery: isolate                                                                              │
+│                                                                                                  │
+│                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╔══════════════════════════════════ EVIDENCE-GROUNDED SYNTHESIS ═══════════════════════════════════╗
+║ Adopt the staged rollout.                                                                        ║
+╚══════════════════════════════════════════════════════════════════════════════════════════════════╝
+ Claim Verification Status
+
+  Status           Claim
+ ━━━━━━━━━━━━━━━━━━━━━━━━━━
+  VERIFIED         Claim A
+  UNKNOWN          Claim B
+
+╭─────────────────────────── Evidence Gaps (Unverified / Missing Data) ────────────────────────────╮
+│ • Who owns rollback?                                                                             │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭────────────────────────────────────────── Key Findings ──────────────────────────────────────────╮
+│ 1. Insight one                                                                                   │
+│                                                                                                  │
+│ 2. Insight two                                                                                   │
+│                                                                                                  │
+│                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+                        Recommended Actions
+
+  #     Action              Horizon        Go Criteria   Fallback
+ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  1     Ship pilot          30d            p95 < 2s      Roll back
+        Plain string step
+
+╭─────────────────────────────────────── Epistemic Caveats ────────────────────────────────────────╮
+│ Critical evidence gap: Demand is stable                                                          │
+│ Potential researcher bias: Anchoring                                                             │
+│ Remaining uncertainty: Vendor pricing                                                            │
+│ Impact if gap unresolved: Margin collapses                                                       │
+│ Non-obvious finding: Churn leads signups                                                         │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭───────────────────────────────────── Pipeline Warnings (1) ──────────────────────────────────────╮
+│ • something degraded                                                                             │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯

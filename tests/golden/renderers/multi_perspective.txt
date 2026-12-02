@@ -1,0 +1,74 @@
+───────────────────────────── Reasoner v2.0 Pipeline Complete (12.0s) ──────────────────────────────
+                 Model Routing
+
+  Phase / Role           Model Used
+ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  Ph0  Classification    model/a
+  Ph3  Scoring /         model/b
+  Critique
+  custom_role            perplexity/sonar-pro
+
+╭──────────────────────────────────── Phase 0 — Classification ────────────────────────────────────╮
+│ Task Type: strategic                                                                             │
+│ Rationale: Trade-offs dominate                                                                   │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────── Phase 1 — Decomposition ─────────────────────────────────────╮
+│ • SP1: Estimate cost                                                                             │
+│                                                                                                  │
+│ Assumptions:                                                                                     │
+│   [HYPOTHESIS] Traffic doubles                                                                   │
+│   [VERIFIED] Budget fixed                                                                        │
+│                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+                                 Phase 3 — Critique Scores
+
+  Perspective    Logic   Evidence   Resilience   Feasibility   Total   Biases
+ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  constructive    8.0      7.0         6.0           9.0        7.5    optimism, anchoring
+  destructive     5.0      6.0         7.0           4.0        5.5    —
+
+╭───────────────────────────────────── Phase 4 — Stress Tests ─────────────────────────────────────╮
+│ [OPTIMAL] Survival: 90%                                                                          │
+│   Failure: none                                                                                  │
+│   Recovery: n/a                                                                                  │
+│                                                                                                  │
+│ [CONSTRAINT_VIOLATION] Survival: 50%                                                             │
+│   Failure: budget cut                                                                            │
+│   Recovery: descope                                                                              │
+│                                                                                                  │
+│ [ADVERSARIAL] Survival: 20%                                                                      │
+│   Failure: attacker                                                                              │
+│   Recovery: isolate                                                                              │
+│                                                                                                  │
+│                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╔═════════════════════════════════════════ CORE SOLUTION ══════════════════════════════════════════╗
+║ Adopt the staged rollout.                                                                        ║
+╚══════════════════════════════════════════════════════════════════════════════════════════════════╝
+╭─────────────────────────────────────── Critical Insights ────────────────────────────────────────╮
+│ 1. Insight one                                                                                   │
+│                                                                                                  │
+│ 2. Insight two                                                                                   │
+│                                                                                                  │
+│                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+                          Action Blueprint
+
+  #     Action              Horizon        Go Criteria   Fallback
+ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  1     Ship pilot          30d            p95 < 2s      Roll back
+        Plain string step
+
+╭────────────────────────────────── Open Questions (Unresolved) ───────────────────────────────────╮
+│ • Who owns rollback?                                                                             │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭────────────────────────────────────── Meta-Cognitive Audit ──────────────────────────────────────╮
+│ Most dangerous assumption: Demand is stable                                                      │
+│ Dominant bias: Anchoring                                                                         │
+│ Remaining uncertainty: Vendor pricing                                                            │
+│ If main assumption fails: Margin collapses                                                       │
+│ Non-obvious insight: Churn leads signups                                                         │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭───────────────────────────────────── Pipeline Warnings (1) ──────────────────────────────────────╮
+│ • something degraded                                                                             │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯

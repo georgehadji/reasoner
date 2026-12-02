@@ -1,0 +1,117 @@
+"""EventBusReplayService: list, replay, the .replayed sidecar (audit 8 WS7-10).
+
+The admin replay route re-publishes events that exhausted their retries. A bug
+that re-publishes already replayed lines, or marks a failed publish as done,
+was invisible: the only test covered listing.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+
+import pytest
+
+from reasoner.application.event_bus import bus as bus_module
+from reasoner.application.services.deadletter_replay_service import EventBusReplayService
+from reasoner.core.events.domain_events import ALL_EVENT_TYPES
+
+KNOWN = next(iter(ALL_EVENT_TYPES))
+
+
+class _Bus:
+    def __init__(self, fail_on: set[str] = frozenset()):
+        self.published: list[str] = []
+        self.fail_on = fail_on
+
+    async def publish(self, event):
+        if event.event_id in self.fail_on:
+            raise RuntimeError("handler down")
+        self.published.append(event.event_id)
+
+
+@pytest.fixture
+def bus(monkeypatch):
+    fake = _Bus()
+    monkeypatch.setattr(bus_module, "get_event_bus", lambda: fake)
+    return fake
+
+
+def _write(directory, entries, name="dead_letter_events-1.jsonl"):
+    lines = [e if isinstance(e, str) else json.dumps(e) for e in entries]
+    (directory / name).write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def _entry(event_id, event_type=KNOWN):
+    return {"event_id": event_id, "event_type": event_type, "aggregate_id": "agg"}
+
+
+async def test_list_filters_paginates_and_skips_malformed_lines(tmp_path):
+    _write(tmp_path, [_entry("a"), "{not json", _entry("b", "other"), _entry("c"), ""])
+    service = EventBusReplayService(dead_letter_dir=tmp_path)
+
+    page = await service.list_events(limit=1, offset=1, event_type_filter=KNOWN)
+
+    assert page["total"] == 2
+    assert [e["event_id"] for e in page["events"]] == ["c"]
+
+
+async def test_replay_publishes_once_and_records_the_sidecar(tmp_path, bus):
+    _write(tmp_path, [_entry("a"), _entry("b")])
+    service = EventBusReplayService(dead_letter_dir=tmp_path)
+
+    first = await service.replay_events()
+    second = await service.replay_events()
+
+    assert first == {"replayed": 2, "failed": 0, "errors": []}
+    assert second == {"replayed": 0, "failed": 0, "errors": []}
+    assert bus.published == ["a", "b"]
+    sidecar = (tmp_path / "dead_letter_events.replayed").read_text(encoding="utf-8")
+    assert sidecar.split() == ["a", "b"]
+    listed = await service.list_events()
+    assert all(e["replayed"] for e in listed["events"])
+    assert listed["replayed_count"] == 2
+
+
+async def test_failed_publish_is_not_marked_and_is_retried(tmp_path, bus):
+    bus.fail_on = {"a"}
+    _write(tmp_path, [_entry("a"), _entry("b")])
+    service = EventBusReplayService(dead_letter_dir=tmp_path)
+
+    result = await service.replay_events()
+    assert (result["replayed"], result["failed"]) == (1, 1)
+    assert result["errors"] == ["a: handler down"]
+
+    bus.fail_on = set()
+    retry = await service.replay_events()
+    assert retry["replayed"] == 1
+    assert bus.published == ["b", "a"]
+
+
+async def test_unknown_event_type_fails_without_publishing(tmp_path, bus):
+    _write(tmp_path, [_entry("a", "no_such_event")])
+
+    result = await EventBusReplayService(dead_letter_dir=tmp_path).replay_events()
+
+    assert result == {"replayed": 0, "failed": 1, "errors": ["Unknown event type: no_such_event"]}
+    assert bus.published == []
+    assert not (tmp_path / "dead_letter_events.replayed").exists()
+
+
+async def test_replay_honours_ids_and_max_count(tmp_path, bus):
+    _write(tmp_path, [_entry(i) for i in "abcd"])
+    service = EventBusReplayService(dead_letter_dir=tmp_path)
+
+    assert (await service.replay_events(event_ids=["c"]))["replayed"] == 1
+    assert (await service.replay_events(max_count=2))["replayed"] == 2
+    assert bus.published == ["c", "a", "b"]
+
+
+async def test_concurrent_marks_keep_every_sidecar_line_whole(tmp_path):
+    service = EventBusReplayService(dead_letter_dir=tmp_path)
+    ids = [f"event-{n:03d}" for n in range(200)]
+
+    await asyncio.gather(*(service._mark_replayed(i) for i in ids))
+
+    lines = (tmp_path / "dead_letter_events.replayed").read_text(encoding="utf-8").splitlines()
+    assert sorted(lines) == ids

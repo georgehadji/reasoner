@@ -60,7 +60,8 @@ def _render_analogical(state: PipelineState) -> None:
                 d.get("domain", ""),
                 (d.get("solved_problem", "") or "")[:80],
                 (d.get("key_mechanism", "") or "")[:80],
-                d.get("relevance_score", ""),
+                # str(): models return a number here, and rich refuses a float cell.
+                str(d.get("relevance_score", "")),
             )
         console.print(tbl)
 

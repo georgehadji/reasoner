@@ -219,7 +219,7 @@ class TestCompletionEventContract:
         """BOUNDARY: a state that never called an LLM totals zero, not a crash."""
         from reasoner.application.handlers.handlers import _completion_payload
 
-        payload = _completion_payload(PipelineState(problem="x"), started_at=time.monotonic())
+        payload = _completion_payload(PipelineState(problem="x"), started_at=time.perf_counter())
         assert payload["total_tokens"] == {"total": 0}
         assert payload["solution"] == {"core_solution": ""}
 
@@ -229,7 +229,7 @@ class TestCompletionEventContract:
 
         state = PipelineState(problem="x")
         state.phase_tokens["Phase 2: Perspectives"] = {"input": 7, "output": 3}
-        payload = _completion_payload(state, started_at=time.monotonic())
+        payload = _completion_payload(state, started_at=time.perf_counter())
         assert payload["solution"]["core_solution"] == ""
         assert payload["total_tokens"] == {"total": 10}
 
@@ -240,7 +240,7 @@ class TestCompletionEventContract:
         state = PipelineState(problem="x")
         state.phase_tokens["a"] = {"input": 5}          # runner's skip-shape, no output
         state.phase_tokens["b"] = {"output": 4}
-        payload = _completion_payload(state, started_at=time.monotonic())
+        payload = _completion_payload(state, started_at=time.perf_counter())
         assert payload["total_tokens"] == {"total": 9}
 
 

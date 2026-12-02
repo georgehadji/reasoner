@@ -43,6 +43,98 @@ class TestRequireCSRF:
         assert exc_info.value.status_code == 403
 
 
+VALID_KEY = "rsn_live_known-secret"
+UNKNOWN_KEY = "rsn_live_unknown-secret"
+
+
+class _FakeKeyService:
+    def __init__(self):
+        self.seen: list[str] = []
+
+    async def authenticate(self, token):
+        self.seen.append(token)
+        return object() if token == VALID_KEY else None
+
+
+class TestCsrfApiKeyExemption:
+    """Audit 8 WS7-6: the API-key exemption is a deliberate CSRF bypass, so it
+    must hold only for a key that authenticates. conftest turns enforcement
+    off, so no route test reaches these branches."""
+
+    @pytest.fixture
+    def keys(self, monkeypatch):
+        from reasoner.api import dependencies
+        from reasoner.core.settings import settings
+
+        monkeypatch.setattr(settings, "CSRF_ENFORCE_BACKEND", True)
+        service = _FakeKeyService()
+        monkeypatch.setattr(dependencies, "_api_key_service", service)
+        return service
+
+    @staticmethod
+    def _request(headers, auth_method=None):
+        from types import SimpleNamespace
+
+        return SimpleNamespace(headers=headers, state=SimpleNamespace(auth_method=auth_method))
+
+    @pytest.mark.asyncio
+    async def test_valid_api_key_is_exempt(self, keys):
+        request = self._request({"Authorization": f"Bearer {VALID_KEY}"})
+        assert await require_csrf(request) is True
+        assert keys.seen == [VALID_KEY]
+
+    @pytest.mark.asyncio
+    async def test_key_shaped_but_unknown_value_still_needs_a_token(self, keys):
+        request = self._request({"Authorization": f"Bearer {UNKNOWN_KEY}"})
+        with pytest.raises(HTTPException) as exc_info:
+            await require_csrf(request)
+        assert exc_info.value.status_code == 403
+        assert keys.seen == [UNKNOWN_KEY]
+
+    @pytest.mark.asyncio
+    async def test_key_resolved_earlier_in_the_chain_is_exempt_without_a_lookup(self, keys):
+        request = self._request({"Authorization": f"Bearer {VALID_KEY}"}, auth_method="api_key")
+        assert await require_csrf(request) is True
+        assert keys.seen == []
+
+    @pytest.mark.asyncio
+    async def test_bad_signature_is_refused(self, keys):
+        from reasoner.api.csrf import generate_signed_csrf_token
+
+        token = generate_signed_csrf_token()
+        tampered = token[:-1] + ("0" if token[-1] != "0" else "1")
+        request = self._request({"X-CSRF-Token": tampered})
+        with pytest.raises(HTTPException) as exc_info:
+            await require_csrf(request)
+        assert exc_info.value.status_code == 403
+        assert exc_info.value.detail == "Invalid CSRF token."
+
+        assert await require_csrf(self._request({"X-CSRF-Token": token})) is True
+
+    @pytest.mark.asyncio
+    async def test_misconfigured_verification_is_a_500(self, keys, monkeypatch):
+        from reasoner.api import auth_deps
+
+        def broken(_token):
+            raise RuntimeError("CSRF_SECRET must be set")
+
+        monkeypatch.setattr(auth_deps, "verify_csrf_token", broken)
+        with pytest.raises(HTTPException) as exc_info:
+            await require_csrf(self._request({"X-CSRF-Token": "anything"}))
+        assert exc_info.value.status_code == 500
+
+    def test_enforcement_without_a_secret_refuses_to_start(self, monkeypatch):
+        # The real misconfiguration surfaces here, at import of api/csrf.py:
+        # a missing secret must not fall back to a random one while enforcing.
+        from reasoner.api import csrf
+        from reasoner.core.settings import settings
+
+        monkeypatch.setattr(settings, "CSRF_ENFORCE_BACKEND", True)
+        monkeypatch.setattr(settings, "CSRF_SECRET", "")
+        with pytest.raises(RuntimeError, match="CSRF_SECRET must be set"):
+            csrf._get_csrf_secret()
+
+
 class TestCheckRateLimit:
     """Test rate limiting dependency.
 

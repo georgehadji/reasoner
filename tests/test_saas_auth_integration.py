@@ -121,16 +121,37 @@ def test_auth_me_optional_with_valid_token(client, auth_token):
     assert data["email"] == "test@example.com"
 
 
-def test_run_pipeline_with_auth_token(client, auth_token):
+@pytest.fixture
+def stub_run(monkeypatch):
+    """Stand in for the pipeline behind /api/run. These tests check who gets in.
+    Running the real pipeline took 124s, and with a dummy key every phase
+    errored inside a 200 SSE stream, so the status assert proved nothing
+    (audit 8 WS7-4)."""
+    import reasoner.api as api_module
+
+    seen = []
+
+    async def fake_stream(req, request, user, *args, **kwargs):
+        seen.append(user)
+        yield 'event: phase\ndata: {"phase": 0}\n\n'
+
+    monkeypatch.setattr(api_module, "_run_stream_with_metrics", fake_stream)
+    return seen
+
+
+def test_run_pipeline_with_auth_token(client, auth_token, stub_run):
     response = client.post(
         "/api/run",
         json={"problem": "What is 2+2?", "preset": "multi-perspective-budget"},
         headers={"Authorization": f"Bearer {auth_token}"},
     )
     assert response.status_code == 200
+    assert response.text.startswith("event: phase")
+    [user] = stub_run
+    assert user.email == "test@example.com"
 
 
-def test_run_pipeline_without_auth_still_works_in_legacy_mode(client, monkeypatch):
+def test_run_pipeline_without_auth_still_works_in_legacy_mode(client, monkeypatch, stub_run):
     # When ALLOW_ANONYMOUS_RUNS=true, anonymous requests are allowed.
     #
     # The module-level os.environ.setdefault("ALLOW_ANONYMOUS_RUNS", "true")
@@ -148,6 +169,7 @@ def test_run_pipeline_without_auth_still_works_in_legacy_mode(client, monkeypatc
         json={"problem": "What is 2+2?", "preset": "multi-perspective-budget"},
     )
     assert response.status_code == 200
+    assert stub_run == [None]
 
 
 def test_run_pipeline_without_auth_rejected_when_legacy_disabled(client, monkeypatch):

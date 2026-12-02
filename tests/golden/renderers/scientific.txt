@@ -1,0 +1,70 @@
+─────────────────────────────────── SCIENTIFIC INQUIRY  (12.0s) ────────────────────────────────────
+                 Model Routing
+
+  Phase / Role           Model Used
+ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  Ph0  Classification    model/a
+  Ph3  Scoring /         model/b
+  Critique
+  custom_role            perplexity/sonar-pro
+
+╭────────────────────────────────────── Phase 2 — Hypotheses ──────────────────────────────────────╮
+│ H1: Latency drives churn                                                                         │
+│   Logic: Slow means leave                                                                        │
+│   Falsifiability: A/B test                                                                       │
+│                                                                                                  │
+│                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭───────────────────────────────── Phase 3 — Falsification Tests ──────────────────────────────────╮
+│ Test H1: SUPPORTED                                                                               │
+│   Experiment: A/B                                                                                │
+│   Reasoning: p<0.05                                                                              │
+│                                                                                                  │
+│ Test H2: REFUTED                                                                                 │
+│   Experiment: Cohort                                                                             │
+│   Reasoning: No effect                                                                           │
+│                                                                                                  │
+│                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭───────────────────────────────────── Phase 4 — Stress Tests ─────────────────────────────────────╮
+│ [OPTIMAL] Survival: 90%                                                                          │
+│   Failure: none                                                                                  │
+│   Recovery: n/a                                                                                  │
+│                                                                                                  │
+│ [CONSTRAINT_VIOLATION] Survival: 50%                                                             │
+│   Failure: budget cut                                                                            │
+│   Recovery: descope                                                                              │
+│                                                                                                  │
+│ [ADVERSARIAL] Survival: 20%                                                                      │
+│   Failure: attacker                                                                              │
+│   Recovery: isolate                                                                              │
+│                                                                                                  │
+│                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╔══════════════════════════════════════ SCIENTIFIC SYNTHESIS ══════════════════════════════════════╗
+║ Adopt the staged rollout.                                                                        ║
+╚══════════════════════════════════════════════════════════════════════════════════════════════════╝
+╭────────────────────────────────────────── Key Findings ──────────────────────────────────────────╮
+│ 1. Insight one                                                                                   │
+│                                                                                                  │
+│ 2. Insight two                                                                                   │
+│                                                                                                  │
+│                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+                          Action Blueprint
+
+  #     Action              Horizon        Go Criteria   Fallback
+ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  1     Ship pilot          30d            p95 < 2s      Roll back
+        Plain string step
+
+╭────────────────────────────────────── Meta-Cognitive Audit ──────────────────────────────────────╮
+│ Most dangerous assumption: Demand is stable                                                      │
+│ Dominant bias: Anchoring                                                                         │
+│ Remaining uncertainty: Vendor pricing                                                            │
+│ If main assumption fails: Margin collapses                                                       │
+│ Non-obvious insight: Churn leads signups                                                         │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭───────────────────────────────────── Pipeline Warnings (1) ──────────────────────────────────────╮
+│ • something degraded                                                                             │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
