@@ -155,3 +155,47 @@ async def test_gate_timeout_still_falls_back_to_pipeline(_no_providers, _dev_env
         decision = await orch.preflight(_command("hello"))
 
     assert decision.action == "pipeline"
+
+
+# The two cases below replace tests/test_api_gate.py, skipped since its patch
+# targets (reasoner.llm, reasoner.pipeline) stopped existing (audit 8 WS7-12).
+
+
+@pytest.mark.asyncio
+async def test_gate_error_falls_back_to_pipeline(_no_providers, _dev_env):
+    orch = _orchestrator()
+
+    class _BrokenGate:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def decide(self, problem: str):
+            raise RuntimeError("unexpected")
+
+    async def _fast_recall(*args, **kwargs):
+        return []
+
+    with patch.object(
+        type(orch), "_recall_neuro_context", new=_fast_recall
+    ), patch("reasoner.application.orchestrator.HyperGateAgent", _BrokenGate):
+        decision = await orch.preflight(_command("hello"))
+
+    assert decision.action == "pipeline"
+
+
+@pytest.mark.asyncio
+async def test_force_pipeline_never_builds_the_gate(_no_providers, _dev_env):
+    orch = _orchestrator()
+    command = _command("hello")
+    command.force_pipeline = True
+
+    async def _fast_recall(*args, **kwargs):
+        return []
+
+    with patch.object(
+        type(orch), "_recall_neuro_context", new=_fast_recall
+    ), patch("reasoner.application.orchestrator.HyperGateAgent") as gate_cls:
+        decision = await orch.preflight(command)
+
+    gate_cls.assert_not_called()
+    assert decision.action == "pipeline"

@@ -1,0 +1,39 @@
+       Hypotheses & Prior Probabilities
+
+  ID      Statement      P(H)       Reasoning
+ ─────────────────────────────────────────────
+  H1      Demand holds   0.6        Past data
+  H2      Demand falls   0.4        Macro
+
+    Posterior Probabilities P(H|E)
+
+  ID      P(H|E)     Explanation
+ ─────────────────────────────────────
+  H1 ★    0.8        Evidence favours
+  H2      0.2        Weak
+
+╭──────────────────────────────────────── Bayesian Verdict ────────────────────────────────────────╮
+│ Most probable hypothesis: H1                                                                     │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+             Sensitivity Analysis
+
+                Posterior
+  Assumption    Shift            Importance
+ ─────────────────────────────────────────────
+  Prior of H1   large            high
+  Likelihood    medium           mid
+  Noise         small            low
+
+╭────────────────────────────────────── Sensitivity Finding ───────────────────────────────────────╮
+│ Most critical assumption: Prior of H1                                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+                          Action Blueprint
+
+  #     Action              Horizon        Go Criteria   Fallback
+ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  1     Ship pilot          30d            p95 < 2s      Roll back
+        Plain string step
+
+╭───────────────────────────────────── Pipeline Warnings (1) ──────────────────────────────────────╮
+│ • something degraded                                                                             │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯

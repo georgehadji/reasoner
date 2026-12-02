@@ -23,7 +23,7 @@ python -m pytest tests/ -v -m "not slow and not integration"
 pytest tests/ --cov=src/reasoner --cov-report=html
 ```
 
-`pytest.ini` already sets `-n auto --dist loadscope`, `asyncio_mode = auto`, `pythonpath = src`, and `--durations=10`, so plain `pytest` runs parallel by default.
+`pytest.ini` sets `asyncio_mode = auto`, `pythonpath = src` and `--durations=10`, but no `-n`: pass `-n 4 --dist loadscope` yourself (CLAUDE.md §4 says why).
 
 ## Markers
 
@@ -39,7 +39,7 @@ pytest tests/ --cov=src/reasoner --cov-report=html
 
 | File | What it provides |
 |------|------------------|
-| `tests/conftest.py` | `auto_clean_state` — autouse cleanup between tests. |
+| `tests/conftest.py` | `auto_clean_state` — autouse cleanup between tests. `_REQUIRED` turns a skip into a session failure when its flag is set: `REQUIRE_MCP=1` (the `mcp-extra` job) or `REQUIRE_PG=1` (the `alembic-schema-contract` job, which runs every `tests/integration/*.py` that reads `REASONER_TEST_PG_DSN`). |
 | `tests/integration/conftest.py` | `base_url`, `test_timeout`, `csrf_token`, `api_client` — live-server integration harness. |
 | `tests/utils/mocks.py` | `MockEventStore`, `MockNLI`, `MockLLM`, `create_mock_redis`. (`MockLLMProvider` was deleted with `ports.BaseLLMProvider` in P2 — it had no callers; subclass `llm.base.BaseLLMProvider` for a provider double.) |
 | `tests/utils/async_helpers.py` | `async_run`, `await_all`, `create_future`. |
@@ -59,7 +59,7 @@ pytest tests/ --cov=src/reasoner --cov-report=html
 |--------|------:|--------|
 | `test_vs_*` | 18 | Verbalized Sampling: calibration, claim extraction, conflict surfacing, coverage audit, decomposition, generation invariants and strategies, probe generation, verification routing, observability, per-vertical pipelines (radiology/legal/aerospace), global invariants, all-flags-disabled. |
 | `test_saas_*` | 16 | Quota (service, repo, cached, integration), subscriptions, Stripe adapter + webhooks, auth integration, rate limiting per user, run state, stop ownership, preset tier enforcement, IP anonymization, history. |
-| `test_api_*` | 11 | Auth deps, middleware, schemas validation, exception handling, gate SSE, presets/models, widget execute, caches, phase errors, API keys. |
+| `test_api_*` | 10 | Auth deps (including the CSRF exemption for API keys), middleware, schemas validation, exception handling, presets/models, widget execute, caches, phase errors, API keys. |
 | `test_arch_*` | 9 | Architectural risks: dead letter, fallback masking, streaming closure, pipeline-state resilience, system-prompt drift, worker mode, mixin migration, registry consistency, integration methods. |
 | `test_article_*` | 8 | Article pipeline: adapters, parsing, router, presets, follow-up scoping, golden set, regressions. |
 | `test_pipeline_*` | 8 | Flow and DAG, field descriptor, state split, resume, ownership repo, service contract, fixes. |
@@ -99,6 +99,9 @@ pytest tests/ --cov=src/reasoner --cov-report=html
 | `test_deploy_runtime` | 1 | Audit 8 Phase 7a: the backend memory budget (workers × `MEMORY_LIMIT_MB` + 160 MiB fits the container, base and Oracle override, matching `.env.example`, the entrypoint and the memory alerts); `stop_grace_period` ≥ the 660 s graceful timeout; Valkey AOF/noeviction flags; Postgres `max_connections` vs workers × pool; Prometheus and Alertmanager on loopback; every compose service named in `DEPLOY.md`; every Gauge has a `multiprocess_mode` and one scrape sums two processes; `/api/ready` 503/200; one production settings error naming every problem; Alembic's production guard; `LOG_LEVEL` reaching the root logger. |
 | `test_supply_chain` | 1 | Audit 8 Phase 7b: every `FROM`, compose `image:` and workflow service image carries a digest; the backend image and the CI test lane install `requirements.lock.txt` with `--require-hashes`; the sandbox worker installs its own hash lock at the API lock's versions, pip-audited and freshness-checked; the image-smoke triggers cover `src/` and the frontend image inputs; the unused `requirements.lock` stays gone; both build contexts exclude local databases and `.env` files; both npm projects are audited and in Dependabot. |
 | `test_audit3_followup_gaps` | 3 | Audit 3 follow-ups: `delete_aggregate` removes the `pipeline_owners` row (SQLite and Postgres stores); the history query handler without an event store returns nothing instead of globbing a stray directory. |
+| `test_admin_routes_guard` | 1 | Audit 8 Phase 8: every route on the admin router refuses no key, a wrong key, and the right key with a non-admin user in production; an unset key never matches. |
+| `test_deadletter_replay_service`, `test_notification_subscriber`, `test_scorecard_service` | 3 | Audit 8 Phase 8: dead-letter list, replay-once and concurrent marking; notification subscriber dispatch; scorecard aggregation. |
+| `test_renderers_golden` | 1 | Audit 8 Phase 8: each CLI renderer's output against `tests/golden/renderers/<method>.txt` (regenerate with `UPDATE_GOLDEN=1`, then read the diff), plus empty and malformed state. |
 | Singletons | ~60 | One file each: `test_hypergate`, `test_headless`, `test_mcp_tools`, `test_sdk_contract`, `test_cqrs_parity`, `test_idempotency`, `test_run_metering`, `test_audit2_money_leaks` (settlement under cancellation and disconnect, billed resume and run-with-context), `test_credits`, `test_presets`, `test_preset_validation`, `test_models`, `test_parsing*`, `test_aggregates`, `test_domain_events`, `test_load`, `test_acceptance`, `test_codebase_audit`, `test_site_capabilities_sync`, `test_pg_pool` (shared per-worker Postgres pool, advisory locks), `test_billing_refunds_duplicates` (duplicate-subscription refund, non-USD claw-back skip, PayPal refunds), `test_credit_orphan_sweep_query` (sweep query text and lookback bound), `test_audit_ponytail_auth` (credit grant needs the admin key, MCP scope check on keys), and similar. |
 
 
@@ -108,4 +111,4 @@ pytest tests/ --cov=src/reasoner --cov-report=html
 - Tests run parallel with `--dist loadscope`; anything touching a shared SQLite file or module-level singleton needs the `auto_clean_state` fixture or its own temp path.
 - Real-API tests (`test_e2e_real_*`) cost money and need keys — they are marked and normally deselected.
 - `unit/` holds the newer ACR and watermark work; older subsystem tests live flat in `tests/`. Check both before concluding something is untested.
-- Coverage config lives in `pytest.ini` (`[coverage:run]`), which omits `healing/generated_tests/`. Self-healing CI gates at 60% fail / 80% warn.
+- Coverage config lives in `pyproject.toml` `[tool.coverage.*]`. It used to sit in `pytest.ini`, which coverage.py never reads. `coverage.yml` gates at 60% fail / 80% warn plus per-package floors.
