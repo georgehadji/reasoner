@@ -226,3 +226,14 @@ def test_one_method_count_everywhere() -> None:
             if literal.search(line):
                 offenders.append(f"{path}:{n}: {line.strip()}")
     assert not offenders, "hard-coded counts:\n" + "\n".join(offenders)
+
+
+def test_agent_sync_proxy_outwaits_the_pipeline_cap() -> None:
+    """The Next proxy for /api/agent/run/sync must wait longer than the backend lets a run go,
+    or long runs end in a proxy 504 after spending (PR #292)."""
+    from reasoner.core.constants_limits import PIPELINE_ABSOLUTE_TIMEOUT_SECONDS
+
+    route = (ROOT / "ui-next/src/app/api/agent/run/sync/route.ts").read_text(encoding="utf-8")
+    match = re.search(r"AGENT_SYNC_TIMEOUT_MS = ([\d_]+);", route)
+    assert match, "AGENT_SYNC_TIMEOUT_MS not found in the sync route"
+    assert int(match.group(1).replace("_", "")) > PIPELINE_ABSOLUTE_TIMEOUT_SECONDS * 1000
