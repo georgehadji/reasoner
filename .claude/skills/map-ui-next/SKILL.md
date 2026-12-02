@@ -16,7 +16,7 @@ folders:
 | `layout.tsx` | Root layout; `metadataBase`, fonts, providers. |
 | `page.tsx` | Home — re-exports `components/landing/LandingPage`. |
 | `providers.tsx` | Client providers (theme, auth, SWR). |
-| `fonts.ts` | Self-hosted variable fonts (DM Sans, Newsreader, Inconsolata) + `fontVariables`. |
+| `fonts.ts` | Self-hosted fonts (League Spartan 700 display, Figtree 400/600 text, Inconsolata mono) + `fontVariables`. |
 | `error.tsx`, `global-error.tsx`, `not-found.tsx` | Error boundaries and the real-404 handler. |
 | `chat/page.tsx` (54KB) | **The product.** Chat surface: run lifecycle, phase accumulation, follow-ups, attachments. Largest file in the app. |
 | `chat/page.patterns.test.ts` | Regression guard on phase-push patterns in that page. |
@@ -113,6 +113,8 @@ Each route forwards to the backend with CSRF and auth handling. Every entry in `
 | `capabilities.generated.ts` | **Auto-generated** by `scripts/update_mindmap_meta.py` on each commit — never hand-edit. |
 | `error-reporting.ts`, `utils.ts` | Sentry plus backend error reporting; `cn`, `esc`, clipboard. |
 | `claims.test.ts` | Guards public pages against unbacked trust/compliance claims. |
+| `placeholders.test.ts` | Ratchets the `[INPUT REQUIRED: ...]` count (never rises), keeps them off the home page, and checks every page that shows one is in `PENDING_FACTS_PATHS` with `noindex`. |
+| `upstream-fetch.test.ts` | `upstreamFetch` gives up on a backend that never answers and `proxyErrorResponse` maps that to 504. |
 
 ## stores/, proxy, test
 
@@ -121,7 +123,7 @@ Each route forwards to the backend with CSRF and auth handling. Every entry in `
 | `stores/app-store.ts` | Zustand global state with persistence and migration (`useAppStore`, `ComposerAttachment`, `Tier`). |
 | `proxy.ts` | Middleware-level proxy (`proxy`, `config` matcher); CSRF gating for POST routes. |
 | `test/setup.ts`, `test/utils.tsx` | Vitest setup, `renderWithProviders`, mock factories. |
-| `app/api/**/route.test.ts` | Vitest cases for proxy routes: `agent/run`, `agent/run/sync`, `pipelines/[pipelineId]/resume-stream`, `run`, `run-followup`. |
+| `app/api/**/route.test.ts` | Vitest cases for proxy routes: `agent/run`, `agent/run/sync`, `pipelines/[pipelineId]/resume-stream`, `run`, `run-followup`; `billing/webhook` (timeout reads 504, failure 502); `generate-image` (a client that left gets 499 and no error log). |
 
 ## Key entry points & gotchas
 

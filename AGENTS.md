@@ -11,7 +11,7 @@
 
 - **Version:** 2.1.0 (single source of truth: `__version__` in `src/reasoner/__init__.py`)
 - **Python:** 3.12+
-- **License:** MIT
+- **License:** Business Source License 1.1 (`LICENSE`)
 
 ### What This Project Is NOT
 
@@ -24,11 +24,11 @@ It is not a chatbot. It is a **reasoning orchestrator** that treats reasoning as
 ### Backend
 | Layer | Technology |
 |-------|------------|
-| Runtime | Python 3.12+ |
-| Web Framework | FastAPI 0.109+ with uvicorn |
+| Runtime | Python 3.12+ (versions of every package: `requirements.txt`) |
+| Web Framework | FastAPI with uvicorn |
 | Data Validation | Pydantic v2 |
 | HTTP Client | httpx |
-| LLM Routing | OpenRouter (primary); direct adapters for Anthropic, OpenAI, Google, Perplexity, DeepSeek, Mistral, xAI, Qwen, Kimi, GLM, MiniMax, Ollama |
+| LLM Routing | OpenRouter (primary); direct adapters for Anthropic, OpenAI, Google, Mistral, DeepSeek, xAI, Perplexity and Qwen. Kimi, GLM and MiniMax route through OpenRouter; Ollama runs locally |
 | Search | Perplexity Sonar, Brave Search API, Tavily |
 | Database | PostgreSQL (asyncpg), SQLite (aiosqlite), SQLAlchemy 2 async ORM, Alembic migrations |
 | Cache / Sessions | Redis (quota caching, rate limiting, session store) |
@@ -46,8 +46,8 @@ It is not a chatbot. It is a **reasoning orchestrator** that treats reasoning as
 ### Frontend (`ui-next/`)
 | Layer | Technology |
 |-------|------------|
-| Framework | Next.js 16.2.3 (App Router) |
-| UI Library | React 19.2.4 |
+| Framework | Next.js 16 (App Router; exact versions: `ui-next/package.json`) |
+| UI Library | React 19 |
 | Language | TypeScript 5 |
 | Styling | Tailwind CSS v4 |
 | State | Zustand v5 (client), SWR v2 (server) |
@@ -55,7 +55,6 @@ It is not a chatbot. It is a **reasoning orchestrator** that treats reasoning as
 | Markdown | react-markdown, react-syntax-highlighter, remark-gfm, rehype-highlight |
 | Icons | lucide-react |
 | Animation | framer-motion |
-| 3D Graphics | three.js, @react-three/fiber, @react-three/drei, @react-three/postprocessing |
 | Auth | `@supabase/supabase-js`, `@supabase/ssr` |
 | Error Tracking | `@sentry/nextjs` |
 | Testing | Vitest v4, @testing-library/react, @playwright/test |
@@ -90,13 +89,14 @@ python main.py --resume state.json
 # Start API server (development)
 uvicorn asgi:app --reload --port 8003
 
-# Run tests
-python -m pytest -v
-python -m pytest -m "not slow"          # Skip slow tests
-python -m pytest --run-slow             # Include slow tests
+# Run tests (the fast suite; never the billed slow/integration lane by accident)
+python -m pytest tests/ -m "not slow and not integration" -n 4 --dist loadscope
 
 # With coverage
-python -m pytest tests/ --cov=src/reasoner --cov-report=html
+python -m pytest tests/ -m "not slow and not integration" --cov=src/reasoner --cov-report=html
+
+# The slow/integration lane makes real, billed OpenRouter calls. Run it on
+# purpose, through the integration-live workflow (see CLAUDE.md section 4).
 
 # Python linting & formatting (Ruff config lives in pyproject.toml)
 ruff check src/reasoner/
@@ -146,7 +146,7 @@ docker compose up -d
 - **Type hints:** Prefer type hints when intent is unclear; use `from __future__ import annotations` at the top of files when using modern typing
 - **Docstrings:** Use triple-double-quote docstrings for modules and public functions
 - **Imports:** Group stdlib, third-party, and local imports separately
-- **Linter config in pyproject.toml:** Ruff lint/format config, mypy settings, and pytest options live in `pyproject.toml` at repo root. No separate `ruff.toml`, `mypy.ini`, or `.pre-commit-config.yaml` files.
+- **Linter config:** Ruff and mypy settings live in `pyproject.toml`; pytest options live in `pytest.ini`. `.pre-commit-config.yaml` exists for the `pre-commit` tool, but the enforced hooks are in `.githooks/` (`git config core.hooksPath .githooks`).
 - **Logging safety:** secrets are redacted from every log record by `install_global_redaction()` in `logging_utils.py`, which `reasoner/__init__.py` installs at import. Do not add a logger filter for this: a filter on the root logger never runs for records from named child loggers.
 
 ### TypeScript / Frontend
@@ -165,12 +165,11 @@ docker compose up -d
 ### Backend
 - **Framework:** pytest with pytest-asyncio, pytest-timeout, pytest-xdist
 - **Location:** `tests/` directory at repo root
-- **Count:** 244 test files (2,100+ test functions)
 - **Naming:** `test_*.py` files, `Test...` classes
 - **Configuration:** `pytest.ini` sets `testpaths = tests` and `pythonpath = src`
-- **Parallel execution:** `pytest.ini` enables `-n auto --dist loadscope` by default (requires `pytest-xdist`)
+- **Parallel execution:** `pytest.ini` sets no `-n`. Pass `-n 4 --dist loadscope` (or `-n auto`) yourself; keep `--dist loadscope` beside every `-n` (requires `pytest-xdist`)
 - **Markers:**
-  - `slow` -- deselect with `-m "not slow"`; include with `--run-slow`
+  - `slow` -- billed, real-call tests; deselect with `-m "not slow"`
   - `integration` -- integration tests
   - `timeout` -- tests with timeout threshold (requires pytest-timeout)
 - **Async config:** `asyncio_mode = auto` and `asyncio_default_fixture_loop_scope = session` in `pytest.ini`. All async fixtures share a single event loop for the entire test session because the project uses in-memory singletons (rate limiter, circuit breaker, auth store) that persist across tests.
@@ -183,11 +182,10 @@ docker compose up -d
   - `clear_token_cache` (async autouse to prevent stale cache hits)
 - **Test environment:** `CSRF_ENFORCE_BACKEND` is set to `"false"` in `conftest.py` so tests do not need CSRF tokens. `ENVIRONMENT` is set to `"testing"`.
 - **Coverage target:** ~70%, minimum gate 60% (enforced in CI)
-- **Architecture fitness functions:** Located in `tests/architecture/test_layer_boundaries.py`. Enforces dependency direction (core/domain must not import infrastructure/api), monitors file sizes (api/__init__.py < 250 lines), and checks for circular imports.
+- **Architecture fitness functions:** Located in `tests/architecture/test_layer_boundaries.py`. Enforces dependency direction (core/domain must not import infrastructure/api), caps file sizes (`api/__init__.py` has a pinned line cap), and checks for circular imports.
 - **Guidelines:**
   - Add regression coverage when fixing parsing, routing, or UI rendering bugs
   - Assert on both happy and fallback paths
-  - Use `pytest --run-slow` to include slow tests
   - `--durations=10` is enabled by default to show the 10 slowest tests per run
 
 ### Frontend
@@ -381,7 +379,7 @@ Cross-language presets (`cross-language-budget` / `cross-language-premium`) run 
 
 ## 12. Presets & Model Routing
 
-The registry defines 98 presets across 24 methods: a Budget and a Premium tier per method, plus the experimental `multi-perspective-ultra-budget`. Each of those 49 also has a Western-only twin (`<method>-western-<tier>`, US/EU models only), generated by `scripts/gen_western_presets.py`. Presets define which models are used for each phase role. The UI orders methods and their presets from most cost-effective to least and defaults to the first method/preset.
+The registry defines a Budget and a Premium tier per method, plus a few extra tiers such as the experimental `multi-perspective-ultra-budget` (live counts: the `gen:` markers in `CLAUDE.md`). Each base preset also has a Western-only twin (`<method>-western-<tier>`, US/EU models only), generated by `scripts/gen_western_presets.py`. Presets define which models are used for each phase role. The UI orders methods and their presets from most cost-effective to least and defaults to the first method/preset.
 
 - **Budget** -- Cheapest models, fastest
 - **Premium** -- Best available models

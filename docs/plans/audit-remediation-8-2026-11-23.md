@@ -1,7 +1,11 @@
 # Audit remediation 8 — 2026-11-23
 
-Status: Approved 2026-11-24. Decisions D2-D13 are accepted as recommended. D1 is still open and
-blocks Phase 9 only. No phase has started.
+Status: Closed 2026-12-02. Phases 0-10 merged in PRs #268, #269, #272, #273, #274, #277, #278,
+#280, #281, #289, #290 (Phase 10), #291 (Phase 9) and #292 (Phase 9 review follow-ups); #293
+(the agent sync-timeout test) and the Phase 11 PR from `audit8-phase11-docs` close it. The
+re-score is section 1a of `docs/audits/audit-8-2026-11-23.md`. D1 (the placeholder values) is
+still the owner's to supply; until then those pages stay `noindex`. Items left open are listed
+under "Deferred" below and in the Phase 11 outcome.
 
 Source: `docs/audits/audit-8-2026-11-23.md` (summary and scorecard) and
 `docs/audits/audit-8-2026-11-23/ws01.md` to `ws12.md` (full record per finding: where, case,
@@ -702,6 +706,51 @@ Then close the audit:
    the vulture maximum into `CLAUDE.md`.
 3. Run a short second audit over the files this plan changed. It must find no new "Must fix".
 4. Set this file's `Status:` line to Closed, with the PR list and the date.
+
+**Phase 11 outcome (2026-12-02, branch `audit8-phase11-docs`).**
+
+- **WS11-2, WS11-3, WS1-12**: `CLAUDE.md` counts are `gen:` markers or are gone; the Self-Refine
+  row is added; the HyperGate section names six parallel sub-agents, StakesDetector included. A
+  Ratchets table states every live limit (contract 1 35, contract 2 48, ruff 1945, mypy 423,
+  silent failures 87, vulture 269, bandit 84, coverage 60/80 and the package floors), each
+  checked against the workflow and re-run on this branch.
+- **WS11-5, WS11-8, WS9-12**: section 10 says the post-commit hook runs only after
+  `git config core.hooksPath .githooks` and that CI's `generated-docs-drift` enforces it anyway;
+  `graphify-out/` is created by `/graphify`, not by a hook; the studio section names the real
+  fonts, which `spec/` files are written and which are stubs, and says the three studio hooks
+  are not wired.
+- **WS11-4**: `AGENTS.md` states BUSL-1.1, points at `requirements.txt` and `ui-next/package.json`
+  for versions, and its test commands match `pytest.ini` (no `-n auto`, no `--run-slow`, which
+  was never registered, so `tests/conftest.py` needed no change).
+- **WS11-6**: `ARCHITECTURE_MINDMAP.md`, `docs/CODEBASE_MINDMAP.md` and `docs/CODEMAPS/*` are cut
+  from about 4,100 lines to about 220: what the generator keeps true plus pointers to the map
+  skills. SearXNG is gone. ADR-004's model figures are dated 2026-07-08.
+  `tests/unit/test_doc_paths.py` fails on any repo path those docs, the README and the ADRs name
+  that does not exist.
+- **WS11-7**: `scripts/gen_environment_doc.py` writes the `docs/ENVIRONMENT.md` table from an AST
+  scan of every environment read under `src/` (188 variables; `--check` for CI).
+  `tests/unit/test_environment_doc.py` checks both directions and that `.env.example` names
+  only documented variables. Fourteen documented variables nothing reads were removed, and
+  `SERVER_PORT`'s default is corrected to 8003. The `.env.example` comment on `TRUSTED_PROXIES`
+  said "leave empty to disable"; production refuses to boot that way, and it now says so.
+- **WS11-11**: every earlier audit plan has a `Status:` line. `map-docs` explains that
+  `test_audit8_auth_billing`, `test_audit8_data`, `test_audit8_run_path` and `test_audit9_*`
+  come from an earlier numbering with no plan file, and `test_audit10_hardening` from plan 6.
+- **WS11-13, K13**: `map-ui-next`, `map-ops`, `map-tests` and `map-docs` updated;
+  `check_skill_maps.py --update` written and exits 0. The `reasoner-pipeline` skill lists the 25
+  methods and how to print them.
+- **WS11-14**: README, PRODUCT, CONTRIBUTING and SAAS point at the capabilities page instead of
+  typing counts, add Self-Refine and state the tested Python versions (3.15 main suite, 3.12
+  coverage gate). `docs/METHODS.md` gains a Self-Refine section. `CHANGELOG.md` states no current
+  counts and is unchanged.
+- **Close**: T1-T10 re-scored (audit section 1a). A second, independent read of this branch's
+  diff found no Must fix; its two Should fix items were the `.env.example` comment above and a
+  question whether the mindmap cut is wanted (it is: WS11-6 asks for it; no inbound anchor
+  links to the removed sections exist).
+- **Still open at close**: WS3-8 (MCP outside `admit_run`, so T4 stays PARTIAL), WS1-8 and
+  WS1-10 (next architecture plan), D1 values, the package coverage targets (not re-measured),
+  and the live-only checks (slot Lua on a real Valkey, drain under a live run, a live Caddy
+  certificate).
 
 ## Deferred (Nice to have, file not open in any phase)
 

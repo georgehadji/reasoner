@@ -1,5 +1,7 @@
 # Audit remediation 6 — 2026-11-10
 
+Status: Historical. Its fixes merged in the PRs that name it. Audit 8 (2026-11-23) re-audited the whole repo afterwards, so any item still open is tracked in `docs/plans/audit-remediation-8-2026-11-23.md`, not here.
+
 Source: the ponytail audit of 2026-11-10 (11 findings). This plan fixes all 11 inside
 Reasoner's architecture: hexagonal inner ring, ports in `core/ports` or `application/ports`,
 adapters in `infrastructure/`, one admission sequence for billed runs, expand-only migrations.

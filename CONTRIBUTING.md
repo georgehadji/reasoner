@@ -28,10 +28,10 @@ Be respectful, be constructive, assume good intent. Harassment of any kind is no
 
 ## Prerequisites
 
-- **Python 3.12+**
+- **Python 3.12+** (CI tests on 3.12 for the coverage gate and 3.15 for the main suite; see `.github/workflows/test.yml`)
 - **Node.js 20+** (required for the `ui-next/` frontend)
 - **Git**
-- An **OpenRouter API key** (recommended — one key, 350+ models) *or* individual provider keys (OpenAI, Anthropic, Google, DeepSeek, Mistral, xAI, Perplexity, Ollama)
+- An **OpenRouter API key** (recommended — one key, hundreds of models) *or* individual provider keys (OpenAI, Anthropic, Google, DeepSeek, Mistral, xAI, Perplexity, Ollama)
 
 ---
 
@@ -147,7 +147,7 @@ git rebase upstream/main
 # Fast subset (recommended during iteration)
 python -m pytest tests/ -v -m "not slow and not integration"
 
-# Full suite (800+ tests)
+# Full suite
 python -m pytest tests/ -v
 
 # With coverage report

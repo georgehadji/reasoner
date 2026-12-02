@@ -78,7 +78,7 @@ Every folder has a **map skill** in `.claude/skills/` listing what the folder co
 
 ```
 src/reasoner/
-├── api/                    # FastAPI HTTP/SSE (~30 endpoints)
+├── api/                    # FastAPI HTTP/SSE endpoints
 │   ├── __init__.py         # App factory, CORS, middleware, route mounting
 │   ├── streaming.py        # Core SSE: run_stream(), run_followup_stream(), run_stream_cached()
 │   ├── serializers.py      # SSE serialization by phase (_ser_0 through _ser_5)
@@ -112,11 +112,11 @@ src/reasoner/
 │   │   └── providers/      # OpenAICompatibleProvider, OpenRouterProvider, etc.
 │   ├── persistence/        # EventStore (SQLite), snapshots, postgres_store
 │   └── websocket/          # WebSocket connection manager
-├── hypergate/              # HyperGate pre-router: 5 parallel sub-agents + TieBreaker
+├── hypergate/              # HyperGate pre-router: parallel sub-agents + TieBreaker
 │   ├── hyperagent.py       # HyperGateAgent orchestrator + fast-path regexes
 │   ├── base_sub_agent.py   # Abstract base with LRU caching
-│   └── sub_agents/         # language, complexity, direct, web_detector, method, tiebreaker
-├── phases/                 # 31 method modules + 3 shared helpers (_prism, _shared, _universal)
+│   └── sub_agents/         # language, complexity, direct, web_detector, method, stakes, image_model_selector, tiebreaker
+├── phases/                 # Prompt modules per method + shared helpers (_context, _prism, _shared, _universal)
 ├── subagents/              # Phase sub-agents (enhancement, decomposition, critique, synthesis, search)
 ├── neuro/                  # Long-term memory: L1/L2/L3 tiered cache, compression, sessions
 ├── healing/                # Self-healing: introspection_engine, test_generation_engine
@@ -130,7 +130,7 @@ ui-next/src/
 ├── lib/                    # api-client, db (IndexedDB), types, utils, security, markdown
 └── stores/                 # app-store.ts (Zustand global state with persistence)
 
-tests/                      # pytest suite (<!-- gen:test_files -->485<!-- /gen --> test_*.py files, recursive)
+tests/                      # pytest suite (<!-- gen:test_files -->487<!-- /gen --> test_*.py files, recursive)
 scripts/
 └── update_mindmap_meta.py  # Patches live counts into ARCHITECTURE_MINDMAP.md (run manually — see §10)
 ```
@@ -199,10 +199,10 @@ cd ui-next && npx playwright test
 
 ### HyperGate Pre-Router
 
-Every request passes through `HyperGateAgent` before any pipeline. Five sub-agents run **in parallel** with fail-safe fallback. Real method names are never exposed to LLMs: only the opaque letters of `method_classifier._TAXONOMY` appear in sub-agent prompts and in the TieBreaker's context. Both prompts render their category list from that one table, so adding a method means adding a letter and its description there, never a name.
+Every request passes through `HyperGateAgent` before any pipeline. Six sub-agents run **in parallel** (`_run_phase1`) with fail-safe fallback. Real method names are never exposed to LLMs: only the opaque letters of `method_classifier._TAXONOMY` appear in sub-agent prompts and in the TieBreaker's context. Both prompts render their category list from that one table, so adding a method means adding a letter and its description there, never a name.
 
 ```
-Problem → [LanguageDetector | ComplexityEstimator | DirectDetector | WebSearchDetector | MethodClassifier]
+Problem → [LanguageDetector | ComplexityEstimator | DirectDetector | WebSearchDetector | MethodClassifier | StakesDetector]
                                                           ↓ TieBreaker
                         DIRECT (instant) | WEB_SEARCH (real-time) | PIPELINE (method auto-selected)
 ```
@@ -246,22 +246,23 @@ HyperGate → Phase 0: Classification (task type, language)
 | **Article** | Long-form article generation |
 | **Cross-Language** | Reasoning that crosses natural-language boundaries |
 | **Iterative-Critique** | Repeated critique-and-revise passes |
+| **Self-Refine** | One model drafts, scores its own answer against a rubric, and revises until it reaches 9/10 or runs out of rounds or time; the score is self-assessed |
 | **Subagent** | Delegation to intra-phase sub-agents |
 | **Image-Gen** | Image generation routing (not text reasoning) |
 
-The 19 rows above the divider are the text-reasoning methods usually described
-as the product. The five below are also distinct `method` values in
-`preset_registry.py`, which is why the count is 24 and not 19. Counts here are
-derived from `{p["method"] for p in PRESETS.values()}`, and
+Every row is a distinct `method` value in `preset_registry.py`. The rows from
+Orchestrated to Coding are the text-reasoning methods usually described as the
+product; the rest are methods too, which is why the heading counts them. The count
+is derived from `{p["method"] for p in PRESETS.values()}`, and
 `scripts/update_mindmap_meta.py` writes that same count into the site and the
 mindmaps (audit 8 D9). The number of prompt modules in `phases/` is not a
 method count.
 
-### Presets (98)
+### Presets (<!-- gen:presets -->102<!-- /gen -->)
 
 Every method has **Budget** (~$0.02/run) and **Premium** (~$0.15–$0.30/run) tiers. The UI orders Budget → Balanced → Premium, defaulting to the first (cheapest) method/preset.
 
-Each of the 49 base presets has a **Western-only** twin, `<method>-western-<tier>` (tag `western-only`), that uses only US and EU models. The twins are generated by `scripts/gen_western_presets.py` into `domain/preset_registry_western.py`; never edit that file by hand. Put fixes in the script's `OVERRIDES`. `tests/unit/test_preset_western.py` fails on drift. A request can also set `western_only: true`, or use the preset `auto-western-<tier>`. Twins allow 3 US voices in a 4-voice group, because Mistral is the only EU lab.
+Every base preset has a **Western-only** twin, `<method>-western-<tier>` (tag `western-only`), that uses only US and EU models. The twins are generated by `scripts/gen_western_presets.py` into `domain/preset_registry_western.py`; never edit that file by hand. Put fixes in the script's `OVERRIDES`. `tests/unit/test_preset_western.py` fails on drift. A request can also set `western_only: true`, or use the preset `auto-western-<tier>`. Twins allow 3 US voices in a 4-voice group, because Mistral is the only EU lab.
 
 ### Model Routing Philosophy
 
@@ -311,6 +312,21 @@ Cross-lab diversity prevents echo chambers:
 
 `.github/workflows/self-healing-ci.yml` — healing-profile → loop1-static → loop2-runtime → loop3-evolutionary → healing-verification, nightly/manual only. The PR-enforced coverage gate is `coverage.yml`: 60% fail, 80% warn (69% measured 2026-09-29). The nightly workflow keeps its own 30% floor because it measures a different suite.
 
+### Ratchets
+
+Every count below must match exactly: a ratchet fails when the number rises and when it falls without the limit following. The workflows hold the live limits; these are the values at the close of audit 8 (2026-12-02).
+
+| Gate | Limit | Where |
+|------|-------|-------|
+| Import-linter contract 1 (layers) | 35 | `pr-architecture.yml`, `scripts/count_importlinter_exceptions.py --contract 1` |
+| Import-linter contract 2 (`application -> infrastructure`) | 48 | same, `--contract 2` |
+| Ruff | 1945 | `test.yml`, `scripts/ruff_ratchet.py` |
+| mypy | 423 | `test.yml`, `scripts/mypy_ratchet.py` |
+| Silent failures | 87 | `test.yml`, `scripts/silent_failure_ratchet.py` |
+| Vulture | 269 | `test.yml`, `scripts/vulture_ratchet.py` |
+| Bandit | 84 | `security.yml`, `scripts/bandit_ratchet.py` |
+| Coverage | 60% fail, 80% warn; packages domain 85, core 75, application 80, api 78, infrastructure 72 | `coverage.yml` |
+
 ---
 
 ## 8. Workflow Orchestration
@@ -335,12 +351,12 @@ Cross-lab diversity prevents echo chambers:
 
 | Doc | How it updates |
 |-----|---------------|
-| `ARCHITECTURE_MINDMAP.md` | **Manual** — run `python scripts/update_mindmap_meta.py` to patch date + counts (models, presets, files). This was a `post-commit` hook, but `core.hooksPath` now points at `.githooks/`, which contains only `pre-commit` and `pre-push`; `core.hooksPath` replaces `.git/hooks/` with no fallback, so the old hook stopped running and the file goes stale until someone runs the script |
-| `graphify-out/` | **Manual** — same cause: the `post-commit` / `post-checkout` hooks that rebuilt the knowledge graph live in `.git/hooks/` and are no longer reachable. Run `/graphify` to rebuild |
-| `.claude/skills/map-*/SKILL.md` | `scripts/check_skill_maps.py` (pre-commit warning + `PostToolUse` hook on Write) reports which map a new or deleted file made stale; run `/update-maps` to rewrite the affected map, then `--update` to re-baseline |
+| `ARCHITECTURE_MINDMAP.md`, `docs/CODEBASE_MINDMAP.md`, the `gen:` markers in this file, `ui-next/src/lib/capabilities.generated.ts` | `python scripts/update_mindmap_meta.py` patches the date and counts. `.githooks/post-commit` runs it after each commit, but only once a clone has run `git config core.hooksPath .githooks` (CONTRIBUTING.md); a fresh clone has no hooks. Either way, `generated-docs-drift` in `pr-architecture.yml` fails a PR whose counts are stale |
+| `graphify-out/` | Not in the repo and not built by any hook. Run `/graphify` to create it |
+| `.claude/skills/map-*/SKILL.md` | `scripts/check_skill_maps.py` reports which map a new or deleted file made stale; `.githooks/pre-commit` runs it as a warning when hooks are on. Run `/update-maps` to rewrite the affected map, then `--update` to re-baseline |
 | `AGENTS.md` | Manual — update when adding methods, presets, or major architectural changes |
 
-*For complete architectural analysis see `ARCHITECTURE_MINDMAP.md`. For dependency graph see `graphify-out/GRAPH_REPORT.md`.*
+*For complete architectural analysis see `ARCHITECTURE_MINDMAP.md`. For a dependency graph, run `/graphify`; it writes `graphify-out/GRAPH_REPORT.md`.*
 
 <!-- studio-pipeline -->
 # Studio operating rules (adopted design pipeline)
@@ -361,6 +377,10 @@ never block backend work.
 ## Artifacts
 `spec/brief.md` → `spec/art-direction.md` + `ui-next/src/styles/tokens.css`
 → `spec/ia.md` → source → `spec/qa-report.md`
+
+Written: `spec/art-direction.md`, `spec/banlist.md`, `spec/qa-report.md` (audit 8 WS9-8).
+Still stubs that say "Not written yet": `spec/brief.md` and `spec/ia.md`. The other stubs
+(`growth-plan.md`, `message-map.md`, `query-map.md`) belong to stages that do not run here.
 
 ## Hard rules
 - Never invent a fact. Metrics, benchmarks, model claims, dates: if it is not verifiable
@@ -384,14 +404,16 @@ Semantic landmarks. Real alt text. WCAG 2.2 AA.
 LCP <= 2.0s and CLS <= 0.05 lab; field targets LCP <= 2.5s / INP <= 200ms / CLS <= 0.1 at p75.
 Max 2 text families (display + body) plus 1 monospace for code and data, 4 weights,
 self-hosted woff2. Only the text families preload; the mono loads below the fold. This
-matches `spec/art-direction.md` §4 (Archivo, Atkinson Hyperlegible Next, Inconsolata).
+matches `spec/art-direction.md` §4 and `ui-next/src/app/fonts.ts`: League Spartan 700
+(display), Figtree 400/600 (text), Inconsolata (mono).
 
 ## Hook wiring is not in git
 
-`.claude/settings.json` is gitignored, so the three studio hooks (`SessionStart`
-session-context, `PreToolUse` stage-guard, `PostToolUse` token-guard) are wired only in
-this checkout. The scripts in `.claude/hooks/` ARE tracked. On a fresh clone the gate is
-silently absent rather than merely inert — re-add the three entries before relying on it.
+The three studio hooks (`SessionStart` session-context, `PreToolUse` stage-guard,
+`PostToolUse` token-guard) are not wired. Their scripts in `.claude/hooks/` are tracked,
+but `.claude/settings.json` is gitignored and has no hooks in it, and the tracked
+`.claude/settings.local.json` wires only the impeccable skill's hooks. Until someone adds
+the three entries, the gate described above does not run, in this checkout or a fresh one.
 
 ## Adopted project
 This project existed before the pipeline. Run `/adopt` once to populate `spec/`.
