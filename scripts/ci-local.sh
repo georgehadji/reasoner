@@ -45,14 +45,6 @@ gate() {
     fi
 }
 
-# Runs and reports like a gate, but never fails the run (test.yml:
-# continue-on-error). For a gate still measuring its false positives.
-advisory() {
-    local name="$1"; shift
-    printf '\n=== %s (advisory) ===\n' "$name"
-    "$@" || printf '  ADVISORY FAIL: %s (not counted)\n' "$name"
-}
-
 want() { [ "$FILTER" = "all" ] || [ "$FILTER" = "$1" ]; }
 
 # ── python (test.yml: pytest job) ──────────────────────────────────────

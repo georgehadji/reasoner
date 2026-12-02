@@ -80,6 +80,9 @@ jobs:
           # docs/plans/architecture-score-9-remediation-plan.md.
           # application/api/infrastructure added by audit 8 WS7-7, measured
           # 2026-12-02 at 83.2 / 82.3 / 76.1. Raise them as coverage rises.
+          # Same date: the coverage config moved from pytest.ini (never read by
+          # coverage.py) to pyproject.toml, so healing/ omit and exclude_lines
+          # apply from here on. Do not compare these numbers with earlier runs.
           python scripts/package_coverage_gate.py --xml coverage.xml \
             --package domain:85 --package core:75 \
             --package application:80 --package api:78 --package infrastructure:72
