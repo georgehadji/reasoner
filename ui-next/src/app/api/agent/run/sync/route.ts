@@ -25,9 +25,10 @@ void SECURITY_SERVER_HASH;
  * deployment (a standalone Node server behind Caddy, not a serverless
  * function with an imposed request ceiling).
  */
-// A synchronous run is a whole pipeline. Wait out the backend's own 300s
-// request timeout (RequestTimeoutMiddleware) rather than cutting it short.
-const AGENT_SYNC_TIMEOUT_MS = 310_000;
+// The backend exempts this path from its 300s RequestTimeoutMiddleware and
+// caps the run at PIPELINE_ABSOLUTE_TIMEOUT_SECONDS (600s). Wait past that cap,
+// so the backend's own timeout answers, not this proxy.
+const AGENT_SYNC_TIMEOUT_MS = 610_000;
 
 export async function POST(req: NextRequest) {
   let upstreamUrl: string | undefined;
