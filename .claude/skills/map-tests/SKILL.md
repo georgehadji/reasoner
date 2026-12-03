@@ -43,6 +43,7 @@ pytest tests/ --cov=src/reasoner --cov-report=html
 | `tests/integration/conftest.py` | `base_url`, `test_timeout`, `csrf_token`, `api_client` — live-server integration harness. |
 | `tests/utils/mocks.py` | `MockEventStore`, `MockNLI`, `MockLLM`, `create_mock_redis`. (`MockLLMProvider` was deleted with `ports.BaseLLMProvider` in P2 — it had no callers; subclass `llm.base.BaseLLMProvider` for a provider double.) |
 | `tests/utils/async_helpers.py` | `async_run`, `await_all`, `create_future`. |
+| `tests/utils/subprocess_env.py` | `subprocess_env(**overrides)`: a copy of `os.environ` with `<repo>/src` prepended to `PYTHONPATH`. Pass it as `env=` to every child Python process that imports `reasoner`; pytest.ini's `pythonpath` reaches only the pytest process. |
 
 ## Subdirectories
 
@@ -92,6 +93,7 @@ pytest tests/ --cov=src/reasoner --cov-report=html
 | `test_explicit_method_request` | 1 | A method named in the prompt ("use the iterative-critique method") wins: HyperGate's named-method fast path, ahead of writing intent and the orchestrator's article override. |
 | `test_self_refine` | 1 | Self-Refine: score parsing, the cap on a 9+ beside a HIGH/MED flaw, stop rules, the loop reaching 9, round limit, unusable evaluator, time budget, registration. |
 | `unit/test_audit8_phase4` | 1 | Audit 8 Phase 4: maintenance job list, Postgres fallback lock, start jitter, Valkey erase keys, per-worker dead letters, recall off the event loop, no user agent in the deletion log. |
+| `unit/test_doc_links`, `unit/test_workflow_pins` | 1 each | Audit 8 WS11-12 and WS8-14: every relative markdown link in tracked docs resolves; every workflow `uses:` is pinned to a 40-hex SHA with a `# v...` comment and every workflow declares top-level `permissions`. |
 | `unit/test_environment_doc`, `unit/test_doc_paths` | 1 each | Audit 8 WS11: every env var read under `src/` is documented in `docs/ENVIRONMENT.md` and every documented one is read, `.env.example` names are a subset, the generated table is current; repo paths quoted in the README, mindmaps, CODEMAPS and ADRs exist. |
 | `unit/test_audit7_phase3`, `phase4`, `phase5`, `phase6`, `phase8` | Audit 7 remediation, one file per phase (run-fatal fan-out errors, discarded cost, quality judge, and the later phases' fixes). |
 | `unit/test_audit_must_fix`, `test_audit_should_fix`, `test_audit_nice_to_have` | Earlier audit findings by tier; each test fails on the code before its fix (provider error types through the router, spend-cap stop as failure, and so on). |
