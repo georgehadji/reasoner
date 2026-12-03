@@ -24,6 +24,7 @@ from reasoner.domain.credits import (
     InsufficientCreditsError,
     LedgerWrite,
     can_afford,
+    lifetime_deltas,
 )
 from reasoner.infrastructure.persistence.pg_pool import get_shared_pool
 
@@ -251,8 +252,7 @@ class PostgresCreditRepository(CreditRepository):
             raise InsufficientCreditsError(required=-delta, available=balance)
 
         balance_after = balance + delta
-        granted = delta if delta > 0 else 0
-        spent = -delta if delta < 0 else 0
+        granted, spent = lifetime_deltas(delta, write.reference_id)
 
         await conn.execute(
             "UPDATE user_credits SET balance = $2, "

@@ -13,9 +13,15 @@ Status: P0 of the implementation plan has landed (see
 [docs/plans/sycophancy-mitigation.md](plans/sycophancy-mitigation.md) for the full
 workstream breakdown and current status per item). Shipped so far:
 
-- **S5 — reward-signal-purity invariant.** `core/learning_guard.py` +
-  `OnlineLearner.__init__` fails fast if telemetry ever carries an approval-shaped
-  field. Tested in `tests/test_sycophancy_invariants.py`.
+- **S5 — reward-signal-purity invariant, now on live code.** `core/learning_guard.py` +
+  `OnlineLearner.__init__` fails fast if the schema it is fed carries an
+  approval-shaped field. Until 2026-12 the learner was never constructed, so the
+  guard protected nothing that ran (audit 8 WS12-4). It is now wired in, off by
+  default: `bootstrap.init_online_learning()` builds it only when `ACR_ENABLED` and
+  `ACR_LEARNING_ENABLED` are both true, and a guard refusal stops startup rather than
+  quietly disabling learning. Tested in `tests/test_sycophancy_invariants.py` and
+  `tests/unit/test_acr_learning_wiring.py`, which proves `FeedbackEntry` and a
+  telemetry type extended with `user_score` are both refused.
 - **S6 (partial) — framing scorers.** `core/framing_signals.py`
   (`agreement_score`, `self_focus_ratio`), mirroring `core/propagation_signals.py`'s
   telemetry-not-a-gate discipline. The paired-prompt divergence benchmark from S6b is
@@ -213,7 +219,10 @@ weights success 30%, JSON validity 15%, Phase-3 critique score 35%, stress-test 
 20%. Thumbs up/down arrives at `POST /api/feedback`, is written to `FeedbackStore`, and
 is read back only by an admin stats endpoint
 ([routes/feedback.py](../src/reasoner/api/routes/feedback.py)). It never reaches
-`ThompsonSampler.update()`.
+`ThompsonSampler.update()`. Since 2026-12 that is live code rather than a latent
+property: the learner runs when `ACR_LEARNING_ENABLED` is on, and its rewards are built
+by `application/services/online_learning.run_arm_events` from per-call completion and
+the run's own critique and stress-test results, never from `FeedbackStore`.
 
 Sycophancy in deployed models is generally understood to emerge from optimizing on human
 approval. Reasoner's online learner optimizes on *process quality* instead, and 55% of
@@ -377,6 +386,10 @@ kind of change that reads as an obvious improvement in review. Add:
 
 Feedback data is still worth collecting. It just belongs in analytics, never in a
 gradient.
+
+**Status (2026-12):** the first two bullets are done (`tests/test_sycophancy_invariants.py`,
+`tests/unit/test_acr_learning_wiring.py`), and the guard now sits on a learner that can
+run in production behind `ACR_LEARNING_ENABLED`. The `CLAUDE.md` line is not written.
 
 ### S6 — Measure it before and after everything else
 **Effort: days. Do this concurrently with S1.**

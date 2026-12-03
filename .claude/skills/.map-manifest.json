@@ -143,6 +143,7 @@
       "src/reasoner/application/services/health_service.py",
       "src/reasoner/application/services/idempotency.py",
       "src/reasoner/application/services/notification_subscriber.py",
+      "src/reasoner/application/services/online_learning.py",
       "src/reasoner/application/services/pipeline_service.py",
       "src/reasoner/application/services/preset_service.py",
       "src/reasoner/application/services/prism_classifier.py",
@@ -228,6 +229,7 @@
       "src/reasoner/core/ports/memory_port.py",
       "src/reasoner/core/ports/metrics_port.py",
       "src/reasoner/core/ports/model_registry_port.py",
+      "src/reasoner/core/ports/online_learning_port.py",
       "src/reasoner/core/ports/pipeline_ownership_port.py",
       "src/reasoner/core/ports/quota_repository.py",
       "src/reasoner/core/ports/routing_constraint_port.py",
@@ -539,6 +541,7 @@
       "src/reasoner/infrastructure/learning/__init__.py",
       "src/reasoner/infrastructure/learning/exploration.py",
       "src/reasoner/infrastructure/learning/online_learner.py",
+      "src/reasoner/infrastructure/learning/posterior_store.py",
       "src/reasoner/infrastructure/learning/quality_signals.py",
       "src/reasoner/infrastructure/learning/thompson_sampler.py",
       "src/reasoner/infrastructure/llm/__init__.py",
@@ -662,6 +665,8 @@
     "src/reasoner/healing": [
       "src/reasoner/healing/README.md",
       "src/reasoner/healing/__init__.py",
+      "src/reasoner/healing/evolution_agent.py",
+      "src/reasoner/healing/harness_diagnosis.py",
       "src/reasoner/healing/introspection_engine.py",
       "src/reasoner/healing/test_generation_engine.py"
     ],
@@ -735,6 +740,7 @@
       "migrations/alembic/versions/20261201_001100_recheck_subscription_indexes.py",
       "migrations/alembic/versions/20261201_001200_pipeline_owners.py",
       "migrations/alembic/versions/20261201_001300_scrub_deletion_log_user_agent.py",
+      "migrations/alembic/versions/20261203_000100_subscription_past_due_since.py",
       "migrations/alembic/versions/df9629e72f17_baseline.py"
     ],
     "nginx": [
@@ -1311,6 +1317,7 @@
       "tests/test_writing_sot_prompts.py",
       "tests/test_ws_ticket.py",
       "tests/unit/test_acr_coverage.py",
+      "tests/unit/test_acr_learning_wiring.py",
       "tests/unit/test_adaptive_routing.py",
       "tests/unit/test_answerability.py",
       "tests/unit/test_anthropic_direct_fallback.py",
@@ -1347,6 +1354,7 @@
       "tests/unit/test_estimate_service_pricing.py",
       "tests/unit/test_evidence_reconcile.py",
       "tests/unit/test_evidence_search_refs.py",
+      "tests/unit/test_evolution_agent.py",
       "tests/unit/test_flow_roles_are_routed.py",
       "tests/unit/test_health_probe_latency.py",
       "tests/unit/test_health_public_reasons.py",

@@ -86,7 +86,8 @@ Ports that infrastructure implements live in `core/ports/` (audit 8 WS1-8): auth
 
 | File | What it does |
 |------|--------------|
-| `adaptive_routing.py` (17KB) | `AdaptiveRoutingService` — wires capability registry + scorer + constraints into a `RoutingPlan`; `ACRSelectionLog`. |
+| `adaptive_routing.py` (17KB) | `AdaptiveRoutingService` — wires capability registry + scorer + constraints into a `RoutingPlan`; `ACRSelectionLog`. With a Phase 6 learner: `RoutingPlan.learning_suggestion` in every mode, applied only in `adaptive` and only if `check_learned_assignment` passes. |
+| `online_learning.py` | ACR Phase 6, application side: `RunCallRecorder` (buffers a run's calls on its router), `run_arm_events` (one reward event per alias/role arm from calls + critique/stress results), `suggest_generator_routing`, `learn_from_run` (postflight, background task). Depends on `core/ports/online_learning_port` only. |
 | `utility_scorer.py` | Utility score per (model, task): capability match, quality history, cost; cold-start default. |
 | `constraint_resolver.py` | Finds the best valid role-to-model assignment under all constraints. |
 | `role_requirements.py` (16KB) | Default capability-weight vectors per pipeline role. |

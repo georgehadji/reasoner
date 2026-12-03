@@ -933,6 +933,83 @@ class ExplorationPolicy:
 - [ ] Background task registration in app startup
 - [ ] Tests: unit (sampler convergence, reward computation), integration (full learning loop)
 
+#### 6.6 Phase 6 wiring (2026-12)
+
+Audit 8 WS12-4 found everything above built and unit-tested but never constructed. The owner
+chose to wire it in. What follows is what the code does now; the sections above remain the
+original design.
+
+**Off by default.** The learner is built only when `ACR_ENABLED` and `ACR_LEARNING_ENABLED` are
+both true. The composition root (`reasoner/bootstrap.py`, which the API lifespan, `main.py` and
+`headless.py` all call) builds it and injects it through
+`core/ports/online_learning_port.set_online_learning_port()`. With either flag false, nothing is
+constructed and no run records per-call outcomes. `ACR_MODE` keeps its default, `shadow`.
+
+**An arm** is one `(registry alias, routing role)` pair, e.g. `("deepseek-v3", "constructive")`.
+The alias is the one the run's router assigned to that role: `routing_ids[role]`, or
+`fallback_routing_ids[role]` when the call fell back, or `primary_id` for an unrouted role. It is
+not the served model string the provider reports, because ACR, the presets and the allowlist all
+speak aliases, and two aliases can share one served model.
+
+**Reward** comes only from `QualitySignalAggregator.compute_reward`: completion, JSON validity
+(not yet recorded, so skipped), the Phase 3 critique score of the perspective that role produced
+(`CritiqueScore.total`, 0–10), and Phase 4 stress-test survival of that perspective (mean
+`survival_rate` ≥ 0.5). It never reads a user rating. `OnlineLearner.__init__` runs
+`core/learning_guard.check_reward_signal_purity` against the schema it is fed and refuses to
+build if that schema carries an approval-shaped field; a test proves a `rating` field is refused.
+FeedbackStore is not imported anywhere on this path.
+
+**One observation per arm per run.** A run calls a role several times (retries, phases); each
+arm gets one event per run, `success` true only if every call it made succeeded. Without this a
+method that calls a role six times would outweigh one that calls it once.
+
+**When updates happen.** At the end of a run, in `PipelineOrchestrator.postflight`, after the
+SSE `done` event has gone out. The run's router carries a `RunCallRecorder` (a
+`CallTelemetryPort` that buffers in memory and forwards to any real telemetry store). Postflight
+turns its buffer plus the finished `PipelineState` into arm events and hands them to
+`learner.observe()` in a background task, so a slow or failing store never delays or fails a run.
+Only the SSE API path calls postflight; CLI and headless runs do not learn.
+
+**Where posteriors live.** Behind `core/ports/online_learning_port.PosteriorStorePort`. The
+adapter is `infrastructure/learning/posterior_store.SQLitePosteriorStore`, a WAL SQLite file
+(`ACR_POSTERIOR_DB_PATH`, default `~/.reasoner/acr/posteriors.db`). It stores success and failure
+sums per arm and applies each observation as an atomic `INSERT … ON CONFLICT DO UPDATE` increment,
+so concurrent workers never overwrite each other. All workers on one host share it. Several hosts
+do not: that needs a Postgres or Valkey adapter for the same port, which is not written.
+
+**Store outage.** A failed read or write goes through `core/degrade.degraded("acr_learning.
+posterior_store", …)`: a WARNING log and `reasoner_degradation_total{site="acr_learning.
+posterior_store"}` increments. The learner keeps its in-memory posteriors, so it keeps working
+per-worker, and `stats()["store_degraded"]` is true until the next successful store call. It is
+reported, never silent.
+
+**How `ACR_MODE` uses it.** The learner only re-assigns Phase 2 generator roles
+(`core/learning_guard.GENERATOR_ROLES`), and only among the models the preset already assigns to
+those roles. A candidate needs `ACR_BENCHMARK_WARMUP_CALLS` observations for that role before it
+can be picked; with fewer than two warmed-up candidates the learner abstains.
+
+- `shadow`: the orchestrator never calls ACR (unchanged). Postflight logs what the learner would
+  have picked for the run's preset. The routed model never changes.
+- `advisory`: `AdaptiveRoutingService` computes the suggestion and returns it as
+  `RoutingPlan.learning_suggestion` and in the selection log. Routing is unchanged by it.
+- `adaptive`: the suggestion replaces ACR's generator assignment, but only if the whole
+  assignment passes `core/learning_guard.check_learned_assignment` against the preset's own
+  routing, and introduces no new hard violation from the Phase 4 constraint resolver. Otherwise
+  the learner is ignored for that run.
+
+`check_learned_assignment` refuses an assignment that (a) uses a model outside the preset's
+generator set (which also keeps the pricing tier), (b) uses a model whose bloc the run excludes
+(`core/model_policy.allowed_blocs()`, or the preset's own Western-only restriction), (c) spans
+fewer generator labs than `min(floor, preset's own count)`, with floor 3 for Budget and 4 for
+Premium, (d) puts the scorer in the dominant generator's lab when the preset does not, or (e)
+gives two generator roles the same served model when the preset does not. "Never worse than the
+preset" is the rule, so a preset that already sits below a floor is not made illegal by it.
+
+**Not done.** No posterior decay (`BetaPosterior.decay` exists, nothing calls it). No export of
+posteriors to the capability registry (`export_to_registry` is unused). No multi-host store. No
+JSON-validity signal. `ACR_EXPLORATION_RATE_BUDGET`/`_PREMIUM` are not read: Thompson sampling
+over warmed-up candidates is the only exploration. No billed run has exercised any of this.
+
 ---
 
 ### Phase 7: Benchmark Engine (L7) — Capability Bootstrap

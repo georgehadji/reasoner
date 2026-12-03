@@ -397,17 +397,10 @@ class ReasonerPipeline:
             # have never executed on any CLI or headless run.
             # See docs/reports/defect-hunt-2026-09-01/T5-orchestration.md (D2).
             #
-            # WORKFLOW_RUNNER_ENABLED gates the fix instead of applying it
-            # outright, because switching on a layer that has never run, for
-            # every CLI and headless run at once, is a behaviour change rather
-            # than a bug fix. Default off. Flip it only after diffing a full
-            # preset run both ways.
-            #
-            # Prerequisite before flipping: WorkflowRunner.run_phase and
-            # _handle_phase_error construct PhaseStarted(phase_number=...),
-            # PhaseFailed(is_fatal=...) and EventType.PHASE_QUALITY_CHECKED /
-            # PHASE_RETRIED. None of those members exist yet, so the first
-            # phase raises TypeError with this on. Item A2 lands first.
+            # WORKFLOW_RUNNER_ENABLED gates the fix. It defaults to on
+            # (core/settings.py); setting it false restores the bare fallback
+            # for CLI and headless runs. The event members the runner needs
+            # (PHASE_QUALITY_CHECKED, PHASE_RETRIED) now exist.
             from reasoner.core.settings import settings as _settings
 
             runner = WorkflowRunner(PipelineWorkflowServices(self))
