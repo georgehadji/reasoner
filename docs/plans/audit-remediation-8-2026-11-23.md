@@ -764,7 +764,7 @@ Then close the audit:
 | WS6-15 | A downgrade test. Phase 7a documents that rollback is by restore. |
 | WS7-13, 7-14, 7-15 | Test hygiene with no known wrong result behind it. |
 | WS8-14, WS8-15 | SHA-pinned actions and a rootless sandbox host: supply-chain hardening, separate task. |
-| WS9-7, 9-10, 9-13 (rest), 9-14, 9-15, WS10-12 | UI weight and leftover raw values. Fixed when the file is next opened. |
+| WS9-7, 9-10, 9-13 (rest), 9-14, 9-15, WS10-12 | UI weight and leftover raw values. Done 2026-12-03 (backlog PR C): history list holds summaries and opens the full record on click; layout lengths moved to `tokens.css` with a guard test (`src/styles/no-raw-lengths.test.ts`); `usePrefersReducedMotion` is a `useSyncExternalStore` hook and framer-motion and rehype-highlight are gone; the root `package.json`/`package-lock.json` are deleted; `globals.css` durations use the `--dur-*` tokens. |
 | WS10-14, WS10-15 | A licence note and small pins. |
 | WS11-10, WS11-12 | A stale count and broken relative links in reference docs. |
 | WS12-4, 12-9 to 12-14 | Dead scaffolding and file splits. A separate lean pass after this plan. |

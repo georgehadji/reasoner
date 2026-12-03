@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
-import { Conversation } from '@/lib/types';
+import { ConversationSummary } from '@/lib/types';
 import { STORAGE_KEYS, LIMITS } from '@/lib/config';
 import { presetFor, type MethodSlug } from '@/lib/methods';
 import { shallow } from 'zustand/shallow';
@@ -65,7 +65,7 @@ interface AppState {
   neuroPanelOpen: boolean;
   composerText: string;
   attachments: ComposerAttachment[];
-  history: Conversation[];
+  history: ConversationSummary[];
   recentCommands: string[];
 
   // Auth
@@ -89,7 +89,7 @@ interface AppState {
   addAttachment: (file: File) => void;
   removeAttachment: (id: string) => void;
   clearAttachments: () => void;
-  setHistory: (history: Conversation[]) => void;
+  setHistory: (history: ConversationSummary[]) => void;
   getAutoPreset: () => string;
   addRecentCommand: (id: string) => void;
 

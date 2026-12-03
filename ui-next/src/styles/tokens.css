@@ -343,3 +343,19 @@
     color: var(--site-ink);
   }
 }
+
+/* ============================================================
+   Layout lengths the components name (audit 8 WS9-13). Each one
+   replaced a raw arbitrary value in component code.
+   ============================================================ */
+@layer base {
+  :root {
+    --sidebar-w:   17rem;    /* 272px — open history rail */
+    --target-min:  2.75rem;  /* 44px — minimum touch target (WCAG 2.5.5) */
+    --rule-w:      2px;      /* active-tab underline, score bar track */
+    --tooltip-max: 13.75rem; /* 220px — tooltip measure */
+    --label-max:   7.5rem;   /* 120px — truncated user name in the menu trigger */
+    --image-max-h: 32.5rem;  /* 520px — tallest generated image in the feed */
+    --table-min-w: 34rem;    /* score matrix scrolls below this width */
+  }
+}

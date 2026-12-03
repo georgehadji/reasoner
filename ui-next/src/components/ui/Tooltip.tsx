@@ -38,7 +38,7 @@ export function Tooltip({ text, children, as: Component = 'span', side = 'top' }
       <span
         id={id}
         role="tooltip"
-        className={`pointer-events-none absolute ${bubbleSide} left-1/2 z-50 w-max max-w-[220px] -translate-x-1/2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[length:var(--text-2xs)] font-medium leading-[var(--lh-ui)] text-[var(--text-2)] opacity-0 shadow-[var(--shadow)] transition-opacity duration-[var(--dur-micro)] group-hover:opacity-100 group-focus-within:opacity-100`}
+        className={`pointer-events-none absolute ${bubbleSide} left-1/2 z-50 w-max max-w-[var(--tooltip-max)] -translate-x-1/2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[length:var(--text-2xs)] font-medium leading-[var(--lh-ui)] text-[var(--text-2)] opacity-0 shadow-[var(--shadow)] transition-opacity duration-[var(--dur-micro)] group-hover:opacity-100 group-focus-within:opacity-100`}
       >
         {text}
         <span className={`absolute left-1/2 ${arrowSide} h-2 w-2 -translate-x-1/2 rotate-45 border-[var(--border)] bg-[var(--surface)]`} />
