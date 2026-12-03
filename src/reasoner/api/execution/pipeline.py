@@ -500,7 +500,7 @@ async def _finish_run(
     await _record_history(req, state, user_id, tokens)
     await stream.done(state, tokens, time.monotonic() - run_start)
     # Postflight: neuro persist.
-    await orchestrator.postflight(state, req, user_id=user_id, run_id=run_id)
+    await orchestrator.postflight(state, req, user_id=user_id, run_id=run_id, router=router)
 
 
 class PipelineExecutionService:

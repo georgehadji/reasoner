@@ -353,7 +353,7 @@ jobs:
         # 269 after the audit 8 Phase 10 deletions (VS library, dead search
         # phases and serializers, unread settings).
         run: |
-          python scripts/vulture_ratchet.py --max 269
+          python scripts/vulture_ratchet.py --max 266
 
       - name: Run tests
         run: |
