@@ -53,17 +53,30 @@ def test_key_without_run_scope_is_refused():
     assert "lacks the 'run' scope" in exc.value.detail
 
 
-def test_key_with_run_scope_passes():
-    run_admission.require_run_scope(_Req("api_key"), _key_user({"read", RUN_SCOPE}))
+@pytest.fixture
+def recorded_runs(monkeypatch):
+    """Users whose key run was stamped (record_key_run) by require_run_scope."""
+    seen: list[User] = []
+    monkeypatch.setattr(run_admission, "record_key_run", seen.append)
+    return seen
 
 
-def test_session_caller_needs_no_run_scope():
+def test_key_with_run_scope_passes(recorded_runs):
+    user = _key_user({"read", RUN_SCOPE})
+    run_admission.require_run_scope(_Req("api_key"), user)
+    assert recorded_runs == [user]
+
+
+def test_session_caller_needs_no_run_scope(recorded_runs):
     user = User(id=uuid4(), email="s@example.com")
     run_admission.require_run_scope(_Req("bearer"), user)
+    assert recorded_runs == []
 
 
-def test_anonymous_caller_is_not_checked():
-    run_admission.require_run_scope(_Req(None), None)
+@pytest.mark.parametrize("auth_method", [None, "api_key"])
+def test_anonymous_caller_is_not_checked(recorded_runs, auth_method):
+    run_admission.require_run_scope(_Req(auth_method), None)
+    assert recorded_runs == []
 
 
 @pytest.mark.asyncio

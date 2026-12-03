@@ -12,8 +12,8 @@ Problem → [LanguageDetector, ComplexityEstimator, DirectDetector, WebSearchDet
 ```
 
 **Key files:**
-- [`src/reasoner/hypergate/hyperagent.py`](../src/reasoner/hypergate/hyperagent.py) — orchestrator
-- [`src/reasoner/hypergate/sub_agents/`](../src/reasoner/hypergate/sub_agents/) — 5 sub-agents + tie-breaker
+- [`src/reasoner/hypergate/hyperagent.py`](../../src/reasoner/hypergate/hyperagent.py) — orchestrator
+- [`src/reasoner/hypergate/sub_agents/`](../../src/reasoner/hypergate/sub_agents/) — 5 sub-agents + tie-breaker
 
 **Security note:** Real method names are never exposed to LLMs — only opaque letters (B–Q) appear in sub-agent prompts.
 

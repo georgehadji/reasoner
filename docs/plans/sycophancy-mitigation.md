@@ -955,7 +955,7 @@ step needs no special component, only that the premise section from W2 renders a
 
 The original W10 assumed the landing page was silent on sycophancy and needed a section
 added. It is not silent. `MechanismDiagram`
-([MechanismDiagram.tsx](../../ui-next/src/components/landing/MechanismDiagram.tsx)) ships a
+(`MechanismDiagram.tsx`) ships a
 four-failure rail, and stage `03` is sycophancy, stopped at *Critique*. The section lede
 above it ([LandingPage.tsx:296](../../ui-next/src/components/landing/LandingPage.tsx:296))
 reads:

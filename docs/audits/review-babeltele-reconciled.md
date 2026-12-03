@@ -1,7 +1,7 @@
 # Review: *Large Language Models Do Not Always Need Readable Language*
 
 **Paper:** Zhu et al., arXiv:2606.19857v1, 18 Jun 2026  
-**This document:** Reconciles the [original audit](audit-babeltele.md), the [meta-review](meta-review-babeltele.md), and a primary-source adjudication — one authoritative review replacing three partially-disagreeing documents.
+**This document:** Reconciles the [original audit](../../audit-babeltele.md), the [meta-review](../../meta-review-babeltele.md), and a primary-source adjudication — one authoritative review replacing three partially-disagreeing documents.
 
 ---
 

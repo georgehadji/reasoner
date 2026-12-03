@@ -12,14 +12,17 @@ env:
   PYTHON_VERSION: '3.15'
   PYTHONPATH: src
 
+permissions:
+  contents: read
+
 jobs:
   pytest:
     name: pytest (unit + integration)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
@@ -405,9 +408,9 @@ jobs:
           --health-cmd "pg_isready -U postgres"
           --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
@@ -434,6 +437,21 @@ jobs:
           REASONER_TEST_PG_DSN: postgresql://postgres:test@localhost:5432/reasoner_test
           REQUIRE_PG: '1'
 
+      # The tests above build fresh databases; this one walks the shared
+      # reasoner_test database up, back one revision and up again, so a
+      # downgrade() that cannot run (or leaves the schema unable to re-upgrade)
+      # fails here instead of during a rollback (audit 8 WS6-15).
+      - name: Downgrade newest revision and re-upgrade
+        run: |
+          alembic upgrade head
+          alembic downgrade -1
+          alembic upgrade head
+        env:
+          PYTHONPATH: ${{ env.PYTHONPATH }}
+          DATABASE_URL: postgresql+asyncpg://postgres:test@localhost:5432/reasoner_test
+          EVENT_STORE_DB_PATH: ${{ runner.temp }}/no-such-events.db
+          CSRF_ENFORCE_BACKEND: 'false'
+
   mcp-extra:
     # The main job does not install the `mcp` extra, so every MCP test skips there
     # (importorskip). This job installs it and fails on a skip (REQUIRE_MCP, see
@@ -441,9 +459,9 @@ jobs:
     name: MCP extra (tool surface)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
@@ -469,9 +487,9 @@ jobs:
       run:
         working-directory: ui-next
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
           cache: npm
@@ -514,9 +532,9 @@ jobs:
       run:
         working-directory: sdk/typescript
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
           cache: npm
@@ -539,7 +557,7 @@ jobs:
     name: Caddyfile.prod smoke
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Validate, reject explicit redirects, one HTTPS request through it
         run: bash scripts/caddy_smoke.sh
@@ -566,7 +584,7 @@ jobs:
           --health-cmd "pg_isready -U postgres"
           --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 

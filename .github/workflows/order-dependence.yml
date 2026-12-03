@@ -1,0 +1,58 @@
+name: order-dependence
+
+# Nightly: the fast suite under pytest-randomly with three fixed seeds (audit 8
+# WS7-14). test.yml already randomises every run, but with a seed nobody
+# chooses; a failure there is hard to rerun. Fixed seeds here make an
+# order-dependence defect reproducible: rerun with the same
+# `--randomly-seed=N` (an unknown-option error means pytest-randomly is
+# missing). --dist loadscope must accompany -n (requirements-dev.txt).
+on:
+  schedule:
+    - cron: '43 5 * * *'
+  workflow_dispatch:
+
+env:
+  PYTHON_VERSION: '3.15'
+  PYTHONPATH: src
+
+permissions:
+  contents: read
+
+jobs:
+  randomized:
+    name: fast suite, seed ${{ matrix.seed }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install --require-hashes -r requirements.lock.txt
+          pip install -r requirements-dev.txt
+
+      - name: Run fast suite with a fixed random seed
+        run: |
+          pytest tests/ \
+            -m "not slow and not integration" \
+            -n 4 --dist loadscope \
+            --randomly-seed=${{ matrix.seed }} \
+            --tb=short \
+            --timeout=60 \
+            -q
+        env:
+          PYTHONPATH: ${{ env.PYTHONPATH }}
+          CSRF_ENFORCE_BACKEND: 'false'
+          # Dummy placeholders (NOT real credentials), same as test.yml.
+          OPENROUTER_API_KEY: 'ci-dummy-openrouter-key-placeholder'
+          JWT_SECRET_KEY: 'ci-test-secret-key-not-for-production-use-only'
+          RATE_LIMITER_REDIS_FAILURE_MODE: 'fail_open'
