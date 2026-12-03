@@ -320,10 +320,10 @@ Every count below must match exactly: a ratchet fails when the number rises and 
 |------|-------|-------|
 | Import-linter contract 1 (layers) | 24 | `pr-architecture.yml`, `scripts/count_importlinter_exceptions.py --contract 1` |
 | Import-linter contract 2 (`application -> infrastructure`) | 45 | same, `--contract 2` |
-| Ruff | 1939 | `test.yml`, `scripts/ruff_ratchet.py` |
+| Ruff | 1938 | `test.yml`, `scripts/ruff_ratchet.py` |
 | mypy | 423 | `test.yml`, `scripts/mypy_ratchet.py` |
 | Silent failures | 87 | `test.yml`, `scripts/silent_failure_ratchet.py` |
-| Vulture | 269 | `test.yml`, `scripts/vulture_ratchet.py` |
+| Vulture | 268 | `test.yml`, `scripts/vulture_ratchet.py` |
 | Bandit | 84 | `security.yml`, `scripts/bandit_ratchet.py` |
 | Coverage | 60% fail, 80% warn; packages domain 92, core 85, application 80, api 78, infrastructure 72 | `coverage.yml` |
 

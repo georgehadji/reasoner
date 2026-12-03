@@ -235,6 +235,8 @@ Each enhancement: **Goal · Paper grounding · Current state · Target design ·
 
 **Effort.** XL. Sequence after #2 (required) and ideally #1/#3 (richer signals). Land in sub-phases: contract+guard → diagnosis → sandboxed replay → governance/promotion.
 
+**Status (2026-12-03).** Stages 1-3 are built: `healing/harness_diagnosis.py` and `healing/evolution_agent.py`. The only proposal type is a swap of a role's primary and fallback model. Each proposal passes `harness_guard`, is tagged `risk_tier="cost"` and is written to `audit/harness_mutations/`; the agent changes no preset. Stage 4 makes billed model calls and stage 5 changes live routing, so both wait for separate approval. The domain events, CQRS command and held-out set are not built.
+
 ---
 
 ### #5 — Planning as Contract Formation (Coding method)

@@ -656,6 +656,8 @@
     "src/reasoner/healing": [
       "src/reasoner/healing/README.md",
       "src/reasoner/healing/__init__.py",
+      "src/reasoner/healing/evolution_agent.py",
+      "src/reasoner/healing/harness_diagnosis.py",
       "src/reasoner/healing/introspection_engine.py",
       "src/reasoner/healing/test_generation_engine.py"
     ],
@@ -1338,6 +1340,7 @@
       "tests/unit/test_estimate_service_pricing.py",
       "tests/unit/test_evidence_reconcile.py",
       "tests/unit/test_evidence_search_refs.py",
+      "tests/unit/test_evolution_agent.py",
       "tests/unit/test_flow_roles_are_routed.py",
       "tests/unit/test_health_probe_latency.py",
       "tests/unit/test_health_public_reasons.py",
