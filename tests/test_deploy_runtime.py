@@ -19,6 +19,8 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
+from tests.utils.subprocess_env import subprocess_env
+
 ROOT = Path(__file__).resolve().parents[1]
 GRACEFUL_TIMEOUT_S = 660  # docker-entrypoint.sh GUNICORN_GRACEFUL_TIMEOUT default
 RUNTIME_OVERHEAD_MIB = 160  # arbiter + runtime, same constant as the entrypoint check
@@ -216,7 +218,7 @@ def _inc_in_child(directory: Path, amount: int) -> int:
         "Gauge('deploy_runtime_live', 'demo', multiprocess_mode='livesum').set(1)\n"
         "print(os.getpid())\n"
     )
-    env = {**os.environ, "PROMETHEUS_MULTIPROC_DIR": str(directory)}
+    env = subprocess_env(PROMETHEUS_MULTIPROC_DIR=str(directory))
     out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True)
     return int(out.stdout.strip())
 
@@ -353,7 +355,7 @@ def test_development_skips_the_production_check(monkeypatch):
 
 
 def test_alembic_refuses_localhost_default_in_production():
-    env = {**os.environ, "ENVIRONMENT": "production", "DATABASE_URL": ""}
+    env = subprocess_env(ENVIRONMENT="production", DATABASE_URL="")
     proc = subprocess.run(
         [sys.executable, "-m", "alembic", "upgrade", "head", "--sql"],
         cwd=ROOT, env=env, capture_output=True, text=True,
@@ -372,13 +374,11 @@ def test_log_level_controls_app_info_lines(level, shown):
         "logging.getLogger('reasoner.deploy_runtime').info('INFO-LINE-MARKER')\n"
         "logging.getLogger('reasoner.deploy_runtime').warning('WARNING-LINE-MARKER')\n"
     )
-    env = {
-        **os.environ,
-        "PYTHONPATH": "src",
-        "LOG_LEVEL": level,
-        "ENVIRONMENT": "development",
-        "CSRF_ENFORCE_BACKEND": "false",
-    }
+    env = subprocess_env(
+        LOG_LEVEL=level,
+        ENVIRONMENT="development",
+        CSRF_ENFORCE_BACKEND="false",
+    )
     proc = subprocess.run(
         [sys.executable, "-c", code], cwd=ROOT, env=env, capture_output=True, text=True
     )

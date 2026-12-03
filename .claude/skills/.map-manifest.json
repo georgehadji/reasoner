@@ -682,6 +682,7 @@
       ".github/workflows/coverage.yml",
       ".github/workflows/integration-live.yml",
       ".github/workflows/model-catalogue.yml",
+      ".github/workflows/order-dependence.yml",
       ".github/workflows/pr-architecture.yml",
       ".github/workflows/quality.yml",
       ".github/workflows/release-sdk.yml",
@@ -750,6 +751,7 @@
       "scripts/gate.py",
       "scripts/gen_environment_doc.py",
       "scripts/gen_method_phases.py",
+      "scripts/gen_third_party_notices.py",
       "scripts/gen_western_presets.py",
       "scripts/generate_preset_docs.py",
       "scripts/lock_requirements.sh",
@@ -1333,6 +1335,7 @@
       "tests/unit/test_credential_and_injection_leaks.py",
       "tests/unit/test_degradation_contract.py",
       "tests/unit/test_delphi_expert_routing.py",
+      "tests/unit/test_doc_links.py",
       "tests/unit/test_doc_paths.py",
       "tests/unit/test_egress_rewrite_phase.py",
       "tests/unit/test_environment_doc.py",
@@ -1409,9 +1412,11 @@
       "tests/unit/test_watermark_spans.py",
       "tests/unit/test_whitelist_matches_catalogue.py",
       "tests/unit/test_widget_and_image_signals.py",
+      "tests/unit/test_workflow_pins.py",
       "tests/utils/__init__.py",
       "tests/utils/async_helpers.py",
-      "tests/utils/mocks.py"
+      "tests/utils/mocks.py",
+      "tests/utils/subprocess_env.py"
     ]
   },
   "map-ui-next": {
