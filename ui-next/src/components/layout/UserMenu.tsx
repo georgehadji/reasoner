@@ -65,7 +65,7 @@ export function UserMenu() {
   };
 
   const itemClass =
-    'flex min-h-[44px] w-full items-center gap-[var(--space-2)] border-l-2 px-[var(--space-3)] text-[length:var(--text-sm)] leading-[var(--lh-ui)] transition-colors duration-[var(--dur-micro)] ease-[var(--ease-standard)]';
+    'flex min-h-[var(--target-min)] w-full items-center gap-[var(--space-2)] border-l-2 px-[var(--space-3)] text-[length:var(--text-sm)] leading-[var(--lh-ui)] transition-colors duration-[var(--dur-micro)] ease-[var(--ease-standard)]';
 
   return (
     <div className="relative" ref={menuRef}>
@@ -83,7 +83,7 @@ export function UserMenu() {
            account is signed in. */
       >
         <User className="h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" />
-        <span className="hidden max-w-[120px] truncate sm:inline">{user.email}</span>
+        <span className="hidden max-w-[var(--label-max)] truncate sm:inline">{user.email}</span>
         <span className="sr-only sm:hidden">{user.email}</span>{' '}
         <span className="inline-flex items-center rounded-[var(--radius-pill)] bg-[var(--accent-dim)] px-1.5 py-0.5 text-[length:var(--text-2xs)] leading-[var(--lh-tight)] font-medium text-[var(--text)]">
           {tierLabel}

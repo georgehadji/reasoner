@@ -179,6 +179,12 @@ export interface Conversation {
   pipeline_id?: string;
 }
 
+/** What the history list reads. The full record (phases, images) loads only when a conversation is opened. */
+export type ConversationSummary = Pick<
+  Conversation,
+  'id' | 'conversation_id' | 'timestamp' | 'problem' | 'preset' | 'method' | 'kind' | 'pipeline_id'
+>;
+
 export interface AttachmentRef {
   file_id: string;
   filename: string;
