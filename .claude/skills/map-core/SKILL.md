@@ -44,6 +44,7 @@ folders:
 | `__init__.py` | Package doc: ports = abstract interfaces the application depends on. |
 | `llm_port.py` | `LLMPort` — implemented by `ProviderRouter`. |
 | `model_registry_port.py` | `ModelRegistryPort` + `set_/get_model_registry_port` DI hooks. |
+| `online_learning_port.py` | `PosteriorStorePort` (atomic per-arm increments) and `OnlineLearningPort` (observe/suggest/stats), plus `set_/get_online_learning_port`; None (the default) means ACR learning is off. |
 | `search_port.py` | `SearchServicePort`, plus the search-client factory hook (`set_search_client_factory` / `get_search_client`) each entry point fills with `infrastructure.search.discovery.get_search_client`. |
 | `scraper_port.py` | `scrape_urls` hook for deep read and Prism; each entry point injects `infrastructure.scraper.scrape_urls` via `set_scraper`. |
 | `tracing_port.py` | Langfuse client hook: the subscriber sets it, `core/observability/phase_span.py` reads it (None = tracing off). |

@@ -65,6 +65,7 @@ Verbalized Sampling stage flags are set in code (`VSFeatureFlags`, `core/vs_cons
 | `ACR_EXPLORATION_RATE_PREMIUM` | `0.05` | `core/settings.py` | ACR exploration rate on the Premium tier. |
 | `ACR_LEARNING_ENABLED` | `false` | `core/settings.py` | Let ACR update its capability estimates from run outcomes. |
 | `ACR_MODE` | `shadow` | `core/settings.py` | ACR operating mode: `shadow`, `advisory` or `adaptive`. |
+| `ACR_POSTERIOR_DB_PATH` | — | `core/settings.py` | SQLite file holding the ACR online learner posteriors, shared by the workers of one host. Empty means `~/.reasoner/acr/posteriors.db`. Read only when `ACR_ENABLED` and `ACR_LEARNING_ENABLED` are both true. |
 | `ADMIN_API_KEY` | — | `core/settings.py` | Admin endpoint key |
 | `ADMIN_USER_IDS` | — | `core/settings.py` | Comma-separated user ids whose interactive (JWT) login carries the `admin` scope. Production admin routes need it plus `X-Admin-Key`. API keys can never hold admin. |
 | `ALLOW_ANONYMOUS_RUNS` | (computed in code) | `core/settings.py` | `true` lets callers run pipelines without an account, capped per client IP. Falls back to the retired `ENABLE_LEGACY_API_KEY` when unset |

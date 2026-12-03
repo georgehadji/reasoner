@@ -18,6 +18,7 @@ from reasoner.application.event_bus.bus import (
     log_all_events,
     track_pipeline_metrics,
 )
+from reasoner.core.degrade import degraded
 from reasoner.core.events.domain_events import PipelineEventType, SaaSEventType
 from reasoner.core.settings import settings
 from reasoner.infrastructure.persistence.event_store import persist_all_events
@@ -59,6 +60,41 @@ async def init_default_subscribers(bus: EventBus | None = None) -> None:
             logger.warning("Langfuse subscriber skipped: %s", exc)
 
     _register_notification_subscriber(bus)
+    init_online_learning()
+
+
+def init_online_learning() -> None:
+    """Build and inject the ACR Phase 6 learner, or leave learning off.
+
+    Constructed only when ACR_ENABLED and ACR_LEARNING_ENABLED are both true;
+    otherwise nothing is built and the port is cleared. The learner's
+    constructor runs the reward-purity guard (core/learning_guard), and a
+    refusal there is raised, not logged: a reward schema that carries a user
+    rating must stop startup, not quietly switch learning off.
+    """
+    from reasoner.core.ports.online_learning_port import set_online_learning_port
+
+    if not (settings.ACR_ENABLED and settings.ACR_LEARNING_ENABLED):
+        set_online_learning_port(None)
+        return
+    from reasoner.infrastructure.learning.exploration import ExplorationPolicy
+    from reasoner.infrastructure.learning.online_learner import OnlineLearner
+    from reasoner.infrastructure.learning.posterior_store import SQLitePosteriorStore
+
+    store: SQLitePosteriorStore | None
+    try:
+        store = SQLitePosteriorStore(settings.ACR_POSTERIOR_DB_PATH or None)
+    except Exception as exc:
+        # Per-worker posteriors still learn; the degradation is counted, not hidden.
+        store = degraded("acr_learning.posterior_store", None, exc=exc, detail="init")
+    learner = OnlineLearner(
+        store=store,
+        exploration_policy=ExplorationPolicy(warmup_calls=settings.ACR_BENCHMARK_WARMUP_CALLS),
+    )
+    set_online_learning_port(learner)
+    logger.info(
+        "ACR online learning on (mode=%s, store=%s).", settings.ACR_MODE, type(store).__name__,
+    )
 
 
 def _register_notification_subscriber(bus: EventBus) -> None:

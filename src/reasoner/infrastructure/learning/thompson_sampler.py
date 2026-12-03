@@ -119,6 +119,17 @@ class ThompsonSampler:
             self._posteriors[key] = BetaPosterior()
         return self._posteriors[key]
 
+    def peek(self, model_id: str, role: str) -> BetaPosterior | None:
+        """The posterior for (model, role) if one exists; never creates one."""
+        return self._posteriors.get((model_id, role))
+
+    def load(self, table: dict[tuple[str, str], tuple[float, float, int]]) -> None:
+        """Replace every posterior with stored (successes, failures, n) sums."""
+        self._posteriors = {
+            key: BetaPosterior(alpha=1.0 + s, beta=1.0 + f, call_count=n, sum_rewards=s)
+            for key, (s, f, n) in table.items()
+        }
+
     def update(self, model_id: str, role: str, reward: float) -> None:
         """Update the posterior for (model, role) with a reward."""
         posterior = self.get_posterior(model_id, role)
