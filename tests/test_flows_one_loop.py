@@ -282,3 +282,106 @@ def test_resolve_phases_appends_egress_rewrite_for_every_driver(monkeypatch):
 
     assert [s.name for s in resolved] == [s.name for s in base] + ["Egress Rewrite"]
     assert resolved[-1].num == base[-1].num + 0.5
+
+
+# ── audit 8 WS2-10 / WS2-11: retries keep spend, start clean, drop the hint ──
+
+
+def _verdicts(*passed):
+    """A monitor.evaluate stand-in that returns the given verdicts in order."""
+    from reasoner.quality.criteria import PhaseQualityResult
+
+    queue = list(passed)
+
+    def _evaluate(name, state, attempt=1):
+        ok = queue.pop(0)
+        return _async(PhaseQualityResult(passed=ok, score=9.0 if ok else 2.0, reason="r"))
+
+    return _evaluate
+
+
+@pytest.mark.asyncio
+async def test_a_quality_retry_keeps_the_first_attempts_tokens(monkeypatch):
+    """Both attempts were paid for, so the phase total counts both (WS2-10)."""
+
+    async def _spend(state, services, **kwargs):
+        tokens = state.phase_tokens.setdefault("Phase 2: Perspectives", {"input": 0, "output": 0})
+        tokens["input"] += 10
+        tokens["output"] += 5
+
+    runner = WorkflowRunner(_Services())
+    monkeypatch.setattr(runner.monitor, "evaluate", _verdicts(False, True))
+    state = PipelineState(problem="q")
+
+    assert await runner.run_phase(PhaseStep(2, "Perspectives", _spend, lambda s: {}), state)
+    assert state.phase_tokens["Phase 2: Perspectives"] == {"input": 20, "output": 10}
+
+
+@pytest.mark.asyncio
+async def test_an_error_retry_starts_from_a_clean_phase_state(monkeypatch):
+    """A failed attempt's partial output must not survive into the retry (WS2-11)."""
+    from reasoner.core.exceptions import RateLimitError
+
+    attempts = []
+
+    async def _flaky(state, services, **kwargs):
+        state.candidates.append(f"candidate {len(attempts)}")
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise RateLimitError("slow down")
+
+    runner = WorkflowRunner(_Services())
+    monkeypatch.setattr(runner.monitor, "evaluate", _verdicts(True))
+    monkeypatch.setattr("reasoner.application.flows.runner.asyncio.sleep", lambda s: _async(None))
+    state = PipelineState(problem="q")
+
+    assert await runner.run_phase(PhaseStep(2, "Perspectives", _flaky, lambda s: {}), state)
+    assert state.candidates == ["candidate 1"]
+
+
+@pytest.mark.asyncio
+async def test_a_critical_failure_after_a_quality_retry_drops_the_hint(monkeypatch):
+    """The hint is popped however the phase ends, an early stop included (WS2-11)."""
+    attempts = []
+
+    async def _then_break(state, services, **kwargs):
+        attempts.append(1)
+        if len(attempts) == 2:
+            raise ValueError("bad json")
+
+    runner = WorkflowRunner(_Services())
+    monkeypatch.setattr(runner.monitor, "evaluate", _verdicts(False))
+    state = PipelineState(problem="q")
+
+    step = PhaseStep(2, "Perspectives", _then_break, lambda s: {}, critical=True)
+    assert await runner.run_phase(step, state) is False
+    assert "Perspectives" not in state.quality_hints
+
+
+@pytest.mark.asyncio
+async def test_a_timeout_raised_inside_a_phase_is_not_a_phase_timeout(monkeypatch):
+    """Only the phase's own deadline reads as "exceeded Ns" (WS2-11)."""
+
+    async def _inner_timeout(state, services, **kwargs):
+        raise TimeoutError("lock wait")
+
+    runner = WorkflowRunner(_Services())
+    state = PipelineState(problem="q")
+
+    await runner.run_phase(PhaseStep(3, "Critique & Pruning", _inner_timeout, lambda s: {}), state)
+    assert state.errors and not any("Phase timeout" in e for e in state.errors)
+
+
+@pytest.mark.asyncio
+async def test_the_phase_deadline_still_reads_as_a_phase_timeout(monkeypatch):
+    import asyncio
+
+    async def _slow(state, services, **kwargs):
+        await asyncio.sleep(5)
+
+    monkeypatch.setattr("reasoner.application.flows.runner.get_phase_timeout", lambda name: 0.01)
+    runner = WorkflowRunner(_Services())
+    state = PipelineState(problem="q")
+
+    await runner.run_phase(PhaseStep(3, "Critique & Pruning", _slow, lambda s: {}), state)
+    assert any("Phase timeout: Critique & Pruning" in e for e in state.errors)

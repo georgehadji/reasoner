@@ -22,6 +22,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.utils.subprocess_env import subprocess_env
+
 DSN = os.environ.get("REASONER_TEST_PG_DSN")
 ROOT = Path(__file__).resolve().parents[2]
 pytestmark = [
@@ -96,11 +98,10 @@ async def _fresh_database():
 def _alembic_env(dsn: str, sqlite_path: str | None = None) -> dict[str, str]:
     # Revision 20261201_001200 copies ownership rows from the SQLite event store, so
     # point it at a file of the test's choosing, never a developer's real one.
-    return {
-        **os.environ,
-        "DATABASE_URL": dsn.replace("postgresql://", "postgresql+asyncpg://", 1),
-        "EVENT_STORE_DB_PATH": sqlite_path or str(ROOT / ".no-such-test-events.db"),
-    }
+    return subprocess_env(
+        DATABASE_URL=dsn.replace("postgresql://", "postgresql+asyncpg://", 1),
+        EVENT_STORE_DB_PATH=sqlite_path or str(ROOT / ".no-such-test-events.db"),
+    )
 
 
 def _alembic_upgrade(dsn: str) -> None:
@@ -181,7 +182,7 @@ async def test_upgrade_is_repeatable():
 
 
 def _alembic(dsn: str, *args: str) -> None:
-    env = {**os.environ, "DATABASE_URL": dsn.replace("postgresql://", "postgresql+asyncpg://", 1)}
+    env = subprocess_env(DATABASE_URL=dsn.replace("postgresql://", "postgresql+asyncpg://", 1))
     result = subprocess.run(
         [sys.executable, "-m", "alembic", *args],
         cwd=ROOT, env=env, capture_output=True, text=True, timeout=120,

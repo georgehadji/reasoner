@@ -54,12 +54,14 @@ def statuses_that_may_become(target: str) -> list[str]:
 _SET_STATUS_SQL = {
     "stripe_sub_id": (
         "UPDATE subscriptions SET status = $1, last_event_at = COALESCE($3, last_event_at), "
+        "past_due_since = CASE WHEN $1 = 'past_due' THEN COALESCE(past_due_since, $3, NOW()) ELSE NULL END, "
         "updated_at = NOW() WHERE stripe_sub_id = $2 AND ($3::timestamptz IS NULL "
         "OR last_event_at IS NULL OR last_event_at <= $3::timestamptz) "
         "AND (status = ANY($4::text[]) OR NOT status = ANY($5::text[]))"
     ),
     "paypal_sub_id": (
         "UPDATE subscriptions SET status = $1, last_event_at = COALESCE($3, last_event_at), "
+        "past_due_since = CASE WHEN $1 = 'past_due' THEN COALESCE(past_due_since, $3, NOW()) ELSE NULL END, "
         "updated_at = NOW() WHERE paypal_sub_id = $2 AND ($3::timestamptz IS NULL "
         "OR last_event_at IS NULL OR last_event_at <= $3::timestamptz) "
         "AND (status = ANY($4::text[]) OR NOT status = ANY($5::text[]))"
@@ -144,6 +146,8 @@ class PostgresSubscriptionRepository:
                     paypal_sub_id = COALESCE($6, paypal_sub_id),
                     current_period_end = $7,
                     last_event_at = COALESCE($9, last_event_at),
+                    past_due_since = CASE WHEN $3 = 'past_due'
+                        THEN COALESCE(past_due_since, $9, NOW()) ELSE NULL END,
                     updated_at = NOW()
                 WHERE id = $8 AND ($9::timestamptz IS NULL OR last_event_at IS NULL
                                    OR last_event_at <= $9::timestamptz)
@@ -166,8 +170,9 @@ class PostgresSubscriptionRepository:
             """
             INSERT INTO subscriptions
             (user_id, tier, status, stripe_sub_id, stripe_customer_id, paypal_sub_id,
-             current_period_end, last_event_at)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+             current_period_end, last_event_at, past_due_since)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+                    CASE WHEN $3 = 'past_due' THEN COALESCE($8, NOW()) END)
             """,
             str(sub.user_id),
             sub.tier.value,
@@ -312,7 +317,7 @@ class PostgresSubscriptionRepository:
         """Flip a past_due PayPal subscription back to active; None if not past_due or stale."""
         pool = await self._get_pool()
         row = await pool.fetchrow(
-            "UPDATE subscriptions SET status = 'active', "
+            "UPDATE subscriptions SET status = 'active', past_due_since = NULL, "
             "last_event_at = COALESCE($2, last_event_at), updated_at = NOW() "
             "WHERE paypal_sub_id = $1 AND status = 'past_due' AND ($2::timestamptz IS NULL "
             "OR last_event_at IS NULL OR last_event_at <= $2::timestamptz) "
@@ -349,7 +354,8 @@ class PostgresSubscriptionRepository:
         """The user's live subscription, else their newest row."""
         pool = await self._get_pool()
         row = await pool.fetchrow(
-            "SELECT user_id, tier, status, stripe_sub_id, stripe_customer_id, paypal_sub_id, current_period_end "
+            "SELECT user_id, tier, status, stripe_sub_id, stripe_customer_id, paypal_sub_id, "
+            "current_period_end, past_due_since "
             "FROM subscriptions WHERE user_id = $1 "
             "ORDER BY (status IN ('active', 'trialing', 'past_due')) DESC, created_at DESC LIMIT 1",
             user_id,
@@ -366,4 +372,5 @@ class PostgresSubscriptionRepository:
             stripe_customer_id=row["stripe_customer_id"],
             paypal_subscription_id=row["paypal_sub_id"],
             current_period_end=row["current_period_end"],
+            past_due_since=row["past_due_since"],
         )

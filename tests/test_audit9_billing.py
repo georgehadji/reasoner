@@ -206,7 +206,12 @@ async def test_record_shared_uses_valkey_counter_and_falls_back(monkeypatch):
 
     monkeypatch.setattr(vclient, "_pool", Broken())
     spend_tracker.reset()
+    sites: list[str] = []
+    monkeypatch.setattr("reasoner.core.degrade.count_degradation", sites.append)
     assert await spend_tracker.record_shared("u10", 2.0) == pytest.approx(2.0)
+    assert await spend_tracker.refresh("u10") == pytest.approx(2.0)
+    # Counted, so an operator can alert while the ceiling is per worker (WS3-9).
+    assert sites.count("spend.shared_counter") == 2
     spend_tracker.reset()
 
 
@@ -268,3 +273,33 @@ async def test_refresh_pulls_other_workers_spend_into_gate(monkeypatch):
     assert spend_tracker.get("u10") == 0.0
     assert await spend_tracker.refresh("u10") == pytest.approx(3.25)
     assert spend_tracker.get("u10") == pytest.approx(3.25)
+
+
+# audit 8 WS3-10 --------------------------------------------------------------
+def test_entitled_tier_grace_window_edges():
+    from datetime import timedelta
+
+    from reasoner.domain.saas import (
+        PAST_DUE_GRACE,
+        Subscription,
+        SubscriptionStatus,
+        SubscriptionTier,
+        entitled_tier,
+    )
+
+    now = datetime.now(UTC)
+
+    def sub(status, since=None):
+        return Subscription(
+            id=uuid4(), user_id=uuid4(), tier=SubscriptionTier.PRO,
+            status=status, past_due_since=since,
+        )
+
+    assert entitled_tier(None, now) is SubscriptionTier.FREE
+    assert entitled_tier(sub(SubscriptionStatus.ACTIVE), now) is SubscriptionTier.PRO
+    assert entitled_tier(sub(SubscriptionStatus.PAST_DUE, now - PAST_DUE_GRACE), now) is SubscriptionTier.PRO
+    late = now - PAST_DUE_GRACE - timedelta(seconds=1)
+    assert entitled_tier(sub(SubscriptionStatus.PAST_DUE, late), now) is SubscriptionTier.FREE
+    # No start time: no grace, so missing data never extends a paid tier.
+    assert entitled_tier(sub(SubscriptionStatus.PAST_DUE), now) is SubscriptionTier.FREE
+    assert entitled_tier(sub(SubscriptionStatus.CANCELLED), now) is SubscriptionTier.FREE

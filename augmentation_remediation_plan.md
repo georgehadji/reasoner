@@ -165,7 +165,7 @@ Assuming **Option A** from §2.
 
 **Net effect:** −175 lines, one fewer env flag, one fewer broken promise. `should_disable_augmentation_for_ab`'s removal also eliminates one of the two paths that produced an `[]` — but F-1 must still be fixed, because the budget tier produces `[]` independently and is the more important of the two.
 
-> If **Option B** is chosen instead: keep the module, replace step 2.3's override with an event-bus publication, add a subscriber under `application/`, fix `run_id` to a real per-run identifier (requires adding one — `PipelineState` has no `run_id` field today), correct the false docstring at [augmentation_metrics.py:54](src/reasoner/application/services/augmentation_metrics.py:54), and add an integration test asserting a metric actually lands in the sink.
+> If **Option B** is chosen instead: keep the module, replace step 2.3's override with an event-bus publication, add a subscriber under `application/`, fix `run_id` to a real per-run identifier (requires adding one — `PipelineState` has no `run_id` field today), correct the false docstring at `augmentation_metrics.py:54`, and add an integration test asserting a metric actually lands in the sink.
 
 ---
 

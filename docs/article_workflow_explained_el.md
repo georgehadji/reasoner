@@ -70,7 +70,7 @@ is_deep_question("How to make coffee?") → False
 
 **Path A — Sonar/Perplexity native search:**
 Αν ο router έχει αναθέσει το ρόλο `primary` σε μοντέλο Perplexity Sonar, το μοντέλο
-κάνει native web search και επιστρέφει απευθείας citations με inline [Title](URL) links.
+κάνει native web search και επιστρέφει απευθείας citations με inline `[Title](URL)` links.
 Αυτό είναι το γρηγορότερο μονοπάτι — ένα LLM call αντί για 3-5 ξεχωριστά searches.
 
 **Path B — External search:**
