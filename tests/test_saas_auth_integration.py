@@ -127,7 +127,7 @@ def stub_run(monkeypatch):
     Running the real pipeline took 124s, and with a dummy key every phase
     errored inside a 200 SSE stream, so the status assert proved nothing
     (audit 8 WS7-4)."""
-    import reasoner.api as api_module
+    from reasoner.api.routes import run as api_module
 
     seen = []
 
