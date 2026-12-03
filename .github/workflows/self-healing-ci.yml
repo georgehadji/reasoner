@@ -50,6 +50,9 @@ env:
   # convention for a literal non-secret rather than a reason to widen the scanner.
   OPENROUTER_API_KEY: 'ci-placeholder-no-calls-are-made'
 
+permissions:
+  contents: read
+
 jobs:
   # ─────────────────────────────────────────────────────────────────────
   # PHASE 0 — Context Intake
@@ -63,10 +66,10 @@ jobs:
       monitor_gap: ${{ steps.profile.outputs.monitor_gap }}
     
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: 'pip'
@@ -123,10 +126,10 @@ jobs:
       github.event.inputs.healing_loop == 'loop1_static'
     
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: 'pip'
@@ -142,7 +145,7 @@ jobs:
           python src/reasoner/healing/introspection_engine.py
           
       - name: Upload Introspection Report
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: introspection-report
           path: healing/introspection_report.*
@@ -153,7 +156,7 @@ jobs:
           python src/reasoner/healing/test_generation_engine.py
 
       - name: Upload Generated Tests
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: generated-tests
           path: healing/generated_tests/
@@ -226,7 +229,7 @@ jobs:
           fi
           
       - name: Upload Coverage Report
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-report
           path: htmlcov/
@@ -245,10 +248,10 @@ jobs:
       github.event.inputs.healing_loop == 'loop2_runtime'
     
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: 'pip'
@@ -376,10 +379,10 @@ jobs:
       github.event.inputs.healing_loop == 'loop3_evolutionary'
     
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: 'pip'
@@ -390,7 +393,7 @@ jobs:
           pip install -r requirements-dev.txt
       
       - name: Download Introspection Report
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: introspection-report
           path: healing/
@@ -495,7 +498,7 @@ jobs:
           cat healing/optimization_proposals.md
       
       - name: Upload Evolutionary Reports
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: evolutionary-reports
           path: healing/*.md
@@ -511,10 +514,10 @@ jobs:
     if: always()
     
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       
@@ -587,14 +590,14 @@ jobs:
           cat healing/healing_summary.json
       
       - name: Upload Healing Summary
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: healing-summary
           path: healing/healing_summary.json
           retention-days: 90
 
       - name: Upload Heartbeat Artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ci-heartbeat
           path: healing/heartbeat/latest.txt

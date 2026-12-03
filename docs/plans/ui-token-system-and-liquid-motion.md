@@ -29,7 +29,7 @@ gooey layer built against raw Tailwind palette values would double the migration
 `SiteHeader`'s `backdrop-blur-xl` laid `SecurityModal` out against the **1265×64** header strip
 instead of the 1280×800 viewport; inside the mobile drawer the reveal `transform` clipped it to a
 319px column. Fixed by portalling to `document.body`
-([`SecurityModal.tsx:19-25`](../../ui-next/src/components/layout/SecurityModal.tsx#L19)).
+(`SecurityModal.tsx:19-25`).
 
 Workstream C introduces `filter` on new elements. Every gooey container is a new instance of this
 trap. The invariant in §C.1 is not optional.
@@ -176,7 +176,7 @@ Measured across `ui-next/src`:
 The codebase runs two conventions. `components/phases/` and `components/chat/` are token-disciplined.
 `components/layout/` marketing components and the standalone marketing pages are not.
 
-Worst single offender: [`SecurityModal.tsx`](../../ui-next/src/components/layout/SecurityModal.tsx)
+Worst single offender: `SecurityModal.tsx`
 — 24 non-token size values plus `bg-green-500/10 text-green-500` where `--ok` already exists.
 
 ## B.1 Correction: the error/danger token already exists
