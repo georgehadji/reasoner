@@ -29,7 +29,6 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 logger = logging.getLogger(__name__)
 
 from reasoner.api.client_ip import get_client_ip
-from reasoner.application.services.auth_service import AuthService
 from reasoner.application.services.pipeline_service import PipelineService
 from reasoner.application.services.preset_service import PresetService
 from reasoner.application.services.quota_service import QuotaService
@@ -287,8 +286,7 @@ async def _resolve_auth_token(token: str) -> User:
 
     if _looks_like_jwt(token):
         adapter: AuthPort = get_auth_adapter()
-        service = AuthService(adapter)
-        user = await service.authenticate(token)
+        user = await adapter.authenticate(token)
         # Interactive login only: an API key never resolves here, so no key can
         # carry admin (SEC-6).
         from dataclasses import replace

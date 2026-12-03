@@ -65,7 +65,6 @@ security = HTTPBearer(auto_error=False)
 
 # Import rate limiter and auth
 from reasoner.api.middleware import BodySizeLimitMiddleware, SecurityHeadersMiddleware
-from reasoner.rate_limiter import RateLimitConfig, get_rate_limiter
 
 
 async def _check_storage_config(uvicorn_workers: int) -> None:
@@ -336,13 +335,6 @@ app.add_middleware(
     ],
     max_age=CORS_MAX_AGE_SECONDS,
 )
-
-# Initialize rate limiter
-rate_limiter = get_rate_limiter(RateLimitConfig(
-    requests_per_minute=settings.RATE_LIMIT_PER_MINUTE,
-    requests_per_hour=settings.RATE_LIMIT_PER_HOUR,
-    burst_size=settings.RATE_LIMIT_BURST,
-))
 
 # Neuro Integration
 from reasoner.neuro.server import create_neuro_router

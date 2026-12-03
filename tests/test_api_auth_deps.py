@@ -5,23 +5,20 @@ from __future__ import annotations
 import pytest
 from fastapi import HTTPException
 
-from reasoner.api.auth_deps import (
-    _get_rate_limiter_instance_auth_deps,
-    require_csrf,
-)
-from reasoner.api.dependencies import check_rate_limit
+from reasoner.api.auth_deps import require_csrf
+from reasoner.api.dependencies import _get_rate_limiter_instance, check_rate_limit
 
 
 class TestRateLimiterInstance:
     """Test rate limiter singleton factory."""
 
     def test_returns_same_instance(self):
-        instance1 = _get_rate_limiter_instance_auth_deps()
-        instance2 = _get_rate_limiter_instance_auth_deps()
+        instance1 = _get_rate_limiter_instance()
+        instance2 = _get_rate_limiter_instance()
         assert instance1 is instance2
 
     def test_has_required_methods(self):
-        rate_limiter = _get_rate_limiter_instance_auth_deps()
+        rate_limiter = _get_rate_limiter_instance()
         assert hasattr(rate_limiter, "is_allowed")
 
 
