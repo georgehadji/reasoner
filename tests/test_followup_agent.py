@@ -8,7 +8,8 @@ from unittest.mock import patch
 
 import pytest
 
-from reasoner.api import RunRequest, run_stream
+from reasoner.api.schemas import RunRequest
+from reasoner.api.streaming import run_stream
 from reasoner.models import ConversationState, PipelineState
 
 
