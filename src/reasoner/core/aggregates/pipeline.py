@@ -358,11 +358,6 @@ class PipelineAggregate(Aggregate):
         return self._state_data.status == "completed"
 
     @property
-    def is_failed(self) -> bool:
-        """Check if pipeline has failed."""
-        return self._state_data.status == "failed"
-
-    @property
     def is_running(self) -> bool:
         """Check if pipeline is still running."""
         return self._state_data.status == "running"
@@ -418,22 +413,3 @@ class PipelineAggregate(Aggregate):
             aggregate._pending_events.append(event)
 
         return aggregate
-
-
-@dataclass
-class WidgetStateData:
-    """Data class representing widget state."""
-    widget_type: str = ""
-    query: str = ""
-    params: dict[str, Any] = field(default_factory=dict)
-    result: dict[str, Any] = field(default_factory=dict)
-    status: str = "pending"  # pending, detected, executing, completed, failed
-    error: str = ""
-    start_time: float = 0.0
-    end_time: float = 0.0
-    duration_seconds: float = 0.0
-    # Appended to by every _apply_widget_* handler below. Without this field
-    # each of those handlers raised AttributeError on replay.
-    logs: list[str] = field(default_factory=list)
-
-

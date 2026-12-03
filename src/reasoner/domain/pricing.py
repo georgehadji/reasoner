@@ -157,17 +157,3 @@ def fallback_within_budget(
     """
     base = max(assigned_usd_per_mtok, FALLBACK_PRICE_FLOOR_USD_PER_MTOK)
     return candidate_usd_per_mtok <= base * ratio
-
-
-def format_cost(cost_usd: float) -> str:
-    """Format cost in human-readable way."""
-    if cost_usd < 0.001:
-        return f"${cost_usd*100:.4f}¢"  # Show in cents with 4 decimals
-    elif cost_usd < 0.01:
-        return f"${cost_usd:.4f}"
-    elif cost_usd < 1.0:
-        return f"${cost_usd:.3f}"
-    else:
-        return f"${cost_usd:.2f}"
-
-
