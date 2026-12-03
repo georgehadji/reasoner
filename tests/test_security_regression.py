@@ -192,7 +192,7 @@ class TestBug003ErrorMessageSanitization:
     def test_widget_error_is_generic(self):
         """Widget route errors must not leak internals."""
         secret = "SECRET_WIDGET_PATH"
-        with patch("reasoner.api.get_architecture_components") as mock_comp:
+        with patch("reasoner.api.components.get_architecture_components") as mock_comp:
             mock_comp.side_effect = RuntimeError(secret)
             response = client.post(
                 "/api/widget/execute",
@@ -232,7 +232,7 @@ class TestBug003ErrorMessageSanitization:
         """Pipeline route errors must not leak internals."""
         secret = "SQLITE_SECRET_PATH"
 
-        with patch("reasoner.api.get_architecture_components") as mock_get:
+        with patch("reasoner.api.components.get_architecture_components") as mock_get:
             mock_get.side_effect = RuntimeError(secret)
             response = client.get("/api/pipelines")
 
