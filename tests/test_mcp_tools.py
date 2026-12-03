@@ -19,6 +19,9 @@ mcp_sdk = pytest.importorskip("mcp", reason="mcp extra not installed")
 
 from mcp.shared.memory import create_connected_server_and_client_session  # noqa: E402
 
+# Import before any test patches idempotency.register_run: this module binds that
+# name at import time, so a first import mid-test would keep the fake for the session.
+import reasoner.api.idempotency_http  # noqa: E402,F401
 from reasoner.api.mcp import build_mcp_server  # noqa: E402
 
 pytestmark = [pytest.mark.unit, pytest.mark.asyncio]
