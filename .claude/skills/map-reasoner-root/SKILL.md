@@ -12,7 +12,7 @@ folders:
 
 # src/reasoner (top level) and small packages — Folder Map
 
-**Purpose:** The package root is mostly **backward-compatibility shims** left over from the hexagonal refactor: a one-line `from x import *` re-export pointing at the real module. Editing a shim is almost always wrong — follow it to the target. Four files here are real: `main.py`, `headless.py`, `start_all.py`, and `presets.py` (a shim that still carries live logic).
+**Purpose:** The package root is mostly **backward-compatibility shims** left over from the hexagonal refactor: a one-line `from x import *` re-export pointing at the real module. Editing a shim is almost always wrong — follow it to the target. Five files here are real: `main.py`, `headless.py`, `bootstrap.py`, `start_all.py`, and `presets.py` (a shim that still carries live logic).
 
 ## Real modules
 
@@ -21,6 +21,7 @@ folders:
 | `__init__.py` | Calls `install_global_redaction()` at package level so every entry point (API, CLI, tests) gets secret redaction. |
 | `main.py` (19KB) | **CLI entry point.** `parse_args`, `main`, `cmd_list_models`; builds `PipelineOrchestrator` + adaptive routing. Backs `python main.py --problem ... --preset ...`. |
 | `headless.py` (9.5KB) | In-process API for host apps — `ask()`, `HeadlessResult`, `shutdown()`; runs the pipeline without FastAPI/uvicorn. |
+| `bootstrap.py` | Composition root for event-bus subscribers: `init_default_subscribers()` registers logging, metrics, event-store persistence, Langfuse and the email notifier. Outside the layers so the bus never imports infrastructure (audit 8 WS1-10). |
 | `start_all.py` (15KB) | Launches API (:8003) and Neuro memory server (:50001): preflight checks, port probing, health wait, process supervision. |
 | `presets.py` (5.7KB) | Mostly re-export of `domain/preset_core` + `domain/preset_registry`, but still owns live helpers: `resolve_preset_name`, `is_valid_preset_name`, `get_preset`, `_derive_method_from_preset_name`, custom-routing builders. `PRESETS` is materialized at import here. |
 | `models.py` | Re-export shim for domain types **plus** real `load` / `save` helpers for state files. |

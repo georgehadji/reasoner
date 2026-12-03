@@ -17,9 +17,9 @@ import os
 import time
 import uuid
 from collections import OrderedDict, deque
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from enum import StrEnum
-from collections.abc import Awaitable, Callable
 from typing import Any
 
 from fastapi import WebSocket, WebSocketDisconnect
@@ -479,9 +479,9 @@ async def _authorized_for_pipeline(pipeline_id: str, user_id: str | None) -> boo
 
     A lookup failure (DB error) denies, same as an unknown pipeline (no
     record) — this function must never let a storage error read as
-    "unowned, so allow". See application/ports/pipeline_ownership_port.py.
+    "unowned, so allow". See core/ports/pipeline_ownership_port.py.
     """
-    from reasoner.application.ports.pipeline_ownership_port import is_authorized
+    from reasoner.core.ports.pipeline_ownership_port import is_authorized
     from reasoner.infrastructure.persistence.pipeline_ownership_repo import (
         ensure_pipeline_ownership_backfilled,
         get_pipeline_ownership_repo,

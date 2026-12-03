@@ -19,6 +19,9 @@ mcp_sdk = pytest.importorskip("mcp", reason="mcp extra not installed")
 
 from mcp.shared.memory import create_connected_server_and_client_session  # noqa: E402
 
+# Import before any test patches idempotency.register_run: this module binds that
+# name at import time, so a first import mid-test would keep the fake for the session.
+import reasoner.api.idempotency_http  # noqa: E402,F401
 from reasoner.api.mcp import build_mcp_server  # noqa: E402
 
 pytestmark = [pytest.mark.unit, pytest.mark.asyncio]
@@ -88,6 +91,10 @@ def _patch_billable_run(monkeypatch):
     monkeypatch.setattr(deps, "check_quota", fake_check_quota)
     monkeypatch.setattr(deps, "require_credits", fake_require_credits)
     monkeypatch.setattr(idem, "register_run", fake_register_run)
+    # Admission reaches it through idempotency_http, as the HTTP routes do (WS3-8).
+    from reasoner.api import idempotency_http
+
+    monkeypatch.setattr(idempotency_http, "register_run", fake_register_run)
     monkeypatch.setattr(run_observability.CreditSink, "settle", fake_settle)
 
     import reasoner.api.streaming as streaming_mod
@@ -247,7 +254,9 @@ async def test_reasoner_run_is_idempotent_on_client_run_id(mcp_server, monkeypat
     async def raise_duplicate(client_run_id, *, owner_key):
         raise idem.RunAlreadyInProgressError(client_run_id)
 
-    monkeypatch.setattr(idem, "register_run", raise_duplicate)
+    from reasoner.api import idempotency_http
+
+    monkeypatch.setattr(idempotency_http, "register_run", raise_duplicate)
 
     async with create_connected_server_and_client_session(mcp_server) as session:
         result = await session.call_tool(
@@ -403,3 +412,102 @@ async def test_a_rejected_followup_reserves_no_credits(mcp_server, monkeypatch):
 
     assert result.isError is True
     assert reserved == [], "credits were held for a follow-up that never ran"
+
+
+# ── WS3-8: MCP holds through run_admission, so a refusal releases it all ──
+
+
+async def test_a_refused_reservation_releases_the_claim_and_inflight_slot(
+    mcp_server, monkeypatch
+):
+    """Audit 8 WS3-8: MCP ran its own holding sequence, took no in-flight slot,
+    and released by hand. A 402 now gives back the id claim and the slot."""
+    _patch_billable_run(monkeypatch)
+    from fastapi import HTTPException
+
+    from reasoner.api import dependencies as deps
+    from reasoner.api import idempotency_http
+    from reasoner.application.services import idempotency as idem
+
+    events: list[str] = []
+
+    async def fake_register(client_run_id, *, owner_key):
+        return f"claim:{client_run_id}"
+
+    async def fake_acquire(owner_key, member, *, limit):
+        events.append(f"slot+{member.split(':')[0]}")
+
+    async def fake_release_slot(owner_key, member):
+        events.append(f"slot-{member.split(':')[0]}")
+
+    async def fake_release_run(claim):
+        events.append(f"release {claim}")
+
+    async def refuse(**kwargs):
+        raise HTTPException(status_code=402, detail="Insufficient credits")
+
+    monkeypatch.setattr(idempotency_http, "register_run", fake_register)
+    monkeypatch.setattr(idem, "acquire_run_slot", fake_acquire)
+    monkeypatch.setattr(idem, "release_run_slot", fake_release_slot)
+    monkeypatch.setattr("reasoner.api.run_admission.release_run", fake_release_run)
+    monkeypatch.setattr(deps, "reserve_or_402", refuse)
+
+    async with create_connected_server_and_client_session(mcp_server) as session:
+        result = await session.call_tool(
+            "reasoner_run", {"problem": "test", "client_run_id": "ws38-a"}
+        )
+
+    assert result.isError is True
+    assert "402" in result.content[0].text
+    # Taken in order, released newest first.
+    assert events == ["slot+ws38-a", "slot-ws38-a", "release claim:ws38-a"]
+
+
+async def test_an_inflight_cap_refuses_before_any_reservation(mcp_server, monkeypatch):
+    """The plan's in-flight cap now applies to MCP, refused before credits are held."""
+    _patch_billable_run(monkeypatch)
+    from reasoner.api import dependencies as deps
+    from reasoner.application.services import idempotency as idem
+
+    async def full(owner_key, member, *, limit):
+        raise idem.RunSlotsFullError("owner", limit)
+
+    reserved: list[str] = []
+
+    async def fake_reserve(**kwargs):
+        reserved.append(kwargs["reference_id"])
+        return 20
+
+    monkeypatch.setattr(idem, "acquire_run_slot", full)
+    monkeypatch.setattr(deps, "reserve_or_402", fake_reserve)
+
+    async with create_connected_server_and_client_session(mcp_server) as session:
+        result = await session.call_tool("reasoner_followup", {
+            "question": "and then?", "conversation_id": "c1", "previous_synthesis": "s",
+        })
+
+    assert result.isError is True
+    assert "429" in result.content[0].text
+    assert reserved == []
+
+
+async def test_a_pipeline_id_owned_by_another_caller_is_a_409(mcp_server, monkeypatch):
+    """docs/MCP.md promises the REST 409 for an id someone else owns."""
+    _patch_billable_run(monkeypatch)
+    from reasoner.core.ports.pipeline_ownership_port import OwnershipConflictError
+
+    class _Repo:
+        async def set_owner(self, *args):
+            raise OwnershipConflictError("taken")
+
+    monkeypatch.setattr(
+        "reasoner.api.run_admission.get_pipeline_ownership_repo", lambda: _Repo()
+    )
+
+    async with create_connected_server_and_client_session(mcp_server) as session:
+        result = await session.call_tool(
+            "reasoner_run", {"problem": "test", "client_run_id": "someone-elses"}
+        )
+
+    assert result.isError is True
+    assert "409" in result.content[0].text

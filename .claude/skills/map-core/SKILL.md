@@ -53,6 +53,12 @@ folders:
 | `crypto_port.py` | `EncryptionPort`, `CipherSuite` — at-rest encryption. |
 | `code_executor.py` | `CodeExecutorPort`, `ExecutionResult`, `ExecutionLimits`. |
 | `credit_repository.py` | `CreditRepository` — credit-ledger persistence contract. |
+| `auth_port.py` | `AuthPort` — Supabase and local adapters implement it. |
+| `billing_port.py` | `BillingPort` — Stripe is just an adapter. |
+| `billing_deadletter_port.py` | `BillingDeadLetterPort`, `FailedWebhookEvent`. |
+| `email_port.py` | `EmailPort`, `EmailMessage` for event-driven notifications. |
+| `quota_repository.py` | `QuotaRepository`. |
+| `pipeline_ownership_port.py` | `PipelineOwnershipPort`, `OwnershipRecord`, `is_authorized` — who may read/stop/resume a run. |
 | `api_key_repository.py` | `ApiKeyRepository` — user-owned key persistence. |
 | `routing_constraint_port.py` | `RoutingConstraintPort`, `ConstraintViolation` — accept/reject role→model assignments (ACR Phase 4). |
 | `distributed_state_port.py` | `DistributedStatePort` — atomic ops + Lua (Valkey adapter). |

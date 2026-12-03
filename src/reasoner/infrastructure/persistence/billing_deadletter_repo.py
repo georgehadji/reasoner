@@ -11,7 +11,7 @@ import json
 import logging
 import uuid
 
-from reasoner.application.ports.billing_deadletter_port import (
+from reasoner.core.ports.billing_deadletter_port import (
     BillingDeadLetterPort,
     FailedWebhookEvent,
 )

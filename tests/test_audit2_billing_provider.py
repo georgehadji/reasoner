@@ -13,7 +13,7 @@ from uuid import uuid4
 import pytest
 import stripe
 
-from reasoner.application.ports.billing_port import UnresolvedBillingOwnerError
+from reasoner.core.ports.billing_port import UnresolvedBillingOwnerError
 from reasoner.domain.saas import (
     CheckoutDecision,
     Subscription,

@@ -11,8 +11,8 @@ The per-request guards that FastAPI resolves from the request itself stay as
 route ``Depends``: ``check_rate_limit``, ``check_quota_if_authenticated``,
 ``require_credits_if_authenticated`` and ``require_csrf``.
 
-The MCP tools keep their own sequence (``api/mcp/tools.py::_run_and_bill``):
-they have no ``Request`` and must raise tool errors, not ``HTTPException``.
+The MCP tools have no ``Request``, so they run their own caller checks and then
+:func:`admit_mcp_run`, which holds and releases exactly as ``admit_run`` does.
 
 Paid calls that run no pipeline (search, image generation, image preview) go
 through :func:`admit_flat_charge` instead (audit-remediation-5 BIL-26).
@@ -33,7 +33,6 @@ from fastapi import HTTPException, Request
 from fastapi.responses import StreamingResponse
 from starlette.types import Receive, Scope, Send
 
-from reasoner.application.ports.pipeline_ownership_port import OwnershipConflictError
 from reasoner.application.services.anonymous_trial_policy import (
     AnonymousTrialCharge,
     enforce_anonymous_trial_cap,
@@ -43,6 +42,7 @@ from reasoner.application.services.idempotency import release_run
 from reasoner.application.services.run_metering import RunContext, release_unstarted
 from reasoner.core.constants_limits import GATE_FREE_CALLS_PER_DAY, SETTLE_TIMEOUT_SECONDS
 from reasoner.core.degrade import degraded
+from reasoner.core.ports.pipeline_ownership_port import OwnershipConflictError
 from reasoner.core.settings import settings
 from reasoner.core.state_machine import Machine
 from reasoner.domain.credits import run_reference
@@ -231,7 +231,6 @@ async def admit_run(
     """
     # Module lookups at call time, not import time, so tests can patch them.
     from reasoner.api import dependencies as deps
-    from reasoner.api import idempotency_http
 
     require_credentials_resolved(request, user)
     require_auth_if_legacy_disabled(user)
@@ -264,8 +263,69 @@ async def admit_run(
             AdmissionResource.ANON_CHARGE, lambda: refund_anonymous_trial(anon_charge)
         )
 
+    return await _hold_run(
+        request,
+        held,
+        user=user,
+        owner_key=str(user.id) if user else _anonymous_owner_key(request),
+        problem=problem,
+        preset=preset,
+        client_run_id=client_run_id,
+        kind=kind,
+        exclusive=exclusive,
+        anon_charge=anon_charge,
+    )
+
+
+async def admit_mcp_run(
+    user: User,
+    *,
+    tier: str,
+    problem: str,
+    preset: str,
+    client_run_id: str | None = None,
+    kind: str = "run",
+) -> Admission:
+    """The holding half of :func:`admit_run` for an MCP caller (audit 8 WS3-8).
+
+    MCP has no ``Request``, so its caller checks (scope, rate limit, preset tier)
+    stay in ``api/mcp/tools.py``. Everything that holds something is shared: the
+    id claim, the pipeline owner, the in-flight slot, the quota slot and the
+    reservation, released newest first and shielded on any refusal or cancel.
+    Refusals are ``HTTPException``s; FastMCP reports them as tool errors.
+    """
+    return await _hold_run(
+        None,
+        _Held(),
+        user=user,
+        owner_key=str(user.id),
+        problem=problem,
+        preset=preset,
+        client_run_id=client_run_id,
+        kind=kind,
+        tier=tier,
+    )
+
+
+async def _hold_run(
+    request: Request | None,
+    held: _Held,
+    *,
+    user: User | None,
+    owner_key: str,
+    problem: str,
+    preset: str,
+    client_run_id: str | None,
+    kind: str,
+    exclusive: str | None = None,
+    anon_charge: AnonymousTrialCharge | None = None,
+    tier: str | None = None,
+) -> Admission:
+    """Claim, owner, in-flight slot, quota slot, reservation: all or nothing."""
+    from reasoner.api import dependencies as deps
+    from reasoner.api import idempotency_http
+
     user_id = str(user.id) if user else None
-    owner_key = user_id or _anonymous_owner_key(request)
     claim: str | None = None
     exclusive_claim: str | None = None
     try:
@@ -298,7 +358,7 @@ async def admit_run(
                 ) from exc
         reference_id = run_reference(client_run_id, kind)
         # Before the quota claim and the reservation, so a refusal holds nothing.
-        await _take_inflight_slot(request, user, owner_key, reference_id, held)
+        await _take_inflight_slot(request, user, owner_key, reference_id, held, tier=tier)
         # Atomic claim, before the reservation so a denial holds no credits.
         quota_slot = await deps.claim_quota_slot(user, preset, request)
         if quota_slot:
@@ -328,7 +388,13 @@ async def admit_run(
 
 
 async def _take_inflight_slot(
-    request: Request, user: User | None, owner_key: str, reference_id: str, held: _Held
+    request: Request | None,
+    user: User | None,
+    owner_key: str,
+    reference_id: str,
+    held: _Held,
+    *,
+    tier: str | None = None,
 ) -> None:
     """Count this run against its caller's tier cap and this worker's cap, or 429/503.
 
@@ -340,7 +406,8 @@ async def _take_inflight_slot(
     from reasoner.core.constants_limits import INFLIGHT_RETRY_AFTER_SECONDS
     from reasoner.domain.spend_limits import max_inflight_runs
 
-    tier = await deps.resolve_request_tier(request, user) if user else None
+    if tier is None and user is not None:
+        tier = await deps.resolve_request_tier(request, user)
     try:
         await idempotency.acquire_run_slot(
             owner_key, reference_id, limit=max_inflight_runs(tier)

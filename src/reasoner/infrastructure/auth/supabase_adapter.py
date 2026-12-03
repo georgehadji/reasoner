@@ -19,8 +19,8 @@ from uuid import UUID
 
 import jwt
 
-from reasoner.application.ports.auth_port import AuthPort
 from reasoner.core.constants_limits import AUTH_VERIFY_THREADS, AUTH_VERIFY_TIMEOUT_SECONDS
+from reasoner.core.ports.auth_port import AuthPort
 from reasoner.domain.auth import AuthenticationError
 from reasoner.domain.saas import User
 

@@ -12,7 +12,7 @@ from datetime import datetime
 
 import asyncpg
 
-from reasoner.application.ports.quota_repository import QuotaRepository
+from reasoner.core.ports.quota_repository import QuotaRepository
 from reasoner.domain.saas import QuotaResult, SubscriptionTier, UsageQuota
 from reasoner.infrastructure.persistence.pg_pool import get_shared_pool
 

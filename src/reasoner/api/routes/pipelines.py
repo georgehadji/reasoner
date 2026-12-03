@@ -21,8 +21,8 @@ from reasoner.api.run_admission import MeteredSSEResponse, admit_run
 from reasoner.api.run_observability import CreditSink, PrometheusObserver
 from reasoner.application.queries import GetPipelineStatusQuery
 from reasoner.application.services.run_metering import metered
-from reasoner.domain.auth import Scope
 from reasoner.domain.api_keys import RUN_SCOPE
+from reasoner.domain.auth import Scope
 from reasoner.domain.saas import User
 
 logger = logging.getLogger(__name__)
@@ -44,7 +44,7 @@ async def _check_pipeline_ownership(pipeline_id: str, user: User) -> bool:
     # get_pipeline_ownership_repo on the owning module and have it take
     # effect here -- a top-level `from ... import` binds the function
     # object once at import time and would not see a later patch.
-    from reasoner.application.ports.pipeline_ownership_port import is_authorized
+    from reasoner.core.ports.pipeline_ownership_port import is_authorized
     from reasoner.infrastructure.persistence.pipeline_ownership_repo import (
         ensure_pipeline_ownership_backfilled,
         get_pipeline_ownership_repo,

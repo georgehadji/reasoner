@@ -15,7 +15,7 @@ from uuid import UUID
 
 import jwt
 
-from reasoner.application.ports.auth_port import AuthPort
+from reasoner.core.ports.auth_port import AuthPort
 from reasoner.domain.auth import AuthenticationError
 from reasoner.domain.saas import User
 

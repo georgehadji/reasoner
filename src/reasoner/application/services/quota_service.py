@@ -13,7 +13,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from enum import StrEnum
 
-from reasoner.application.ports.quota_repository import QuotaRepository
+from reasoner.core.ports.quota_repository import QuotaRepository
 from reasoner.core.state_machine import Machine
 from reasoner.domain.saas import (
     QuotaResult,

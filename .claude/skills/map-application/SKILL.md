@@ -60,14 +60,10 @@ Convention: `<method>.py` holds the strategy class (phase sequence); `<method>_p
 
 ## ports/ (application-side ports)
 
+Ports that infrastructure implements live in `core/ports/` (audit 8 WS1-8): auth, billing, billing dead-letter, email, quota and pipeline ownership.
+
 | File | Port |
 |------|------|
-| `auth_port.py` | `AuthPort` — Supabase and local adapters implement it. |
-| `billing_port.py` | `BillingPort` — Stripe is just an adapter. |
-| `billing_deadletter_port.py` | `BillingDeadLetterPort`, `FailedWebhookEvent`. |
-| `email_port.py` | `EmailPort`, `EmailMessage` for event-driven notifications. |
-| `quota_repository.py` | `QuotaRepository`. |
-| `pipeline_ownership_port.py` | `PipelineOwnershipPort`, `OwnershipRecord`, `is_authorized` — who may read/stop/resume a run. |
 | `run_outcome.py` | `RunOutcome` (`completed` / `cancelled` / `failed` / `rejected`) — what `PipelineExecutionPort.execute_run` returns; the command handler matches on it. |
 | `user_data.py` | `UserDataStore` — `name`, `export(user_id)`, `erase(user_id)`; one place a user's data lives (DAT-10/11). |
 | `history.py` | `HistoryRepository` — a user's run history, every operation scoped to one owner (PER-12). |

@@ -9,9 +9,9 @@ import pytest
 
 from reasoner.application.event_bus.bus import (
     get_event_bus,
-    init_default_subscribers,
     reset_event_bus,
 )
+from reasoner.bootstrap import init_default_subscribers
 
 
 class TestEventBusIsolation:
