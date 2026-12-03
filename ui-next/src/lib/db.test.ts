@@ -70,4 +70,23 @@ describe('loadConversationsPage', () => {
     expect(page.items).toHaveLength(PAGE + 2);
     expect(page.nextCursor).toBe(500);
   });
+
+  it('returns list summaries without phases or images (WS9-7)', async () => {
+    const full = {
+      id: 'c1', conversation_id: 't1', turn_number: 1, timestamp: '2026-12-03T10:00:00Z',
+      problem: 'p', preset: 'auto', method: 'debate', kind: 'image', pipeline_id: 'pl1',
+      phases: [{ phase: 0, name: 'x', data: {} }], errors: [], total_tokens: null,
+      images: [{ data: 'A'.repeat(1024 * 1024) }],
+    };
+    mocked.openCursor.mockResolvedValueOnce({ key: full.timestamp, value: full, continue: async () => null });
+
+    const { items } = await loadConversationsPage();
+
+    expect(items).toEqual([{
+      id: 'c1', conversation_id: 't1', timestamp: '2026-12-03T10:00:00Z', problem: 'p',
+      preset: 'auto', method: 'debate', kind: 'image', pipeline_id: 'pl1',
+    }]);
+    expect(items[0]).not.toHaveProperty('images');
+    expect(items[0]).not.toHaveProperty('phases');
+  });
 });

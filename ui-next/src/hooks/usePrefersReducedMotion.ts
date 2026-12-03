@@ -1,17 +1,14 @@
 import { useSyncExternalStore } from 'react';
-import { useReducedMotion } from 'framer-motion';
 
-const subscribe = () => () => {};
-const getSnapshot = () => true;
-const getServerSnapshot = () => false;
+const QUERY = '(prefers-reduced-motion: reduce)';
 
-/**
- * `useReducedMotion()` reads matchMedia during render — `null` on the server,
- * the real value on the client. Branching on it directly is a hydration
- * mismatch, so the switch waits until hydration has landed.
- */
+function subscribe(onChange: () => void): () => void {
+  const mql = window.matchMedia(QUERY);
+  mql.addEventListener('change', onChange);
+  return () => mql.removeEventListener('change', onChange);
+}
+
+/** True when the user asks for reduced motion. False on the server and during hydration, so the first client render matches the server. */
 export function usePrefersReducedMotion(): boolean {
-  const reduced = useReducedMotion();
-  const hydrated = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
-  return hydrated && reduced === true;
+  return useSyncExternalStore(subscribe, () => window.matchMedia(QUERY).matches, () => false);
 }

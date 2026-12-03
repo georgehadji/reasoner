@@ -35,7 +35,7 @@ export function ScoreMatrix({ scores = RUN.scores, caption }: ScoreMatrixProps =
     <figure className="m-0">
       {/* Wide content scrolls inside its own box; the page body never does. */}
       <div className="-mx-[var(--gutter)] overflow-x-auto px-[var(--gutter)]">
-        <table className="w-full min-w-[34rem] border-collapse text-left">
+        <table className="w-full min-w-[var(--table-min-w)] border-collapse text-left">
           <caption className="mb-[var(--space-4)] text-left font-sans text-[length:var(--text-sm)] leading-[var(--lh-ui)] text-[var(--text-muted)]">
             {caption ??
               'Critique & Pruning — independent scoring of all four positions, 0–10 per axis.'}
@@ -100,7 +100,7 @@ export function ScoreMatrix({ scores = RUN.scores, caption }: ScoreMatrixProps =
                       makes the gap between 8.5 and 0.0 legible at a glance. */}
                   <span
                     aria-hidden="true"
-                    className="mt-[var(--space-1)] block h-[2px] w-full bg-[var(--border)]"
+                    className="mt-[var(--space-1)] block h-[var(--rule-w)] w-full bg-[var(--border)]"
                   >
                     <span
                       className={`block h-full ${column.retained ? 'bg-[var(--accent)]' : 'bg-[var(--border-strong)]'}`}

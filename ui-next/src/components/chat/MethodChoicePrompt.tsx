@@ -43,7 +43,7 @@ export function MethodChoicePrompt({
 
   return (
     <div className="flex w-full justify-center px-4">
-      <div className="w-full max-w-3xl rounded-[10px] border border-[var(--border)] bg-[var(--surface-2)] p-4">
+      <div className="w-full max-w-3xl rounded-[var(--radius-xl)] border border-[var(--border)] bg-[var(--surface-2)] p-4">
         <div className="mb-3 flex items-center justify-between">
           <div className="text-[length:var(--text-sm)] font-medium text-[var(--text)]">
             Not sure which reasoning method fits best — pick one:
@@ -65,7 +65,7 @@ export function MethodChoicePrompt({
               ref={i === 0 ? firstRef : undefined}
               type="button"
               onClick={() => onChoose(c.preset!)}
-              className="group flex w-full items-start gap-3 rounded-[8px] border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-left transition-colors hover:border-[var(--accent)] hover:bg-[var(--surface-3)]"
+              className="group flex w-full items-start gap-3 rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-left transition-colors hover:border-[var(--accent)] hover:bg-[var(--surface-3)]"
             >
               <div className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[var(--border)] text-[length:var(--text-2xs)] text-[var(--text-muted)] group-hover:border-[var(--accent)]">
                 {i === 0 ? <Check className="h-3 w-3" /> : i + 1}
