@@ -364,6 +364,28 @@ class PostgresSubscriptionRepository:
         )
         return not result.endswith(" 0")
 
+    async def users_past_grace_with_paid_quota(self, cutoff: datetime) -> list[str]:
+        """Users whose latest live row went past due before ``cutoff`` but whose
+        quota row still holds a paid tier.
+
+        Quota sync runs on webhooks only, and no webhook fires when the grace
+        window ends, so the maintenance loop resyncs these. A past-due row with
+        no start time gets no grace (``entitled_tier``), so it is included.
+        """
+        pool = await self._get_pool()
+        rows = await pool.fetch(
+            "SELECT s.user_id FROM ("
+            "  SELECT DISTINCT ON (user_id) user_id, status, past_due_since "
+            "  FROM subscriptions WHERE status IN ('active', 'trialing', 'past_due') "
+            "  ORDER BY user_id, created_at DESC"
+            ") s JOIN usage_quotas q ON q.user_id = s.user_id "
+            "WHERE s.status = 'past_due' "
+            "AND (s.past_due_since IS NULL OR s.past_due_since < $1) "
+            "AND q.tier <> 'free'",
+            cutoff,
+        )
+        return [str(r["user_id"]) for r in rows]
+
     async def get_subscription_by_user(self, user_id: str) -> Subscription | None:
         """The user's live subscription, else their newest row."""
         pool = await self._get_pool()
