@@ -85,7 +85,7 @@ async def test_unserved_flat_charge_is_released(sink):
     await close_flat_charge(charge, served=False)
 
     assert sink["sink"].released == [
-        {"user_id": "u1", "credits": 7, "reference_id": "search:abc:release"}
+        {"user_id": "u1", "credits": 7, "reference_id": "search:abc:refund"}
     ]
 
 
