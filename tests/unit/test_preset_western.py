@@ -10,6 +10,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.utils.subprocess_env import subprocess_env
+
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
@@ -75,6 +77,6 @@ def test_auto_preset_picks_the_western_twin():
 def test_generated_file_is_current():
     result = subprocess.run(
         [sys.executable, str(ROOT / "scripts" / "gen_western_presets.py"), "--check"],
-        capture_output=True, text=True, cwd=ROOT,
+        capture_output=True, text=True, cwd=ROOT, env=subprocess_env(),
     )
     assert result.returncode == 0, result.stdout + result.stderr

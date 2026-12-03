@@ -9,12 +9,12 @@ value but "free" at startup.
 
 from __future__ import annotations
 
-import os
 import subprocess
 import sys
 
 import pytest
 
+from tests.utils.subprocess_env import subprocess_env
 from reasoner.application.services import spend_limit_service as sls
 from reasoner.core.settings import settings
 from reasoner.domain.saas import SubscriptionTier
@@ -44,16 +44,14 @@ async def test_unknown_anonymous_tier_fails_closed(monkeypatch):
 
 def test_production_refuses_a_paid_anonymous_tier():
     # Every other production guard is satisfied, so only this one can fire.
-    env = {
-        **os.environ,
-        "PYTHONPATH": "src",
-        "ENVIRONMENT": "production",
-        "ANONYMOUS_TIER": "pro",
-        "CSRF_SECRET": "x" * 40,
-        "ADMIN_API_KEY": "y" * 40,
-        "JWT_SECRET_KEY": "z" * 40,
-        "EXEC_SANDBOX_ENABLED": "false",
-    }
+    env = subprocess_env(
+        ENVIRONMENT="production",
+        ANONYMOUS_TIER="pro",
+        CSRF_SECRET="x" * 40,
+        ADMIN_API_KEY="y" * 40,
+        JWT_SECRET_KEY="z" * 40,
+        EXEC_SANDBOX_ENABLED="false",
+    )
     proc = subprocess.run(
         [sys.executable, "-c", "import reasoner.core.settings"],
         env=env,
