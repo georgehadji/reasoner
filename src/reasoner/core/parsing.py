@@ -534,23 +534,6 @@ def _parse_json_array_items(arr_text: str) -> list[Any]:
     return [it for it in items if it]
 
 
-def _is_structural_quote(text: str, i: int) -> bool:
-    """Return True if the quote at *i* is a JSON structural delimiter."""
-    # Check preceding non-whitespace character
-    j = i - 1
-    while j >= 0 and text[j].isspace():
-        j -= 1
-    if j >= 0 and text[j] in "{[,:":
-        return True
-    # Check following non-whitespace character
-    k = i + 1
-    while k < len(text) and text[k].isspace():
-        k += 1
-    if k < len(text) and text[k] in "}],:":
-        return True
-    return False
-
-
 def _repair_truncated_json(text: str) -> str | None:
     """
     Close unclosed strings/arrays/objects caused by token-limit truncation.
