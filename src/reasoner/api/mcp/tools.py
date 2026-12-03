@@ -58,7 +58,7 @@ def _summary_to_dict(summary) -> dict[str, Any]:
 
 async def _enforce_user_rate_limit(user, tier: str) -> None:
     """The per-user bucket the HTTP routes use; fails closed, as check_rate_limit."""
-    from reasoner.api.dependencies import _get_rate_limiter_instance
+    from reasoner.api.rate_limit_deps import _get_rate_limiter_instance
 
     try:
         allowed, info = await _get_rate_limiter_instance().is_allowed_for_user(
@@ -76,10 +76,10 @@ async def _admit_mcp_caller(ctx, *, preset: str):
 
     MCP has no ``Request``, so it cannot use ``api/run_admission.admit_run``;
     this is that sequence for this door (docs/plans/
-    audit-remediation-5-2026-10-29.md SEC-18). Each check is looked up on the
-    ``dependencies`` module at call time, so tests can patch it.
+    audit-remediation-5-2026-10-29.md SEC-18). Each check is looked up on its
+    module at call time, so tests can patch it.
     """
-    from reasoner.api import dependencies as deps
+    from reasoner.api import credit_deps, quota_deps
     from reasoner.api.run_admission import record_key_run
     from reasoner.application.services.spend_limit_service import resolve_user_tier
     from reasoner.domain.api_keys import RUN_SCOPE
@@ -87,9 +87,9 @@ async def _admit_mcp_caller(ctx, *, preset: str):
     user = await resolve_caller(ctx, scope=RUN_SCOPE)
     tier = (await resolve_user_tier(str(user.id))).value
     await _enforce_user_rate_limit(user, tier)
-    await deps.check_quota(user)
-    await deps.require_credits(user)
-    await deps.check_preset_access(preset, user, None)
+    await quota_deps.check_quota(user)
+    await credit_deps.require_credits(user)
+    await quota_deps.check_preset_access(preset, user, None)
     record_key_run(user)
     return user, tier
 

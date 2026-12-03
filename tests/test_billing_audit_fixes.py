@@ -77,6 +77,7 @@ async def test_periods_before_the_cutover_keep_the_single_grant():
 @pytest.mark.asyncio
 async def test_require_credits_tops_up_the_allowance_once_per_tier(monkeypatch):
     """API-key and MCP accounts never call GET /api/credits, so they never got one."""
+    from reasoner.api import credit_deps
     from reasoner.api import dependencies as deps
 
     calls: list[str] = []
@@ -91,11 +92,11 @@ async def test_require_credits_tops_up_the_allowance_once_per_tier(monkeypatch):
         return tier["v"]
 
     monkeypatch.setattr(deps, "_resolve_user_tier", fake_tier)
-    deps._allowance_checked.clear()
-    await deps._top_up_allowance(_Service(), _VERIFIED)
-    await deps._top_up_allowance(_Service(), _VERIFIED)
+    credit_deps._allowance_checked.clear()
+    await credit_deps._top_up_allowance(_Service(), _VERIFIED)
+    await credit_deps._top_up_allowance(_Service(), _VERIFIED)
     tier["v"] = SubscriptionTier.PRO  # upgraded mid-period
-    await deps._top_up_allowance(_Service(), _VERIFIED)
+    await credit_deps._top_up_allowance(_Service(), _VERIFIED)
     assert calls == ["free", "pro"]
 
 

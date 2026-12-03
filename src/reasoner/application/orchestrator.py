@@ -623,23 +623,3 @@ class PipelineOrchestrator:
                 )
             except Exception as exc:
                 logger.debug("Telemetry persist failed: %s", exc)
-
-    async def stream_direct_answer(
-        self,
-        decision: PreflightDecision,
-    ):
-        """Stream a direct LLM answer — used by SSE entry point."""
-        # Implementation in streaming.py via _stream_direct_answer
-        raise NotImplementedError(
-            "stream_direct_answer is handled by streaming.py's SSE layer"
-        )
-
-    async def stream_web_search(
-        self,
-        decision: PreflightDecision,
-    ):
-        """Stream web search results — used by SSE entry point."""
-        # Implementation in streaming.py via _stream_web_search_results
-        raise NotImplementedError(
-            "stream_web_search is handled by streaming.py's SSE layer"
-        )

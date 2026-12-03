@@ -319,7 +319,7 @@ class TestAPIPromptEnhancement:
                 yield _sse({"type": "prompt_enhanced", "original": "vague", "enhanced": "Enhanced vague"})
             yield _sse({"type": "done", "solution": "ok", "errors": [], "tokens": {"total": 42}})
 
-        monkeypatch.setattr(api, "run_stream_cached", fake_run_stream_cached)
+        monkeypatch.setattr("reasoner.api.routes.run.run_stream_cached", fake_run_stream_cached)
 
         payload = {
             "problem": "vague",
@@ -355,7 +355,7 @@ class TestAPITokenAndModelsInPhaseComplete:
             })
             yield _sse({"type": "done", "solution": "ok", "errors": [], "tokens": {"total": 150}})
 
-        monkeypatch.setattr(api, "run_stream_cached", fake_run_stream_cached)
+        monkeypatch.setattr("reasoner.api.routes.run.run_stream_cached", fake_run_stream_cached)
 
         payload = {"problem": "test", "preset": "multi-perspective-budget", "no_cache": True}
         async with api_client.stream("POST", "/api/run", json=payload, timeout=10) as response:

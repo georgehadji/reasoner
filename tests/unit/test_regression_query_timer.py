@@ -11,5 +11,5 @@ def test_query_timer_import_and_functional():
 def test_api_init_imports_query_timer():
     """Verify that the reasoner.api module can be imported without QueryTimer failures."""
     # Ensure reasoner.api package can resolve and import QueryTimer as expected
-    import reasoner.api
-    assert hasattr(reasoner.api, "_run_stream_with_metrics")
+    from reasoner.api.routes import run
+    assert hasattr(run, "_run_stream_with_metrics")

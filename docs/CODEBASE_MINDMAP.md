@@ -2,7 +2,7 @@
 
 > Short orientation. The long hand-written body this file used to carry had drifted from the tree and was cut in audit 8 (WS11-6).
 > **Last updated:** 2026-12-03
-> **Python source files:** 533 | **Models:** 203 | **Presets:** 102 | **Methods:** 25 | **Source of truth:** `scripts/update_mindmap_meta.py`
+> **Python source files:** 539 | **Models:** 203 | **Presets:** 102 | **Methods:** 25 | **Source of truth:** `scripts/update_mindmap_meta.py`
 
 The counts on the line above are patched by `scripts/update_mindmap_meta.py`. The same numbers, plus the routable-model count, are in `ui-next/src/lib/capabilities.generated.ts`.
 

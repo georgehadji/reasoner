@@ -74,7 +74,7 @@ class TestBug001AdminEndpointHardening:
         monkeypatch.setattr(settings, "ADMIN_API_KEY", "real-admin-key")
 
         # Monkey-patch rate limiter to reject immediately
-        from reasoner.api.dependencies import _get_rate_limiter_instance
+        from reasoner.api.rate_limit_deps import _get_rate_limiter_instance
         rate_limiter = _get_rate_limiter_instance()
         original_is_allowed = rate_limiter.is_allowed
         original_is_allowed_for_user = rate_limiter.is_allowed_for_user
@@ -192,7 +192,7 @@ class TestBug003ErrorMessageSanitization:
     def test_widget_error_is_generic(self):
         """Widget route errors must not leak internals."""
         secret = "SECRET_WIDGET_PATH"
-        with patch("reasoner.api.get_architecture_components") as mock_comp:
+        with patch("reasoner.api.components.get_architecture_components") as mock_comp:
             mock_comp.side_effect = RuntimeError(secret)
             response = client.post(
                 "/api/widget/execute",
@@ -232,7 +232,7 @@ class TestBug003ErrorMessageSanitization:
         """Pipeline route errors must not leak internals."""
         secret = "SQLITE_SECRET_PATH"
 
-        with patch("reasoner.api.get_architecture_components") as mock_get:
+        with patch("reasoner.api.components.get_architecture_components") as mock_get:
             mock_get.side_effect = RuntimeError(secret)
             response = client.get("/api/pipelines")
 
@@ -244,10 +244,10 @@ class TestBug003ErrorMessageSanitization:
 
     def test_upload_error_is_generic(self, monkeypatch):
         """Upload route errors must not leak internals."""
-        # uploads.py now depends on dependencies.check_rate_limit directly
+        # uploads.py now depends on rate_limit_deps.check_rate_limit directly
         # (docs/plans/pre-existing-fixes.md #3, strangler commit 2) — the
         # override must key on that object, not the retired auth_deps shim.
-        from reasoner.api.dependencies import check_rate_limit
+        from reasoner.api.rate_limit_deps import check_rate_limit
 
         secret = "UPLOAD_SECRET_PATH"
 

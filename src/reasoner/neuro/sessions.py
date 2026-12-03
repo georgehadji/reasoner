@@ -259,24 +259,6 @@ class SessionManager:
             f.write(json.dumps(entry) + "\n")
             f.flush()
 
-    def get_hot_sessions(self) -> list[dict]:
-        """List all hot session files with stats."""
-        sessions = []
-        for f in sorted(self._tier_files(SessionTier.HOT), reverse=True):
-            entries = self._count_entries(f)
-            stat = f.stat()
-            sessions.append(
-                {
-                    "session_id": f.stem,
-                    "file": f.name,
-                    "entries": entries,
-                    "size_kb": round(stat.st_size / 1024, 1),
-                    "modified": datetime.fromtimestamp(stat.st_mtime, tz=UTC).isoformat(),
-                    "tier": "hot",
-                }
-            )
-        return sessions
-
     def get_warm_sessions(self) -> list[dict]:
         """List warm (summarized) sessions."""
         sessions = []
@@ -334,22 +316,6 @@ class SessionManager:
                 log.warning(f"Hot search error on {session_file}: {e}")
 
         return results
-
-    async def get_session_transcript_async(self, session_id: str) -> list[dict]:
-        """Async version of get_session_transcript — uses asyncio.to_thread for I/O."""
-        hot_file = self.hot_dir / f"{session_id}.jsonl"
-        if hot_file.exists():
-            return await asyncio.to_thread(self._read_jsonl, hot_file)
-
-        warm_gz = self.warm_dir / f"{session_id}.jsonl.gz"
-        if warm_gz.exists():
-            return await asyncio.to_thread(self._read_jsonl_gz, warm_gz)
-
-        cold_gz = self.cold_dir / f"{session_id}.jsonl.gz"
-        if cold_gz.exists():
-            return await asyncio.to_thread(self._read_jsonl_gz, cold_gz)
-
-        return []
 
     def get_session_transcript(self, session_id: str) -> list[dict]:
         """Get full transcript of a session."""

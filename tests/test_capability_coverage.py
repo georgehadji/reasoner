@@ -26,6 +26,7 @@ SCANNED_FILES = [
     REPO_ROOT / "src/reasoner/api/routes/agent.py",
     REPO_ROOT / "src/reasoner/api/routes/context.py",
     REPO_ROOT / "src/reasoner/api/routes/pipelines.py",
+    REPO_ROOT / "src/reasoner/api/routes/run.py",
     REPO_ROOT / "src/reasoner/api/routes/images.py",
 ]
 
