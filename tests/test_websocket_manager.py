@@ -168,3 +168,37 @@ class TestBridgeReconnect:
         for ps in pubsubs:
             ps.aclose.assert_awaited_once()
         client.aclose.assert_awaited_once()
+
+    async def test_listen_ending_cleanly_backs_off(self, monkeypatch):
+        """A listen() that ends without raising must not resubscribe in a tight loop."""
+        import valkey.asyncio as aioredis
+
+        from reasoner.infrastructure.websocket import manager as manager_mod
+
+        def _pubsub():
+            ps = AsyncMock()
+
+            async def _listen():
+                return
+                yield  # pragma: no cover - makes this an async generator
+
+            ps.listen = _listen
+            return ps
+
+        client = AsyncMock()
+        client.pubsub = _pubsub
+        sleeps: list[float] = []
+
+        async def _sleep(seconds):
+            sleeps.append(seconds)
+            if len(sleeps) >= 7:
+                raise asyncio.CancelledError
+
+        monkeypatch.setenv("VALKEY_URL", "redis://example:6379/0")
+        monkeypatch.setattr(aioredis, "from_url", lambda url, **kw: client)
+        monkeypatch.setattr(manager_mod.asyncio, "sleep", _sleep)
+
+        with pytest.raises(asyncio.CancelledError):
+            await WebSocketManager()._bridge_loop()
+
+        assert sleeps == [1.0, 2.0, 4.0, 8.0, 16.0, 30.0, 30.0]
