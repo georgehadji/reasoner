@@ -26,6 +26,10 @@ updates:
       - dependency-name: "websockets"
       - dependency-name: "mcp"
         update-types: ["version-update:semver-major"]
+      # google-genai 3.x requires tenacity<9.2.0; #295 bumped it to 9.2.1 and
+      # no resolve was possible. Lift when google-genai raises its cap.
+      - dependency-name: "tenacity"
+        versions: [">=9.2.0"]
     # The sandbox worker's input names packages only, and its lock takes every
     # version from requirements.lock.txt (-c). Edited in place like the main
     # lock, the worker lock would leave that constraint and fail
