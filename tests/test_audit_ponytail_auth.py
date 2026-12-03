@@ -57,3 +57,35 @@ async def test_mcp_scope_check_covers_keys(monkeypatch):
     monkeypatch.setattr(context, "_bearer_token_from_context", lambda ctx: "rsn_live_key")
     with pytest.raises(McpAuthError, match="lacks the 'run' scope"):
         await resolve_caller(object(), scope="run")
+
+
+def test_grant_to_an_unknown_user_is_404_not_500(monkeypatch):
+    """Audit 8 WS3-14: the ledger's FK on users(id) surfaced as a 500."""
+    import asyncpg
+
+    from reasoner.api.routes import credits as credits_route
+
+    class _Service:
+        async def grant(self, *args, **kwargs):
+            raise asyncpg.exceptions.ForeignKeyViolationError("user_credits_user_id_fkey")
+
+    monkeypatch.setattr(settings, "CSRF_ENFORCE_BACKEND", False)
+    monkeypatch.setattr(settings, "ADMIN_API_KEY", "k-admin")
+    monkeypatch.setattr(credits_route, "_get_credit_service", lambda: _Service())
+    user = User(id=uuid4(), email="a@example.com", scopes={"admin"})
+
+    def as_admin(request: Request) -> User:
+        request.state.user = user
+        return user
+
+    app.dependency_overrides[deps.get_current_user] = as_admin
+    try:
+        client = TestClient(app, raise_server_exceptions=False)
+        response = client.post(
+            "/api/credits/grant",
+            json={"user_id": str(uuid4()), "credits": 5},
+            headers={"X-Admin-Key": "k-admin"},
+        )
+        assert response.status_code == 404
+    finally:
+        app.dependency_overrides.pop(deps.get_current_user, None)

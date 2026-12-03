@@ -215,6 +215,21 @@ def run_reference(client_run_id: str | None, kind: str = "run") -> str:
     return f"{client_run_id or kind}:{uuid4().hex}"
 
 
+HOLD_SUFFIXES = (":reserve", ":release")
+
+
+def lifetime_deltas(delta: int, reference_id: str | None) -> tuple[int, int]:
+    """``(granted, spent)`` a write adds to the lifetime counters.
+
+    A reservation and its release are a hold, not a grant or a spend: counting
+    them inflated both counters by the reserved amount on every run (audit 8
+    WS3-14). The run's own charge at ``<ref>`` is what counts as spent.
+    """
+    if reference_id is not None and reference_id.endswith(HOLD_SUFFIXES):
+        return 0, 0
+    return max(delta, 0), max(-delta, 0)
+
+
 def can_afford(balance: int, cost: int) -> bool:
     """Whether ``cost`` can be charged against ``balance`` within the overdraft floor."""
     return balance - cost >= -MAX_OVERDRAFT_CREDITS

@@ -84,6 +84,7 @@ async def test_get_subscription_accepts_the_uuid_object_asyncpg_returns(subscrip
         "stripe_customer_id": None,
         "paypal_sub_id": None,
         "current_period_end": datetime.now(UTC),
+        "past_due_since": None,
     }
 
     sub = await repo.get_subscription_by_user(str(uid))
