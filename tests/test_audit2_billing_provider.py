@@ -220,11 +220,8 @@ async def test_jwt_login_carries_admin_only_for_allowlisted_users(monkeypatch, l
 
     user = User(id=uuid4(), email="a@t.local")
     monkeypatch.setattr(deps.settings, "ADMIN_USER_IDS", str(user.id) if listed else "")
-    service = SimpleNamespace(authenticate=AsyncMock(return_value=user))
-    with (
-        patch.object(deps, "get_auth_adapter", return_value=object()),
-        patch.object(deps, "AuthService", return_value=service),
-    ):
+    adapter = SimpleNamespace(authenticate=AsyncMock(return_value=user))
+    with patch.object(deps, "get_auth_adapter", return_value=adapter):
         resolved = await deps._resolve_auth_token("eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.sig")
     assert set(resolved.scopes) == expected
 

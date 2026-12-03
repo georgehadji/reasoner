@@ -466,7 +466,7 @@ def _should_prefer_images_api(model_id: str) -> bool:
     return any(token in lowered for token in ("image", "flux", "seedream", "riverflow", "recraft"))
 
 
-async def _enhance_image_prompt(user_prompt: str, api_key: str | None = None) -> str:
+async def enhance_image_prompt(user_prompt: str, api_key: str | None = None) -> str:
     """Enhance a simple image prompt into a detailed one.
 
     Returns the enhanced prompt, or the original on failure.
@@ -495,10 +495,6 @@ async def _enhance_image_prompt(user_prompt: str, api_key: str | None = None) ->
 
     return user_prompt
 
-
-async def enhance_image_prompt(user_prompt: str, api_key: str | None = None) -> str:
-    """Public wrapper for image-prompt enhancement used by API preflight flows."""
-    return await _enhance_image_prompt(user_prompt, api_key=api_key)
 
 
 def _contains_policy_risk_terms(text: str) -> bool:
@@ -1018,7 +1014,7 @@ async def generate_images(
     final_prompt = prompt
     enhanced_prompt: str | None = None
     if enhance:
-        final_prompt = await _enhance_image_prompt(prompt, api_key=api_key)
+        final_prompt = await enhance_image_prompt(prompt, api_key=api_key)
         if final_prompt != prompt:
             enhanced_prompt = final_prompt
 

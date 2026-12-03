@@ -32,12 +32,3 @@ class AuthPort(Protocol):
         succeeds. Raises on any other provider failure.
         """
         ...
-
-    async def refresh_session(self, token: str) -> str:
-        """
-        Refresh an access token if supported by the provider.
-
-        Returns:
-            New access token string.
-        """
-        ...

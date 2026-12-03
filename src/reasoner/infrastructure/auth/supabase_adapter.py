@@ -60,7 +60,7 @@ class SupabaseAuthAdapter(AuthPort):
 
     Features:
     - JWT validation via Supabase server-side verification
-    - Caching recommendation: wrap in AuthService with Redis TTL
+    - Caches verified tokens in-process, never past their own exp
     """
 
     # A verified token is trusted for this long (never past its own exp).
@@ -233,7 +233,3 @@ class SupabaseAuthAdapter(AuthPort):
                 raise
         for key in [k for k, (_, u) in self._cache.items() if str(u.id) == user_id]:
             del self._cache[key]
-
-    async def refresh_session(self, token: str) -> str:
-        """Not implemented for server-side validation."""
-        raise NotImplementedError("Refresh is handled client-side with Supabase")
