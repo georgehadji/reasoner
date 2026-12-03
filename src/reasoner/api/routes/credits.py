@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 
+import asyncpg
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
@@ -122,6 +123,10 @@ async def grant_credits(
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except asyncpg.exceptions.ForeignKeyViolationError as exc:
+        # The ledger references users(id): an unknown id is the caller's
+        # mistake, not a server fault (audit 8 WS3-14).
+        raise HTTPException(status_code=404, detail="User not found.") from exc
 
     logger.info("Admin %s granted %s credits to %s", user.id, body.credits, body.user_id)
     return {"status": "granted", "entry": entry.to_dict()}

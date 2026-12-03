@@ -126,3 +126,27 @@ async def test_racing_duplicate_references_return_one_entry():
             await close_shared_pools()
     assert len({e.id for e in entries}) == 1
     assert balance.balance == 990
+
+
+async def test_past_due_since_marks_the_start_of_the_grace_window():
+    """Audit 8 WS3-10: set on entering past_due, kept while it lasts, cleared on leaving."""
+    t3 = datetime(2026, 10, 3, tzinfo=UTC)
+    async with _fresh_database() as dsn:
+        _alembic_upgrade(dsn)
+        uid = await _user(dsn)
+        repo = _subscription_repo(dsn)
+        try:
+            await repo.upsert_subscription(_sub(uid, "sub_g"), T1)
+            assert (await repo.get_subscription_by_user(uid)).past_due_since is None
+
+            assert await repo.set_subscription_status("sub_g", "past_due", T2)
+            assert (await repo.get_subscription_by_user(uid)).past_due_since == T2
+
+            # A second failed charge must not restart the window.
+            assert await repo.set_subscription_status("sub_g", "past_due", t3)
+            assert (await repo.get_subscription_by_user(uid)).past_due_since == T2
+
+            assert await repo.upsert_subscription(_sub(uid, "sub_g"), t3)
+            assert (await repo.get_subscription_by_user(uid)).past_due_since is None
+        finally:
+            await close_shared_pools()
