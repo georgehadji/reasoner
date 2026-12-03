@@ -75,6 +75,34 @@ async def _prune_processed_webhooks() -> dict:
     return {"available": False} if pruned is None else {"pruned": pruned}
 
 
+async def _expire_past_due_grace() -> dict:
+    """Drop the quota of past-due users whose grace window has ended.
+
+    No webhook fires when ``PAST_DUE_GRACE`` runs out, so without this the paid
+    quota row outlived the grace until the next billing event.
+    """
+    if not settings.DATABASE_URL:
+        return {"available": False}
+    from datetime import UTC, datetime
+
+    from reasoner.domain.saas import PAST_DUE_GRACE
+    from reasoner.infrastructure.persistence.cached_subscription_repo import (
+        invalidate_subscription,
+    )
+    from reasoner.infrastructure.persistence.subscription_repo import (
+        PostgresSubscriptionRepository,
+    )
+
+    repo = PostgresSubscriptionRepository(settings.DATABASE_URL.replace("+asyncpg", ""))
+    users = await repo.users_past_grace_with_paid_quota(datetime.now(UTC) - PAST_DUE_GRACE)
+    for user_id in users:
+        sub = await repo.get_subscription_by_user(user_id)
+        if sub is not None:
+            await repo.sync_quota_for_subscription(sub)
+            await invalidate_subscription(user_id)
+    return {"downgraded": len(users)}
+
+
 def _jobs() -> list[tuple[str, Callable[[], Awaitable[dict]]]]:
     from reasoner.api.cron import (
         run_compaction,
@@ -86,6 +114,7 @@ def _jobs() -> list[tuple[str, Callable[[], Awaitable[dict]]]]:
     return [
         ("maintenance.reservation_sweep", run_reservation_sweep),
         ("maintenance.unsettled_replay", run_unsettled_replay),
+        ("maintenance.past_due_grace", _expire_past_due_grace),
         ("maintenance.dead_letter_prune", _prune_dead_letters),
         ("maintenance.feedback_prune", _prune_feedback),
         ("maintenance.query_log_prune", _prune_query_log),
