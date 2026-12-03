@@ -11,7 +11,7 @@ from uuid import uuid4
 
 import pytest
 
-from reasoner.api import dependencies as deps
+from reasoner.api import credit_deps
 from reasoner.api.run_admission import FlatCharge, close_flat_charge
 from reasoner.application.services.credit_service import CreditService
 from reasoner.domain.credits import CreditReason, lifetime_deltas
@@ -28,7 +28,7 @@ def test_refund_suffix_unspends():
 async def test_unserved_flat_charge_leaves_lifetime_spent_unchanged(monkeypatch):
     repo = InMemoryCreditRepository()
     svc = CreditService(repo)
-    monkeypatch.setattr(deps, "_get_credit_service", lambda: svc)
+    monkeypatch.setattr(credit_deps, "_get_credit_service", lambda: svc)
     uid = str(uuid4())
     await repo.record(uid, 100, CreditReason.PURCHASE, "seed", allow_overdraft=True)
     ref = f"image:{uuid4()}"
