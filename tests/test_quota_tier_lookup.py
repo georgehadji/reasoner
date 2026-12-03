@@ -135,6 +135,32 @@ async def test_unentitled_status_falls_back_to_free(monkeypatch, captured_tier, 
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("days_past_due,expected", [
+    (1, SubscriptionTier.PRO),   # inside the grace window: the provider is still retrying
+    (8, SubscriptionTier.FREE),  # past it
+])
+async def test_past_due_keeps_the_paid_tier_for_the_grace_window(
+    monkeypatch, captured_tier, days_past_due, expected
+):
+    """Audit 8 WS3-10: one declined charge no longer drops a payer to FREE at once."""
+    from dataclasses import replace
+    from datetime import timedelta
+
+    from reasoner.api.quota_deps import check_quota
+
+    user = _user()
+    sub = replace(
+        _subscription(user.id, SubscriptionTier.PRO, SubscriptionStatus.PAST_DUE),
+        past_due_since=datetime.now(UTC) - timedelta(days=days_past_due),
+    )
+    _stub_repo(monkeypatch, returns=sub)
+
+    await check_quota(user=user)
+
+    assert captured_tier["tier"] == expected
+
+
+@pytest.mark.asyncio
 async def test_lookup_error_falls_back_to_free(monkeypatch, captured_tier):
     """A DB failure must never accidentally grant a paid tier."""
     from reasoner.api.quota_deps import check_quota

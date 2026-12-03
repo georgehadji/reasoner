@@ -59,7 +59,8 @@ folders:
 
 | File | What it does |
 |------|--------------|
-| `learning/online_learner.py` | Background loop updating capability profiles from telemetry batches. |
+| `learning/online_learner.py` | `OnlineLearner` (implements `OnlineLearningPort`): `observe`/`suggest` over a shared posterior store, per-worker fallback reported via `degraded()`; runs the reward-purity guard on construction. Built by `bootstrap.init_online_learning()` only when `ACR_ENABLED` and `ACR_LEARNING_ENABLED`. |
+| `learning/posterior_store.py` | `SQLitePosteriorStore` (implements `PosteriorStorePort`): per-arm success/failure sums, atomic upsert increments, shared by one host's workers (`ACR_POSTERIOR_DB_PATH`). |
 | `learning/thompson_sampler.py` | Beta posterior per (model, role) for Bayesian selection. |
 | `learning/quality_signals.py` | Converts raw call telemetry into a 0–1 reward. |
 | `learning/exploration.py` | Exploration-vs-exploitation budget policy and warmup. |

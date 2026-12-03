@@ -140,7 +140,8 @@ jobs:
           # dropped unused imports left behind by the api/__init__.py route move (-22).
           # 1905: the dependencies.py split moved the logger below the imports (E402)
           # and dropped unused imports in the repointed tests (-12).
-          python scripts/ruff_ratchet.py --max 1905
+          # 1903: merged with main after PRs A, E and F (whose limit read 1937).
+          python scripts/ruff_ratchet.py --max 1903
 
       - name: Security scan (bandit)
         run: |
@@ -361,8 +362,9 @@ jobs:
         # phases and serializers, unread settings).
         # 254 after the WS12-10..14 lean pass (zero-reference symbols, the
         # redis/client duplicate, AuthService, refresh_session).
+        # 250 after merging main with PRs A, E and F (whose limit read 265).
         run: |
-          python scripts/vulture_ratchet.py --max 254
+          python scripts/vulture_ratchet.py --max 250
 
       - name: Run tests
         run: |

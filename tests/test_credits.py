@@ -156,6 +156,22 @@ async def test_charge_deducts_and_records_spend(service: CreditService, user_id:
 
 
 @pytest.mark.unit
+async def test_reservation_and_release_leave_lifetime_counters_alone(
+    service: CreditService, user_id: str
+):
+    """Audit 8 WS3-14: a hold is not a grant or a spend; only the real cost counts."""
+    await service.grant(user_id, 100, CreditReason.PURCHASE)
+    await service.charge(user_id, 40, reference_id="run-h:reserve")
+
+    await service.true_up_run(user_id, 40, cost_usd=0.0, reference_id="run-h", preset="p")
+
+    balance = await service.get_balance(user_id)
+    assert balance.balance == 100
+    assert balance.lifetime_granted == 100
+    assert balance.lifetime_spent == 0
+
+
+@pytest.mark.unit
 async def test_charge_refuses_to_overdraw(service: CreditService, user_id: str):
     await service.grant(user_id, 10, CreditReason.PURCHASE)
 
