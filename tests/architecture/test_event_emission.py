@@ -54,8 +54,24 @@ def test_wire_event_bus_sets_fields(wired_emitter) -> None:
     assert emitter._aggregate_id == "test-run-001"
 
 
-def test_emit_never_raises() -> None:
-    """emit wrapping in try/except means bus errors don't crash the pipeline."""
+def test_emit_never_raises_when_the_bus_fails_synchronously(caplog) -> None:
+    """A bus whose publish() raises on call is degraded with a signal, not propagated."""
+    class BrokenBus:
+        def publish(self, event):
+            raise RuntimeError("Bus is broken")
+
+    emitter = EventEmissionService()
+    emitter.wire(BrokenBus(), aggregate_id="test-run-001")
+
+    with caplog.at_level(logging.WARNING, logger="reasoner.core.degrade"):
+        emitter.emit("PIPELINE_STARTED", problem="test")
+
+    assert any("site=events.emit.build" in r.getMessage() for r in caplog.records)
+
+
+@pytest.mark.asyncio
+async def test_emit_never_raises_when_the_published_task_fails(caplog) -> None:
+    """A bus that fails inside the fire-and-forget task is logged, not raised."""
     class BrokenBus:
         async def publish(self, event):
             raise RuntimeError("Bus is broken")
@@ -63,17 +79,18 @@ def test_emit_never_raises() -> None:
     emitter = EventEmissionService()
     emitter.wire(BrokenBus(), aggregate_id="test-run-001")
 
-    # Should not raise — emit swallows the exception
-    emitter.emit("PIPELINE_STARTED", problem="test")
+    with caplog.at_level(logging.ERROR):
+        emitter.emit("PIPELINE_STARTED", problem="test")
+        await asyncio.sleep(0.01)
 
-    # If we get here, emit handled the error gracefully
-    assert True
+    assert any("Event publish failed" in r.getMessage() for r in caplog.records)
 
 
-def test_emit_noop_without_bus(emitter) -> None:
-    """emit should not raise when no bus is wired."""
-    # Not wired — should be safe no-op
-    emitter.emit("PHASE_FAILED", phase_name="Test", error="test")
+def test_emit_noop_without_bus(emitter, caplog) -> None:
+    """emit with no bus wired is a silent no-op: nothing is built, nothing is degraded."""
+    with caplog.at_level(logging.WARNING, logger="reasoner.core.degrade"):
+        emitter.emit("PHASE_FAILED", phase_name="Test", error="test")
+    assert [r for r in caplog.records if "site=events.emit" in r.getMessage()] == []
 
 
 def test_emit_outside_a_running_loop_says_so_and_does_not_leak(
