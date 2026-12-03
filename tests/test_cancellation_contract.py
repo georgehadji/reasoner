@@ -10,7 +10,7 @@ import asyncio
 import pytest
 import pytest_asyncio
 
-from reasoner.api.run_state import RunStateStore
+from reasoner.infrastructure.redis.in_memory import RunStateStore
 
 
 class TestCancellationContract:
