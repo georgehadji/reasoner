@@ -56,8 +56,8 @@ PHASE_START_FRAME = 'data: {"type": "phase_start", "phase": 2, "name": "Generati
 
 def _patch_billable_run(monkeypatch):
     """Stub every collaborator reasoner_run touches, short of the tool itself."""
+    from reasoner.api import credit_deps, quota_deps, run_observability
     from reasoner.api import dependencies as deps
-    from reasoner.api import run_observability
     from reasoner.application.services import idempotency as idem
     from reasoner.domain.api_keys import DEFAULT_SCOPES
 
@@ -88,8 +88,8 @@ def _patch_billable_run(monkeypatch):
         yield DONE_FRAME
 
     monkeypatch.setattr(deps, "_resolve_auth_token", fake_resolve)
-    monkeypatch.setattr(deps, "check_quota", fake_check_quota)
-    monkeypatch.setattr(deps, "require_credits", fake_require_credits)
+    monkeypatch.setattr(quota_deps, "check_quota", fake_check_quota)
+    monkeypatch.setattr(credit_deps, "require_credits", fake_require_credits)
     monkeypatch.setattr(idem, "register_run", fake_register_run)
     # Admission reaches it through idempotency_http, as the HTTP routes do (WS3-8).
     from reasoner.api import idempotency_http
@@ -272,7 +272,7 @@ async def test_a_rejected_problem_reserves_no_credits(mcp_server, monkeypatch):
     """BIL-7: RunRequest validation ran after reserve_or_402, so a rejected
     problem kept its reservation, which nothing released."""
     _patch_billable_run(monkeypatch)
-    from reasoner.api import dependencies as deps
+    from reasoner.api import credit_deps
 
     reserved: list[str] = []
 
@@ -280,7 +280,7 @@ async def test_a_rejected_problem_reserves_no_credits(mcp_server, monkeypatch):
         reserved.append(kwargs["reference_id"])
         return 20
 
-    monkeypatch.setattr(deps, "reserve_or_402", fake_reserve)
+    monkeypatch.setattr(credit_deps, "reserve_or_402", fake_reserve)
 
     async with create_connected_server_and_client_session(mcp_server) as session:
         # RunRequest.problem rejects this (it mentions `subprocess`).
@@ -295,7 +295,7 @@ async def test_a_rejected_problem_reserves_no_credits(mcp_server, monkeypatch):
 async def test_reasoner_gate_is_rate_limited(mcp_server, monkeypatch):
     """BIL-7: the gate is five LLM calls and had no limit at all."""
     _patch_billable_run(monkeypatch)
-    from reasoner.api import dependencies as deps
+    from reasoner.api import rate_limit_deps
     from reasoner.application.services import gate_service
 
     class _Limiter:
@@ -312,7 +312,7 @@ async def test_reasoner_gate_is_rate_limited(mcp_server, monkeypatch):
         decided.append(problem)
         return {}
 
-    monkeypatch.setattr(deps, "_get_rate_limiter_instance", lambda: _Limiter())
+    monkeypatch.setattr(rate_limit_deps, "_get_rate_limiter_instance", lambda: _Limiter())
     monkeypatch.setattr(
         "reasoner.application.services.spend_limit_service.resolve_user_tier", fake_tier
     )
@@ -350,13 +350,13 @@ async def test_reasoner_run_refuses_key_without_run_scope(mcp_server, monkeypatc
 async def test_reasoner_run_is_rate_limited(mcp_server, monkeypatch):
     """SEC-18: only reasoner_gate had a per-user bucket; billed runs had none."""
     settled = _patch_billable_run(monkeypatch)
-    from reasoner.api import dependencies as deps
+    from reasoner.api import rate_limit_deps
 
     class _Limiter:
         async def is_allowed_for_user(self, client_id, tier):
             return False, {"retry_after": 7}
 
-    monkeypatch.setattr(deps, "_get_rate_limiter_instance", lambda: _Limiter())
+    monkeypatch.setattr(rate_limit_deps, "_get_rate_limiter_instance", lambda: _Limiter())
 
     async with create_connected_server_and_client_session(mcp_server) as session:
         result = await session.call_tool("reasoner_run", {"problem": "Should we migrate?"})
@@ -371,7 +371,7 @@ async def test_reasoner_run_applies_the_preset_tier_gate(mcp_server, monkeypatch
     _patch_billable_run(monkeypatch)
     from fastapi import HTTPException
 
-    from reasoner.api import dependencies as deps
+    from reasoner.api import quota_deps
 
     seen: list[str] = []
 
@@ -379,7 +379,7 @@ async def test_reasoner_run_applies_the_preset_tier_gate(mcp_server, monkeypatch
         seen.append(preset)
         raise HTTPException(status_code=403, detail="Preset requires the pro plan")
 
-    monkeypatch.setattr(deps, "check_preset_access", fake_gate)
+    monkeypatch.setattr(quota_deps, "check_preset_access", fake_gate)
 
     async with create_connected_server_and_client_session(mcp_server) as session:
         result = await session.call_tool(
@@ -394,7 +394,7 @@ async def test_a_rejected_followup_reserves_no_credits(mcp_server, monkeypatch):
     """BIL-27: FollowupRequest was built after reserve_or_402, so a blank
     question kept a hold that nothing released."""
     _patch_billable_run(monkeypatch)
-    from reasoner.api import dependencies as deps
+    from reasoner.api import credit_deps
 
     reserved: list[str] = []
 
@@ -402,7 +402,7 @@ async def test_a_rejected_followup_reserves_no_credits(mcp_server, monkeypatch):
         reserved.append(kwargs["reference_id"])
         return 24
 
-    monkeypatch.setattr(deps, "reserve_or_402", fake_reserve)
+    monkeypatch.setattr(credit_deps, "reserve_or_402", fake_reserve)
 
     async with create_connected_server_and_client_session(mcp_server) as session:
         result = await session.call_tool(
@@ -425,8 +425,7 @@ async def test_a_refused_reservation_releases_the_claim_and_inflight_slot(
     _patch_billable_run(monkeypatch)
     from fastapi import HTTPException
 
-    from reasoner.api import dependencies as deps
-    from reasoner.api import idempotency_http
+    from reasoner.api import credit_deps, idempotency_http
     from reasoner.application.services import idempotency as idem
 
     events: list[str] = []
@@ -450,7 +449,7 @@ async def test_a_refused_reservation_releases_the_claim_and_inflight_slot(
     monkeypatch.setattr(idem, "acquire_run_slot", fake_acquire)
     monkeypatch.setattr(idem, "release_run_slot", fake_release_slot)
     monkeypatch.setattr("reasoner.api.run_admission.release_run", fake_release_run)
-    monkeypatch.setattr(deps, "reserve_or_402", refuse)
+    monkeypatch.setattr(credit_deps, "reserve_or_402", refuse)
 
     async with create_connected_server_and_client_session(mcp_server) as session:
         result = await session.call_tool(
@@ -466,7 +465,7 @@ async def test_a_refused_reservation_releases_the_claim_and_inflight_slot(
 async def test_an_inflight_cap_refuses_before_any_reservation(mcp_server, monkeypatch):
     """The plan's in-flight cap now applies to MCP, refused before credits are held."""
     _patch_billable_run(monkeypatch)
-    from reasoner.api import dependencies as deps
+    from reasoner.api import credit_deps
     from reasoner.application.services import idempotency as idem
 
     async def full(owner_key, member, *, limit):
@@ -479,7 +478,7 @@ async def test_an_inflight_cap_refuses_before_any_reservation(mcp_server, monkey
         return 20
 
     monkeypatch.setattr(idem, "acquire_run_slot", full)
-    monkeypatch.setattr(deps, "reserve_or_402", fake_reserve)
+    monkeypatch.setattr(credit_deps, "reserve_or_402", fake_reserve)
 
     async with create_connected_server_and_client_session(mcp_server) as session:
         result = await session.call_tool("reasoner_followup", {

@@ -72,7 +72,7 @@ def quota_exceeded_sink(monkeypatch):
 async def test_check_does_not_count_a_denial_it_only_reports(quota_exceeded_sink):
     """GET /quota calls QuotaService.check() as a read-only status query (with a
     fixed tier). check() therefore must not emit reasoner_quota_exceeded_total;
-    only the point of rejection (api.dependencies.check_quota) counts.
+    only the point of rejection (api.quota_deps.check_quota) counts.
     """
     repo = FakeQuotaRepository(
         UsageQuota(user_id="u1", tier=SubscriptionTier.FREE, used_queries=20, max_queries=20)
@@ -95,11 +95,11 @@ async def test_quota_allowed_does_not_touch_the_metrics_port_hook(quota_exceeded
 
 
 def _check_quota_with(monkeypatch, tier, result):
-    """Run api.dependencies.check_quota with a stubbed tier and QuotaService result."""
+    """Run api.quota_deps.check_quota with a stubbed tier and QuotaService result."""
     from unittest.mock import AsyncMock, MagicMock
     from uuid import uuid4
 
-    from reasoner.api import dependencies
+    from reasoner.api import dependencies, quota_deps
     from reasoner.domain.saas import User
 
     async def _resolve(_user_id: str):
@@ -108,9 +108,9 @@ def _check_quota_with(monkeypatch, tier, result):
     service = MagicMock()
     service.check = AsyncMock(return_value=result)
     monkeypatch.setattr(dependencies, "_resolve_user_tier", _resolve)
-    monkeypatch.setattr(dependencies, "_get_quota_service", lambda: service)
+    monkeypatch.setattr(quota_deps, "_get_quota_service", lambda: service)
     user = User(id=uuid4(), email="t@example.com", display_name="T", scopes=["read"])
-    return dependencies.check_quota(user)
+    return quota_deps.check_quota(user)
 
 
 @pytest.mark.asyncio

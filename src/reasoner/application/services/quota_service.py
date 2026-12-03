@@ -96,7 +96,7 @@ class QuotaService:
         if remaining <= 0:
             # Deliberately not counted here: check() is also a read-only status
             # query (GET /quota). The quota-exceeded metric is recorded where the
-            # request is actually rejected, in api.dependencies.check_quota.
+            # request is actually rejected, in api.quota_deps.check_quota.
             return QuotaResult(
                 allowed=False,
                 remaining=0,

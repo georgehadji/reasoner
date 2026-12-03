@@ -15,7 +15,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
-from reasoner.api import dependencies
+from reasoner.api import dependencies, rate_limit_deps
 from reasoner.api.auth_deps import require_csrf
 from reasoner.api.routes import legacy_widgets, widgets
 from reasoner.infrastructure.widgets.stocks import StockWidget
@@ -67,7 +67,7 @@ async def _fake_run(name, params):
 )
 async def test_a_burst_past_the_limit_gets_429(client, monkeypatch, method, path, body):
     limiter = _Limiter(allow=1)
-    monkeypatch.setattr(dependencies, "_get_rate_limiter_instance", lambda: limiter)
+    monkeypatch.setattr(rate_limit_deps, "_get_rate_limiter_instance", lambda: limiter)
     async with client:
         first = await client.request(method, path, json=body)
         second = await client.request(method, path, json=body)
@@ -78,7 +78,7 @@ async def test_a_burst_past_the_limit_gets_429(client, monkeypatch, method, path
 @pytest.mark.asyncio
 async def test_a_slow_stock_fetch_does_not_block_the_loop(client, monkeypatch):
     limiter = _Limiter(allow=10)
-    monkeypatch.setattr(dependencies, "_get_rate_limiter_instance", lambda: limiter)
+    monkeypatch.setattr(rate_limit_deps, "_get_rate_limiter_instance", lambda: limiter)
 
     def _slow(self, symbol):
         time.sleep(0.6)  # yahooquery doing blocking network I/O

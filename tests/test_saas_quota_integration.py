@@ -47,13 +47,13 @@ def auth_token(local_adapter):
 
 
 def test_quota_endpoint_returns_status(client, auth_token, monkeypatch):
-    from reasoner.api import dependencies
+    from reasoner.api import quota_deps
     from reasoner.domain.saas import QuotaResult
 
     async def mock_check(*args, **kwargs):
         return QuotaResult(allowed=True, remaining=15)
 
-    monkeypatch.setattr(dependencies._get_quota_service(), "check", mock_check)
+    monkeypatch.setattr(quota_deps._get_quota_service(), "check", mock_check)
 
     response = client.get("/api/quota", headers={"Authorization": f"Bearer {auth_token}"})
     assert response.status_code == 200
@@ -66,7 +66,7 @@ def test_quota_endpoint_returns_status(client, auth_token, monkeypatch):
 def test_run_with_exhausted_quota_returns_429(client, auth_token, monkeypatch):
     from fastapi import HTTPException
 
-    from reasoner.api import dependencies
+    from reasoner.api import quota_deps
 
     async def mock_check_quota(*args, **kwargs):
         raise HTTPException(
@@ -84,7 +84,7 @@ def test_run_with_exhausted_quota_returns_429(client, auth_token, monkeypatch):
             },
         )
 
-    monkeypatch.setattr(dependencies, "check_quota", mock_check_quota)
+    monkeypatch.setattr(quota_deps, "check_quota", mock_check_quota)
 
     response = client.post(
         "/api/run",

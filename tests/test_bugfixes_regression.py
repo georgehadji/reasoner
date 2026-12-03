@@ -270,7 +270,7 @@ class TestPipelineRoutesReturnProperStatusCodes:
             raise RuntimeError("Simulated internal error")
 
         monkeypatch.setattr(
-            "reasoner.api.get_architecture_components",
+            "reasoner.api.components.get_architecture_components",
             broken_get_components,
         )
 
@@ -291,7 +291,7 @@ class TestPipelineRoutesReturnProperStatusCodes:
             raise RuntimeError("Simulated internal error")
 
         monkeypatch.setattr(
-            "reasoner.api.get_architecture_components",
+            "reasoner.api.components.get_architecture_components",
             broken_get_components,
         )
 
@@ -319,7 +319,7 @@ class TestPipelineRoutesReturnProperStatusCodes:
             raise RuntimeError("Simulated internal error")
 
         monkeypatch.setattr(
-            "reasoner.api.get_architecture_components",
+            "reasoner.api.components.get_architecture_components",
             broken_get_components,
         )
         monkeypatch.setattr(pipelines_mod, "_check_pipeline_ownership", AsyncMock(return_value=True))
@@ -344,7 +344,7 @@ class TestPipelineRoutesReturnProperStatusCodes:
             raise RuntimeError("Simulated internal error")
 
         monkeypatch.setattr(
-            "reasoner.api.get_architecture_components",
+            "reasoner.api.components.get_architecture_components",
             broken_get_components,
         )
         monkeypatch.setattr(pipelines_mod, "_check_pipeline_ownership", AsyncMock(return_value=True))
@@ -369,7 +369,7 @@ class TestPipelineRoutesReturnProperStatusCodes:
             raise RuntimeError("Simulated internal error")
 
         monkeypatch.setattr(
-            "reasoner.api.get_architecture_components",
+            "reasoner.api.components.get_architecture_components",
             broken_get_components,
         )
         monkeypatch.setattr(pipelines_mod, "_check_pipeline_ownership", AsyncMock(return_value=True))

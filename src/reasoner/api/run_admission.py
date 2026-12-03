@@ -230,12 +230,12 @@ async def admit_run(
     the quota 429; ``check_quota_if_authenticated`` is only a cheap early read).
     """
     # Module lookups at call time, not import time, so tests can patch them.
-    from reasoner.api import dependencies as deps
+    from reasoner.api import quota_deps
 
     require_credentials_resolved(request, user)
     require_auth_if_legacy_disabled(user)
     require_run_scope(request, user)
-    await deps.check_preset_access_if_authenticated(preset, user, request)
+    await quota_deps.check_preset_access_if_authenticated(preset, user, request)
 
     held = _Held()
     anon_charge: AnonymousTrialCharge | None = None
@@ -322,8 +322,7 @@ async def _hold_run(
     tier: str | None = None,
 ) -> Admission:
     """Claim, owner, in-flight slot, quota slot, reservation: all or nothing."""
-    from reasoner.api import dependencies as deps
-    from reasoner.api import idempotency_http
+    from reasoner.api import credit_deps, idempotency_http, quota_deps
 
     user_id = str(user.id) if user else None
     claim: str | None = None
@@ -360,10 +359,10 @@ async def _hold_run(
         # Before the quota claim and the reservation, so a refusal holds nothing.
         await _take_inflight_slot(request, user, owner_key, reference_id, held, tier=tier)
         # Atomic claim, before the reservation so a denial holds no credits.
-        quota_slot = await deps.claim_quota_slot(user, preset, request)
+        quota_slot = await quota_deps.claim_quota_slot(user, preset, request)
         if quota_slot:
-            held.hold(AdmissionResource.QUOTA_SLOT, lambda: deps.release_quota_slot(user))
-        reserved_credits = await deps.reserve_or_402(
+            held.hold(AdmissionResource.QUOTA_SLOT, lambda: quota_deps.release_quota_slot(user))
+        reserved_credits = await credit_deps.reserve_or_402(
             user_id=user_id, preset=preset, problem=problem, reference_id=reference_id,
         )
     except BaseException:
@@ -487,6 +486,7 @@ async def _reserve_flat(user_id: str, cost_usd: float, reference_id: str, kind: 
     """Hold ``cost_usd``. Returns None on a ledger outage (fail-open, counted)."""
     if cost_usd <= 0:
         return 0
+    from reasoner.api import credit_deps
     from reasoner.api import dependencies as deps
     from reasoner.api.run_observability import CreditSink, count_credit_failopen
     from reasoner.domain.credits import InsufficientCreditsError
@@ -499,7 +499,7 @@ async def _reserve_flat(user_id: str, cost_usd: float, reference_id: str, kind: 
             user_id=user_id, estimated_cost_usd=cost_usd, reference_id=reference_id, preset=kind,
         )
     except InsufficientCreditsError as exc:
-        raise await deps.insufficient_credits(
+        raise await credit_deps.insufficient_credits(
             user_id,
             "Your credit balance can't cover this request's cost.",
             required=exc.required,
@@ -508,7 +508,7 @@ async def _reserve_flat(user_id: str, cost_usd: float, reference_id: str, kind: 
     except HTTPException:
         raise
     except Exception as exc:
-        deps._refuse_missing_account(exc)
+        credit_deps._refuse_missing_account(exc)
         logger.warning("Flat-charge reservation failed; allowing unreserved", exc_info=True)
         count_credit_failopen("reserve")
         return None

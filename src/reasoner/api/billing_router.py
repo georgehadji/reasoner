@@ -6,7 +6,8 @@ import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from reasoner.api.dependencies import check_rate_limit, require_key_scope
+from reasoner.api.dependencies import require_key_scope
+from reasoner.api.rate_limit_deps import check_rate_limit
 from reasoner.application.services.billing_service import BillingService
 from reasoner.core.settings import settings
 from reasoner.domain.saas import BillingProvider, SubscriptionTier, User

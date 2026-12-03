@@ -28,7 +28,7 @@ class TestRateLimiterFailClosed:
     @pytest.mark.asyncio
     async def test_rate_limiter_error_fails_closed_for_authenticated(self, monkeypatch):
         """If is_allowed_for_user raises, the request must be denied."""
-        from reasoner.api.dependencies import check_rate_limit
+        from reasoner.api.rate_limit_deps import check_rate_limit
         from reasoner.domain.saas import User
 
         user = User(id=uuid4(), email="test@example.com", display_name="Test", scopes=["read"])
@@ -37,10 +37,10 @@ class TestRateLimiterFailClosed:
             raise RuntimeError("Simulated rate limiter failure")
 
         # Patch the rate limiter instance
-        from reasoner.api import dependencies as deps_module
+        from reasoner.api import rate_limit_deps
         mock_rl = MagicMock()
         mock_rl.is_allowed_for_user = broken_rate_limiter
-        monkeypatch.setattr(deps_module, "_rate_limiter_instance", mock_rl)
+        monkeypatch.setattr(rate_limit_deps, "_rate_limiter_instance", mock_rl)
 
         mock_request = MagicMock()
         mock_request.state = MagicMock()
@@ -55,15 +55,15 @@ class TestRateLimiterFailClosed:
     @pytest.mark.asyncio
     async def test_rate_limiter_error_fails_closed_for_anonymous(self, monkeypatch):
         """If is_allowed raises, the anonymous request must be denied."""
-        from reasoner.api.dependencies import check_rate_limit
+        from reasoner.api.rate_limit_deps import check_rate_limit
 
         async def broken_rate_limiter(*args, **kwargs):
             raise RuntimeError("Simulated rate limiter failure")
 
-        from reasoner.api import dependencies as deps_module
+        from reasoner.api import rate_limit_deps
         mock_rl = MagicMock()
         mock_rl.is_allowed = broken_rate_limiter
-        monkeypatch.setattr(deps_module, "_rate_limiter_instance", mock_rl)
+        monkeypatch.setattr(rate_limit_deps, "_rate_limiter_instance", mock_rl)
 
         mock_request = MagicMock()
         mock_request.state = MagicMock()
@@ -86,7 +86,7 @@ class TestQuotaCheckFailClosed:
     @pytest.mark.asyncio
     async def test_quota_db_error_uses_emergency_limits(self, monkeypatch):
         """If quota service check raises, remaining must be finite (not -1)."""
-        from reasoner.api.dependencies import check_quota
+        from reasoner.api.quota_deps import check_quota
         from reasoner.domain.saas import User
 
         user = User(id=uuid4(), email="test@example.com", display_name="Test", scopes=["read"])
@@ -94,10 +94,10 @@ class TestQuotaCheckFailClosed:
         def broken_quota_service(*args, **kwargs):
             raise RuntimeError("Simulated DB failure")
 
-        from reasoner.api import dependencies as deps_module
+        from reasoner.api import quota_deps
         mock_service = MagicMock()
         mock_service.check = broken_quota_service
-        monkeypatch.setattr(deps_module, "_quota_service", mock_service)
+        monkeypatch.setattr(quota_deps, "_quota_service", mock_service)
 
         result = await check_quota(user=user)
         assert result.allowed is True
@@ -119,7 +119,7 @@ class TestQuotaCheckFailClosed:
         exactly CI's own state. Spying on the public contract is correct
         under both, not just the one this machine happens to have installed.
         """
-        from reasoner.api.dependencies import check_quota
+        from reasoner.api.quota_deps import check_quota
         from reasoner.domain.saas import User
 
         user = User(id=uuid4(), email="test@example.com", display_name="Test", scopes=["read"])
@@ -127,10 +127,10 @@ class TestQuotaCheckFailClosed:
         def broken_quota_service(*args, **kwargs):
             raise RuntimeError("Simulated DB failure")
 
-        from reasoner.api import dependencies as deps_module
+        from reasoner.api import quota_deps
         mock_service = MagicMock()
         mock_service.check = broken_quota_service
-        monkeypatch.setattr(deps_module, "_quota_service", mock_service)
+        monkeypatch.setattr(quota_deps, "_quota_service", mock_service)
 
         inc_calls: list[str] = []
 
@@ -162,7 +162,7 @@ class TestQuotaCheckFailClosed:
         """Alerting must never become a second way for quota enforcement to
         break. If the metrics client itself raises, the fallback still has to
         return the emergency allowance rather than propagating a 500."""
-        from reasoner.api.dependencies import check_quota
+        from reasoner.api.quota_deps import check_quota
         from reasoner.domain.saas import User
 
         user = User(id=uuid4(), email="test@example.com", display_name="Test", scopes=["read"])
@@ -170,10 +170,10 @@ class TestQuotaCheckFailClosed:
         def broken_quota_service(*args, **kwargs):
             raise RuntimeError("Simulated DB failure")
 
-        from reasoner.api import dependencies as deps_module
+        from reasoner.api import quota_deps
         mock_service = MagicMock()
         mock_service.check = broken_quota_service
-        monkeypatch.setattr(deps_module, "_quota_service", mock_service)
+        monkeypatch.setattr(quota_deps, "_quota_service", mock_service)
 
         class _ExplodingCounter:
             def labels(self, **kwargs):
@@ -211,7 +211,7 @@ class TestCheckPresetAccess:
     @pytest.mark.asyncio
     async def test_preset_access_blocks_free_user_from_premium(self, mock_user, monkeypatch):
         """With enforcement on, a FREE caller gets 403 for a premium preset."""
-        from reasoner.api import dependencies
+        from reasoner.api import dependencies, quota_deps
         from reasoner.core.settings import settings
         from reasoner.domain.saas import SubscriptionTier
 
@@ -223,14 +223,14 @@ class TestCheckPresetAccess:
         monkeypatch.setattr(dependencies, "_resolve_user_tier", free)
 
         with pytest.raises(HTTPException) as exc_info:
-            await dependencies.check_preset_access(preset="debate-premium", user=mock_user)
+            await quota_deps.check_preset_access(preset="debate-premium", user=mock_user)
 
         assert exc_info.value.status_code == 403
 
     @pytest.mark.asyncio
     async def test_preset_access_allows_when_enforcement_off(self, mock_user, monkeypatch):
         """With enforcement off (the default), the preset is not gated here."""
-        from reasoner.api.dependencies import check_preset_access
+        from reasoner.api.quota_deps import check_preset_access
         from reasoner.core.settings import settings
 
         monkeypatch.setattr(settings, "PRESET_TIER_ENFORCEMENT_ENABLED", False)

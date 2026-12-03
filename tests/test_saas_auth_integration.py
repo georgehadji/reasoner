@@ -21,7 +21,7 @@ os.environ.setdefault("ENVIRONMENT", "testing")
 os.environ.setdefault("JWT_SECRET_KEY", "test-secret-key-do-not-use-in-production")
 
 from reasoner.api import app
-from reasoner.api.dependencies import _reset_quota_service
+from reasoner.api.quota_deps import _reset_quota_service
 from reasoner.application.services.quota_service import QuotaService
 from reasoner.core.settings import settings
 from reasoner.infrastructure.auth import set_auth_adapter
@@ -48,7 +48,7 @@ class _FakeQuotaRepository:
 def mock_quota_service(monkeypatch):
     _reset_quota_service()
     fake_service = QuotaService(_FakeQuotaRepository())
-    monkeypatch.setattr("reasoner.api.dependencies._quota_service", fake_service)
+    monkeypatch.setattr("reasoner.api.quota_deps._quota_service", fake_service)
     yield
     _reset_quota_service()
 
@@ -59,7 +59,7 @@ def bypass_credit_gate():
     hits require_credits_if_authenticated -> a fresh in-memory ledger with a
     zero balance -> 402, which has nothing to do with what these tests check
     (docs/plans/pre-existing-fixes.md #4)."""
-    from reasoner.api.dependencies import require_credits_if_authenticated
+    from reasoner.api.credit_deps import require_credits_if_authenticated
 
     app.dependency_overrides[require_credits_if_authenticated] = lambda: None
     yield
@@ -127,7 +127,7 @@ def stub_run(monkeypatch):
     Running the real pipeline took 124s, and with a dummy key every phase
     errored inside a 200 SSE stream, so the status assert proved nothing
     (audit 8 WS7-4)."""
-    import reasoner.api as api_module
+    from reasoner.api.routes import run as api_module
 
     seen = []
 

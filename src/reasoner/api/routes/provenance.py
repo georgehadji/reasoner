@@ -16,7 +16,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, model_validator
 
 from reasoner.api.auth_deps import require_csrf
-from reasoner.api.dependencies import check_rate_limit, get_watermark_service
+from reasoner.api.dependencies import get_watermark_service
+from reasoner.api.rate_limit_deps import check_rate_limit
 from reasoner.application.services.egress_policy import resolve_egress_policy
 from reasoner.application.services.watermark_service import WatermarkService
 from reasoner.core.constants_limits import MAX_DATA_URL_CHARS

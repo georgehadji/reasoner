@@ -177,10 +177,8 @@ async def _post(path, json, overrides, patches):
 
 
 def _paid_overrides(user_dep):
-    from reasoner.api.dependencies import (
-        check_quota_if_authenticated,
-        require_credits_if_authenticated,
-    )
+    from reasoner.api.credit_deps import require_credits_if_authenticated
+    from reasoner.api.quota_deps import check_quota_if_authenticated
 
     user = User(id=uuid4(), email="leak@test.local")
     return {
@@ -192,7 +190,7 @@ def _paid_overrides(user_dep):
 
 def _refuse_reservation():
     return patch(
-        "reasoner.api.dependencies.reserve_or_402",
+        "reasoner.api.credit_deps.reserve_or_402",
         AsyncMock(side_effect=HTTPException(status_code=402, detail="Insufficient credits")),
     )
 
@@ -203,7 +201,7 @@ def _resume_patches():
     )
     return [
         patch("reasoner.api.routes.pipelines._check_pipeline_ownership", AsyncMock(return_value=True)),
-        patch("reasoner.api.get_architecture_components", return_value=(None, registry)),
+        patch("reasoner.api.components.get_architecture_components", return_value=(None, registry)),
     ]
 
 
@@ -231,7 +229,7 @@ async def test_funded_resume_releases_and_charges_under_a_resume_reference():
         _paid_overrides(get_current_user),
         [
             *_resume_patches(),
-            patch("reasoner.api.dependencies.reserve_or_402", reserve),
+            patch("reasoner.api.credit_deps.reserve_or_402", reserve),
             patch("reasoner.api.streaming.run_stream", fake_run_stream),
             patch("reasoner.api.routes.pipelines.CreditSink", lambda: sink),
         ],
@@ -286,7 +284,7 @@ async def test_funded_run_with_context_is_metered(fail_at, charged, success):
         {"problem": "x", "preset": "multi-perspective-budget", "method": "multi-perspective", "context": []},
         _paid_overrides(require_auth_if_legacy_disabled),
         [
-            patch("reasoner.api.dependencies.reserve_or_402", reserve),
+            patch("reasoner.api.credit_deps.reserve_or_402", reserve),
             patch("reasoner.api.routes.context.CreditSink", lambda: sink),
             *_context_phases(fail_at=fail_at),
         ],
@@ -354,7 +352,7 @@ async def test_context_run_past_the_absolute_timeout_is_cancelled_and_released()
         },
         _paid_overrides(require_auth_if_legacy_disabled),
         [
-            patch("reasoner.api.dependencies.reserve_or_402", reserve),
+            patch("reasoner.api.credit_deps.reserve_or_402", reserve),
             patch("reasoner.api.routes.context.CreditSink", lambda: sink),
             patch("reasoner.api.routes.context.PIPELINE_ABSOLUTE_TIMEOUT_SECONDS", 0.2),
             patch("reasoner.api.routes.context.run_perspectives_phase", stuck),

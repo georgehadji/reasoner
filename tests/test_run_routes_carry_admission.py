@@ -48,13 +48,13 @@ def _capturing_metered(captured: dict):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("route", ["run", "followup"])
 async def test_web_routes_pass_the_claim_and_slot_to_metered(route):
-    import reasoner.api as api
+    from reasoner.api.routes import run as api
 
     captured: dict = {}
     with (
         patch("reasoner.application.services.run_metering.metered", _capturing_metered(captured)),
-        patch("reasoner.api.run_stream_cached", _done),
-        patch("reasoner.api.run_followup_stream", _done),
+        patch("reasoner.api.routes.run.run_stream_cached", _done),
+        patch("reasoner.api.routes.run.run_followup_stream", _done),
     ):
         if route == "run":
             gen = api._run_stream_with_metrics(
