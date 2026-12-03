@@ -31,6 +31,28 @@ def test_build_provider_refuses_cn_only_inside_a_western_run(monkeypatch):
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("direct_name,slug", [("xai", "x-ai"), ("mistral", "mistralai")])
+def test_direct_name_and_vendor_slug_share_one_bloc(direct_name, slug):
+    # direct.build_fallback_provider passes adapter names; registry.bloc_of
+    # passes OpenRouter slugs. Both must land on the same entry.
+    assert model_policy.bloc_of_vendor(direct_name) == model_policy.bloc_of_vendor(slug)
+    assert model_policy.bloc_of_vendor(slug) in WESTERN_BLOCS
+
+
+@pytest.mark.unit
+def test_unknown_vendor_is_refused_in_a_western_run(monkeypatch):
+    from reasoner.infrastructure.llm.providers import direct
+
+    assert model_policy.bloc_of_vendor("some-new-lab") == "OTHER"
+    assert bloc_of("some-new-lab/model-1") == "OTHER"
+    monkeypatch.setitem(direct._FALLBACK_PROVIDER_REGISTRY, "some-new-lab", object)
+    with restrict_blocs(WESTERN_BLOCS):
+        assert not model_policy.is_allowed(model_policy.bloc_of_vendor("some-new-lab"))
+        with pytest.raises(ModelNotAllowedError):
+            direct.build_fallback_provider("some-new-lab")
+
+
+@pytest.mark.unit
 def test_restriction_reaches_child_tasks():
     """Phase-2 generators run as gathered tasks; they must inherit the policy."""
     async def child() -> frozenset[str] | None:
