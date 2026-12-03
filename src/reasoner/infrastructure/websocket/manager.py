@@ -323,6 +323,7 @@ class WebSocketManager:
         # One client for the loop; each retry used to build a new one and leak the
         # old pubsub connection (audit 8 WS5-13).
         client = aioredis.from_url(url, decode_responses=True)
+        delay = 1.0
         try:
             while True:
                 pubsub = client.pubsub()
@@ -331,6 +332,7 @@ class WebSocketManager:
                     async for raw in pubsub.listen():
                         if raw.get("type") != "message":
                             continue
+                        delay = 1.0  # the connection works; next drop retries fast
                         try:
                             body = json.loads(raw["data"])
                             if body["origin"] == self._worker_id:
@@ -346,16 +348,20 @@ class WebSocketManager:
                             )
                         except Exception as e:
                             logger.warning("WS bridge dropped a bad message: %s", e)
+                    # listen() can end without raising (server closed the socket);
+                    # that used to resubscribe at once, in a tight loop.
+                    logger.warning("WS bridge subscriber ended; retrying in %.0fs", delay)
                 except asyncio.CancelledError:
                     raise
                 except Exception as e:
-                    logger.warning("WS bridge subscriber lost; retrying: %s", e)
-                    await asyncio.sleep(2)
+                    logger.warning("WS bridge subscriber lost; retrying in %.0fs: %s", delay, e)
                 finally:
                     try:
                         await pubsub.aclose()
                     except Exception as e:  # a dead connection must not end the loop
                         logger.warning("WS bridge pubsub close failed: %s", e)
+                await asyncio.sleep(delay)
+                delay = min(delay * 2, 30.0)
         finally:
             await client.aclose()
 

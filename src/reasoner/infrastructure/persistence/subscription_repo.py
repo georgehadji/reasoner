@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 from contextlib import asynccontextmanager
 from dataclasses import replace
-from datetime import datetime
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import asyncpg
@@ -20,6 +20,7 @@ from reasoner.domain.saas import (
     Subscription,
     SubscriptionStatus,
     SubscriptionTier,
+    entitled_tier,
 )
 from reasoner.infrastructure.persistence.pg_pool import advisory_lock, get_shared_pool
 
@@ -251,13 +252,26 @@ class PostgresSubscriptionRepository:
         # One quota row per user: it follows the user's latest live subscription,
         # not the event's. A late cancel of an old subscription must not write
         # FREE over a plan the user still pays for.
-        live_tier = await pool.fetchval(
-            "SELECT tier FROM subscriptions WHERE user_id = $1 "
+        # A past-due row keeps its tier only inside PAST_DUE_GRACE, the same rule
+        # the spend limit applies (domain.saas.entitled_tier).
+        live = await pool.fetchrow(
+            "SELECT tier, status, past_due_since FROM subscriptions WHERE user_id = $1 "
             "AND status IN ('active', 'trialing', 'past_due') "
             "ORDER BY created_at DESC LIMIT 1",
             str(sub.user_id),
         )
-        sub = replace(sub, tier=SubscriptionTier(live_tier) if live_tier else SubscriptionTier.FREE)
+        tier = SubscriptionTier.FREE
+        if live is not None:
+            tier = entitled_tier(
+                replace(
+                    sub,
+                    tier=SubscriptionTier(live["tier"]),
+                    status=SubscriptionStatus(live["status"]),
+                    past_due_since=live["past_due_since"],
+                ),
+                datetime.now(UTC),
+            )
+        sub = replace(sub, tier=tier)
         new_max = tier_limits[sub.tier]
 
         async with pool.acquire(timeout=10.0) as conn:
