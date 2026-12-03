@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useAppStore } from '@/stores/app-store';
-import { Conversation } from '@/lib/types';
+import { ConversationSummary } from '@/lib/types';
 import {
   Plus,
   PanelLeft,
@@ -22,8 +22,8 @@ import { API, LIMITS } from '@/lib/config';
 import { cn } from '@/lib/utils';
 
 interface SidebarProps {
-  conversations: Conversation[];
-  onLoad: (conv: Conversation) => void;
+  conversations: ConversationSummary[];
+  onLoad: (conv: ConversationSummary) => void;
   onDelete: (id: string) => void;
   onNew: () => void;
   onResume?: (pipelineId: string) => void;
@@ -201,7 +201,7 @@ function SidebarComponent({
   );
 
   const filtered = useMemo(() => {
-    const latestByThread = new Map<string, Conversation>();
+    const latestByThread = new Map<string, ConversationSummary>();
     conversations.forEach((c) => {
       const key = c.conversation_id || c.id;
       const existing = latestByThread.get(key);
@@ -217,7 +217,7 @@ function SidebarComponent({
   }, [conversations, query, activeTag]);
 
   const grouped = useMemo(() => {
-    const map = new Map<string, Conversation[]>();
+    const map = new Map<string, ConversationSummary[]>();
     filtered.forEach((c) => {
       const g = formatDateGroup(c.timestamp);
       if (!map.has(g)) map.set(g, []);
@@ -249,7 +249,7 @@ function SidebarComponent({
         inert={collapsed}
         className={cn(
           'fixed left-0 top-0 z-50 flex h-full flex-col bg-[var(--sidebar-bg)] transition-[width] duration-[var(--dur-scene)] ease-[var(--ease-entrance)] sm:static',
-          collapsed ? 'w-0 overflow-hidden' : 'w-[272px]',
+          collapsed ? 'w-0 overflow-hidden' : 'w-[var(--sidebar-w)]',
         )}
       >
         {/* Header — the rail owns its own ground, so nothing here needs a

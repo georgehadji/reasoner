@@ -115,7 +115,7 @@ export function SiteHeader() {
                   aria-hidden="true"
                   className={cn(
                     'pointer-events-none absolute inset-x-[var(--space-2)] bottom-[var(--space-1)]',
-                    'h-[2px] origin-left rounded-[var(--radius-pill)] bg-[var(--accent)]',
+                    'h-[var(--rule-w)] origin-left rounded-[var(--radius-pill)] bg-[var(--accent)]',
                     'transition-transform duration-[var(--dur-state)] ease-[var(--ease-entrance)]',
                     'group-hover:scale-x-100 group-hover:duration-[var(--dur-micro)]',
                     active ? 'scale-x-100' : 'scale-x-0',
@@ -199,7 +199,7 @@ export function SiteHeader() {
                   aria-current={active ? 'page' : undefined}
                   onClick={() => setMenuOpen(false)}
                   className={cn(
-                    'flex min-h-[44px] items-center rounded-[var(--radius)] border-l-2 px-[var(--space-4)]',
+                    'flex min-h-[var(--target-min)] items-center rounded-[var(--radius)] border-l-2 px-[var(--space-4)]',
                     'text-[length:var(--text-base)] leading-[var(--lh-ui)] font-medium',
                     'transition-colors duration-[var(--dur-micro)] ease-[var(--ease-standard)]',
                     active
@@ -218,7 +218,7 @@ export function SiteHeader() {
               <Link
                 href="/chat"
                 onClick={() => setMenuOpen(false)}
-                className={cn(PRIMARY, 'min-h-[44px] justify-center')}
+                className={cn(PRIMARY, 'min-h-[var(--target-min)] justify-center')}
               >
                 Open the app
               </Link>
@@ -226,7 +226,7 @@ export function SiteHeader() {
               <Link
                 href="/login"
                 onClick={() => setMenuOpen(false)}
-                className="flex min-h-[44px] items-center justify-center rounded-[var(--radius)] border border-[var(--border)] px-[var(--space-4)] text-[length:var(--text-sm)] leading-[var(--lh-ui)] font-medium text-[var(--text-2)] transition-colors duration-[var(--dur-micro)] ease-[var(--ease-standard)] hover:border-[var(--border-strong)] hover:text-[var(--text)]"
+                className="flex min-h-[var(--target-min)] items-center justify-center rounded-[var(--radius)] border border-[var(--border)] px-[var(--space-4)] text-[length:var(--text-sm)] leading-[var(--lh-ui)] font-medium text-[var(--text-2)] transition-colors duration-[var(--dur-micro)] ease-[var(--ease-standard)] hover:border-[var(--border-strong)] hover:text-[var(--text)]"
               >
                 Sign in
               </Link>
