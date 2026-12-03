@@ -15,22 +15,13 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 
 from reasoner.core import model_policy
+from reasoner.core.learning_guard import GENERATOR_ROLES
 from reasoner.core.ports.routing_constraint_port import (
     ConstraintViolation,
 )
 from reasoner.infrastructure.llm.registry import bloc_of, resolved_model_of
 
-_GENERATOR_ROLES = frozenset({
-    "constructive", "destructive", "systemic", "minimalist",
-    "empirical", "financial", "environmental", "ethical",
-    "technical", "practical",
-    "opening", "generator",
-    # Delphi round-1 panel. Omitted until D0 (docs/ENSEMBLE_DIVERSITY.md §4):
-    # the four "independent forecasters" all resolved to primary_id, and rule 4
-    # — written for exactly this — could not see them. tests/unit/
-    # test_preset_temperature_compat.py already counted these as generators.
-    "expert_1", "expert_2", "expert_3", "expert_4",
-})
+_GENERATOR_ROLES = GENERATOR_ROLES
 
 
 class BlocDiversityConstraint:

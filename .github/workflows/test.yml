@@ -136,7 +136,7 @@ jobs:
           # 2052: audit 13-19 deleted the dead _fire_and_forget helper (-1).
           # 2050: audit 7 phase 8 deleted the router stream branch and require_tier (-2).
           # 2024: audit 8 Phase 8 removed the duplicate dict key in test_article_presets (-1).
-          python scripts/ruff_ratchet.py --max 1938
+          python scripts/ruff_ratchet.py --max 1937
 
       - name: Security scan (bandit)
         run: |
@@ -356,7 +356,7 @@ jobs:
         # 269 after the audit 8 Phase 10 deletions (VS library, dead search
         # phases and serializers, unread settings).
         run: |
-          python scripts/vulture_ratchet.py --max 268
+          python scripts/vulture_ratchet.py --max 265
 
       - name: Run tests
         run: |
