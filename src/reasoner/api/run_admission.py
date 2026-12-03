@@ -45,7 +45,7 @@ from reasoner.core.degrade import degraded
 from reasoner.core.ports.pipeline_ownership_port import OwnershipConflictError
 from reasoner.core.settings import settings
 from reasoner.core.state_machine import Machine
-from reasoner.domain.credits import run_reference
+from reasoner.domain.credits import REFUND_SUFFIX, run_reference
 from reasoner.domain.saas import User
 from reasoner.infrastructure.persistence.pipeline_ownership_repo import (
     get_pipeline_ownership_repo,
@@ -540,7 +540,7 @@ async def close_flat_charge(charge: FlatCharge, *, served: bool) -> None:
                 await CreditSink().release(
                     user_id=charge.user_id,
                     credits=charge.credits,
-                    reference_id=f"{charge.reference_id}:release",
+                    reference_id=f"{charge.reference_id}{REFUND_SUFFIX}",
                 )
             except Exception as exc:
                 logger.warning("Flat-charge release failed for %s: %s", charge.reference_id, exc)
