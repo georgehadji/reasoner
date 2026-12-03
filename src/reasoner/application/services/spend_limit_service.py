@@ -18,10 +18,11 @@ import asyncio
 import logging
 import time
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 from reasoner.core.degrade import degraded
 from reasoner.domain.preset_core import FOLLOWUP_AGENT_MODELS, FOLLOWUP_AGENT_MODELS_WESTERN
-from reasoner.domain.saas import SubscriptionStatus, SubscriptionTier
+from reasoner.domain.saas import SubscriptionTier, entitled_tier
 from reasoner.domain.spend_limits import (
     UNLIMITED,
     TierSpendLimits,
@@ -29,10 +30,6 @@ from reasoner.domain.spend_limits import (
 )
 
 logger = logging.getLogger(__name__)
-
-# Statuses that entitle a user to their subscription's tier. Anything else
-# (cancelled, past_due) falls back to FREE.
-_ENTITLED_STATUSES = frozenset({SubscriptionStatus.ACTIVE, SubscriptionStatus.TRIALING})
 
 
 @dataclass(frozen=True, slots=True)
@@ -195,9 +192,9 @@ async def resolve_user_tier(
             _remember_fallback(user_id)
         return SubscriptionTier.FREE
 
-    if subscription is None or subscription.status not in _ENTITLED_STATUSES:
-        return SubscriptionTier.FREE
-    return subscription.tier
+    # Active and trialing entitle; past_due does for a grace window
+    # (domain.saas.PAST_DUE_GRACE); anything else is FREE.
+    return entitled_tier(subscription, datetime.now(UTC))
 
 
 def apply_spend_limits(
