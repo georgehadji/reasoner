@@ -319,34 +319,45 @@ class WebSocketManager:
         import valkey.asyncio as aioredis
 
         url = os.environ.get("VALKEY_URL") or os.environ["REDIS_URL"]
-        while True:
-            try:
-                # Own client: the shared pool's 2s socket_timeout would kill an idle listen().
-                pubsub = aioredis.from_url(url, decode_responses=True).pubsub()
-                await pubsub.subscribe(WS_BRIDGE_CHANNEL)
-                async for raw in pubsub.listen():
-                    if raw.get("type") != "message":
-                        continue
+        # Own client: the shared pool's 2s socket_timeout would kill an idle listen().
+        # One client for the loop; each retry used to build a new one and leak the
+        # old pubsub connection (audit 8 WS5-13).
+        client = aioredis.from_url(url, decode_responses=True)
+        try:
+            while True:
+                pubsub = client.pubsub()
+                try:
+                    await pubsub.subscribe(WS_BRIDGE_CHANNEL)
+                    async for raw in pubsub.listen():
+                        if raw.get("type") != "message":
+                            continue
+                        try:
+                            body = json.loads(raw["data"])
+                            if body["origin"] == self._worker_id:
+                                continue  # already delivered locally
+                            await self.broadcast_to_pipeline(
+                                body["pipeline_id"],
+                                WebSocketMessage(
+                                    type=body["type"],
+                                    data=body["data"],
+                                    pipeline_id=body["pipeline_id"],
+                                ),
+                                _from_bridge=True,
+                            )
+                        except Exception as e:
+                            logger.warning("WS bridge dropped a bad message: %s", e)
+                except asyncio.CancelledError:
+                    raise
+                except Exception as e:
+                    logger.warning("WS bridge subscriber lost; retrying: %s", e)
+                    await asyncio.sleep(2)
+                finally:
                     try:
-                        body = json.loads(raw["data"])
-                        if body["origin"] == self._worker_id:
-                            continue  # already delivered locally
-                        await self.broadcast_to_pipeline(
-                            body["pipeline_id"],
-                            WebSocketMessage(
-                                type=body["type"],
-                                data=body["data"],
-                                pipeline_id=body["pipeline_id"],
-                            ),
-                            _from_bridge=True,
-                        )
-                    except Exception as e:
-                        logger.warning("WS bridge dropped a bad message: %s", e)
-            except asyncio.CancelledError:
-                raise
-            except Exception as e:
-                logger.warning("WS bridge subscriber lost; retrying: %s", e)
-                await asyncio.sleep(2)
+                        await pubsub.aclose()
+                    except Exception as e:  # a dead connection must not end the loop
+                        logger.warning("WS bridge pubsub close failed: %s", e)
+        finally:
+            await client.aclose()
 
     def start_bridge(self) -> None:
         """Start cross-worker fan-out; no-op without a configured Valkey/Redis."""
