@@ -51,8 +51,8 @@ def stop_client(monkeypatch):
     from reasoner.infrastructure.redis.run_state import RunStateManager
     fresh_manager = RunStateManager()
 
-    # Patch both the source module AND the api module that imported it
-    import reasoner.api as api_module
+    # Patch both the source module AND the route module that imported it
+    from reasoner.api.routes import run as api_module
     import reasoner.infrastructure.redis.run_state as redis_run_state_module
     monkeypatch.setattr(redis_run_state_module, "_run_state_manager", fresh_manager)
     monkeypatch.setattr(api_module, "_run_store", fresh_manager)
@@ -60,7 +60,7 @@ def stop_client(monkeypatch):
     app = FastAPI()
 
     # Import the stop endpoint logic directly
-    from reasoner.api import stop_pipeline
+    from reasoner.api.routes.run import stop_pipeline
 
     app.post("/api/stop")(stop_pipeline)
 
@@ -172,7 +172,7 @@ def test_http_stop_records_user_stopped_once(
     Before audit 8 WS1-9 the route cancelled the run store directly, so the
     handler that records the event never ran on the real path.
     """
-    import reasoner.api as api_module
+    from reasoner.api.routes import run as api_module
     from reasoner.application.handlers.handlers import HandlerRegistry
 
     saved = []
@@ -182,7 +182,7 @@ def test_http_stop_records_user_stopped_once(
             saved.extend(events)
 
     registry = HandlerRegistry(llm_router=None, event_store=FakeEventStore())
-    monkeypatch.setattr(api_module, "get_architecture_components", lambda: (None, registry))
+    monkeypatch.setattr("reasoner.api.components.get_architecture_components", lambda: (None, registry))
 
     client, store, sign_csrf = stop_client
     _run(store.add("run-a", user_id="11111111-1111-1111-1111-111111111111"))
@@ -253,7 +253,7 @@ def test_global_stop_survives_a_failed_record(stop_client, monkeypatch):
     request_cancel_all() has already cancelled every run, so the per-run
     StopPipelineCommand only records user_stopped (audit 8 Phase 6 review).
     """
-    import reasoner.api as api_module
+    from reasoner.api.routes import run as api_module
 
     adapter = LocalAuthAdapter(secret="test-secret-key-for-local-auth-adapter-only")
     admin = adapter.create_token(
@@ -281,12 +281,12 @@ def test_global_stop_survives_a_failed_record(stop_client, monkeypatch):
 
 def test_stop_run_cancels_when_registry_unavailable(stop_client, monkeypatch):
     """The cancel happens before, and without, the handler registry."""
-    import reasoner.api as api_module
+    from reasoner.api.routes import run as api_module
 
     def no_registry():
         raise RuntimeError("event store unreachable")
 
-    monkeypatch.setattr(api_module, "get_architecture_components", no_registry)
+    monkeypatch.setattr("reasoner.api.components.get_architecture_components", no_registry)
     _, store, _ = stop_client
     _run(store.add("run-x"))
 

@@ -285,8 +285,8 @@ class TestPresetGateOnRunRoutes:
         try:
             with (
                 _as_tier(tier),
-                patch("reasoner.api.run_stream_cached", fake_stream),
-                patch("reasoner.api.run_followup_stream", fake_stream),
+                patch("reasoner.api.routes.run.run_stream_cached", fake_stream),
+                patch("reasoner.api.routes.run.run_followup_stream", fake_stream),
                 patch("reasoner.api.dependencies.reserve_or_402", AsyncMock(return_value=0)),
             ):
                 async with AsyncClient(
@@ -389,7 +389,7 @@ class TestQueryMetricTierLabel:
 
     @staticmethod
     async def _captured_tier(stream_fn, req, user, tier):
-        import reasoner.api as api
+        from reasoner.api.routes import run as api
 
         captured = {}
 
@@ -405,8 +405,8 @@ class TestQueryMetricTierLabel:
         with (
             _as_tier(tier),
             patch("reasoner.application.services.run_metering.metered", fake_metered),
-            patch("reasoner.api.run_stream_cached", fake_stream),
-            patch("reasoner.api.run_followup_stream", fake_stream),
+            patch("reasoner.api.routes.run.run_stream_cached", fake_stream),
+            patch("reasoner.api.routes.run.run_followup_stream", fake_stream),
         ):
             adm = _admission()
             gen = (

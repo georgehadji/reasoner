@@ -274,7 +274,7 @@ async def test_a_run_with_a_full_attachment_still_passes(path):
     [
         ("reasoner.api.routes.estimate", "/api/estimate"),
         ("reasoner.api.routes.widgets", "/api/suggestions"),
-        ("reasoner.api", "/api/stop"),
+        ("reasoner.api.routes.run", "/api/stop"),
     ],
 )
 def test_cheap_routes_carry_the_rate_limit(module, path):
@@ -314,7 +314,7 @@ def test_upload_meta_refuses_a_path_shaped_id(bad, tmp_path, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_search_failure_does_not_leak_the_provider_error(monkeypatch):
-    import reasoner.api as api
+    from reasoner.api.routes import run as api
 
     class Boom:
         async def search(self, *a, **k):

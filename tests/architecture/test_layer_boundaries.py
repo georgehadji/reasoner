@@ -193,7 +193,7 @@ def test_api_init_size() -> None:
     if not path.exists():
         pytest.skip("api/__init__.py not found")
     lines = len(path.read_text(encoding="utf-8").splitlines())
-    assert lines <= 1110, f"api/__init__.py is {lines} lines (pinned cap: 1110)"
+    assert lines <= 567, f"api/__init__.py is {lines} lines (pinned cap: 567)"
 
 
 def test_models_size() -> None:

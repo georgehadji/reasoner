@@ -84,9 +84,9 @@ async def _authenticate_and_authorize_handshake(websocket: WebSocket) -> str | N
 
 
 async def _stop_run(run_id: str) -> None:
-    # Lazy: reasoner.api imports this module while it is being built.
-    from reasoner.api import stop_run
-    await stop_run(run_id)
+    from reasoner.api.routes import run as run_routes
+
+    await run_routes.stop_run(run_id)
 
 
 @router.websocket("/ws")

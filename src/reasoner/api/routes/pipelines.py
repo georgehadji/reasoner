@@ -7,6 +7,7 @@ import time
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
+from reasoner.api import components
 from reasoner.api.auth_deps import require_csrf
 from reasoner.api.dependencies import (
     check_quota_if_authenticated,
@@ -66,9 +67,7 @@ async def _check_pipeline_ownership(pipeline_id: str, user: User) -> bool:
 async def get_event_stats(user: User = Depends(require_admin_scope)):
     """Get event store statistics (global counts, so admin only)."""
     try:
-        from reasoner.api import get_architecture_components
-
-        event_store, _ = get_architecture_components()
+        event_store, _ = components.get_architecture_components()
         stats = await event_store.get_stats()
         return stats
     except Exception as e:
@@ -85,9 +84,7 @@ async def list_pipelines(
 ):
     """List pipelines from event store."""
     try:
-        from reasoner.api import get_architecture_components
-
-        event_store, _ = get_architecture_components()
+        event_store, _ = components.get_architecture_components()
         # The owner filter goes into the query, so a page is a page of the
         # caller's own pipelines. Paging the global list and filtering each row
         # afterwards returned short or empty pages for a user whose pipelines
@@ -131,9 +128,7 @@ async def get_pipeline_status(
     if not await _check_pipeline_ownership(pipeline_id, user):
         raise HTTPException(status_code=403, detail="Not authorized to access this pipeline")
     try:
-        from reasoner.api import get_architecture_components
-
-        event_store, handler_registry = get_architecture_components()
+        event_store, handler_registry = components.get_architecture_components()
 
         query = GetPipelineStatusQuery(
             query_id=f"status-{pipeline_id}",
@@ -158,10 +153,9 @@ async def resume_pipeline(
     if not await _check_pipeline_ownership(pipeline_id, user):
         raise HTTPException(status_code=403, detail="Not authorized to access this pipeline")
     try:
-        from reasoner.api import get_architecture_components
         from reasoner.application.commands import ResumePipelineCommand
 
-        _, handler_registry = get_architecture_components()
+        _, handler_registry = components.get_architecture_components()
         command = ResumePipelineCommand(
             command_id=f"resume-{pipeline_id}",
             timestamp=time.time(),
@@ -199,13 +193,12 @@ async def resume_pipeline_stream(
     if not await _check_pipeline_ownership(pipeline_id, user):
         raise HTTPException(status_code=403, detail="Not authorized to access this pipeline")
 
-    from reasoner.api import get_architecture_components
     from reasoner.api.schemas import RunRequest
     from reasoner.api.serializers import _event
     from reasoner.api.streaming import run_stream
     from reasoner.application.commands import ResumePipelineCommand
 
-    _, handler_registry = get_architecture_components()
+    _, handler_registry = components.get_architecture_components()
     command = ResumePipelineCommand(
         command_id=f"resume-stream-{pipeline_id}",
         timestamp=time.time(),
@@ -276,9 +269,7 @@ async def delete_pipeline(
     if not await _check_pipeline_ownership(pipeline_id, user):
         raise HTTPException(status_code=403, detail="Not authorized to access this pipeline")
     try:
-        from reasoner.api import get_architecture_components
-
-        event_store, _ = get_architecture_components()
+        event_store, _ = components.get_architecture_components()
         await event_store.delete_aggregate(pipeline_id)
         return {"status": "deleted", "pipeline_id": pipeline_id}
     except Exception as e:

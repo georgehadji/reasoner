@@ -100,7 +100,7 @@ async def test_clear_cache_clears_memory_and_disk(seeded_memory_cache, tmp_path,
     Regression: DELETE /api/cache must clear both disk files AND the
     in-memory _MEMORY_CACHE dict.
     """
-    from reasoner.api import clear_cache
+    from reasoner.api.routes.run import clear_cache
     from reasoner.api.cache import _MEMORY_CACHE, CACHE_DIR
 
     # Write a disk file so we can verify disk clearing too

@@ -203,7 +203,7 @@ def _resume_patches():
     )
     return [
         patch("reasoner.api.routes.pipelines._check_pipeline_ownership", AsyncMock(return_value=True)),
-        patch("reasoner.api.get_architecture_components", return_value=(None, registry)),
+        patch("reasoner.api.components.get_architecture_components", return_value=(None, registry)),
     ]
 
 
