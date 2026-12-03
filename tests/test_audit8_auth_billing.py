@@ -232,7 +232,9 @@ def test_old_env_var_still_enables_anonymous_runs(env, expected):
     import subprocess
     import sys
 
-    base = {k: v for k, v in os.environ.items() if k not in ("ENABLE_LEGACY_API_KEY", "ALLOW_ANONYMOUS_RUNS")}
+    from tests.utils.subprocess_env import subprocess_env
+
+    base = {k: v for k, v in subprocess_env().items() if k not in ("ENABLE_LEGACY_API_KEY", "ALLOW_ANONYMOUS_RUNS")}
     out = subprocess.run(
         [sys.executable, "-c", "from reasoner.core.settings import settings; print(settings.ALLOW_ANONYMOUS_RUNS)"],
         env={**base, **env}, capture_output=True, text=True, check=True,

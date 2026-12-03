@@ -80,8 +80,9 @@ async def test_a_verified_token_is_cached_but_never_past_its_exp():
     await adapter.authenticate(token)
     assert auth.calls == 1
 
-    # Near expiry: cached only until exp, then re-verified.
-    short = _token(1)
+    # A cache entry that has lapsed is re-verified. The lapse is forced below;
+    # a 1s token raced the clock and expired before the second call on slow CI.
+    short = _token(60)
     await adapter.authenticate(short)
     adapter._cache[hashlib.sha256(short.encode()).hexdigest()] = (time.time() - 1, None)
     await adapter.authenticate(short)

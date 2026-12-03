@@ -405,12 +405,11 @@ _RESET: dict[str, Callable[[PipelineState], None]] = {
 
 
 def reset_phase_state(phase_name: str, state: PipelineState) -> None:
-    """Clear the outputs written by the given phase so a retry starts clean."""
+    """Clear the outputs written by the given phase so a retry starts clean.
+
+    Token counts are kept: the failed attempt was paid for, so the phase,
+    completion and CLI totals must include it (audit 8 WS2-10).
+    """
     reset_fn = _RESET.get(phase_name)
     if reset_fn:
         reset_fn(state)
-    # Always clear per-phase token/cost tracking so the retry is measured cleanly
-    phase_key_prefix = "Phase "
-    keys_to_clear = [k for k in state.phase_tokens if phase_name in k]
-    for k in keys_to_clear:
-        state.phase_tokens.pop(k, None)
