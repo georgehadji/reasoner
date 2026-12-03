@@ -11,13 +11,10 @@ from __future__ import annotations
 import logging
 import re
 import time
-from collections import OrderedDict
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 if TYPE_CHECKING:
-    import asyncpg
-
     from reasoner.application.services.api_key_service import ApiKeyService
     from reasoner.application.services.credit_service import CreditService
     from reasoner.rate_limiter import RateLimiter
@@ -29,11 +26,22 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 logger = logging.getLogger(__name__)
 
 from reasoner.api.client_ip import get_client_ip
-from reasoner.application.services.pipeline_service import PipelineService
-from reasoner.application.services.preset_service import PresetService
+from reasoner.api.service_providers import (  # noqa: F401  (moved from here; re-exported)
+    get_event_bus,
+    get_event_store,
+    get_pipeline_service,
+    get_preset_service,
+    get_search_service,
+    get_watermark_service,
+)
+from reasoner.api.user_provisioning import (  # noqa: F401  (moved from here; re-exported)
+    _PROVISION_CACHE_MAX,
+    PROVISION_CACHE_TTL_SECONDS,
+    _get_provision_pool,
+    _provisioned_user_ids,
+    forget_provisioned_user,
+)
 from reasoner.application.services.quota_service import QuotaService
-from reasoner.application.services.search_service import SearchService
-from reasoner.application.services.watermark_service import WatermarkService
 from reasoner.core.ports.auth_port import AuthPort
 from reasoner.core.settings import settings
 from reasoner.domain.api_keys import key_allows, looks_like_api_key
@@ -61,28 +69,8 @@ def _get_rate_limiter_instance() -> RateLimiter:
 
 security = HTTPBearer(auto_error=False)
 
-# ── User Provisioning Singleton ──
-
-# Ids this worker provisioned recently, with when. Bounded and expiring: the
-# old unbounded set let a deleted account run on any worker that had cached
-# its id (audit-remediation-2 BIL-18). The TTL bounds that window for workers
-# that did not handle the deletion; the one that did forgets the id at once.
-PROVISION_CACHE_TTL_SECONDS = 60.0
-_PROVISION_CACHE_MAX = 10_000
-_provisioned_user_ids: OrderedDict[UUID, float] = OrderedDict()
+# Clock for the provisioning-cache TTL; tests patch it on this module.
 _monotonic = time.monotonic
-
-
-def forget_provisioned_user(user_id: UUID) -> None:
-    """Drop *user_id* from this worker's provisioning cache (account deletion)."""
-    _provisioned_user_ids.pop(user_id, None)
-
-
-async def _get_provision_pool() -> asyncpg.Pool:
-    """The shared per-worker pool, for lightweight user provisioning upserts."""
-    from reasoner.infrastructure.persistence.pg_pool import get_shared_pool
-
-    return await get_shared_pool(settings.DATABASE_URL)
 
 
 #: The route a half-finished account deletion is resumed through (SM-M7).
@@ -800,43 +788,6 @@ async def reserve_or_402(
         # Fail closed, same as require_credits: no reservation, no run.
         logger.error("Credit reservation failed; refusing run", exc_info=True)
         raise HTTPException(status_code=503, detail="Credits are temporarily unavailable.") from exc
-
-
-# ── Pipeline & Preset Services ──
-
-def get_preset_service() -> PresetService:
-    """Dependency provider for PresetService."""
-    from reasoner.application.services.preset_service import PresetService
-    return PresetService()
-
-def get_pipeline_service() -> PipelineService:
-    """Dependency provider for PipelineService."""
-    from reasoner.application.services.pipeline_service import PipelineService
-    return PipelineService()
-
-def get_search_service() -> SearchService:
-    """Dependency provider for SearchService."""
-    from reasoner.application.services.search_service import SearchService
-    return SearchService()
-
-def get_watermark_service() -> WatermarkService:
-    """Dependency provider for WatermarkService."""
-    from reasoner.infrastructure.watermark.pixel.noop import NoopPixelScrubber
-    from reasoner.infrastructure.watermark.scrubber import ImageMarkScrubber
-    return WatermarkService(image_scrubber=ImageMarkScrubber(), pixel=NoopPixelScrubber())
-
-# ── Event Bus & Event Store Dependency Providers ──
-
-def get_event_bus(request: Request):
-    """FastAPI dependency: provides the shared EventBus."""
-    from reasoner.application.event_bus.bus import get_event_bus
-    return get_event_bus()
-
-
-def get_event_store(request: Request):
-    """FastAPI dependency: provides the shared EventStore."""
-    from reasoner.infrastructure.persistence.event_store import get_event_store
-    return get_event_store()
 
 
 # ── Tier Entitlement ──
