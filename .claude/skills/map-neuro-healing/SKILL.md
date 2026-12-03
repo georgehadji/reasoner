@@ -29,6 +29,8 @@ folders:
 |------|--------------|
 | `introspection_engine.py` (31KB) | `CodebaseIntrospector` — function inventory with complexity scores, dependency graph, dead code, type-coverage gaps, error-handling gaps → `IntrospectionReport`. |
 | `test_generation_engine.py` (13KB) | `TestGenerationEngine` — writes tests for untested paths, zero-coverage functions first. |
+| `harness_diagnosis.py` | Evolution Agent stage 2: `diagnose(scorecard)` flags phases with a high fallback rate or a low quality pass rate, worst waste first (`HarnessFinding`). Pure. |
+| `evolution_agent.py` | Evolution Agent stages 1-3: reads the scorecard, diagnoses, proposes guarded primary/fallback swaps as `HarnessMutation`s, and writes one JSON report under `audit/harness_mutations/`. Applies nothing; replay and promotion are not built. CLI: `python -m reasoner.healing.evolution_agent`. |
 
 ## Key entry points & gotchas
 

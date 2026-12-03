@@ -56,7 +56,7 @@ if want python; then
     gate "mypy-strict-domain-auth" mypy --strict src/reasoner/domain/auth.py --ignore-missing-imports
     gate "mypy-ratchet" python scripts/mypy_ratchet.py --max 423
     gate "silent-failure-ratchet" python scripts/silent_failure_ratchet.py --max 87
-    gate "dead-code-ratchet" python scripts/vulture_ratchet.py --max 269
+    gate "dead-code-ratchet" python scripts/vulture_ratchet.py --max 268
     # -n/--dist used to come from pytest.ini addopts; it is set per invocation
     # now. --dist loadscope must accompany -n: see requirements-dev.txt.
     gate "pytest" python -m pytest tests/ -m "not slow and not integration" \
