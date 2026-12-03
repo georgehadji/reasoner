@@ -81,7 +81,7 @@ async def test_finish_run_saves_fallback_events(monkeypatch, early):
         drain_fallback_events(state, router)
     seen: dict = {}
 
-    async def postflight(st, req, user_id=None, run_id=None):
+    async def postflight(st, req, user_id=None, run_id=None, router=None):
         seen["events"] = list(st.meta.fallback_events)
 
     async def done(*_a, **_k):

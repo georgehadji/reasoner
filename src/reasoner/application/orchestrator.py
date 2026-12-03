@@ -22,10 +22,15 @@ from reasoner.application.ports.service_protocols import (
     SearchServiceProtocol,
     TelemetryStoreProtocol,
 )
+from reasoner.application.services.online_learning import RunCallRecorder, learn_from_run
 from reasoner.core import model_policy
 from reasoner.core.constants import DEFAULT_CLI_PRESET, GATE_TIMEOUT_SECONDS
 from reasoner.core.degrade import degraded
 from reasoner.core.ports.model_registry_port import get_model_registry_port
+from reasoner.core.ports.online_learning_port import (
+    OnlineLearningPort,
+    get_online_learning_port,
+)
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.hypergate import HyperGateAgent, jev_router
 from reasoner.hypergate.hyperagent import named_method
@@ -129,6 +134,7 @@ class PipelineOrchestrator:
         neuro_client: NeuroClientProtocol | None = None,
         telemetry_store: TelemetryStoreProtocol | None = None,
         adaptive_routing: Any = None,  # AdaptiveRoutingService
+        learner: OnlineLearningPort | None = None,
     ) -> None:
         self.preset_service = preset_service
         self.pipeline_service = pipeline_service
@@ -136,6 +142,12 @@ class PipelineOrchestrator:
         self._neuro_client = neuro_client  # Injected or None (lazy fallback)
         self._telemetry_store = telemetry_store
         self._adaptive_routing = adaptive_routing
+        # Phase 6: None means "whatever bootstrap injected", which is None too
+        # unless ACR_ENABLED and ACR_LEARNING_ENABLED are both set.
+        self._learner = learner
+
+    def _learner_port(self) -> OnlineLearningPort | None:
+        return self._learner or get_online_learning_port()
 
     async def preflight(
         self,
@@ -156,12 +168,17 @@ class PipelineOrchestrator:
 
         # ── ACR Telemetry + Run ID ──
         run_id = str(__import__("uuid").uuid4())
+        # With a learner, every router built below records its calls so
+        # postflight can turn them into rewards (forwarding to any real store).
+        telemetry: Any = self._telemetry_store
+        if self._learner_port() is not None:
+            telemetry = RunCallRecorder(inner=self._telemetry_store)
 
         effective_preset_name, router = self.preset_service.build_router(
             gate_preset_name,
             custom_routing=custom_routing,
             agent_model=agent_model,
-            telemetry=self._telemetry_store,
+            telemetry=telemetry,
             run_id=run_id,
         )
 
@@ -201,7 +218,7 @@ class PipelineOrchestrator:
                         routing=reroute,
                         fallback_routing=fallbacks or None,
                         cascading_routing=router.cascading_routing_ids or None,
-                        telemetry=self._telemetry_store,
+                        telemetry=telemetry,
                         run_id=run_id,
                         preset_id=gate_preset_name,
                         method=gate_preset_name,
@@ -359,7 +376,7 @@ class PipelineOrchestrator:
                     gate_decision_fb.method,
                     auto_tier,
                     agent_model=agent_model,
-                    telemetry=self._telemetry_store,
+                    telemetry=telemetry,
                     run_id=run_id,
                 )
                 decision.router = router
@@ -389,7 +406,7 @@ class PipelineOrchestrator:
                     "article",
                     auto_tier,
                     agent_model=agent_model,
-                    telemetry=self._telemetry_store,
+                    telemetry=telemetry,
                     run_id=run_id,
                 )
             )
@@ -512,8 +529,9 @@ class PipelineOrchestrator:
         req: Any,
         user_id: str | None = None,
         run_id: str | None = None,
+        router: Any = None,
     ) -> None:
-        """Neuro learn and history persistence after pipeline completes."""
+        """Neuro learn, telemetry and online learning after a run completes."""
         # ── Neuro Persist ──
         try:
             from reasoner.core.ports.memory_port import get_memory_port
@@ -567,6 +585,17 @@ class PipelineOrchestrator:
                 )
         except Exception as exc:
             logger.debug("Neuro persist failed: %s", exc)
+
+        # ── ACR online learning (Phase 6) ──
+        # Scheduled, not awaited: the store write runs off the request path.
+        try:
+            learn_from_run(
+                self._learner_port(), router, state,
+                preset_id=getattr(state, "preset_name", "") or "",
+                mode=getattr(self._adaptive_routing, "mode", "shadow"),
+            )
+        except Exception as exc:
+            degraded("acr_learning.schedule", None, exc=exc, state=state)
 
         # ── Telemetry Persist (E2) ──
         if self._telemetry_store and run_id:

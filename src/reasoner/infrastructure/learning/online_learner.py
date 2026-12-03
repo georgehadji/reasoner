@@ -9,9 +9,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
+from collections.abc import Sequence
 from typing import Any
 
+from reasoner.core.degrade import degraded
 from reasoner.core.learning_guard import check_reward_signal_purity
+from reasoner.core.ports.online_learning_port import PosteriorStorePort
 from reasoner.domain.model_capabilities import ModelCapabilities
 from reasoner.domain.telemetry import LLMCallTelemetry
 from reasoner.infrastructure.learning.exploration import ExplorationPolicy
@@ -21,6 +25,8 @@ from reasoner.infrastructure.learning.quality_signals import (
 from reasoner.infrastructure.learning.thompson_sampler import ThompsonSampler
 
 logger = logging.getLogger(__name__)
+
+_STORE_SITE = "acr_learning.posterior_store"
 
 
 class OnlineLearner:
@@ -46,6 +52,9 @@ class OnlineLearner:
         export_interval_events: int = 200,
         export_interval_seconds: float = 60.0,
         min_samples_for_export: int = 5,
+        store: PosteriorStorePort | None = None,
+        reward_schema: type = LLMCallTelemetry,
+        refresh_seconds: float = 60.0,
     ) -> None:
         """Initialise the online learner.
 
@@ -59,8 +68,17 @@ class OnlineLearner:
             export_interval_seconds: Also export after this many seconds.
             min_samples_for_export: Minimum observations before a model's
                 capabilities are exported to the registry.
+            store: Shared posterior storage. None keeps posteriors in this
+                process only.
+            reward_schema: The dataclass ``compute_reward`` is fed. The
+                sycophancy guard checks *this* schema, so a caller cannot
+                slip a user-rating field past it by feeding another type.
+            refresh_seconds: How stale this worker's copy of the shared
+                posteriors may get before ``suggest`` reloads it.
         """
-        ok, reason = check_reward_signal_purity(frozenset(LLMCallTelemetry.__dataclass_fields__))
+        ok, reason = check_reward_signal_purity(
+            frozenset(getattr(reward_schema, "__dataclass_fields__", {}))
+        )
         if not ok:
             raise ValueError(reason)
 
@@ -76,6 +94,71 @@ class OnlineLearner:
         self._event_count_since_export = 0
         self._last_export_time = 0.0
         self._running = False
+
+        self._store = store
+        self._refresh_seconds = refresh_seconds
+        self._last_refresh = float("-inf")
+        self._store_degraded = False
+
+    # ── OnlineLearningPort ────────────────────────────────────────────
+    # A store failure is reported (degradation metric + stats flag) and the
+    # learner carries on with this worker's in-memory posteriors.
+
+    def _store_failed(self, exc: Exception, op: str) -> None:
+        self._store_degraded = True
+        degraded(_STORE_SITE, None, exc=exc, detail=op)
+
+    async def _refresh(self) -> None:
+        if self._store is None:
+            return
+        self._last_refresh = time.monotonic()
+        try:
+            table = await self._store.load_all()
+        except Exception as exc:
+            self._store_failed(exc, "load")
+            return
+        self.sampler.load(table)
+        self._store_degraded = False
+
+    async def observe(self, events: Sequence[LLMCallTelemetry]) -> int:
+        """Apply finished-run events: local posteriors first, then the store."""
+        observations: list[tuple[str, str, float]] = []
+        for event in events:
+            try:
+                reward = self.signal_aggregator.compute_reward(event)
+            except Exception as exc:
+                degraded("acr_learning.reward", None, exc=exc)
+                continue
+            self.sampler.update(event.model_id, event.role, reward)
+            observations.append((event.model_id, event.role, reward))
+        if self._store is not None and observations:
+            try:
+                await self._store.apply(observations)
+            except Exception as exc:
+                self._store_failed(exc, "apply")
+            else:
+                await self._refresh()
+        return len(observations)
+
+    async def suggest(self, role: str, candidates: Sequence[str]) -> str | None:
+        """Thompson-sample among warmed-up candidates; abstain below two."""
+        if time.monotonic() - self._last_refresh >= self._refresh_seconds:
+            await self._refresh()
+        warmed = [
+            c for c in dict.fromkeys(candidates)
+            if (p := self.sampler.peek(c, role)) is not None
+            and self.exploration_policy.is_warmed_up(p.call_count)
+        ]
+        if len(warmed) < 2:
+            return None
+        return self.sampler.select_model(warmed, role)
+
+    def stats(self) -> dict[str, Any]:
+        return {
+            **self.get_stats(),
+            "store": type(self._store).__name__ if self._store else None,
+            "store_degraded": self._store_degraded,
+        }
 
     async def process_batch(self, events: list[LLMCallTelemetry]) -> int:
         """Process a batch of telemetry events and update posteriors.

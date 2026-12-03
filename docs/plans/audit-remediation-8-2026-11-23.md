@@ -767,7 +767,8 @@ Then close the audit:
 | WS9-7, 9-10, 9-13 (rest), 9-14, 9-15, WS10-12 | UI weight and leftover raw values. Fixed when the file is next opened. |
 | WS10-14, WS10-15 | A licence note and small pins. |
 | WS11-10, WS11-12 | A stale count and broken relative links in reference docs. |
-| WS12-4, 12-9 to 12-14 | Dead scaffolding and file splits. A separate lean pass after this plan. |
+| WS12-4 | Not deleted: wired in, off by default (2026-12-03). The owner chose to keep ACR Phase 6. `bootstrap.init_online_learning()` builds the learner only when `ACR_ENABLED` and `ACR_LEARNING_ENABLED` are both true; it learns from finished API runs and, in `adaptive` mode only, may re-assign a preset's own generator models within `core/learning_guard.check_learned_assignment`. Design: `docs/plans/acr-implementation-plan.md` §6.6. Not exercised on a billed run. |
+| WS12-9 to 12-14 | File splits. A separate lean pass after this plan. |
 
 ## Not covered by this plan
 

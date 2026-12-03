@@ -536,6 +536,10 @@ class Settings:
     ACR_LEARNING_ENABLED: bool = os.getenv("ACR_LEARNING_ENABLED", "false").lower() in ("1", "true", "yes")
     """Online learning separate from telemetry (Phase 6)."""
 
+    ACR_POSTERIOR_DB_PATH: str = os.getenv("ACR_POSTERIOR_DB_PATH", "")
+    """SQLite file holding the Phase 6 learner's posteriors, shared by the
+    workers of one host. Empty means ``~/.reasoner/acr/posteriors.db``."""
+
     ACR_BENCHMARKS_ENABLED: bool = os.getenv("ACR_BENCHMARKS_ENABLED", "false").lower() in ("1", "true", "yes")
     """Benchmark engine separate from learning (Phase 7)."""
 

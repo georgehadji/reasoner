@@ -16,11 +16,19 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from reasoner.application.services.constraint_resolver import ConstraintResolver
+from reasoner.application.services.online_learning import (
+    check_against_preset,
+    suggest_generator_routing,
+)
 from reasoner.application.services.role_requirements import (
     ACR_EXCLUDED_ROLES,
     get_requirement,
 )
 from reasoner.application.services.utility_scorer import COLD_START_SCORE, UtilityScorer
+from reasoner.core.ports.online_learning_port import (
+    OnlineLearningPort,
+    get_online_learning_port,
+)
 from reasoner.domain.model_capabilities import (
     ModelProfile,
 )
@@ -50,6 +58,9 @@ class RoutingPlan:
     routing: dict[str, str] = field(default_factory=dict)
     fallbacks: dict[str, str] = field(default_factory=dict)
     log: list[ACRSelectionLog] = field(default_factory=list)
+    # Phase 6: the online learner's generator assignment ({} = none or refused).
+    # Applied to ``routing`` only in adaptive mode; advisory only reports it.
+    learning_suggestion: dict[str, str] = field(default_factory=dict)
 
 
 class AdaptiveRoutingService:
@@ -73,6 +84,7 @@ class AdaptiveRoutingService:
         telemetry: Any = None,  # CallTelemetryPort
         mode: str = "shadow",
         preset_tier: str = "balanced",
+        learner: OnlineLearningPort | None = None,
     ) -> None:
         """Initialise the adaptive routing service.
 
@@ -84,6 +96,7 @@ class AdaptiveRoutingService:
             telemetry: Call telemetry store. If None, no telemetry recording.
             mode: ``"shadow"`` (default), ``"advisory"``, or ``"adaptive"``.
             preset_tier: ``"budget"``, ``"balanced"``, or ``"premium"``.
+            learner: Phase 6 online learner. None (the default) disables it.
         """
         self._mode = mode
         self._preset_tier = preset_tier
@@ -99,6 +112,8 @@ class AdaptiveRoutingService:
         self._ranked_per_role: dict[str, list[tuple[str, float]]] = {}
         self._profiles_per_role: dict[str, dict[str, ModelProfile]] = {}
         self._evidence_roles: dict[str, bool] = {}
+        self._learner = learner
+        self._learning_suggestion: dict[str, str] = {}
 
         # Lazy-load registry if not provided
         if self._registry is None:
@@ -121,6 +136,10 @@ class AdaptiveRoutingService:
     @property
     def selection_log(self) -> list[ACRSelectionLog]:
         return list(self._selection_log)
+
+    @property
+    def learning_suggestion(self) -> dict[str, str]:
+        return dict(self._learning_suggestion)
 
     def update_weights_for_tier(self, tier: str) -> None:
         """Update the utility scorer weights for a different preset tier."""
@@ -153,6 +172,7 @@ class AdaptiveRoutingService:
             return static_routing
 
         self._selection_log.clear()
+        self._learning_suggestion = {}
 
         # 1. Get requirements for each role
         ranked_per_role: dict[str, list[tuple[str, float]]] = {}
@@ -228,13 +248,63 @@ class AdaptiveRoutingService:
             for role, model in assignment.items()
         }
 
-        # 5. Apply mode logic
+        # 5. Phase 6 learner: computed in every mode, applied only in adaptive
+        if self._learner is not None:
+            self._learning_suggestion = await self._suggest(static_routing, preset_id)
+
+        # 6. Apply mode logic
         if self._mode == "shadow":
             return static_routing
         elif self._mode == "advisory":
             return self._merge_advisory(assignment, static_routing)
         else:
+            return self._apply_learning(assignment, static_routing, preset_id)
+
+    async def _suggest(self, static_routing: dict[str, str], preset_id: str) -> dict[str, str]:
+        if self._learner is None:
+            return {}
+        try:
+            suggestion = await suggest_generator_routing(self._learner, static_routing, preset_id)
+        except Exception as exc:
+            logger.warning("ACR learning suggestion failed: %s", exc)
+            return {}
+        if suggestion:
+            logger.info("ACR learning %s: suggests %s for '%s'", self._mode, suggestion, preset_id)
+        return suggestion
+
+    def _apply_learning(
+        self,
+        assignment: dict[str, str],
+        static_routing: dict[str, str],
+        preset_id: str,
+    ) -> dict[str, str]:
+        """Overlay the learner's generators, if the result stays legal.
+
+        Re-checked here, against ACR's whole assignment rather than the
+        preset's: ACR may have moved the scorer. Refused if it breaks a
+        learning-guard rule or adds a hard violation from a Phase 4 constraint.
+        """
+        if not self._learning_suggestion:
             return assignment
+        learned = {**assignment, **self._learning_suggestion}
+        ok, reason = check_against_preset(learned, static_routing, preset_id)
+        if ok:
+            before = self._hard_violations(assignment, preset_id)
+            added = self._hard_violations(learned, preset_id) - before
+            if added:
+                ok, reason = False, f"new hard constraint violations {sorted(added)}"
+        if not ok:
+            logger.info("ACR learning: not applied for '%s': %s", preset_id, reason)
+            return assignment
+        return learned
+
+    def _hard_violations(self, assignment: dict[str, str], preset_id: str) -> set[str]:
+        return {
+            v.constraint_name
+            for c in self._resolver.constraints
+            for v in c.validate(assignment, preset_id)
+            if v.severity == "hard"
+        }
 
     async def select_routing_plan(
         self,
@@ -266,6 +336,7 @@ class AdaptiveRoutingService:
             routing=routing,
             fallbacks=fallbacks,
             log=self.selection_log,
+            learning_suggestion=self.learning_suggestion,
         )
 
     def _select_fallbacks(
@@ -442,6 +513,7 @@ def build_adaptive_routing_service(
         registry=_shared_capability_registry(),
         mode=mode,
         preset_tier=preset_tier,
+        learner=get_online_learning_port(),
     )
 
 
