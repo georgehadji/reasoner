@@ -151,7 +151,7 @@ class TestBug006RaceCondition:
         import sys
         sys.path.insert(0, r'E:\Documents\Vibe-Coding\Reasoner\src')
 
-        from reasoner.core.search import _get_build_provider
+        from reasoner.infrastructure.search.discovery import _get_build_provider
 
         # Run in multiple threads
         results = []

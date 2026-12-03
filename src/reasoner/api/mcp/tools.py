@@ -13,7 +13,6 @@ Deliberately: keep it that way. tests/test_mcp_tools.py pins the tool list.
 from __future__ import annotations
 
 import re
-import uuid
 from typing import Any
 
 from mcp.server.fastmcp import Context
@@ -21,7 +20,6 @@ from mcp.types import ToolAnnotations
 
 from reasoner.api.mcp.context import resolve_caller
 from reasoner.core.logging_utils import redacted_errors
-from reasoner.domain.credits import run_reference
 
 # build_mcp_server() in api/mcp/__init__.py already verifies `mcp` is
 # installed before importing this module, so these top-level imports are
@@ -109,22 +107,17 @@ async def _run_and_bill(
 ) -> dict[str, Any]:
     """Shared body for reasoner_run and reasoner_followup's initial-turn case.
 
-    Auth -> quota -> credits -> idempotency -> metered stream -> summary.
-    Every stage reuses the exact function the HTTP agent routes call; see
-    api/routes/agent.py::_metered_agent_stream for the HTTP-side twin.
+    Caller checks -> validation -> admit_mcp_run -> metered stream -> summary.
+    The holding steps are run_admission's, shared with the HTTP routes.
     """
-    from reasoner.api.dependencies import claim_quota_slot, release_quota_slot, reserve_or_402
+    from reasoner.api.run_admission import admit_mcp_run
     from reasoner.api.run_observability import CreditSink, PrometheusObserver
     from reasoner.api.schemas import CLIENT_RUN_ID_PATTERN, RunRequest
     from reasoner.api.streaming import run_stream_cached
     from reasoner.application.services.agent_results import summarise
-    from reasoner.application.services.idempotency import register_run, release_run
     from reasoner.application.services.pipeline_service import PipelineService
     from reasoner.application.services.preset_service import PresetService
-    from reasoner.application.services.run_metering import RunContext, metered
-    from reasoner.infrastructure.persistence.pipeline_ownership_repo import (
-        get_pipeline_ownership_repo,
-    )
+    from reasoner.application.services.run_metering import metered
 
     # Checked before anything is reserved: RunRequest rejects a bad id too, but
     # only after credits are held and the id has been used as a reference.
@@ -134,9 +127,8 @@ async def _run_and_bill(
 
     user, tier = await _admit_mcp_caller(ctx, preset=preset)
 
-    # Validate, then claim the id, then reserve: the HTTP routes' order. A
-    # reservation taken before a RunRequest validation error or a register_run
-    # 503 was never released, so the caller lost the credits (BIL-7).
+    # Validate before anything is held: a reservation taken before a RunRequest
+    # validation error was never released, so the caller lost the credits (BIL-7).
     req = RunRequest(
         problem=problem,
         preset=preset,
@@ -145,36 +137,12 @@ async def _run_and_bill(
         source_type=source_type,
         client_run_id=client_run_id,
     )
-    claim = await register_run(client_run_id, owner_key=str(user.id))
-    quota_slot = False
-    try:
-        if client_run_id:
-            # Raises OwnershipConflictError if another caller owns this
-            # pipeline id; refused before any credit is held (SEC-7).
-            await get_pipeline_ownership_repo().set_owner(
-                client_run_id, str(user.id), client_run_id,
-            )
-        # Atomic quota claim, before the reservation (same order as admit_run).
-        quota_slot = await claim_quota_slot(user, preset)
-        reference_id = run_reference(client_run_id)
-        reserved_credits = await reserve_or_402(
-            user_id=str(user.id), preset=preset, problem=problem, reference_id=reference_id,
-        )
-    except BaseException:
-        if quota_slot:
-            await release_quota_slot(user)
-        await release_run(claim)  # the caller may retry with the same id
-        raise
-    run_ctx = RunContext(
-        preset=preset,
-        reference_id=reference_id,
-        user_id=str(user.id),
-        tier=tier,
-        interface=interface,
-        reserved_credits=reserved_credits,
-        run_claim=claim,
-        quota_slot=quota_slot,
+    # The same holding sequence as the HTTP routes (audit 8 WS3-8): a refusal or
+    # a cancel releases everything held so far, shielded.
+    adm = await admit_mcp_run(
+        user, tier=tier, problem=problem, preset=preset, client_run_id=client_run_id,
     )
+    run_ctx = adm.run_context(tier=tier, interface=interface)
     stream = run_stream_cached(
         req,
         user_id=str(user.id),
@@ -269,12 +237,12 @@ def register_tools(mcp) -> None:
         """
         import json
 
-        from reasoner.api.dependencies import claim_quota_slot, release_quota_slot, reserve_or_402
+        from reasoner.api.run_admission import admit_mcp_run
         from reasoner.api.run_observability import CreditSink, PrometheusObserver
         from reasoner.api.schemas import FollowupRequest
         from reasoner.api.streaming import run_followup_stream
         from reasoner.application.services.agent_results import summarise
-        from reasoner.application.services.run_metering import RunContext, metered
+        from reasoner.application.services.run_metering import metered
 
         user, tier = await _admit_mcp_caller(ctx, preset=preset)
 
@@ -288,26 +256,10 @@ def register_tools(mcp) -> None:
             history=[],
             preset=preset,
         )
-        reference_id = f"followup:{uuid.uuid4()}"
-        quota_slot = await claim_quota_slot(user, preset)
-        try:
-            reserved_credits = await reserve_or_402(
-                user_id=str(user.id), preset=preset, problem=req.question,
-                reference_id=reference_id,
-            )
-        except BaseException:
-            if quota_slot:
-                await release_quota_slot(user)
-            raise
-        run_ctx = RunContext(
-            preset=preset,
-            reference_id=reference_id,
-            user_id=str(user.id),
-            tier=tier,
-            interface="mcp",
-            reserved_credits=reserved_credits,
-            quota_slot=quota_slot,
+        adm = await admit_mcp_run(
+            user, tier=tier, problem=req.question, preset=preset, kind="followup",
         )
+        run_ctx = adm.run_context(tier=tier, interface="mcp")
         stream = run_followup_stream(req, user_id=str(user.id))
 
         events: list[dict] = []

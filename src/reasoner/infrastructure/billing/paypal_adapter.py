@@ -10,7 +10,7 @@ from uuid import UUID, uuid4
 
 import httpx
 
-from reasoner.application.ports.billing_port import BillingPort
+from reasoner.core.ports.billing_port import BillingPort
 from reasoner.domain.saas import Subscription, SubscriptionStatus, SubscriptionTier
 
 logger = logging.getLogger(__name__)

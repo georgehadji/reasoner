@@ -10,8 +10,8 @@ from uuid import UUID, uuid4
 
 import stripe
 
-from reasoner.application.ports.billing_port import BillingPort
 from reasoner.core.exceptions import ConfigurationError
+from reasoner.core.ports.billing_port import BillingPort
 from reasoner.domain.saas import (
     LIVE_STATUSES,
     Subscription,

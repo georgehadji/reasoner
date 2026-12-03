@@ -16,11 +16,11 @@ import pytest
 
 from reasoner.application.commands import RunPipelineCommand
 from reasoner.application.handlers.handlers import RunPipelineCommandHandler
-from reasoner.application.ports.pipeline_ownership_port import (
+from reasoner.application.ports.run_outcome import RunOutcome
+from reasoner.core.ports.pipeline_ownership_port import (
     OwnershipRecord,
     is_authorized,
 )
-from reasoner.application.ports.run_outcome import RunOutcome
 from reasoner.models import PipelineState
 
 

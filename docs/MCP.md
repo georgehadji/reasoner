@@ -2,7 +2,7 @@
 
 Reasoner ships an [MCP](https://modelcontextprotocol.io) server so it can be added to Claude Desktop, Claude Code, or any MCP-speaking host as a tool provider — no HTTP client code required.
 
-It is another driving adapter, same tier as the REST API: an MCP tool call runs through the identical application-layer path as `POST /api/agent/run` — same auth resolution, same idempotency guard, same credit metering, same pipeline ownership record. A run started from Claude Desktop is billed exactly like one started from curl.
+It is another driving adapter, same tier as the REST API: an MCP tool call runs through the identical application-layer path as `POST /api/agent/run` — same auth resolution, same idempotency guard, same in-flight cap, same credit metering, same pipeline ownership record. A run started from Claude Desktop is billed exactly like one started from curl.
 
 ---
 
@@ -36,7 +36,7 @@ Add to your host's MCP config:
 
 `args` should point at `mcp_server.py` in your Reasoner checkout — use an absolute path if the host's working directory won't be the repo root. The host launches this as a subprocess and talks to it over stdin/stdout; there is no network exposure.
 
-`REASONER_API_KEY` is required for the metered tools (`reasoner_run`, `reasoner_followup`). Without it those two calls fail with a clear "No credentials" error; the read-only tools (`reasoner_gate`, `reasoner_estimate`, `reasoner_presets`, `reasoner_health`) work regardless, matching their unauthenticated HTTP counterparts.
+`REASONER_API_KEY` is required for `reasoner_run`, `reasoner_followup` and `reasoner_gate` (the gate makes LLM calls, so it is rate-limited and has a daily free allowance). Without it those calls fail with a clear "No credentials" error; `reasoner_estimate`, `reasoner_presets` and `reasoner_health` spend nothing and work regardless.
 
 ### Streamable HTTP (hosted deployments)
 
@@ -70,6 +70,10 @@ There is no admin, key-management, or GDPR tool on this surface, and there will 
 ### Idempotency
 
 Pass `client_run_id` to make a call retry-safe — reusing an id in flight returns a clean tool error instead of running (and billing) the pipeline twice. Same contract as the REST API's `client_run_id`.
+
+### Admission
+
+The paid tools hold resources in the same order as the REST routes, through `run_admission.admit_mcp_run`: the `client_run_id` claim, the pipeline owner, the in-flight slot (your plan's concurrent-run cap), the quota slot, then the credit reservation. A refusal arrives as a tool error carrying the REST status and message: `409` for an id in flight or a pipeline id owned by someone else, `429` for the in-flight or quota cap, `402` for credits, `503` when a store is down. A refused or cancelled call releases everything it held, so a retry with the same `client_run_id` works.
 
 ---
 

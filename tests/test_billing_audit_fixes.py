@@ -166,8 +166,8 @@ async def test_failed_stripe_webhook_releases_its_claim_and_asks_for_retry(monke
 
 @pytest.mark.asyncio
 async def test_replay_applies_dead_letters_once(monkeypatch):
-    from reasoner.application.ports.billing_deadletter_port import FailedWebhookEvent
     from reasoner.application.services.billing_service import BillingService
+    from reasoner.core.ports.billing_deadletter_port import FailedWebhookEvent
     from reasoner.infrastructure.billing import webhooks
 
     failures = [

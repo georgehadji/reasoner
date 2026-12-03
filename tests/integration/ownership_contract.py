@@ -6,7 +6,7 @@ Shared by the SQLite repository's unit test and the Postgres repository's live t
 
 from __future__ import annotations
 
-from reasoner.application.ports.pipeline_ownership_port import (
+from reasoner.core.ports.pipeline_ownership_port import (
     OwnershipConflictError,
     OwnershipRecord,
 )

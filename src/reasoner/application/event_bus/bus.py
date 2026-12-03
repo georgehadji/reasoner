@@ -22,14 +22,10 @@ from pathlib import Path
 
 from reasoner.core.events.domain_events import (
     DomainEvent,
-    PipelineEventType,
     _AllEventType,
 )
 from reasoner.core.ports.metrics_port import count_dead_letter
 from reasoner.core.settings import settings
-from reasoner.infrastructure.observability.langfuse_subscriber import (
-    get_langfuse_subscriber,  # New import
-)
 
 logger = logging.getLogger(__name__)
 
@@ -494,97 +490,5 @@ async def track_pipeline_metrics(event: DomainEvent) -> None:
         )
 
 
-_UNPERSISTED_TEXT_FIELDS = ("system_prompt", "user_prompt", "raw_response")
-
-
-async def persist_all_events(event: DomainEvent) -> None:
-    """Persist all events to the EventStore for audit trail and replay.
-
-    The EventBus already runs handlers in a dedicated worker task with
-    queue-based backpressure, so we call EventStore.save_events directly.
-    """
-    try:
-        import dataclasses
-
-        from reasoner.infrastructure.persistence.event_store import get_event_store
-        store = get_event_store()
-        # Stored at version 0: kept for audit, outside replay (get_events reads
-        # version > 0). Publishers stamp version=1 on everything, and these
-        # landed in the run's stream beside RunStream's own 1..n, so
-        # PipelineAggregate raised "version 1 doesn't match expected version 2"
-        # and status and resume broke for every streamed run. The aggregate's
-        # stream has one writer (docs/plans/audit-remediation-2026-10-20.md PER-2).
-        # Prompt and response bodies are not persisted. Every LLM call of every
-        # tenant appended them, often under aggregate "unknown", which erasure
-        # never reaches. Model, tokens and cost stay; live subscribers (tracing)
-        # still get the full event (PER-3).
-        stripped = {f: "" for f in _UNPERSISTED_TEXT_FIELDS if hasattr(event, f)}
-        await store.save_events([dataclasses.replace(event, version=0, **stripped)])
-    except Exception as exc:
-        logger.warning("EventStore persistence failed for %s: %s", event.event_type.value, exc)
-
-
-async def init_default_subscribers(bus: EventBus | None = None) -> None:
-    """
-    Register default subscribers.
-
-    Call this once on application startup, not at module import.
-    Tests should call reset_event_bus() in teardown to clean up.
-    """
-    if bus is None:
-        bus = get_event_bus()
-    bus.subscribe_all(log_all_events)
-    bus.subscribe_all(track_pipeline_metrics)
-    bus.subscribe_all(persist_all_events)
-
-    # Initialize and register Langfuse subscriber if enabled
-    # Check if Langfuse keys are set in environment variables
-    # Optional: a subscriber that cannot start is logged and skipped, never fatal to the lifespan.
-    if settings.LANGFUSE_PUBLIC_KEY and settings.LANGFUSE_SECRET_KEY:
-        try:
-            langfuse_subscriber = await get_langfuse_subscriber()
-            if langfuse_subscriber.is_enabled:
-                bus.subscribe(PipelineEventType.LLM_GENERATION_COMPLETED, langfuse_subscriber.handle_llm_generation_completed)
-                bus.subscribe(PipelineEventType.PIPELINE_STARTED, langfuse_subscriber.handle_pipeline_started)
-                bus.subscribe(PipelineEventType.PIPELINE_COMPLETED, langfuse_subscriber.handle_pipeline_completed)
-                bus.subscribe(PipelineEventType.PIPELINE_FAILED, langfuse_subscriber.handle_pipeline_failed)
-                logger.info("Langfuse subscriber registered with EventBus.")
-        except Exception as exc:
-            logger.warning("Langfuse subscriber skipped: %s", exc)
-
-    # ── Transactional Email Notifications (P2.14) ──
-    _register_notification_subscriber(bus)
-
-
-def _register_notification_subscriber(bus: EventBus) -> None:
-    """Register the email notification subscriber for critical events."""
-    from reasoner.core.settings import settings as _s
-    if not _s.NOTIFICATION_EMAIL:
-        logger.info("NOTIFICATION_EMAIL not configured — skipping email notification subscriber")
-        return
-
-    adapter = None
-    if _s.RESEND_API_KEY:
-        try:
-            from reasoner.infrastructure.email.resend_adapter import ResendEmailAdapter
-            adapter = ResendEmailAdapter()
-        except Exception as exc:
-            logger.warning("Failed to initialize Resend adapter: %s", exc)
-
-    try:
-        from reasoner.application.services.notification_subscriber import NotificationSubscriber
-        subscriber = NotificationSubscriber(email_adapter=adapter)
-        from reasoner.core.events.domain_events import PipelineEventType, SaaSEventType
-        # Subscribe to critical SaaS events
-        bus.subscribe(SaaSEventType.WEBHOOK_PROCESSING_FAILED, subscriber.handle_critical_event)
-        bus.subscribe(SaaSEventType.SPEND_CAP_EXCEEDED, subscriber.handle_critical_event)
-        bus.subscribe(SaaSEventType.PAYMENT_FAILED, subscriber.handle_critical_event)
-        bus.subscribe(SaaSEventType.PAYMENT_SUCCEEDED, subscriber.handle_critical_event)
-        bus.subscribe(SaaSEventType.SUBSCRIPTION_CANCELLED, subscriber.handle_critical_event)
-        bus.subscribe(PipelineEventType.PIPELINE_FAILED, subscriber.handle_critical_event)
-        logger.info(
-            "Notification subscriber registered%s.",
-            "" if adapter else " (no email adapter — events will be logged only)",
-        )
-    except Exception as exc:
-        logger.warning("Failed to register notification subscriber: %s", exc)
+# Subscribers that need infrastructure (the event store, Langfuse, email) are
+# registered by the composition root, ``reasoner/bootstrap.py`` (audit 8 WS1-10).

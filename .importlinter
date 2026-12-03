@@ -47,25 +47,14 @@ layers =
     reasoner.utils
 ignore_imports=
     reasoner.infrastructure.renderer -> reasoner.application.services.renderers
-    reasoner.infrastructure.auth -> reasoner.application.ports.auth_port
-    reasoner.infrastructure.auth.local_adapter -> reasoner.application.ports.auth_port
-    reasoner.infrastructure.auth.supabase_adapter -> reasoner.application.ports.auth_port
-    reasoner.infrastructure.billing.paypal_adapter -> reasoner.application.ports.billing_port
-    reasoner.infrastructure.billing.stripe_adapter -> reasoner.application.ports.billing_port
-    reasoner.infrastructure.email.resend_adapter -> reasoner.application.ports.email_port
     reasoner.infrastructure.llm.executor -> reasoner.application.event_bus.bus
-    reasoner.infrastructure.persistence.cached_quota_repo -> reasoner.application.ports.quota_repository
     reasoner.infrastructure.persistence.postgres_store -> reasoner.application.event_bus.bus
-    reasoner.infrastructure.persistence.quota_repo_postgres -> reasoner.application.ports.quota_repository
-    reasoner.infrastructure.persistence.pipeline_ownership_repo -> reasoner.application.ports.pipeline_ownership_port
-    reasoner.infrastructure.websocket.manager -> reasoner.application.ports.pipeline_ownership_port
     # ── infrastructure → application (renderer family + event-bus + webhooks) ──
     reasoner.infrastructure.renderer -> reasoner.application.services.renderers.*
     reasoner.infrastructure.websocket.manager -> reasoner.application.event_bus
     reasoner.infrastructure.server_check -> reasoner.application.handlers
     reasoner.infrastructure.billing.webhooks -> reasoner.application.services.billing_service
     reasoner.infrastructure.billing.webhooks -> reasoner.application.event_bus.bus
-    reasoner.infrastructure.persistence.billing_deadletter_repo -> reasoner.application.ports.billing_deadletter_port
     # ── hypergate → infrastructure (router/ports — needs DI to remove) ──
     reasoner.hypergate.hyperagent -> reasoner.infrastructure.llm.router
     reasoner.hypergate.base_sub_agent -> reasoner.infrastructure.llm.router
@@ -203,7 +192,3 @@ ignore_imports =
     reasoner.application.services.spend_limit_service -> reasoner.infrastructure.persistence.subscription_repo
     # retire: a widget registry port (new); owner: next architecture plan (unscheduled; see audit 8 plan, Deferred)
     reasoner.application.handlers.handlers -> reasoner.infrastructure.widgets
-    # retire: subscribers registered by the composition root, not imported by the bus; owner: WS1-10 (one wire_ports for the three entry points)
-    reasoner.application.event_bus.bus -> reasoner.infrastructure.email.resend_adapter
-    reasoner.application.event_bus.bus -> reasoner.infrastructure.observability.langfuse_subscriber
-    reasoner.application.event_bus.bus -> reasoner.infrastructure.persistence.event_store

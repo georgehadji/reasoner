@@ -7,25 +7,8 @@ from __future__ import annotations
 
 import logging
 import re
-
-# ── Dependency Injection for core → infrastructure boundary ───────
-# These are set by api/__init__.py during bootstrap, inverting the
-# dependency: core defines the port, infrastructure provides the impl.
-# Thread-safe via single assignment (not atomic, but set once at startup).
 from typing import Any, Literal
 from urllib.parse import urlparse
-
-_BUILD_PROVIDER = None
-
-def set_build_provider(fn):
-    """Inject provider builder function (called from api/__init__.py)."""
-    global _BUILD_PROVIDER
-    _BUILD_PROVIDER = fn
-
-def _get_build_provider():
-    global _BUILD_PROVIDER
-    return _BUILD_PROVIDER
-
 
 logger = logging.getLogger(__name__)
 

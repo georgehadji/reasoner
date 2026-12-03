@@ -5,7 +5,8 @@ Status: Closed 2026-12-02. Phases 0-10 merged in PRs #268, #269, #272, #273, #27
 (the agent sync-timeout test) and the Phase 11 PR from `audit8-phase11-docs` close it. The
 re-score is section 1a of `docs/audits/audit-8-2026-11-23.md`. D1 (the placeholder values) is
 still the owner's to supply; until then those pages stay `noindex`. Items left open are listed
-under "Deferred" below and in the Phase 11 outcome.
+under "Deferred" below and in the Phase 11 outcome. WS3-8, WS1-8, WS1-10 and the coverage
+re-measure were closed on 2026-12-03; see "Follow-up outcome" at the end.
 
 Source: `docs/audits/audit-8-2026-11-23.md` (summary and scorecard) and
 `docs/audits/audit-8-2026-11-23/ws01.md` to `ws12.md` (full record per finding: where, case,
@@ -756,7 +757,7 @@ Then close the audit:
 
 | IDs | Reason |
 |-----|--------|
-| WS1-8, WS1-10 | Port moves and one composition root: wide, and no behaviour changes. First items of the next architecture plan. |
+| WS1-8, WS1-10 | Port moves and one composition root: wide, and no behaviour changes. Done 2026-12-03 (Follow-up outcome). |
 | WS2-12 | A comment and a dead handler. Folded into Phase 6 if `handlers.py` is still open; otherwise left. |
 | WS3-9, WS3-10, WS3-14 | Documented degradations and a product choice (a grace period on a failed payment). |
 | WS5-13 | WebSocket bridge client reuse: a leak only on reconnect storms. |
@@ -784,3 +785,26 @@ Then close the audit:
   baseline (50 declared, 2050, gate 60%), and the new numbers are in `CLAUDE.md`.
 - `CLAUDE.md`, `AGENTS.md` and the skill maps match the tree.
 - The second, short audit pass finds no new "Must fix".
+
+---
+
+## Follow-up outcome (2026-12-03, branch `audit8-close-gaps`)
+
+- **WS3-8**: `api/run_admission.py` splits `admit_run` into its request checks and `_hold_run`,
+  which holds the id claim, the pipeline owner, the in-flight slot, the quota slot and the
+  reservation, and releases them newest first, shielded. `admit_mcp_run` is that holding half for
+  MCP. Both paid MCP tools use it, so MCP now counts against the in-flight cap and a cancel or
+  refusal releases everything. `docs/MCP.md` states the 409/429/402/503 refusals. T4: PASS.
+- **WS1-8**: six ports moved to `core/ports` with no shims; 11 contract-1 lines retired
+  (`--max 35` -> `--max 24`).
+- **WS1-10**: `inject_core_ports()` now also wires the decision and memory ports, so the stdio
+  MCP server gets memory and jev too. `reasoner/bootstrap.py` (outside the layers, like `main`)
+  registers the event-bus subscribers; `persist_all_events` moved to
+  `infrastructure/persistence/event_store.py`. Contract 2 `--max 48` -> `--max 45`. The unread
+  `core.search.set_build_provider` hook is deleted.
+- **Coverage**: measured from CI, not locally (figures in the audit's section 1b). Every package
+  target is met. The coverage job now installs the `mcp` extra; domain and core floors rose to
+  92 and 85.
+- Ruff 1945 -> 1939 (import sorting in the files touched). Silent failures 87, bandit 84 and
+  vulture 269 are unchanged.
+- **Still open**: D1 (the owner's placeholder values) and the live-only checks.
