@@ -20,6 +20,7 @@ from reasoner.domain.credits import (
     InsufficientCreditsError,
     LedgerWrite,
     can_afford,
+    lifetime_deltas,
 )
 
 
@@ -109,11 +110,12 @@ class InMemoryCreditRepository(CreditRepository):
             raise InsufficientCreditsError(required=-delta, available=current.balance)
 
         balance_after = current.balance + delta
+        granted, spent = lifetime_deltas(delta, write.reference_id)
         self._balances[key] = CreditBalance(
             user_id=current.user_id,
             balance=balance_after,
-            lifetime_granted=current.lifetime_granted + (delta if delta > 0 else 0),
-            lifetime_spent=current.lifetime_spent + (-delta if delta < 0 else 0),
+            lifetime_granted=current.lifetime_granted + granted,
+            lifetime_spent=current.lifetime_spent + spent,
             updated_at=datetime.now(UTC),
         )
 

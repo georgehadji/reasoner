@@ -23,6 +23,10 @@ from reasoner.core.logging_utils import redact_capped
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.quality import PhaseMonitor, reset_phase_state
 
+
+class _PhaseTimeout(Exception):
+    """The phase ran past its own deadline (not a TimeoutError raised inside it)."""
+
 logger = logging.getLogger(__name__)
 
 # Wraps one attempt at a phase body. PhaseSpan is the only implementation.
@@ -171,6 +175,9 @@ class WorkflowRunner:
 
         errored = False
         quality_result = None
+        # Set instead of returning from inside the loop, so the hint below is
+        # always popped, whichever way the loop ends.
+        stop_run = False
         for attempt in range(max_retries + 1):
             # Scoped to this attempt: a retryable failure that a later attempt
             # recovers from must not still mark the phase failed
@@ -178,8 +185,17 @@ class WorkflowRunner:
             errored = False
             try:
                 timeout = get_phase_timeout(name)
-                async with self.span_factory(step, state):
-                    await asyncio.wait_for(fn(state, self.services, **kwargs), timeout=timeout)
+                deadline = asyncio.timeout(timeout)
+                try:
+                    async with self.span_factory(step, state), deadline:
+                        await fn(state, self.services, **kwargs)
+                except TimeoutError as exc:
+                    # Only our own deadline is a phase timeout. A TimeoutError
+                    # raised inside the phase (an HTTP client, a lock) is an
+                    # ordinary error and goes through the retry policy below.
+                    if deadline.expired():
+                        raise _PhaseTimeout from exc
+                    raise
 
                 quality_result = await self.monitor.evaluate(name, state, attempt=attempt + 1)
 
@@ -248,11 +264,11 @@ class WorkflowRunner:
                 else:
                     self.services.log(name, f"Quality check failed after {max_retries} retries.", state)
 
-            except TimeoutError as exc:
+            except _PhaseTimeout as exc:
                 errored = True
                 err_msg = f"Phase timeout: {name} exceeded {timeout}s"
                 await self._handle_phase_error(step, state, err_msg, is_fatal=critical, exc=exc)
-                if critical: return False
+                stop_run = critical
                 break
 
             except Exception as exc:
@@ -276,13 +292,17 @@ class WorkflowRunner:
                 # synthesis over nothing and still reports success.
                 if run_fatal:
                     state._run_fatal = True  # read by run(): a non-critical phase must not carry on
-                    return False
+                    stop_run = True
+                    break
 
                 if not will_retry:
-                    if critical: return False
+                    stop_run = critical
                     break
 
                 self.services.log(name, f"Error: {err_msg}. Retrying...", state)
+                # The failed attempt may have appended partial output; the
+                # retry must not add to it (as the quality retry already does).
+                reset_phase_state(name, state)
                 await asyncio.sleep(1)
 
         # A hint is advice for the *next* attempt at this phase. Left in place it
@@ -290,6 +310,8 @@ class WorkflowRunner:
         # resumed or multi-pass run.
         state.quality_hints.pop(name, None)
 
+        if stop_run:
+            return False
         if errored:
             return not critical
 

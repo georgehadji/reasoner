@@ -13,7 +13,7 @@ These entities know nothing about HTTP, databases, or third-party APIs.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from enum import Enum, StrEnum
 from uuid import UUID
 
@@ -68,6 +68,8 @@ class Subscription:
     stripe_customer_id: str | None = None  # NEW: Store Stripe customer ID (Enhancement 4.4)
     paypal_subscription_id: str | None = None
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    # When the row entered past_due; None in every other status.
+    past_due_since: datetime | None = None
 
 
 class UnresolvedBillingOwnerError(Exception):
@@ -109,6 +111,32 @@ SUBSCRIPTION_TRANSITIONS: dict[SubscriptionStatus, frozenset[SubscriptionStatus]
 LIVE_STATUSES = frozenset({
     SubscriptionStatus.ACTIVE, SubscriptionStatus.TRIALING, SubscriptionStatus.PAST_DUE,
 })
+
+
+#: How long a past-due subscriber keeps the paid tier while the provider retries
+#: the payment (audit 8 WS3-10). Dropping to FREE on the first failed charge
+#: punished payers whose card was declined once.
+PAST_DUE_GRACE = timedelta(days=7)
+
+
+def entitled_tier(sub: Subscription | None, now: datetime) -> SubscriptionTier:
+    """The tier a subscription entitles its user to at ``now``.
+
+    Active and trialing rows get their tier. A past-due row keeps it for
+    ``PAST_DUE_GRACE`` from when it became past due; a past-due row with no
+    start time gets no grace, so missing data never extends a paid tier.
+    """
+    if sub is None:
+        return SubscriptionTier.FREE
+    if sub.status in (SubscriptionStatus.ACTIVE, SubscriptionStatus.TRIALING):
+        return sub.tier
+    if (
+        sub.status == SubscriptionStatus.PAST_DUE
+        and sub.past_due_since is not None
+        and now - sub.past_due_since <= PAST_DUE_GRACE
+    ):
+        return sub.tier
+    return SubscriptionTier.FREE
 
 
 def checkout_allowed(

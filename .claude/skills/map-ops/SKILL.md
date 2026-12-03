@@ -91,7 +91,8 @@ folders:
 | `alembic/versions/20261201_001000_drop_events_search_index.py` | Drops `idx_events_search` (nothing read it; every insert rewrote it). Plain `DROP INDEX`: `DROP INDEX CONCURRENTLY` is refused on a partitioned index. |
 | `alembic/versions/20261201_001100_recheck_subscription_indexes.py` | Rebuilds `uq_subscriptions_*` through `build_index_concurrently` on a database where 000400 left an INVALID index. |
 | `alembic/versions/20261201_001200_pipeline_owners.py` | `pipeline_owners` table for `PostgresPipelineOwnershipRepository`; copies the rows of the SQLite file at `EVENT_STORE_DB_PATH` once (audit 8 WS6-4). |
-| `alembic/versions/20261201_001300_scrub_deletion_log_user_agent.py` | Nulls `account_deletion_log.user_agent`; the column stays for rolling deploys (audit 8 D10). Current head. |
+| `alembic/versions/20261201_001300_scrub_deletion_log_user_agent.py` | Nulls `account_deletion_log.user_agent`; the column stays for rolling deploys (audit 8 D10). |
+| `alembic/versions/20261203_000100_subscription_past_due_since.py` | Adds `subscriptions.past_due_since` and backfills it for rows already `past_due`; the start of the 7-day grace window (audit 8 WS3-10). Current head. |
 
 ## sdk/ — published TypeScript client
 

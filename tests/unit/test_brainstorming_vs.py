@@ -292,10 +292,10 @@ class TestBrainstormReset:
         assert "developments" not in state.brainstorming_state
         assert "top_ideas" in state.brainstorming_state
 
-    def test_reset_clears_phase_tokens(self):
+    def test_reset_keeps_phase_tokens(self):
         state = _State(
             brainstorming_state={"raw_ideas": []},
             phase_tokens={"Phase VS Idea Generation attempt 1": {"input": 100, "output": 200}},
         )
         reset_phase_state("VS Idea Generation", state)
-        assert state.phase_tokens == {}
+        assert state.phase_tokens == {"Phase VS Idea Generation attempt 1": {"input": 100, "output": 200}}

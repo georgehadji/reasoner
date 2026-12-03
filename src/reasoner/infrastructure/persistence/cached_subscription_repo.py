@@ -50,6 +50,7 @@ def _serialize(sub: Subscription | None) -> str:
             sub.current_period_end.isoformat() if sub.current_period_end else None
         ),
         "created_at": sub.created_at.isoformat(),
+        "past_due_since": sub.past_due_since.isoformat() if sub.past_due_since else None,
     })
 
 
@@ -68,6 +69,10 @@ def _deserialize(raw: str) -> Subscription | None:
         paypal_subscription_id=data["paypal_subscription_id"],
         current_period_end=datetime.fromisoformat(period_end) if period_end else None,
         created_at=datetime.fromisoformat(data["created_at"]),
+        # .get: entries cached before the field existed expire within the TTL.
+        past_due_since=(
+            datetime.fromisoformat(data["past_due_since"]) if data.get("past_due_since") else None
+        ),
     )
 
 
