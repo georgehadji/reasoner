@@ -21,6 +21,3 @@ from reasoner.infrastructure.valkey.client import (
 from reasoner.infrastructure.valkey.memory_cache_adapter import InMemoryCacheAdapter
 from reasoner.infrastructure.valkey.memory_state_adapter import InMemoryStateAdapter
 from reasoner.infrastructure.valkey.state_adapter import ValkeyStateAdapter
-
-# Deprecated aliases — import explicitly to get the warning:
-#   from reasoner.infrastructure.valkey.client import set_redis

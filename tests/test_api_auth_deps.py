@@ -5,23 +5,20 @@ from __future__ import annotations
 import pytest
 from fastapi import HTTPException
 
-from reasoner.api.auth_deps import (
-    _get_rate_limiter_instance_auth_deps,
-    require_csrf,
-)
-from reasoner.api.dependencies import check_rate_limit
+from reasoner.api.auth_deps import require_csrf
+from reasoner.api.rate_limit_deps import _get_rate_limiter_instance, check_rate_limit
 
 
 class TestRateLimiterInstance:
     """Test rate limiter singleton factory."""
 
     def test_returns_same_instance(self):
-        instance1 = _get_rate_limiter_instance_auth_deps()
-        instance2 = _get_rate_limiter_instance_auth_deps()
+        instance1 = _get_rate_limiter_instance()
+        instance2 = _get_rate_limiter_instance()
         assert instance1 is instance2
 
     def test_has_required_methods(self):
-        rate_limiter = _get_rate_limiter_instance_auth_deps()
+        rate_limiter = _get_rate_limiter_instance()
         assert hasattr(rate_limiter, "is_allowed")
 
 
@@ -147,7 +144,7 @@ class TestCheckRateLimit:
     async def test_rate_limit_blocks_after_threshold(self, monkeypatch):
         from unittest.mock import MagicMock
 
-        from reasoner.api import dependencies as deps_module
+        from reasoner.api import rate_limit_deps
 
         request = MagicMock()
         request.headers = {"User-Agent": "test"}
@@ -158,7 +155,7 @@ class TestCheckRateLimit:
 
         mock_limiter = MagicMock()
         mock_limiter.is_allowed = reject
-        monkeypatch.setattr(deps_module, "_rate_limiter_instance", mock_limiter)
+        monkeypatch.setattr(rate_limit_deps, "_rate_limiter_instance", mock_limiter)
 
         with pytest.raises(HTTPException) as exc_info:
             await check_rate_limit(request=request, user=None, credentials=None)
@@ -175,6 +172,7 @@ class TestCheckRateLimit:
         from uuid import uuid4
 
         from reasoner.api import dependencies as deps_module
+        from reasoner.api import rate_limit_deps
         from reasoner.domain.saas import SubscriptionTier, User
 
         user = User(id=uuid4(), email="test@example.com", display_name="Test", scopes=["read"])
@@ -189,7 +187,7 @@ class TestCheckRateLimit:
             return_value=(True, {"limit_minute": 60, "remaining_minute": 59})
         )
         mock_limiter.is_allowed = AsyncMock(side_effect=AssertionError("should not bucket by IP"))
-        monkeypatch.setattr(deps_module, "_rate_limiter_instance", mock_limiter)
+        monkeypatch.setattr(rate_limit_deps, "_rate_limiter_instance", mock_limiter)
         monkeypatch.setattr(
             deps_module, "_resolve_user_tier",
             AsyncMock(return_value=SubscriptionTier.FREE),
@@ -210,6 +208,7 @@ class TestCheckRateLimit:
         from uuid import uuid4
 
         from reasoner.api import dependencies as deps_module
+        from reasoner.api import rate_limit_deps
         from reasoner.domain.saas import SubscriptionTier, User
 
         user = User(id=uuid4(), email="tier@example.com", display_name="T", scopes=["read"])
@@ -222,7 +221,7 @@ class TestCheckRateLimit:
         mock_limiter.is_allowed_for_user = AsyncMock(
             return_value=(True, {"limit_minute": 60, "remaining_minute": 59})
         )
-        monkeypatch.setattr(deps_module, "_rate_limiter_instance", mock_limiter)
+        monkeypatch.setattr(rate_limit_deps, "_rate_limiter_instance", mock_limiter)
         monkeypatch.setattr(
             deps_module, "_resolve_user_tier",
             AsyncMock(return_value=SubscriptionTier(tier)),

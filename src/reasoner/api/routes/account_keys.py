@@ -13,11 +13,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from reasoner.api.auth_deps import require_csrf
-from reasoner.api.dependencies import (
-    _get_api_key_service,
-    check_rate_limit,
-    require_key_scope,
-)
+from reasoner.api.dependencies import _get_api_key_service, require_key_scope
+from reasoner.api.rate_limit_deps import check_rate_limit
 from reasoner.application.services.api_key_service import MAX_EXPIRY_DAYS, ApiKeyLimitError
 from reasoner.application.services.email_verification import GatedFeature, email_gate_allows
 from reasoner.domain.api_keys import (

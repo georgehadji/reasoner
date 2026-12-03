@@ -19,14 +19,16 @@ from reasoner.infrastructure.llm.image_generation import (
     ImageGenerationError,
     _get_modalities,
     _heuristic_policy_safe_rewrite,
-    _normalize_image_data,
-    _resolve_first_image_candidate,
     _resolve_model_config,
     _rewrite_prompt_for_policy_safety,
     _should_prefer_images_api,
     _should_retry_with_policy_safe_prompt,
     generate_image_with_model,
     generate_images,
+)
+from reasoner.infrastructure.llm.image_response_parsing import (
+    _normalize_image_data,
+    _resolve_first_image_candidate,
 )
 
 
@@ -79,7 +81,7 @@ class TestImageNormalization:
     @pytest.mark.asyncio
     async def test_remote_image_candidate_is_downloaded(self):
         with patch(
-            "reasoner.infrastructure.llm.image_generation._download_image_url",
+            "reasoner.infrastructure.llm.image_response_parsing._download_image_url",
             new_callable=AsyncMock,
         ) as mock_download:
             mock_download.return_value = "data:image/webp;base64,remote-image"
@@ -209,7 +211,7 @@ class TestGenerateImageWithModel:
         mock_client.images.generate = AsyncMock(return_value=mock_images_response)
 
         with patch("openai.AsyncOpenAI", return_value=mock_client), patch(
-            "reasoner.infrastructure.llm.image_generation._download_image_url",
+            "reasoner.infrastructure.llm.image_response_parsing._download_image_url",
             new_callable=AsyncMock,
         ) as mock_download:
             mock_download.return_value = "data:image/png;base64,images-first"
@@ -294,7 +296,7 @@ class TestGenerateImageWithModel:
         mock_client.chat.completions.create = AsyncMock(return_value=mock_response)
 
         with patch("openai.AsyncOpenAI", return_value=mock_client), patch(
-            "reasoner.infrastructure.llm.image_generation._download_image_url",
+            "reasoner.infrastructure.llm.image_response_parsing._download_image_url",
             new_callable=AsyncMock,
         ) as mock_download:
             mock_download.return_value = "data:image/png;base64,downloaded123"
@@ -321,7 +323,7 @@ class TestGenerateImageWithModel:
         mock_client.images.generate = AsyncMock(return_value=mock_images_response)
 
         with patch("openai.AsyncOpenAI", return_value=mock_client), patch(
-            "reasoner.infrastructure.llm.image_generation._download_image_url",
+            "reasoner.infrastructure.llm.image_response_parsing._download_image_url",
             new_callable=AsyncMock,
         ) as mock_download:
             mock_download.side_effect = [

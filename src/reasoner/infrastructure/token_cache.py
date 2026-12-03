@@ -192,10 +192,6 @@ class TokenAwareCache:
         """Compute problem hash for grouping."""
         return hashlib.sha256(problem.encode()).hexdigest()[:16]
 
-    def _estimate_tokens(self, text: str) -> int:
-        """Estimate token count (rough: 1 token ≈ 4 chars)."""
-        return len(text) // 4
-
     async def get(
         self,
         problem: str,

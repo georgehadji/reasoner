@@ -71,7 +71,7 @@ async def test_adjust_never_goes_below_zero(tmp_path):
 
 
 def _upload_app(monkeypatch, repo):
-    from reasoner.api import dependencies
+    from reasoner.api import dependencies, rate_limit_deps
     from reasoner.api.auth_deps import require_csrf
     from reasoner.api.routes import uploads
     from reasoner.domain.saas import User
@@ -80,7 +80,7 @@ def _upload_app(monkeypatch, repo):
     app = FastAPI()
     app.include_router(uploads.router)
     app.dependency_overrides[dependencies.get_current_user] = lambda: user
-    app.dependency_overrides[dependencies.check_rate_limit] = lambda: True
+    app.dependency_overrides[rate_limit_deps.check_rate_limit] = lambda: True
     app.dependency_overrides[require_csrf] = lambda: True
     monkeypatch.setattr(uploads, "get_upload_usage_repo", lambda: repo)
     return app, user

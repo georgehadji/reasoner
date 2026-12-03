@@ -11,23 +11,7 @@ from reasoner.domain.api_keys import looks_like_api_key
 
 logger = logging.getLogger(__name__)
 from reasoner.core.settings import settings
-from reasoner.rate_limiter import RateLimitConfig, RateLimiter, get_rate_limiter
 
-# ── Rate Limiter Singleton (for auth_deps) ──
-_rate_limiter_instance_auth_deps: RateLimiter | None = None
-
-def _get_rate_limiter_instance_auth_deps() -> RateLimiter:
-    """Factory for RateLimiter instance within auth_deps."""
-    global _rate_limiter_instance_auth_deps
-    if _rate_limiter_instance_auth_deps is None:
-        _rate_limiter_instance_auth_deps = get_rate_limiter(
-            RateLimitConfig(
-                requests_per_minute=settings.RATE_LIMIT_PER_MINUTE,
-                requests_per_hour=settings.RATE_LIMIT_PER_HOUR,
-                burst_size=settings.RATE_LIMIT_BURST,
-            )
-        )
-    return _rate_limiter_instance_auth_deps
 
 async def _is_authenticated_api_key_request(request: Request) -> bool:
     """Whether this request presents a valid Reasoner API key.

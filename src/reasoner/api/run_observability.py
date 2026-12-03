@@ -39,7 +39,7 @@ class CreditSink:
         reference_id: str,
         preset: str,
     ) -> int:
-        from reasoner.api.dependencies import _get_credit_service
+        from reasoner.api.credit_deps import _get_credit_service
         from reasoner.domain.credits import usd_to_credits
 
         credits = usd_to_credits(estimated_cost_usd)
@@ -62,7 +62,7 @@ class CreditSink:
     ) -> None:
         if credits <= 0:
             return
-        from reasoner.api.dependencies import _get_credit_service
+        from reasoner.api.credit_deps import _get_credit_service
 
         await _get_credit_service().refund(
             user_id,
@@ -79,7 +79,7 @@ class CreditSink:
         reference_id: str,
         preset: str,
     ) -> None:
-        from reasoner.api.dependencies import _get_credit_service
+        from reasoner.api.credit_deps import _get_credit_service
 
         # The quota slot is taken at admission (admit_run), not counted here: a
         # count at the end let concurrent runs all pass the check first.
@@ -100,7 +100,7 @@ class CreditSink:
         preset: str,
     ) -> None:
         """Release the reservation and charge the real cost in one ledger transaction."""
-        from reasoner.api.dependencies import _get_credit_service
+        from reasoner.api.credit_deps import _get_credit_service
 
         await _get_credit_service().true_up_run(
             user_id,
@@ -113,7 +113,7 @@ class CreditSink:
     async def release_quota_slot(
         self, *, user_id: str, claimed_at: datetime | None = None
     ) -> None:
-        from reasoner.api.dependencies import _get_quota_service
+        from reasoner.api.quota_deps import _get_quota_service
 
         await _get_quota_service().release(user_id, claimed_at)
 

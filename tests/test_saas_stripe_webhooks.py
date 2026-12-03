@@ -19,7 +19,7 @@ os.environ.setdefault("STRIPE_ENTERPRISE_PRICE_ID", "price_ent")
 from reasoner.api import app
 from reasoner.infrastructure.auth import set_auth_adapter
 from reasoner.infrastructure.auth.local_adapter import LocalAuthAdapter
-from reasoner.infrastructure.redis.client import set_redis
+from reasoner.infrastructure.valkey import client as valkey_client
 
 
 @pytest.fixture
@@ -33,9 +33,10 @@ def setup_test_env(monkeypatch):
     fake_redis = MagicMock()
     fake_redis.get = MagicMock(return_value=None)
     fake_redis.setex = MagicMock(return_value=None)
-    set_redis(fake_redis)
+    previous = valkey_client._pool
+    valkey_client.set_valkey_pool(fake_redis)
     yield
-    set_redis(None)
+    valkey_client.set_valkey_pool(previous)
 
 
 @pytest.fixture

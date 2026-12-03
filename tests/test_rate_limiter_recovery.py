@@ -134,22 +134,22 @@ async def test_cancel_and_health_answer_while_the_limiter_is_down(monkeypatch):
 
     from fastapi import HTTPException
 
-    from reasoner.api import dependencies as deps
+    from reasoner.api import rate_limit_deps
 
     class _DownLimiter:
         async def is_allowed(self, client_id):
             return False, {"reason": "rate_limiter_unavailable", "limit_minute": 60}
 
-    monkeypatch.setattr(deps, "_get_rate_limiter_instance", lambda: _DownLimiter())
-    monkeypatch.setattr(deps, "get_client_ip", lambda request: "1.2.3.4")
+    monkeypatch.setattr(rate_limit_deps, "_get_rate_limiter_instance", lambda: _DownLimiter())
+    monkeypatch.setattr(rate_limit_deps, "get_client_ip", lambda request: "1.2.3.4")
 
     def req(path):
         return SimpleNamespace(state=SimpleNamespace(), url=SimpleNamespace(path=path))
 
-    assert await deps.check_rate_limit(req("/api/stop"), None, None) is True
-    assert await deps.check_rate_limit(req("/api/health"), None, None) is True
+    assert await rate_limit_deps.check_rate_limit(req("/api/stop"), None, None) is True
+    assert await rate_limit_deps.check_rate_limit(req("/api/health"), None, None) is True
     with pytest.raises(HTTPException) as exc:
-        await deps.check_rate_limit(req("/api/run"), None, None)
+        await rate_limit_deps.check_rate_limit(req("/api/run"), None, None)
     assert exc.value.status_code == 429
 
 
