@@ -130,7 +130,7 @@ ui-next/src/
 ├── lib/                    # api-client, db (IndexedDB), types, utils, security, markdown
 └── stores/                 # app-store.ts (Zustand global state with persistence)
 
-tests/                      # pytest suite (<!-- gen:test_files -->489<!-- /gen --> test_*.py files, recursive)
+tests/                      # pytest suite (<!-- gen:test_files -->490<!-- /gen --> test_*.py files, recursive)
 scripts/
 └── update_mindmap_meta.py  # Patches live counts into ARCHITECTURE_MINDMAP.md (run manually — see §10)
 ```
@@ -325,7 +325,7 @@ Every count below must match exactly: a ratchet fails when the number rises and 
 | Ruff | 1938 | `test.yml`, `scripts/ruff_ratchet.py` |
 | mypy | 423 | `test.yml`, `scripts/mypy_ratchet.py` |
 | Silent failures | 87 | `test.yml`, `scripts/silent_failure_ratchet.py` |
-| Vulture | 269 | `test.yml`, `scripts/vulture_ratchet.py` |
+| Vulture | 268 | `test.yml`, `scripts/vulture_ratchet.py` |
 | Bandit | 84 | `security.yml`, `scripts/bandit_ratchet.py` |
 | Coverage | 60% fail, 80% warn; packages domain 92, core 85, application 80, api 78, infrastructure 72 | `coverage.yml` |
 
