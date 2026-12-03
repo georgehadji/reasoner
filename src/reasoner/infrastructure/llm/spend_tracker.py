@@ -8,21 +8,22 @@ conversation.
 `spend:{subject}:{period}` (~40-day TTL), mirrored into the in-process dict so
 the synchronous `get` used by the admission gate stays warm. When Valkey is
 unavailable it falls back to the in-process dict, which is volatile and
-per-worker (ceiling then roughly `monthly_usd x worker_count`).
+per-worker (ceiling then roughly `monthly_usd x worker_count`). Each fallback
+increments ``reasoner_degradation_total{site="spend.shared_counter"}``.
 """
 
 from __future__ import annotations
 
-import logging
 import threading
 from datetime import UTC, datetime
+
+from reasoner.core.degrade import degraded
 
 # {(subject, period): total_usd} — period scopes the entry to a calendar
 # month so old entries stop counting without a sweep job.
 _SPEND: dict[tuple[str, str], float] = {}
 _LOCK = threading.Lock()
 _TTL_SECONDS = 40 * 86400
-logger = logging.getLogger(__name__)
 
 
 def spend_key(subject: str, period: str) -> str:
@@ -71,8 +72,9 @@ async def record_shared(subject: str, cost_usd: float) -> float:
 
         total = float(await valkey.run(_incr_and_expire))
     except Exception as exc:
-        logger.warning("Shared spend counter unavailable, using local: %s", exc)
-        return record(subject, cost_usd)
+        # Counted, not only logged: while this fires the monthly ceiling is
+        # per worker (audit 8 WS3-9), which an operator must be able to alert on.
+        return degraded("spend.shared_counter", record(subject, cost_usd), exc=exc)
     with _LOCK:
         _SPEND[(subject, period)] = max(_SPEND.get((subject, period), 0.0), total)
     return total
@@ -94,8 +96,7 @@ async def refresh(subject: str) -> float:
         valkey = get_guarded_valkey(get_valkey_pool())
         raw = await valkey.run(lambda: valkey.client.get(spend_key(subject, period)))
     except Exception as exc:
-        logger.warning("Shared spend counter unavailable, using local: %s", exc)
-        return get(subject)
+        return degraded("spend.shared_counter", get(subject), exc=exc)
     if raw is not None:
         with _LOCK:
             _SPEND[(subject, period)] = max(_SPEND.get((subject, period), 0.0), float(raw))

@@ -282,10 +282,10 @@ def test_reset_decompose_topic():
     assert state.writing_state.get("other") == "val"
 
 
-def test_reset_clears_phase_tokens():
+def test_reset_keeps_phase_tokens():
     state = _State(phase_tokens={"Phase Perspectives attempt": {"input": 10, "output": 20}})
     reset_phase_state("Perspectives", state)
-    assert state.phase_tokens == {}
+    assert state.phase_tokens == {"Phase Perspectives attempt": {"input": 10, "output": 20}}
 
 
 # ─────────────────────────────────────────────────────────────────────────────

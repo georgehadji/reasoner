@@ -120,3 +120,51 @@ class TestReplayBufferLifetime:
             await manager.broadcast_event({"type": t}, "p1")
 
         assert "p1" not in manager._replay_buffers
+
+
+class TestBridgeReconnect:
+    """Audit 8 WS5-13: a reconnect closed nothing and built a new client each time."""
+
+    async def test_each_retry_closes_its_pubsub_and_reuses_one_client(self, monkeypatch):
+        import valkey.asyncio as aioredis
+
+        from reasoner.infrastructure.websocket import manager as manager_mod
+
+        pubsubs: list[AsyncMock] = []
+
+        def _pubsub():
+            ps = AsyncMock()
+
+            async def _listen():
+                if len(pubsubs) > 3:
+                    raise asyncio.CancelledError
+                raise ConnectionError("dropped")
+                yield  # pragma: no cover - makes this an async generator
+
+            ps.listen = _listen
+            pubsubs.append(ps)
+            return ps
+
+        client = AsyncMock()
+        client.pubsub = _pubsub
+        from_url_calls: list[str] = []
+
+        def _from_url(url, **kwargs):
+            from_url_calls.append(url)
+            return client
+
+        async def _no_sleep(_seconds):
+            return None
+
+        monkeypatch.setenv("VALKEY_URL", "redis://example:6379/0")
+        monkeypatch.setattr(aioredis, "from_url", _from_url)
+        monkeypatch.setattr(manager_mod.asyncio, "sleep", _no_sleep)
+
+        with pytest.raises(asyncio.CancelledError):
+            await WebSocketManager()._bridge_loop()
+
+        assert len(from_url_calls) == 1
+        assert len(pubsubs) == 4
+        for ps in pubsubs:
+            ps.aclose.assert_awaited_once()
+        client.aclose.assert_awaited_once()
