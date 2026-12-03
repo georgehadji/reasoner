@@ -282,16 +282,6 @@ _FALLBACK_PROVIDER_REGISTRY: dict[str, type[BaseLLMProvider]] = {
     "qwen": OpenAICompatibleDirectProvider,
 }
 
-# Bloc of each direct vendor, for Western-only runs (core.model_policy). These
-# providers are built here, not through registry.build_provider, so they need
-# their own check.
-_FALLBACK_PROVIDER_BLOC: dict[str, str] = {
-    "anthropic": "US", "openai": "US", "google": "US", "xai": "US", "perplexity": "US",
-    "mistral": "EU",
-    "deepseek": "CN", "qwen": "CN",
-}
-
-
 def build_fallback_provider(name: str) -> BaseLLMProvider:
     """Build a fallback provider by name."""
     import os
@@ -300,7 +290,8 @@ def build_fallback_provider(name: str) -> BaseLLMProvider:
     if cls is None:
         raise ValueError(f"Unknown fallback provider: {name}. Options: {list(_FALLBACK_PROVIDER_REGISTRY.keys())}")
 
-    bloc = _FALLBACK_PROVIDER_BLOC.get(name, "OTHER")
+    # Built here, not through registry.build_provider, so it needs its own check.
+    bloc = model_policy.bloc_of_vendor(name)
     if not model_policy.is_allowed(bloc):
         raise model_policy.ModelNotAllowedError(
             f"Fallback provider {name!r} (bloc {bloc}) is not allowed in this run"
