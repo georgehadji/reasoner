@@ -285,9 +285,9 @@ graphify cluster-only ./my-project
 
 ## Learn more
 
-- [How it works](docs/how-it-works.md) — the extraction pipeline, community detection, confidence scoring, benchmarks
-- [ARCHITECTURE.md](ARCHITECTURE.md) — module breakdown, how to add a language
-- [Optional integrations](docs/docker-mcp-sqlite.md) — Docker MCP Toolkit + SQLite
+- How it works — the extraction pipeline, community detection, confidence scoring, benchmarks
+- `ARCHITECTURE.md` — module breakdown, how to add a language
+- Optional integrations — Docker MCP Toolkit + SQLite
 
 ---
 
@@ -308,6 +308,6 @@ Built for people whose work lives across hundreds of conversations and documents
 
 **Extraction bugs** — open an issue with the input file, the cache entry (`graphify-out/cache/`), and what was missed or wrong.
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for module responsibilities and how to add a language.
+See `ARCHITECTURE.md` for module responsibilities and how to add a language.
 
 </details>

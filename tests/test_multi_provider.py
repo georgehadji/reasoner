@@ -118,22 +118,39 @@ async def test_direct_providers_implement_interface():
         assert hasattr(cls, "stream_complete"), f"{cls.__name__} must implement stream_complete()"
 
 
-@pytest.mark.asyncio
-async def test_build_fallback_provider_registry():
-    """build_fallback_provider returns instances for all registered providers."""
-    from reasoner.infrastructure.llm.providers.direct import (
-        _FALLBACK_PROVIDER_REGISTRY,
-        build_fallback_provider,
-    )
+_FALLBACK_KEY_ENV = {
+    "anthropic": "ANTHROPIC_API_KEY",
+    "openai": "OPENAI_API_KEY",
+    "google": "GOOGLE_API_KEY",
+    "mistral": "MISTRAL_API_KEY",
+    "deepseek": "DEEPSEEK_API_KEY",
+    "xai": "XAI_API_KEY",
+    "perplexity": "PERPLEXITY_API_KEY",
+    "qwen": "DASHSCOPE_API_KEY",
+}
 
-    for name in _FALLBACK_PROVIDER_REGISTRY:
-        try:
-            instance = build_fallback_provider(name)
-            assert hasattr(instance, "complete"), f"{name} must have complete()"
-        except Exception as e:
-            # Either API key missing (expected without real env) or provider created
-            assert any([
-                "API key not set" in str(e),
-                "direct API failed" in str(e),
-                "not installed" in str(e),
-            ]), f"Unexpected error for {name}: {e}"
+
+def test_fallback_key_env_covers_the_registry():
+    from reasoner.infrastructure.llm.providers.direct import _FALLBACK_PROVIDER_REGISTRY
+
+    assert set(_FALLBACK_KEY_ENV) == set(_FALLBACK_PROVIDER_REGISTRY)
+
+
+@pytest.mark.parametrize("name", sorted(_FALLBACK_KEY_ENV))
+def test_build_fallback_provider_registry(name, monkeypatch):
+    """With its key set, every registered provider builds; without it, LLMError says why."""
+    from reasoner.infrastructure.llm.base import LLMError
+    from reasoner.infrastructure.llm.providers.direct import build_fallback_provider
+
+    monkeypatch.delenv(_FALLBACK_KEY_ENV[name], raising=False)
+    with pytest.raises(LLMError, match="API key not set"):
+        build_fallback_provider(name)
+
+    monkeypatch.setenv(_FALLBACK_KEY_ENV[name], "test-key")
+    try:
+        instance = build_fallback_provider(name)
+    except LLMError as exc:
+        if "SDK not installed" in str(exc):
+            pytest.skip(str(exc))  # optional vendor SDK absent in this environment
+        raise
+    assert hasattr(instance, "complete"), f"{name} must have complete()"

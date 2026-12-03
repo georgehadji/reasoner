@@ -130,7 +130,7 @@ ui-next/src/
 ├── lib/                    # api-client, db (IndexedDB), types, utils, security, markdown
 └── stores/                 # app-store.ts (Zustand global state with persistence)
 
-tests/                      # pytest suite (<!-- gen:test_files -->487<!-- /gen --> test_*.py files, recursive)
+tests/                      # pytest suite (<!-- gen:test_files -->489<!-- /gen --> test_*.py files, recursive)
 scripts/
 └── update_mindmap_meta.py  # Patches live counts into ARCHITECTURE_MINDMAP.md (run manually — see §10)
 ```
@@ -168,9 +168,11 @@ order-dependence sweep relies on (see the pytest-randomly note in
 **The `slow`/`integration` lane makes real, billed OpenRouter calls** and is
 deselected by every enforced workflow, so it rots unless someone runs it. Run
 it deliberately via the `integration-live` workflow (`workflow_dispatch`,
-optional `-k` filter). The marker selects 477 tests; the 98-test real-call
-subset took 482.94s at `-n 4` on 2026-09-06, so use the filter unless you
-mean the whole lane. It fails fast if the `OPENROUTER_API_KEY` secret is
+optional `-k` filter). The selection drifts; count it with
+`pytest tests/ --collect-only -q -m "slow and integration"` rather than
+trusting a number here. A 98-test real-call subset took 482.94s at `-n 4`
+(measured 2026-09-06, not re-measured), so use the filter unless you mean the
+whole lane. It fails fast if the `OPENROUTER_API_KEY` secret is
 missing rather than skipping every test and reporting green.
 
 ### CLI

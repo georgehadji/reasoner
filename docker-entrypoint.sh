@@ -69,7 +69,7 @@ fi
 
 exec gunicorn asgi:app \
     -c gunicorn.conf.py \
-    -k uvicorn.workers.UvicornWorker \
+    -k uvicorn_worker.UvicornWorker \
     --bind "0.0.0.0:8000" \
     --workers "$WORKERS" \
     --timeout "$TIMEOUT" \

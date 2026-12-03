@@ -9,6 +9,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from tests.utils.subprocess_env import subprocess_env
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -18,5 +20,6 @@ def test_generated_method_phases_are_current():
         capture_output=True,
         text=True,
         cwd=ROOT,
+        env=subprocess_env(),
     )
     assert result.returncode == 0, result.stdout + result.stderr

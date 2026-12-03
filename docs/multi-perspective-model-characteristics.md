@@ -1,6 +1,6 @@
 # Multi-Perspective Pipeline — Model Characteristics Per Phase
 
-> **Sources:** [`src/reasoner/phases/`](src/reasoner/phases/), [`src/reasoner/core/temperatures.py`](src/reasoner/core/temperatures.py), [`src/reasoner/application/flows/multi_perspective.py`](src/reasoner/application/flows/multi_perspective.py), [`src/reasoner/domain/preset_registry.py`](src/reasoner/domain/preset_registry.py)
+> **Sources:** [`src/reasoner/phases/`](../src/reasoner/phases/), [`src/reasoner/core/temperatures.py`](../src/reasoner/core/temperatures.py), [`src/reasoner/application/flows/multi_perspective.py`](../src/reasoner/application/flows/multi_perspective.py), [`src/reasoner/domain/preset_registry.py`](../src/reasoner/domain/preset_registry.py)
 
 ---
 
@@ -18,7 +18,7 @@ Phase 5   — Synthesis (consolidated final answer)            temp=0.5, effort=
 Phase 5b  — Post-Synthesis Verification (fact-check)         no temp/effort config
 ```
 
-**Orphaned routing keys:** `perspective_cot` and `perspective_analysis` appear in every multi-perspective routing table but have zero consumers in all application, infrastructure, and phases code. They are valid `_KNOWN_ROUTING_ROLES` entries but are currently dead — no LLM call targets them ([`preset_core.py:33-34`](src/reasoner/domain/preset_core.py:33)).
+**Orphaned routing keys:** `perspective_cot` and `perspective_analysis` appear in every multi-perspective routing table but have zero consumers in all application, infrastructure, and phases code. They are valid `_KNOWN_ROUTING_ROLES` entries but are currently dead — no LLM call targets them ([`preset_core.py:33-34`](../src/reasoner/domain/preset_core.py)).
 
 ---
 
@@ -30,9 +30,9 @@ Phase 5b  — Post-Synthesis Verification (fact-check)         no temp/effort co
 | | |
 |---|---|
 | **Task** | Classify problem as analytical/strategic/creative/technical/predictive/hybrid, decompose into ≤5 causal steps, surface assumptions with epistemic labels, list failure modes |
-| **Temperature** | 0.2 ([`temperatures.py:36`](src/reasoner/core/temperatures.py:36)) |
-| **Reasoning effort** | Minimal ([`temperatures.py:59`](src/reasoner/core/temperatures.py:59)) |
-| **Source** | [`phases/_universal.py:81`](src/reasoner/phases/_universal.py:81) (FUSION_SYSTEM + fusion_prompt) |
+| **Temperature** | 0.2 ([`temperatures.py:36`](../src/reasoner/core/temperatures.py)) |
+| **Reasoning effort** | Minimal ([`temperatures.py:59`](../src/reasoner/core/temperatures.py)) |
+| **Source** | [`phases/_universal.py:81`](../src/reasoner/phases/_universal.py) (FUSION_SYSTEM + fusion_prompt) |
 | **Ideal characteristics** | Fast JSON output with consistent structure. The cost of a misclassification here cascades to every downstream phase, but the task is simple enough that flash-tier models perform well. Creativity is not needed — determinism is. |
 | **Budget assignment** | `qwen3.5-flash`, `deepseek-v4-flash` |
 
@@ -44,23 +44,23 @@ Not an LLM call — this phase generates search queries via the `primary` role a
 
 | | |
 |---|---|
-| **Source** | [`perspective_phases.py:28-67`](src/reasoner/application/flows/perspective_phases.py:28) |
+| **Source** | [`perspective_phases.py:28-67`](../src/reasoner/application/flows/perspective_phases.py) |
 | **Model role** | `primary` — generates search queries from ARTICLE_RETRIEVAL_PLAN_SYSTEM prompt |
-| **Temperature** | 0.7 (primary fallback) ([`temperatures.py:48`](src/reasoner/core/temperatures.py:48)) |
+| **Temperature** | 0.7 (primary fallback) ([`temperatures.py:48`](../src/reasoner/core/temperatures.py)) |
 | **Ideal characteristics** | Needs broad enough knowledge to form diverse, targeted queries. Overly specialized models may miss domain-adjacent angles. |
 
 ---
 
 ## Phase 2 — Perspective Generation (4 Parallel Voices)
 
-The creative core. Each perspective is a **separate LLM call** with a distinct system prompt and persona. Calls execute in parallel via `asyncio.gather` ([`perspective_phases.py:155`](src/reasoner/application/flows/perspective_phases.py:155)). All four share `temp=1.0`, `effort=medium`.
+The creative core. Each perspective is a **separate LLM call** with a distinct system prompt and persona. Calls execute in parallel via `asyncio.gather` ([`perspective_phases.py:155`](../src/reasoner/application/flows/perspective_phases.py)). All four share `temp=1.0`, `effort=medium`.
 
 ### constructive
 > *"Build the strongest, most comprehensive solution. Analyze from first principles, cite historical precedents where relevant, and address 2nd-order consequences. Minimum 4 paragraphs. JSON only."*
 
 | | |
 |---|---|
-| **Prompt** | [`multi_perspective.py:12`](src/reasoner/phases/multi_perspective.py:12) |
+| **Prompt** | [`multi_perspective.py:12`](../src/reasoner/phases/multi_perspective.py) |
 | **Ideal model** | Strong multi-paragraph composition, can sustain a line of reasoning across several points. Benefits from training that emphasizes detailed exposition. Large context helps (all perspectives get the full problem context + web results). |
 | **[DESIGN JUDGMENT]** | This is the most breadth-demanding voice. A model that excels on reasoning benchmarks but produces thin output will underperform here — content length and structural quality are the real metrics, not IQ-bench scores. |
 
@@ -69,7 +69,7 @@ The creative core. Each perspective is a **separate LLM call** with a distinct s
 
 | | |
 |---|---|
-| **Prompt** | [`multi_perspective.py:13`](src/reasoner/phases/multi_perspective.py:13) |
+| **Prompt** | [`multi_perspective.py:13`](../src/reasoner/phases/multi_perspective.py) |
 | **Ideal model** | Willingness to disagree — this is the hardest-to-measure trait. Model sycophancy (agreeing with the user, hedging criticism, softening pushback) is invisible on standard benchmarks but destroys this role. |
 
 ### systemic
@@ -77,7 +77,7 @@ The creative core. Each perspective is a **separate LLM call** with a distinct s
 
 | | |
 |---|---|
-| **Prompt** | [`multi_perspective.py:14`](src/reasoner/phases/multi_perspective.py:14) |
+| **Prompt** | [`multi_perspective.py:14`](../src/reasoner/phases/multi_perspective.py) |
 | **Ideal model** | Broad training corpus spanning domains where indirect effects matter: economics, ecology, policy, technology diffusion. Needs to reason about feedback loops and emergent dynamics, not linear cause-and-effect. |
 
 ### minimalist
@@ -85,12 +85,12 @@ The creative core. Each perspective is a **separate LLM call** with a distinct s
 
 | | |
 |---|---|
-| **Prompt** | [`multi_perspective.py:15`](src/reasoner/phases/multi_perspective.py:15) |
+| **Prompt** | [`multi_perspective.py:15`](../src/reasoner/phases/multi_perspective.py) |
 | **Ideal model** | Resistance to over-explanation. Models trained to be thorough and safety-hedged will add caveats and expansions — the minimalist voice's value is in what it *omits*, not what it adds. |
 
 ### Perspective diversity invariant
 
-**Enforced at runtime** ([`perspective_phases.py:80-107`](src/reasoner/application/flows/perspective_phases.py:80)) — if all four perspectives resolve to the same model or a single geopolitical bloc, a `phase_warning` event is emitted. The invariant comes from Buyl et al. (npj AI 2026): the creator's bloc is the dominant axis of ideological bias. Cross-company diversity within one bloc (DeepSeek + Qwen + StepFun, all 🇨🇳) does not buy ideological diversity. The routing table must assign **≥2 blocs, ≤2 models from any single bloc** to the four perspective roles.
+**Enforced at runtime** ([`perspective_phases.py:80-107`](../src/reasoner/application/flows/perspective_phases.py)) — if all four perspectives resolve to the same model or a single geopolitical bloc, a `phase_warning` event is emitted. The invariant comes from Buyl et al. (npj AI 2026): the creator's bloc is the dominant axis of ideological bias. Cross-company diversity within one bloc (DeepSeek + Qwen + StepFun, all 🇨🇳) does not buy ideological diversity. The routing table must assign **≥2 blocs, ≤2 models from any single bloc** to the four perspective roles.
 
 ---
 
@@ -102,21 +102,21 @@ One LLM call evaluates all four candidates. Output is structured JSON with score
 | | |
 |---|---|
 | **Task** | Score each candidate on 4 dimensions (logical consistency, evidence support, failure resilience, feasibility, each 0-10). Apply confidence-vs-accuracy penalty. Steel-man each candidate. Flag biases. |
-| **Prompt** | [`multi_perspective.py:73-92`](src/reasoner/phases/multi_perspective.py:73) (critique_prompt) |
-| **Temperature** | 0.3 ([`temperatures.py:38`](src/reasoner/core/temperatures.py:38)) |
-| **Reasoning effort** | High ([`temperatures.py:65`](src/reasoner/core/temperatures.py:65)) |
+| **Prompt** | [`multi_perspective.py:73-92`](../src/reasoner/phases/multi_perspective.py) (critique_prompt) |
+| **Temperature** | 0.3 ([`temperatures.py:38`](../src/reasoner/core/temperatures.py)) |
+| **Reasoning effort** | High ([`temperatures.py:65`](../src/reasoner/core/temperatures.py)) |
 | **Ideal model** | Consistency across calls. The model must evaluate 4 candidates without anchoring on the first-read one, penalize false confidence, and output valid JSON every time — a single parse error kills the entire phase. |
 
 ### recovery_path (Phase 3.5, conditional)
 | | |
 |---|---|
-| **Trigger** | Candidate scores with `confidence_vs_accuracy_penalty > 5.0` ([`perspective_phases.py:253`](src/reasoner/application/flows/perspective_phases.py:253)) |
-| **Temperature** | 0.2 ([`temperatures.py:43`](src/reasoner/core/temperatures.py:43)) |
-| **Reasoning effort** | Low ([`temperatures.py:77`](src/reasoner/core/temperatures.py:77)) |
+| **Trigger** | Candidate scores with `confidence_vs_accuracy_penalty > 5.0` ([`perspective_phases.py:253`](../src/reasoner/application/flows/perspective_phases.py)) |
+| **Temperature** | 0.2 ([`temperatures.py:43`](../src/reasoner/core/temperatures.py)) |
+| **Reasoning effort** | Low ([`temperatures.py:77`](../src/reasoner/core/temperatures.py)) |
 | **Ideal model** | Mechanical fix-up — any reliable flash model. |
 
 ### Cross-bloc invariant (scoring)
-**synthesis bloc ≠ scoring bloc.** Commented in the routing table ([`preset_registry.py:11-12`](src/reasoner/domain/preset_registry.py:11)). If synthesis is 🇨🇳, scoring must be 🇺🇸 or 🇪🇺, and vice versa. This ensures the final voice's evaluator does not share the same ideological training distribution.
+**synthesis bloc ≠ scoring bloc.** Commented in the routing table ([`preset_registry.py:11-12`](../src/reasoner/domain/preset_registry.py)). If synthesis is 🇨🇳, scoring must be 🇺🇸 or 🇪🇺, and vice versa. This ensures the final voice's evaluator does not share the same ideological training distribution.
 
 ---
 
@@ -125,9 +125,9 @@ One LLM call evaluates all four candidates. Output is structured JSON with score
 ### stress_testing
 | | |
 |---|---|
-| **Task** | Generate adversarial scenarios (optimal, constraint-violation, edge-case) for each top candidate. Assign survival rates. If `review_hypotheses` exists from VS critique, seed scenarios from the top-N highest-probability failure hypotheses ([`multi_perspective.py:101-116`](src/reasoner/phases/multi_perspective.py:101)). |
-| **Temperature** | 0.5 ([`temperatures.py:39`](src/reasoner/core/temperatures.py:39)) |
-| **Reasoning effort** | High ([`temperatures.py:69`](src/reasoner/core/temperatures.py:69)) |
+| **Task** | Generate adversarial scenarios (optimal, constraint-violation, edge-case) for each top candidate. Assign survival rates. If `review_hypotheses` exists from VS critique, seed scenarios from the top-N highest-probability failure hypotheses ([`multi_perspective.py:101-116`](../src/reasoner/phases/multi_perspective.py)). |
+| **Temperature** | 0.5 ([`temperatures.py:39`](../src/reasoner/core/temperatures.py)) |
+| **Reasoning effort** | High ([`temperatures.py:69`](../src/reasoner/core/temperatures.py)) |
 | **Ideal model** | Adversarial creativity within plausible bounds. Needs domain-specific imagination — generic "supply chain collapse" scenarios are explicitly rejected by the prompt. Mid temperature balances novelty with realism. |
 
 ---
@@ -139,9 +139,9 @@ One LLM call evaluates all four candidates. Output is structured JSON with score
 
 | | |
 |---|---|
-| **Prompt** | [`_universal.py:97-130`](src/reasoner/phases/_universal.py:97) (SYNTHESIS_SYSTEM + synthesis_prompt) |
-| **Temperature** | 0.5 ([`temperatures.py:40`](src/reasoner/core/temperatures.py:40)) |
-| **Reasoning effort** | High ([`temperatures.py:70`](src/reasoner/core/temperatures.py:70)) |
+| **Prompt** | [`_universal.py:97-130`](../src/reasoner/phases/_universal.py) (SYNTHESIS_SYSTEM + synthesis_prompt) |
+| **Temperature** | 0.5 ([`temperatures.py:40`](../src/reasoner/core/temperatures.py)) |
+| **Reasoning effort** | High ([`temperatures.py:70`](../src/reasoner/core/temperatures.py)) |
 | **Context budget** | All candidates + web sources + stress test results — can exceed 64K tokens. |
 | **Ideal model** | **[DESIGN JUDGMENT]** This is the most writing-intensive role. The synthesis model is chosen primarily for composition quality (clarity, structure, epistemic honesty) rather than reasoning benchmarks. A model that produces generic, hedging prose degrades the final output regardless of how well it "understands" the problem. |
 
@@ -149,8 +149,8 @@ One LLM call evaluates all four candidates. Output is structured JSON with score
 | | |
 |---|---|
 | **Task** | Generate 3-5 verification questions for key claims. Evaluate each independently. Flag unsupported/contradictory statements. |
-| **Prompt** | [`_universal.py:228-241`](src/reasoner/phases/_universal.py:228) (post_synthesis_verify_prompt) |
-| **Model** | `sonar` (Perplexity) — web-search augmented verification. Alternative prompt `POST_SYNTHESIS_VERIFY_SYSTEM_SONAR` enables live search ([`_universal.py:215-224`](src/reasoner/phases/_universal.py:215)). |
+| **Prompt** | [`_universal.py:228-241`](../src/reasoner/phases/_universal.py) (post_synthesis_verify_prompt) |
+| **Model** | `sonar` (Perplexity) — web-search augmented verification. Alternative prompt `POST_SYNTHESIS_VERIFY_SYSTEM_SONAR` enables live search ([`_universal.py:215-224`](../src/reasoner/phases/_universal.py)). |
 | **Ideal characteristics** | Must disagree with the synthesis model when warranted. Web-search capability is ideal — the model's own factual knowledge is not sufficient for independent verification. |
 
 ---
@@ -160,15 +160,15 @@ One LLM call evaluates all four candidates. Output is structured JSON with score
 ### meta_evaluator
 | | |
 |---|---|
-| **Temperature** | 0.3 ([`temperatures.py:42`](src/reasoner/core/temperatures.py:42)) |
-| **Reasoning effort** | High ([`temperatures.py:68`](src/reasoner/core/temperatures.py:68)) |
+| **Temperature** | 0.3 ([`temperatures.py:42`](../src/reasoner/core/temperatures.py)) |
+| **Reasoning effort** | High ([`temperatures.py:68`](../src/reasoner/core/temperatures.py)) |
 | **Ideal model** | Reliable structured evaluator. Used in jury/debate flows for meta-judgment. Not invoked in standard multi-perspective. |
 
 ### verifier
 | | |
 |---|---|
-| **Temperature** | 0.2 ([`temperatures.py:41`](src/reasoner/core/temperatures.py:41)) |
-| **Reasoning effort** | High ([`temperatures.py:67`](src/reasoner/core/temperatures.py:67)) |
+| **Temperature** | 0.2 ([`temperatures.py:41`](../src/reasoner/core/temperatures.py)) |
+| **Reasoning effort** | High ([`temperatures.py:67`](../src/reasoner/core/temperatures.py)) |
 | **Ideal model** | Factual skepticism — needs to know its own knowledge boundaries. Not invoked in standard multi-perspective. |
 
 ---
@@ -196,7 +196,7 @@ One LLM call evaluates all four candidates. Output is structured JSON with score
 
 # Recommended Model Assignments Per Phase
 
-> **Source for all model data:** [`src/reasoner/infrastructure/llm/registry.py`](src/reasoner/infrastructure/llm/registry.py) — pricing, context window, capability annotations. Cross-bloc mapping from `_VENDOR_BLOC` ([`registry.py:435-441`](src/reasoner/infrastructure/llm/registry.py:435)). All costs per million tokens (input/output). [DESIGN JUDGMENT] markers indicate opinion, not measurement.
+> **Source for all model data:** [`src/reasoner/infrastructure/llm/registry.py`](../src/reasoner/infrastructure/llm/registry.py) — pricing, context window, capability annotations. Cross-bloc mapping from `_VENDOR_BLOC` ([`registry.py:435-441`](../src/reasoner/infrastructure/llm/registry.py)). All costs per million tokens (input/output). [DESIGN JUDGMENT] markers indicate opinion, not measurement.
 
 ## Budget Preset (`multi-perspective-budget`)
 
@@ -553,7 +553,7 @@ scoring:       qwen3-max-thinking 🇨🇳 Qwen           (cross-bloc from synth
 
 # Article Method — Model Recommendations Per Phase
 
-> **Source:** [`src/reasoner/infrastructure/llm/registry.py`](src/reasoner/infrastructure/llm/registry.py) for all model data. **[DESIGN JUDGMENT]** on prose quality and editorial judgment is opinion, not measurement.
+> **Source:** [`src/reasoner/infrastructure/llm/registry.py`](../src/reasoner/infrastructure/llm/registry.py) for all model data. **[DESIGN JUDGMENT]** on prose quality and editorial judgment is opinion, not measurement.
 
 ## Phase Characteristics
 

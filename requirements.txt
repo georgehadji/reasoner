@@ -1,5 +1,5 @@
 # Reasoner - Core Dependencies
-# Python 3.10+
+# Python 3.12+ (pyproject requires-python; the images run 3.15)
 
 # Web Framework
 fastapi>=0.162.7,<0.163.0
@@ -69,7 +69,7 @@ sqlalchemy[asyncio]>=2.1.8,<3.0.0
 
 # System monitoring (optional, for memory limits)
 psutil>=5.9.0,<8.0.0
-cryptography>=50.0.2
+cryptography>=50.0.2,<51.0.0
 tenacity>=9.1.4,<9.2.0 # For retries; google-genai 3.x requires tenacity<9.2.0
 aiocircuitbreaker>=2.0.0,<3.0.0 # For circuit breaking
 
@@ -78,5 +78,8 @@ aiocircuitbreaker>=2.0.0,<3.0.0 # For circuit breaking
 # bloats the image and puts dev-only CVEs (e.g. pytest's PYSEC-2026-1845) in
 # front of the production pip-audit gate.
 
-# Production WSGI
+# Production process manager: gunicorn supervising ASGI workers from
+# uvicorn-worker (docker-entrypoint.sh -k uvicorn_worker.UvicornWorker). The
+# uvicorn.workers module is deprecated upstream in favour of this package.
 gunicorn>=27.0.1,<28.0.0
+uvicorn-worker>=0.4.0,<0.5.0

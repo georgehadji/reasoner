@@ -41,6 +41,23 @@ Neither has authentication. Reach them over SSH:
 Inter-service traffic uses TLS with certificates from the internal CA that
 `cert-generator` creates.
 
+### Sandbox trust boundary
+
+`docker-socket-proxy` runs with `CONTAINERS=1` and `POST=1` so that
+`sandbox-worker` can create, start and remove job containers. The proxy filters
+by API section, not by request body, so anything that can call it can also
+create a container with `Privileged: true` or a bind mount of `/`. That is
+root on the host. Port 2375 is not published, but every service sits on the
+default Compose network and can reach it; only `sandbox-worker` is meant to
+call it, and the sandbox stays off unless `EXEC_SANDBOX_ENABLED=true`. So this
+is a hardening gap rather than an open hole: a leaked `SANDBOX_WORKER_TOKEN` or a bug in the worker's
+`docker_runner.py` would not be stopped by the proxy. The mitigation is to run
+the job containers on rootless Docker or under gVisor (`runsc`) on the sandbox
+host; this repository does not set either up. Leave the sandbox disabled on a
+host you are not prepared to treat that way. `sandbox-worker` has a Compose
+healthcheck on its `/health`, which answers 503 until Docker responds and the
+sandbox image is built.
+
 ---
 
 ## Prerequisites

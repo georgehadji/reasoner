@@ -32,6 +32,7 @@ folders:
 | `check_skill_maps.py` | Compares the folders each `.claude/skills/map-*` skill declares against `.map-manifest.json` and reports which map a new or deleted file made stale. `--update` re-baselines. Wired into `.githooks/pre-commit` as a warning. |
 | `gen_environment_doc.py` | Writes the `<!-- gen:env -->` table in `docs/ENVIRONMENT.md` from an AST scan of every `os.getenv`/`os.environ` read under `src/`; descriptions live in its `DOCS` dict. `--check` exits non-zero when the table is stale. |
 | `scan-secrets.py` | Secret scanner for API keys and tokens in source. |
+| `gen_third_party_notices.py` | Writes `THIRD_PARTY_NOTICES.md` from `requirements.lock.txt` (licences via importlib.metadata, so run it where the lock is installed) and the non-dev entries of `ui-next/package-lock.json`. Stdlib only; `MANUAL` holds hand-checked licences for packages whose metadata names none. |
 | `lock_requirements.sh` | Regenerates both hash-locked lockfiles (`requirements.lock.txt`, `requirements-sandbox-worker.lock.txt`) with pip-compile; run under Python 3.15. |
 | `pin_base_images.sh` | Pins every bare `FROM`/`image:` reference in tracked Dockerfiles, compose files and workflow services to its current digest (bash 3.2 and BSD sed safe); already pinned references are left to Dependabot. |
 | `caddy_smoke.sh` | `caddy validate` on `Caddyfile.prod`, rejects explicit redirects, then one HTTPS request through it to a stub upstream (test.yml `caddy` job, `ci-local.sh deploy`). Needs docker. |
@@ -60,6 +61,7 @@ folders:
 | `workflows/security.yml` | Secret scan and security checks. |
 | `workflows/self-healing-ci.yml` | healing-profile, loop1-static, loop2-runtime, loop3-evolutionary, verification. Coverage 60% fail / 80% warn. |
 | `workflows/release-sdk.yml` | Publishes the TypeScript SDK. |
+| `workflows/order-dependence.yml` | Nightly: the fast suite under pytest-randomly with seeds 1, 2 and 3, to catch order-dependent tests. |
 
 ## migrations/ — PostgreSQL schema
 
@@ -131,6 +133,7 @@ folders:
 | `.pre-commit-config.yaml` | Pre-commit hooks. |
 | `alembic.ini` | Migration config. |
 | `Dockerfile`, `docker-compose.yml`, `docker-compose.observability.yml`, `docker-entrypoint.sh`, `.dockerignore` | Container build and stack, including the `sandbox-worker` service. The entrypoint refuses to start when workers × `MEMORY_LIMIT_MB` + 160 MiB exceeds the container's cgroup limit, and empties `PROMETHEUS_MULTIPROC_DIR`. |
+| `THIRD_PARTY_NOTICES.md` | Generated licence list for both images; see `scripts/gen_third_party_notices.py`. |
 | `docker-compose.oracle.yml` | Oracle Cloud Always Free override (`docs/DEPLOY_ORACLE.md`): production Caddyfile, pinned subnet for `TRUSTED_PROXIES`, 3 GB backend budget, sandbox behind a profile. |
 | `gunicorn.conf.py` | Gunicorn hooks only: `child_exit` marks a dead worker's Prometheus multiprocess files dead. |
 | `Caddyfile`, `Caddyfile.prod` | Edge and TLS. |
