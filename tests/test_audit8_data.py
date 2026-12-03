@@ -15,6 +15,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from tests.utils.subprocess_env import subprocess_env
+
 pytestmark = pytest.mark.unit
 
 UID = "11111111-1111-1111-1111-111111111111"
@@ -137,12 +139,10 @@ async def test_inspect_answers_422_for_a_structure_flood(monkeypatch):
 
 
 def _env_probe(code: str, **env: str) -> str:
-    import os
-
     run = subprocess.run(
         [sys.executable, "-c", code],
         capture_output=True, text=True, timeout=120,
-        env={**os.environ, **env, "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src")},
+        env=subprocess_env(**env),
     )
     assert run.returncode == 0, run.stderr
     return run.stdout.strip().splitlines()[-1]

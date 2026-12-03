@@ -352,6 +352,16 @@ services:
     depends_on:
       docker-socket-proxy:
         condition: service_started
+    # /health is 503 until the Docker engine answers and the per-job sandbox
+    # image exists (docker_runner.check_docker_health), so "unhealthy" here also
+    # means "build reasoner-sandbox-python first". python is the only client in
+    # this image (no curl/wget).
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8901/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     restart: unless-stopped
     # No published ports — reachable only from `backend`, as
     # http://sandbox-worker:8901, over the internal Compose network.

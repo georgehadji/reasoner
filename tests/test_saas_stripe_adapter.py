@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -13,10 +12,10 @@ from reasoner.infrastructure.billing.stripe_adapter import StripeBillingAdapter
 
 
 @pytest.fixture
-def adapter():
-    os.environ["STRIPE_SECRET_KEY"] = "sk_test_123"
-    os.environ["STRIPE_PRO_PRICE_ID"] = "price_pro_123"
-    os.environ["STRIPE_ENTERPRISE_PRICE_ID"] = "price_ent_123"
+def adapter(monkeypatch):
+    monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_test_123")
+    monkeypatch.setenv("STRIPE_PRO_PRICE_ID", "price_pro_123")
+    monkeypatch.setenv("STRIPE_ENTERPRISE_PRICE_ID", "price_ent_123")
     return StripeBillingAdapter()
 
 
