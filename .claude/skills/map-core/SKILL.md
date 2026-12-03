@@ -27,6 +27,7 @@ folders:
 | `exceptions.py` | Full exception taxonomy: `ReasonerError` root, `ErrorCode`, parse/provider/auth/rate-limit/model-not-found families. |
 | `logging_utils.py` | Structured JSON logging, correlation IDs, queue logging, automatic secret redaction (`redact_sensitive`, `redact_dict`). |
 | `health_validator.py` | Startup validation of API keys/dependencies; auto-disables features. `validate_all`, `HealthReport`. |
+| `model_policy.py` | Western-only run restriction (`restrict_blocs`, `is_allowed`, `ModelNotAllowedError`) and the one vendor-to-bloc table, `VENDOR_BLOC` / `bloc_of_vendor` (unknown vendor = `OTHER`, refused in a restricted run). |
 | `capabilities.py` | `Capability` / `CapabilityPolicy` — declares the auth+metering policy a costing route must state. |
 | `code_safety.py` | AST-based sandbox guard: SAFE / SUSPICIOUS / DANGEROUS / BLOCKED tiers (`check_code_safety`). |
 | `exec_constants.py` | Safety-tier constants for the code execution sandbox. |

@@ -767,7 +767,8 @@ Then close the audit:
 | WS9-7, 9-10, 9-13 (rest), 9-14, 9-15, WS10-12 | UI weight and leftover raw values. Fixed when the file is next opened. |
 | WS10-14, WS10-15 | A licence note and small pins. |
 | WS11-10, WS11-12 | A stale count and broken relative links in reference docs. |
-| WS12-4, 12-9 to 12-14 | Dead scaffolding and file splits. A separate lean pass after this plan. |
+| WS12-4, 12-9 | Dead scaffolding. A separate lean pass after this plan. |
+| WS12-10 to 12-14 | Done 2026-12-03 (lean pass, branch `audit8-lean-pass`): dead Valkey duplicates and the run_state shim, zero-reference symbols, `AuthService`/`refresh_session`/duplicate limiters, one vendor-to-bloc table in `core/model_policy.py`, and pure-move splits of `api/__init__.py`, `image_generation.py`, `serializers.py`. `api/dependencies.py` lost only its provisioning cache and service providers: its auth, rate-limit, credits and quota functions call collaborators that tests patch on that module, so moving them is not a pure move. |
 
 ## Not covered by this plan
 
