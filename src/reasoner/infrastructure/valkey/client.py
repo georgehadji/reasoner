@@ -1,13 +1,8 @@
-"""Shared Valkey connection pool — canonical replacement for redis/client.py.
-
-Backward-compatible: set_redis / close_redis are kept as
-deprecated aliases that delegate to the new names and emit DeprecationWarning.
-"""
+"""Shared Valkey connection pool."""
 
 from __future__ import annotations
 
 import os
-import warnings
 
 import valkey.asyncio as aioredis
 
@@ -63,18 +58,3 @@ async def close_valkey_pool() -> None:
         if owned is not None:
             await owned.disconnect()
         _pool = None
-
-
-# ── Deprecated backward-compat aliases ──────────────────────────
-
-
-def set_redis(client: aioredis.Redis) -> None:
-    """Deprecated — use set_valkey_pool()."""
-    warnings.warn("set_redis() is deprecated; use set_valkey_pool()", DeprecationWarning, stacklevel=2)
-    set_valkey_pool(client)
-
-
-async def close_redis() -> None:
-    """Deprecated — use close_valkey_pool()."""
-    warnings.warn("close_redis() is deprecated; use close_valkey_pool()", DeprecationWarning, stacklevel=2)
-    await close_valkey_pool()
