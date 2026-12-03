@@ -7,11 +7,9 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from reasoner.api.auth_deps import require_csrf
-from reasoner.api.dependencies import (
-    check_quota_if_authenticated,
-    check_rate_limit,
-    require_auth_if_legacy_disabled,
-)
+from reasoner.api.dependencies import require_auth_if_legacy_disabled
+from reasoner.api.quota_deps import check_quota_if_authenticated
+from reasoner.api.rate_limit_deps import check_rate_limit
 from reasoner.api.run_admission import admit_flat_charge, close_flat_charge
 from reasoner.api.schemas import GenerateImageRequest
 from reasoner.core.constants_limits import IMAGE_PREVIEW_ESTIMATED_COST_USD

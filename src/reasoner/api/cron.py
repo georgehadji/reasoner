@@ -40,7 +40,7 @@ async def run_reservation_sweep() -> dict:
     """
     from datetime import UTC, datetime, timedelta
 
-    from reasoner.api.dependencies import _get_credit_service
+    from reasoner.api.credit_deps import _get_credit_service
     from reasoner.core.constants_limits import PIPELINE_ABSOLUTE_TIMEOUT_SECONDS
 
     cutoff = datetime.now(UTC) - timedelta(seconds=PIPELINE_ABSOLUTE_TIMEOUT_SECONDS + 600)
@@ -54,7 +54,7 @@ async def run_unsettled_replay(limit: int = 50) -> dict:
 
     Safe to repeat: each replay uses the run's original ledger reference.
     """
-    from reasoner.api.dependencies import _get_credit_service
+    from reasoner.api.credit_deps import _get_credit_service
     from reasoner.application.services.unsettled_run_replay_service import (
         UnsettledRunReplayService,
     )

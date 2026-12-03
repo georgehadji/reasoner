@@ -138,7 +138,9 @@ jobs:
           # 2024: audit 8 Phase 8 removed the duplicate dict key in test_article_presets (-1).
           # 1917: audit 8 WS12-10..14 lean pass deleted dead modules and symbols and
           # dropped unused imports left behind by the api/__init__.py route move (-22).
-          python scripts/ruff_ratchet.py --max 1917
+          # 1905: the dependencies.py split moved the logger below the imports (E402)
+          # and dropped unused imports in the repointed tests (-12).
+          python scripts/ruff_ratchet.py --max 1905
 
       - name: Security scan (bandit)
         run: |

@@ -14,13 +14,13 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from reasoner.api.client_ip import get_client_ip
 from reasoner.api.dependencies import (
-    _get_quota_service,
     get_current_user,
     get_optional_user,
     require_key_scope,
     resolve_request_tier,
 )
 from reasoner.api.middleware import _anonymize_ip
+from reasoner.api.quota_deps import _get_quota_service
 from reasoner.application.services.quota_service import TIER_LIMITS
 from reasoner.core.settings import settings
 from reasoner.domain.api_keys import ACCOUNT_DELETE_SCOPE, ACCOUNT_EXPORT_SCOPE

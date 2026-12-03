@@ -41,7 +41,7 @@ def _subscription(user_id: UUID, tier: SubscriptionTier, status: SubscriptionSta
 @pytest.fixture
 def captured_tier(monkeypatch):
     """Capture the tier check_quota passes to QuotaService.check()."""
-    from reasoner.api import dependencies
+    from reasoner.api import quota_deps
 
     seen: dict[str, SubscriptionTier] = {}
 
@@ -51,7 +51,7 @@ def captured_tier(monkeypatch):
 
     service = MagicMock()
     service.check = AsyncMock(side_effect=_check)
-    monkeypatch.setattr(dependencies, "_get_quota_service", lambda: service)
+    monkeypatch.setattr(quota_deps, "_get_quota_service", lambda: service)
     return seen
 
 
@@ -77,7 +77,7 @@ def _stub_repo(monkeypatch, *, returns=None, raises=None):
 )
 async def test_entitled_subscription_grants_its_tier(monkeypatch, captured_tier, status):
     """An active or trialing PRO subscriber is quota-checked as PRO, not FREE."""
-    from reasoner.api.dependencies import check_quota
+    from reasoner.api.quota_deps import check_quota
 
     user = _user()
     _stub_repo(monkeypatch, returns=_subscription(user.id, SubscriptionTier.PRO, status))
@@ -89,7 +89,7 @@ async def test_entitled_subscription_grants_its_tier(monkeypatch, captured_tier,
 
 @pytest.mark.asyncio
 async def test_enterprise_tier_is_passed_through(monkeypatch, captured_tier):
-    from reasoner.api.dependencies import check_quota
+    from reasoner.api.quota_deps import check_quota
 
     user = _user()
     _stub_repo(
@@ -104,7 +104,7 @@ async def test_enterprise_tier_is_passed_through(monkeypatch, captured_tier):
 
 @pytest.mark.asyncio
 async def test_no_subscription_falls_back_to_free(monkeypatch, captured_tier):
-    from reasoner.api.dependencies import check_quota
+    from reasoner.api.quota_deps import check_quota
 
     _stub_repo(monkeypatch, returns=None)
 
@@ -124,7 +124,7 @@ async def test_unentitled_status_falls_back_to_free(monkeypatch, captured_tier, 
     get_subscription_by_user() returns the newest row with no status filter,
     so the status check has to happen here.
     """
-    from reasoner.api.dependencies import check_quota
+    from reasoner.api.quota_deps import check_quota
 
     user = _user()
     _stub_repo(monkeypatch, returns=_subscription(user.id, SubscriptionTier.PRO, status))
@@ -137,7 +137,7 @@ async def test_unentitled_status_falls_back_to_free(monkeypatch, captured_tier, 
 @pytest.mark.asyncio
 async def test_lookup_error_falls_back_to_free(monkeypatch, captured_tier):
     """A DB failure must never accidentally grant a paid tier."""
-    from reasoner.api.dependencies import check_quota
+    from reasoner.api.quota_deps import check_quota
 
     _stub_repo(monkeypatch, raises=RuntimeError("db down"))
 

@@ -25,7 +25,7 @@ import pytest
 from fastapi import HTTPException
 from httpx import ASGITransport, AsyncClient
 
-from reasoner.api.dependencies import (
+from reasoner.api.quota_deps import (
     check_preset_access,
     check_preset_access_if_authenticated,
     tier_satisfies,
@@ -143,7 +143,7 @@ class TestEnforcementOn:
     async def test_pro_user_blocked_from_enterprise_preset(self, user):
         with (
             _as_tier(PRO),
-            patch("reasoner.api.dependencies.required_tier_for", return_value=ENT),
+            patch("reasoner.api.quota_deps.required_tier_for", return_value=ENT),
             pytest.raises(HTTPException) as exc,
         ):
             await check_preset_access("fake-enterprise-preset", user)
@@ -151,7 +151,7 @@ class TestEnforcementOn:
 
     @pytest.mark.asyncio
     async def test_enterprise_user_allowed_enterprise_preset(self, user):
-        with _as_tier(ENT), patch("reasoner.api.dependencies.required_tier_for", return_value=ENT):
+        with _as_tier(ENT), patch("reasoner.api.quota_deps.required_tier_for", return_value=ENT):
             assert await check_preset_access("fake-enterprise-preset", user) is None
 
     @pytest.mark.asyncio
@@ -222,14 +222,14 @@ class TestTierResolutionIsBoundedAndMemoised:
 
     @pytest.mark.asyncio
     async def test_gate_and_quota_share_one_lookup(self, enforcement_on, user):
-        from reasoner.api.dependencies import check_quota
+        from reasoner.api.quota_deps import check_quota
 
         request = _req()
         service = AsyncMock()
         service.check.return_value = QuotaResult(allowed=True, remaining=5)
         with (
             _as_tier(PRO) as resolve,
-            patch("reasoner.api.dependencies._get_quota_service", return_value=service),
+            patch("reasoner.api.quota_deps._get_quota_service", return_value=service),
         ):
             await check_quota(user, request)
             await check_preset_access("debate-premium", user, request)
@@ -263,11 +263,9 @@ class TestPresetGateOnRunRoutes:
     @staticmethod
     async def _post(path, body, tier):
         import reasoner.api as api
-        from reasoner.api.dependencies import (
-            check_quota_if_authenticated,
-            get_optional_user,
-            require_credits_if_authenticated,
-        )
+        from reasoner.api.credit_deps import require_credits_if_authenticated
+        from reasoner.api.dependencies import get_optional_user
+        from reasoner.api.quota_deps import check_quota_if_authenticated
 
         u = User(id=uuid4(), email="route@test.local")
         # Credits/quota are not under test; stub them so a fresh in-memory
@@ -287,7 +285,7 @@ class TestPresetGateOnRunRoutes:
                 _as_tier(tier),
                 patch("reasoner.api.routes.run.run_stream_cached", fake_stream),
                 patch("reasoner.api.routes.run.run_followup_stream", fake_stream),
-                patch("reasoner.api.dependencies.reserve_or_402", AsyncMock(return_value=0)),
+                patch("reasoner.api.credit_deps.reserve_or_402", AsyncMock(return_value=0)),
             ):
                 async with AsyncClient(
                     transport=ASGITransport(app=api.app), base_url="http://test"

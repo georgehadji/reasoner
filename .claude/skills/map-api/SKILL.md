@@ -15,7 +15,7 @@ folders:
 |------|--------------|
 | `__init__.py` (20KB) | App factory + `lifespan`; CORS, middleware, router mounting, CSRF token route, `/api/metrics`, active-user loop. Routes live in `routes/`. |
 | `admin_auth.py` | Shared `verify_admin_key` / `require_admin_key` primitive used by all five admin call sites. |
-| `auth_deps.py` | `require_csrf` (exempts authenticated `rsn_` keys). The one rate limiter is `dependencies._get_rate_limiter_instance`. |
+| `auth_deps.py` | `require_csrf` (exempts authenticated `rsn_` keys). The one rate limiter is `rate_limit_deps._get_rate_limiter_instance`. |
 | `components.py` | `get_architecture_components()` — lazy event store + CQRS handler registry. Routes call it as `components.get_architecture_components()`; tests patch it here. |
 | `billing_router.py` | Stripe/PayPal checkout, portal, subscription, webhook endpoints. |
 | `cache.py` | Two-tier response cache (memory + disk) with pruning; `_cache_key`, `get_cache_stats`, `clear_memory_cache`. |
@@ -23,7 +23,10 @@ folders:
 | `cron.py` | Periodic background job bodies: `run_reservation_sweep`, `run_unsettled_replay`, `run_neuro_maintenance`. |
 | `maintenance.py` | In-process loop started in the lifespan (`MAINTENANCE_LOOP_ENABLED`): one worker per interval takes the Valkey lock `maintenance:lock`, then runs the sweep, the unsettled replay and the dead-letter and feedback prunes, each isolated. |
 | `csrf.py` | Stateless double-submit CSRF via HMAC-SHA256; must match the Next.js frontend implementation. |
-| `dependencies.py` (38KB) | SaaS auth DI: resolves API keys/JWTs to users (calls the `AuthPort` adapter directly), tier, rate-limit, credits and quota gates. Re-exports `user_provisioning` and `service_providers`. Tests patch collaborators on this module, so functions that call them stay here. |
+| `dependencies.py` (19KB) | SaaS auth DI: resolves API keys/JWTs to users (calls the `AuthPort` adapter directly), user provisioning, key scopes, the API-key service, persistence checks and the per-request tier. Re-exports `user_provisioning` and `service_providers`. |
+| `credit_deps.py` | Credit gates: `_get_credit_service`, the monthly allowance top-up, `require_credits`, `insufficient_credits` (every 402), `reserve_or_402`. |
+| `quota_deps.py` | Quota and plan-tier gates: `check_quota`, `claim_quota_slot` / `release_quota_slot`, `check_preset_access`, `_get_quota_service`. |
+| `rate_limit_deps.py` | The shared `RateLimiter` (`_get_rate_limiter_instance`) and the `check_rate_limit` dependency. |
 | `error_handler.py` | Global exception handlers (HTTP, validation, generic); persists errors with request context. `register_error_handlers`. |
 | `history.py` | Local run-history persistence helpers (`HistoryEntry`, `_list_history`, `_save_history_entry`). |
 | `idempotency_http.py` | `register_run_or_error` — HTTP translation of the app-layer idempotency guard for `client_run_id`. |
@@ -94,4 +97,5 @@ folders:
 - HyperGate DIRECT/WEB_SEARCH answers bypass the pipeline entirely via `execution/direct.py`.
 - Serializers moved out: use `application/services/serializers.py`, not `api/serializers.py`.
 - CSRF is double-submit HMAC — backend `csrf.py` and the Next.js proxy must agree. `CSRF_ENFORCE_BACKEND=false` in CI.
-- Two auth surfaces exist: `dependencies.py` (SaaS user/JWT/rsn_ key/quota) and `admin_auth.py` (admin key). Pick the matching one; don't add a third.
+- `credit_deps`, `quota_deps` and `rate_limit_deps` read helpers owned by `dependencies` (`_persistence_is_configured`, `resolve_request_tier`, `_resolve_user_tier`, `get_current_user`, ...) as `deps.<name>`, so a test patches those on `dependencies` and patches a gate's own names on its module.
+- Two auth surfaces exist: `dependencies.py` (SaaS user/JWT/rsn_ key, with `credit_deps`, `quota_deps` and `rate_limit_deps` beside it) and `admin_auth.py` (admin key). Pick the matching one; don't add a third.

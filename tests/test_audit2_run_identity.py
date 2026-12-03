@@ -57,12 +57,12 @@ class _Owners:
 
 
 async def _admit(user, client_run_id, *, reserve, owners):
-    from reasoner.api import dependencies as deps
+    from reasoner.api import credit_deps, quota_deps
     from reasoner.api.run_admission import admit_run
 
     with (
-        patch.object(deps, "check_preset_access_if_authenticated", AsyncMock()),
-        patch.object(deps, "reserve_or_402", reserve),
+        patch.object(quota_deps, "check_preset_access_if_authenticated", AsyncMock()),
+        patch.object(credit_deps, "reserve_or_402", reserve),
         patch("reasoner.api.run_admission.get_pipeline_ownership_repo", return_value=owners),
     ):
         return await admit_run(
@@ -152,12 +152,12 @@ async def test_metered_releases_the_claim_only_when_the_run_did_not_finish(frame
 
 
 async def test_rotating_the_user_agent_does_not_reset_the_anonymous_bucket():
-    from reasoner.api import dependencies as deps
+    from reasoner.api import rate_limit_deps
 
     limiter = SimpleNamespace(is_allowed=AsyncMock(return_value=(True, {})))
-    with patch.object(deps, "_get_rate_limiter_instance", return_value=limiter):
-        await deps.check_rate_limit(_request(user_agent="ua-1"), user=None)
-        await deps.check_rate_limit(_request(user_agent="ua-2"), user=None)
+    with patch.object(rate_limit_deps, "_get_rate_limiter_instance", return_value=limiter):
+        await rate_limit_deps.check_rate_limit(_request(user_agent="ua-1"), user=None)
+        await rate_limit_deps.check_rate_limit(_request(user_agent="ua-2"), user=None)
     keys = {call.args[0] for call in limiter.is_allowed.await_args_list}
     assert len(keys) == 1
 
@@ -233,6 +233,7 @@ async def test_the_provisioning_cache_expires(monkeypatch):
 async def test_a_missing_users_row_is_a_hard_403_not_a_fail_open():
     import asyncpg
 
+    from reasoner.api import credit_deps
     from reasoner.api import dependencies as deps
 
     fk = asyncpg.exceptions.ForeignKeyViolationError("user_credits_user_id_fkey")
@@ -245,7 +246,7 @@ async def test_a_missing_users_row_is_a_hard_403_not_a_fail_open():
         ),
     ):
         with pytest.raises(HTTPException) as refused:
-            await deps.reserve_or_402(
+            await credit_deps.reserve_or_402(
                 user_id=str(uuid4()), preset="p", problem="x", reference_id="r",
             )
     assert refused.value.status_code == 403

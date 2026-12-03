@@ -9,7 +9,8 @@ import os
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from reasoner.api.auth_deps import require_csrf
-from reasoner.api.dependencies import check_rate_limit, get_current_user, require_admin_scope
+from reasoner.api.dependencies import get_current_user, require_admin_scope
+from reasoner.api.rate_limit_deps import check_rate_limit
 from reasoner.core.constants import TIMEOUTS, VALIDATION_TEST_MAX_TOKENS
 from reasoner.domain.auth import Scope
 from reasoner.domain.saas import User

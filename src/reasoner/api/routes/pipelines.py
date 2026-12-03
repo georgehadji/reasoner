@@ -9,15 +9,15 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from reasoner.api import components
 from reasoner.api.auth_deps import require_csrf
+from reasoner.api.credit_deps import require_credits_if_authenticated
 from reasoner.api.dependencies import (
-    check_quota_if_authenticated,
-    check_rate_limit,
     get_current_user,
     require_admin_scope,
-    require_credits_if_authenticated,
     require_key_scope,
     run_tier_label,
 )
+from reasoner.api.quota_deps import check_quota_if_authenticated
+from reasoner.api.rate_limit_deps import check_rate_limit
 from reasoner.api.run_admission import MeteredSSEResponse, admit_run
 from reasoner.api.run_observability import CreditSink, PrometheusObserver
 from reasoner.application.queries import GetPipelineStatusQuery

@@ -13,16 +13,16 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from reasoner.api import components
 from reasoner.api.auth_deps import require_csrf
 from reasoner.api.cache import clear_disk_cache, clear_memory_cache
+from reasoner.api.credit_deps import require_credits_if_authenticated
 from reasoner.api.dependencies import (
-    check_quota_if_authenticated,
-    check_rate_limit,
     get_optional_user,
     get_pipeline_service,
     get_preset_service,
     get_search_service,
-    require_credits_if_authenticated,
     run_tier_label,
 )
+from reasoner.api.quota_deps import check_quota_if_authenticated
+from reasoner.api.rate_limit_deps import check_rate_limit
 from reasoner.api.run_admission import (
     Admission,
     MeteredSSEResponse,

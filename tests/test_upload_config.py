@@ -44,7 +44,7 @@ async def test_a_markdown_upload_is_accepted_and_leaks_no_path(libmagic_says_tex
 
 @pytest.mark.asyncio
 async def test_going_over_the_quota_is_413(monkeypatch, tmp_path):
-    from reasoner.api import dependencies
+    from reasoner.api import dependencies, rate_limit_deps
     from reasoner.api.auth_deps import require_csrf
     from reasoner.api.routes import uploads
     from reasoner.core.constants_limits import UPLOAD_USER_QUOTA_BYTES
@@ -54,7 +54,7 @@ async def test_going_over_the_quota_is_413(monkeypatch, tmp_path):
     app = FastAPI()
     app.include_router(uploads.router)
     app.dependency_overrides[dependencies.get_current_user] = lambda: User(id=uuid4(), email="a@b.c")
-    app.dependency_overrides[dependencies.check_rate_limit] = lambda: True
+    app.dependency_overrides[rate_limit_deps.check_rate_limit] = lambda: True
     app.dependency_overrides[require_csrf] = lambda: True
     from reasoner.infrastructure.persistence.upload_usage_repo import SqliteUploadUsageRepository
 
