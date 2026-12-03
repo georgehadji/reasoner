@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
@@ -199,7 +200,18 @@ class _Conn:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(("live", "expected"), [("pro", "pro"), (None, "free")])
+@pytest.mark.parametrize(
+    ("live", "expected"),
+    [
+        ({"tier": "pro", "status": "active", "past_due_since": None}, "pro"),
+        (None, "free"),
+        # Past due keeps the tier only inside PAST_DUE_GRACE (entitled_tier).
+        ({"tier": "pro", "status": "past_due",
+          "past_due_since": datetime.now(UTC) - timedelta(days=1)}, "pro"),
+        ({"tier": "pro", "status": "past_due",
+          "past_due_since": datetime.now(UTC) - timedelta(days=8)}, "free"),
+    ],
+)
 async def test_late_cancel_does_not_downgrade_a_user_with_a_live_plan(monkeypatch, live, expected):
     conn = _Conn()
 
@@ -207,7 +219,7 @@ async def test_late_cancel_does_not_downgrade_a_user_with_a_live_plan(monkeypatc
     async def acquire(timeout=None):
         yield conn
 
-    pool = SimpleNamespace(fetchval=AsyncMock(return_value=live), acquire=acquire)
+    pool = SimpleNamespace(fetchrow=AsyncMock(return_value=live), acquire=acquire)
     monkeypatch.setattr(
         "reasoner.infrastructure.persistence.subscription_repo.get_shared_pool",
         AsyncMock(return_value=pool),

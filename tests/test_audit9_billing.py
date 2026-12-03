@@ -253,7 +253,9 @@ async def test_invalidate_quota_deletes_key(monkeypatch):
 # 8 ---------------------------------------------------------------------------
 @pytest.mark.asyncio
 async def test_tier_change_keeps_used_queries():
-    pool = _Pool(fetchval="free", fetchrow={"tier": "pro", "used_queries": 7})
+    pool = _Pool(fetchrow={
+        "tier": "pro", "status": "active", "past_due_since": None, "used_queries": 7,
+    })
     await _repo(pool).sync_quota_for_subscription(_sub())
     updates = [q for q in pool.sql if q.lstrip().startswith("UPDATE usage_quotas")]
     assert updates and not any("used_queries = 0" in q for q in updates)
