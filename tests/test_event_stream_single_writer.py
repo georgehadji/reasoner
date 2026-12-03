@@ -12,10 +12,10 @@ from __future__ import annotations
 
 import pytest
 
-from reasoner.application.event_bus import bus as bus_mod
 from reasoner.core.aggregates.pipeline import PipelineAggregate
 from reasoner.core.events.domain_events import PipelineEventType as T
 from reasoner.core.events.domain_events import make_event
+from reasoner.infrastructure.persistence import event_store as bus_mod
 from reasoner.infrastructure.persistence.event_store import EventStore
 
 

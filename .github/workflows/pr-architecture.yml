@@ -121,7 +121,8 @@ jobs:
           # invert each dependency through a port.
           #
           # Audit 8 WS1-6 deleted seven contract-1 lines that matched nothing
-          # on Linux or Windows: 46 -> 39. WS1-1/3/5/9 inverted four more: 39 -> 35.
-          # Contract 2: Phase 10 deleted the two search_phases ignores: 50 -> 48.
-          PYTHONPATH=src python scripts/count_importlinter_exceptions.py --contract 1 --max 35
-          PYTHONPATH=src python scripts/count_importlinter_exceptions.py --contract 2 --max 48
+          # on Linux or Windows: 46 -> 39. WS1-1/3/5/9 inverted four more: 39 -> 35. WS1-8 moved six ports to core/ports: 35 -> 24.
+          # Contract 2: Phase 10 deleted the two search_phases ignores: 50 -> 48. WS1-10 moved
+          # subscriber registration out of the event bus into reasoner/bootstrap.py: 48 -> 45.
+          PYTHONPATH=src python scripts/count_importlinter_exceptions.py --contract 1 --max 24
+          PYTHONPATH=src python scripts/count_importlinter_exceptions.py --contract 2 --max 45

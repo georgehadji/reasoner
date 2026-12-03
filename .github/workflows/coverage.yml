@@ -27,6 +27,9 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt pytest-cov
+          # Without the extra every MCP test skips here and api/mcp/tools.py
+          # read 0% (audit 8 T7). test.yml's mcp-extra job installs it the same way.
+          pip install -e ".[mcp]"
 
       - name: Run tests with coverage
         run: |
@@ -83,8 +86,10 @@ jobs:
           # Same date: the coverage config moved from pytest.ini (never read by
           # coverage.py) to pyproject.toml, so healing/ omit and exclude_lines
           # apply from here on. Do not compare these numbers with earlier runs.
+          # domain/core raised 85/75 -> 92/85 after the 2026-12-02 run measured
+          # 95.2 / 87.8 (application 84.8, api 82.1, infrastructure 75.9).
           python scripts/package_coverage_gate.py --xml coverage.xml \
-            --package domain:85 --package core:75 \
+            --package domain:92 --package core:85 \
             --package application:80 --package api:78 --package infrastructure:72
 
       - name: Upload coverage report

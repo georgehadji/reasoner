@@ -19,8 +19,8 @@ from pydantic import BaseModel, Field, field_validator
 from reasoner.api.auth_deps import require_csrf
 from reasoner.api.client_ip import get_client_ip
 from reasoner.api.dependencies import check_rate_limit
-from reasoner.application.ports.email_port import EmailMessage, EmailPort
 from reasoner.core.constants_limits import CONTACT_RATE_LIMIT_PER_HOUR
+from reasoner.core.ports.email_port import EmailMessage, EmailPort
 from reasoner.core.settings import settings
 from reasoner.infrastructure.email.resend_adapter import ResendEmailAdapter
 from reasoner.infrastructure.rate_limiter import RateLimitConfig, RateLimiter

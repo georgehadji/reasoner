@@ -1,9 +1,2 @@
-from .auth_port import AuthPort
-from .billing_port import BillingPort
-from .quota_repository import QuotaRepository
-
-__all__ = [
-    "AuthPort",
-    "BillingPort",
-    "QuotaRepository",
-]
+"""Application-owned ports. Ports infrastructure implements live in ``core/ports``
+(audit 8 WS1-8): an adapter importing one here was an upward layer edge."""

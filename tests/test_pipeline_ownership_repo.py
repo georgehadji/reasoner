@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from reasoner.application.ports.pipeline_ownership_port import OwnershipRecord
+from reasoner.core.ports.pipeline_ownership_port import OwnershipRecord
 from reasoner.infrastructure.persistence.pipeline_ownership_repo import (
     PipelineOwnershipRepository,
 )
@@ -57,7 +57,7 @@ async def test_set_owner_is_first_writer_wins(repo):
     """Ownership never moves. This test used to assert the overwrite, which is
     how a second tenant on the same client_run_id took over the first one's
     pipeline (docs/plans/audit-remediation-2-2026-10-20.md SEC-7)."""
-    from reasoner.application.ports.pipeline_ownership_port import OwnershipConflictError
+    from reasoner.core.ports.pipeline_ownership_port import OwnershipConflictError
 
     await repo.set_owner("pipeline-1", "user-a", "pipeline-1")
     await repo.set_owner("pipeline-1", "user-a", "pipeline-1")  # same owner: no-op

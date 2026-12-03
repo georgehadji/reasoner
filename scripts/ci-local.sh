@@ -51,7 +51,7 @@ want() { [ "$FILTER" = "all" ] || [ "$FILTER" = "$1" ]; }
 if want python; then
     # Keep in step with .github/workflows/test.yml -- this drifted apart twice
     # already (2243 here vs 2242 there), so the local gate disagreed with CI.
-    gate "ruff"   python scripts/ruff_ratchet.py --max 1945
+    gate "ruff"   python scripts/ruff_ratchet.py --max 1939
     gate "bandit" bandit -r src/ -t B307,B308,B102 -f txt -q
     gate "mypy-strict-domain-auth" mypy --strict src/reasoner/domain/auth.py --ignore-missing-imports
     gate "mypy-ratchet" python scripts/mypy_ratchet.py --max 423
@@ -69,8 +69,8 @@ if want arch; then
     gate "workflow-lint" bash -c '! grep -rEln "\$\{\{[[:space:]]*\}\}" .github/workflows/'
     gate "import-linter"  lint-imports --no-cache
     gate "registry-guard" python scripts/check_no_registry_bypass.py
-    gate "exception-count" python scripts/count_importlinter_exceptions.py --contract 1 --max 35
-    gate "app-infra-count" python scripts/count_importlinter_exceptions.py --contract 2 --max 48
+    gate "exception-count" python scripts/count_importlinter_exceptions.py --contract 1 --max 24
+    gate "app-infra-count" python scripts/count_importlinter_exceptions.py --contract 2 --max 45
 fi
 
 # ── frontend (test.yml: tsc job) ───────────────────────────────────────
@@ -101,7 +101,8 @@ print(f'Coverage: {rate:.1f}%')
 sys.exit(0 if rate >= 30 else 1)
 "
     gate "package-coverage-floor" python scripts/package_coverage_gate.py \
-        --xml coverage.xml --package domain:85 --package core:75
+        --xml coverage.xml --package domain:92 --package core:85 \
+        --package application:80 --package api:78 --package infrastructure:72
 fi
 
 printf '\n════════ SUMMARY ════════\n%d passed, %d failed\n' "$PASS" "$FAIL"
