@@ -164,3 +164,43 @@ async def test_release_after_the_month_reset_does_not_take_from_the_new_month():
             await conn.close()
             await close_shared_pools()
     assert (kept, freed) == (1, 0)
+
+
+async def test_maintenance_drops_quota_once_past_due_grace_ends(monkeypatch):
+    """No webhook fires when PAST_DUE_GRACE ends; the maintenance job resyncs."""
+    from datetime import timedelta
+
+    from reasoner.api import maintenance
+    from reasoner.infrastructure.persistence import cached_subscription_repo
+
+    async with _fresh_database() as dsn:
+        _alembic_upgrade(dsn)
+        expired, in_grace = await _user(dsn), await _user(dsn)
+        repo = _subscription_repo(dsn)
+        monkeypatch.setattr(maintenance.settings, "DATABASE_URL", dsn)
+        monkeypatch.setattr(cached_subscription_repo, "invalidate_subscription", AsyncMock())
+        try:
+            for uid, sub_id in ((expired, "s_exp"), (in_grace, "s_ok")):
+                await repo.upsert_subscription(_sub(uid, sub_id), T1)
+                await repo.sync_quota_for_subscription(_sub(uid, sub_id))
+                await repo.set_subscription_status(sub_id, "past_due", T2)
+            pool = await repo._get_pool()
+            await pool.execute(
+                "UPDATE subscriptions SET past_due_since = $1 WHERE stripe_sub_id = 's_exp'",
+                datetime.now(UTC) - timedelta(days=8),
+            )
+            await pool.execute(
+                "UPDATE subscriptions SET past_due_since = $1 WHERE stripe_sub_id = 's_ok'",
+                datetime.now(UTC) - timedelta(days=1),
+            )
+            result = await maintenance._expire_past_due_grace()
+            tiers = {
+                r["user_id"]: r["tier"]
+                for r in await pool.fetch("SELECT user_id::text, tier FROM usage_quotas")
+            }
+            # A second pass finds nothing left to do.
+            again = await maintenance._expire_past_due_grace()
+        finally:
+            await close_shared_pools()
+    assert result == {"downgraded": 1} and again == {"downgraded": 0}
+    assert tiers[expired] == "free" and tiers[in_grace] != "free"
