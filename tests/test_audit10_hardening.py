@@ -3,7 +3,6 @@ reservations, TRUSTED_PROXIES guard, refund/dispute clawback."""
 
 from __future__ import annotations
 
-import os
 import subprocess
 import sys
 from dataclasses import replace
@@ -15,6 +14,7 @@ from uuid import uuid4
 import pytest
 from fastapi import HTTPException
 
+from tests.utils.subprocess_env import subprocess_env
 from reasoner.api import dependencies as deps
 from reasoner.api.routes import images, uploads
 from reasoner.api.run_admission import FlatCharge
@@ -220,8 +220,7 @@ async def test_reserve_or_402_fails_closed_on_ledger_error(monkeypatch):
 
 def _import_settings(**extra):
     env = {
-        **os.environ,
-        "PYTHONPATH": "src",
+        **subprocess_env(),
         "ENVIRONMENT": "production",
         "CSRF_SECRET": "x" * 40,
         "ADMIN_API_KEY": "y" * 40,

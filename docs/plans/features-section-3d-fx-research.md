@@ -19,7 +19,7 @@
    §6's imagery question was answered in the product itself — §5 Images ships four real generated
    images, one per lab, each attributed with model, origin, and fallback status.
 2. A working lab of every effect here now exists at
-   [`ui-next/src/app/fx-lab/`](../../ui-next/src/app/fx-lab/FxLab.tsx) (route `/fx-lab`, noindex,
+   `ui-next/src/app/fx-lab/` (route `/fx-lab`, noindex,
    no new dependencies, deletable in one `rm -r`). Corrections found while building it are marked
    **Correction** inline.
 

@@ -10,9 +10,10 @@ name: integration-live
 # unnoticed for as long as they existed.
 #
 # Running them always is the wrong fix -- they make real, billed OpenRouter
-# calls. `-m "slow and integration"` selects 477 tests. The 98-test subset in
-# test_e2e_real_pipeline.py + test_e2e_real_relationships.py took 482.94s at
-# -n 4; the whole lane costs considerably more in both time and money, so
+# calls. `-m "slow and integration"` selects a count that drifts; get it with
+# `pytest tests/ --collect-only -q -m "slow and integration"`. The 98-test
+# subset in test_e2e_real_pipeline.py + test_e2e_real_relationships.py took
+# 482.94s at -n 4 (measured 2026-09-06, not re-measured); the whole lane costs considerably more in both time and money, so
 # reach for preset_filter unless you mean it. The fix is to make running them
 # a button, not to run them on every push.
 #
@@ -24,15 +25,19 @@ on:
       preset_filter:
         description: >-
           Optional -k expression to narrow the run (e.g. "premium" or
-          "multi-perspective-budget"). Empty runs all 477 selected tests
+          "multi-perspective-budget"). Empty runs every selected test
+          (count: pytest tests/ --collect-only -q -m "slow and integration")
           against the live API, which bills real money. For reference, the
-          98-test real-call subset took 482.94s at -n 4 on 2026-09-06.
+          98-test real-call subset took 482.94s at -n 4 on 2026-09-06, not re-measured.
         required: false
         default: ''
       workers:
         description: 'Parallel workers. 8 killed the xdist controller; 4 is the tested value.'
         required: false
         default: '4'
+
+permissions:
+  contents: read
 
 jobs:
   live:
@@ -42,8 +47,8 @@ jobs:
     # 20 minutes before this, leaving room for the last 600s test to finish.
     timeout-minutes: 150
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
       - run: pip install -r requirements-dev.txt
@@ -54,7 +59,7 @@ jobs:
         run: |
           # Without this the lane is worse than useless. Every file here carries
           # skipif(not os.environ.get("OPENROUTER_API_KEY")), so an unset secret
-          # skips all 477 tests and the job reports green having proved nothing --
+          # skips every selected test and the job reports green having proved nothing --
           # the same shape as the alias-honesty test passing against a stale
           # catalogue. Fail loudly instead.
           #
@@ -132,7 +137,7 @@ jobs:
 
       - name: Upload results
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: integration-live-results
           path: integration-live.xml
