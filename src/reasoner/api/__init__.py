@@ -108,7 +108,8 @@ async def _check_storage_config(uvicorn_workers: int) -> None:
 async def lifespan(app: FastAPI):
     """Application lifespan: startup and shutdown orchestration."""
     # ── Startup ──
-    from reasoner.application.event_bus.bus import get_event_bus, init_default_subscribers
+    from reasoner.application.event_bus.bus import get_event_bus
+    from reasoner.bootstrap import init_default_subscribers
     bus = get_event_bus()
     await bus.start()
     await init_default_subscribers(bus)
@@ -200,24 +201,9 @@ async def lifespan(app: FastAPI):
         set_credit_service_provider(_get_credit_service)
         from reasoner.infrastructure.valkey import inject_shared_cache_port
         await inject_shared_cache_port()
-        from reasoner.infrastructure.decision import inject_decision_port
-        inject_decision_port()  # jev in HyperGate (JEV_MODE); a no-op when off
-        logger.info(
-            "Core→infra dependencies injected: build_provider, model_registry_port, "
-            "search_client_factory, scraper"
-        )
+        logger.info("Core→infra dependencies injected (infrastructure/wiring.py)")
     except Exception as exc:
         logger.warning("Failed to inject core→infra deps: %s", exc)
-
-    # Memory is best-effort: a broken neuro config must not stop the app, it
-    # just leaves get_memory_port() returning None and recall returning [].
-    try:
-        from reasoner.core.ports.memory_port import set_memory_port
-        from reasoner.neuro.server import get_neuro_service
-
-        set_memory_port(get_neuro_service())
-    except Exception as exc:
-        logger.warning("Memory port unavailable, neuro recall disabled: %s", exc)
 
     logger.info("Reasoner startup complete")
     logger.info(f"Web UI: http://{settings.SERVER_HOST}:{settings.SERVER_PORT}")

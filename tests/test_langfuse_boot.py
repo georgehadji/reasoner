@@ -9,9 +9,9 @@ import pytest
 
 from reasoner.application.event_bus.bus import (
     get_event_bus,
-    init_default_subscribers,
     reset_event_bus,
 )
+from reasoner.bootstrap import init_default_subscribers
 from reasoner.core.events.domain_events import PipelineEventType
 from reasoner.infrastructure.observability import langfuse_subscriber as ls
 
@@ -60,7 +60,7 @@ async def test_failing_optional_subscriber_is_skipped_not_fatal(monkeypatch):
     async def boom():
         raise RuntimeError("langfuse exploded")
 
-    monkeypatch.setattr("reasoner.application.event_bus.bus.get_langfuse_subscriber", boom)
+    monkeypatch.setattr(ls, "get_langfuse_subscriber", boom)
     bus = get_event_bus()
 
     await init_default_subscribers(bus)

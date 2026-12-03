@@ -19,8 +19,8 @@ import pytest
 from fastapi import HTTPException
 from starlette.requests import Request
 
-from reasoner.application.ports.pipeline_ownership_port import OwnershipConflictError
 from reasoner.application.services.run_metering import RunContext, metered
+from reasoner.core.ports.pipeline_ownership_port import OwnershipConflictError
 from reasoner.domain.saas import User
 
 pytestmark = pytest.mark.asyncio

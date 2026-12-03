@@ -12,7 +12,7 @@ import logging
 from datetime import datetime
 from uuid import UUID
 
-from reasoner.application.ports.quota_repository import QuotaRepository
+from reasoner.core.ports.quota_repository import QuotaRepository
 from reasoner.domain.saas import QuotaResult, SubscriptionTier, UsageQuota
 from reasoner.infrastructure.valkey.client import get_valkey_pool
 from reasoner.infrastructure.valkey.guarded import get_guarded_valkey

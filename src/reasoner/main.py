@@ -231,18 +231,6 @@ async def _main(args: argparse.Namespace) -> None:
         from reasoner.sanitization import sanitize_for_prompt
         problem, _ = sanitize_for_prompt(problem)
 
-        from reasoner.infrastructure.decision import inject_decision_port
-        inject_decision_port()  # jev in HyperGate (JEV_MODE); a no-op when off
-
-        # The CLI has no server to call, so before this the pipeline's HTTP
-        # self-call to /api/neuro/recall always failed and memory was inert.
-        try:
-            from reasoner.core.ports.memory_port import set_memory_port
-            from reasoner.neuro.server import get_neuro_service
-            set_memory_port(get_neuro_service())
-        except Exception as exc:
-            logger.warning("Memory port unavailable, neuro recall disabled: %s", exc)
-
         # ?? Orchestrator Preflight: preset resolution, HyperGate, neuro recall ??
         preset_service = PresetService()
         orchestrator = PipelineOrchestrator(
@@ -307,7 +295,8 @@ async def _main(args: argparse.Namespace) -> None:
         final_preset = get_preset(effective_preset_name)
 
         # ── Start EventBus & Initialize Subscribers ──
-        from reasoner.application.event_bus.bus import get_event_bus, init_default_subscribers
+        from reasoner.application.event_bus.bus import get_event_bus
+        from reasoner.bootstrap import init_default_subscribers
         bus = get_event_bus()
         await init_default_subscribers()
         await bus.start()

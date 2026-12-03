@@ -7,8 +7,8 @@ from collections.abc import Awaitable, Callable
 from contextlib import nullcontext
 from datetime import UTC, datetime
 
-from reasoner.application.ports.billing_port import BillingPort
 from reasoner.application.services.credit_service import CreditService
+from reasoner.core.ports.billing_port import BillingPort
 from reasoner.domain.credits import CreditReason
 from reasoner.domain.saas import SubscriptionTier, UnresolvedBillingOwnerError
 

@@ -29,13 +29,13 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 logger = logging.getLogger(__name__)
 
 from reasoner.api.client_ip import get_client_ip
-from reasoner.application.ports.auth_port import AuthPort
 from reasoner.application.services.auth_service import AuthService
 from reasoner.application.services.pipeline_service import PipelineService
 from reasoner.application.services.preset_service import PresetService
 from reasoner.application.services.quota_service import QuotaService
 from reasoner.application.services.search_service import SearchService
 from reasoner.application.services.watermark_service import WatermarkService
+from reasoner.core.ports.auth_port import AuthPort
 from reasoner.core.settings import settings
 from reasoner.domain.api_keys import key_allows, looks_like_api_key
 from reasoner.domain.auth import AuthenticationError

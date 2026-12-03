@@ -171,7 +171,7 @@ folders:
 | `clients.py` | Shared pooled HTTP clients (neuro client lifecycle). |
 | `renderer.py` | Thin shim → `application/services/renderers`. |
 | `server_check.py` | Startup component verification script. |
-| `wiring.py` | `inject_core_ports()`: fills the registry, search-client, scraper and `build_provider` ports. Every entry point calls it (api lifespan, `main.py`, `headless.py`, stdio `mcp_server.py`); an empty port makes search and scraping return nothing without raising. |
+| `wiring.py` | `inject_core_ports()`: the one composition root for shared ports: registry, search client, scraper, decision (jev) and memory (best-effort). Every entry point calls it (api lifespan, `main.py`, `headless.py`, stdio `mcp_server.py`); an empty port makes search and scraping return nothing without raising. |
 
 ## Key entry points & gotchas
 

@@ -7,7 +7,7 @@ ownership records live in the same durable, WAL-mode store as the aggregates
 they describe — rather than a JSON file in the source tree that vanishes on
 any ephemeral container restart.
 
-See application/ports/pipeline_ownership_port.py for why get_owner
+See core/ports/pipeline_ownership_port.py for why get_owner
 distinguishes "no record" (None) from "explicitly unowned"
 (OwnershipRecord(user_id=None)), and why lookup failures raise instead of
 collapsing to None.
@@ -20,7 +20,7 @@ import logging
 import sqlite3
 from pathlib import Path
 
-from reasoner.application.ports.pipeline_ownership_port import (
+from reasoner.core.ports.pipeline_ownership_port import (
     OwnershipConflictError,
     OwnershipRecord,
 )

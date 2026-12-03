@@ -19,7 +19,6 @@ from reasoner.api.history import HistoryEntry, history_repo
 from reasoner.api.schemas import RunRequest
 from reasoner.application.commands import RunPipelineCommand
 from reasoner.application.orchestrator import PipelineOrchestrator
-from reasoner.application.ports.pipeline_ownership_port import OwnershipConflictError
 from reasoner.application.ports.run_outcome import RunOutcome
 from reasoner.application.services.adaptive_routing import build_adaptive_routing_service
 from reasoner.application.services.pipeline_service import PipelineService
@@ -35,6 +34,7 @@ from reasoner.application.services.spend_limit_service import (
 from reasoner.core.constants import TRUNCATION
 from reasoner.core.constants_limits import SETTLE_TIMEOUT_SECONDS
 from reasoner.core.logging_utils import redact_capped, set_correlation_id
+from reasoner.core.ports.pipeline_ownership_port import OwnershipConflictError
 from reasoner.domain.models import TaskType
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.infrastructure.llm.router import ProviderRouter
