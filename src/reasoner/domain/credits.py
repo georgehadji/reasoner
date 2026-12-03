@@ -216,6 +216,9 @@ def run_reference(client_run_id: str | None, kind: str = "run") -> str:
 
 
 HOLD_SUFFIXES = (":reserve", ":release")
+#: Gives back a charge that was counted as spent: a flat charge has no separate
+#: hold (its reservation *is* the charge), so its refund must un-spend it.
+REFUND_SUFFIX = ":refund"
 
 
 def lifetime_deltas(delta: int, reference_id: str | None) -> tuple[int, int]:
@@ -227,6 +230,8 @@ def lifetime_deltas(delta: int, reference_id: str | None) -> tuple[int, int]:
     """
     if reference_id is not None and reference_id.endswith(HOLD_SUFFIXES):
         return 0, 0
+    if reference_id is not None and reference_id.endswith(REFUND_SUFFIX):
+        return 0, -max(delta, 0)
     return max(delta, 0), max(-delta, 0)
 
 
