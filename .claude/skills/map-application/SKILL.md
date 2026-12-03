@@ -76,7 +76,8 @@ Ports that infrastructure implements live in `core/ports/` (audit 8 WS1-8): auth
 | `pipeline_service.py` (34KB) | `PipelineService` (create/manage `ReasonerPipeline`) + `PipelineSerializationService`. |
 | `preset_service.py` | Preset resolution, routing validation, router construction. |
 | `search_service.py` | Web discovery, search, context vetting, result cache. |
-| `serializers.py` (49KB) | SSE serialization per phase: `_ser_0` through `_ser_4` plus method-specific variants. **Largest file in the layer and the SSE contract with the frontend.** |
+| `serializers.py` (31KB) | SSE serialization for phases 2-4 (`_ser_2`, `_ser_3`, `_ser_4`) plus method-specific variants; re-exports `serializers_synthesis`. **The SSE contract with the frontend.** |
+| `serializers_synthesis.py` | `_ser_5`, `_ser_synthesis` and their helpers (citations, run extras, egress rewrite, cross-language), plus the shared `_get_v` reader. |
 | `renderers/__init__.py` | `RendererService` + `RenderStrategy` registry. |
 | `renderers/_shared.py` (15KB) | Shared terminal/JSON rendering, `MethodType`, preset-to-method constants. |
 | `renderers/_render_*.py` (16 files) | One renderer per method: multi_perspective, debate, jury, research, scientific, socratic, pre_mortem, bayesian, dialectical, analogical, delphi, cove, sot, tot, pot, self_discover. |
@@ -110,7 +111,6 @@ Ports that infrastructure implements live in `core/ports/` (audit 8 WS1-8): auth
 | `anonymous_trial_policy.py` | Daily spend cap for anonymous runs that bypass the credit ledger. |
 | `quota_service.py` | Per-tier query quotas. |
 | `billing_service.py` | Checkout, portal, webhook sync. Passes each event's own time (`event_time`) so repository writes apply in event order; a stale write skips its quota sync. |
-| `auth_service.py` | Thin cached wrapper over `AuthPort`. |
 | `api_key_service.py` | Mint/list/revoke/authenticate user API keys; scope-ceiling rules. |
 | `idempotency.py` | `register_run` — `client_run_id` as duplicate guard and credit idempotency key. |
 | `ws_ticket.py` | Short-lived single-use WebSocket tickets (HMAC with embedded expiry). |
