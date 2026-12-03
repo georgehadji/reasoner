@@ -1,5 +1,5 @@
 import { openDB, deleteDB, DBSchema } from 'idb';
-import { Conversation } from './types';
+import { Conversation, ConversationSummary } from './types';
 
 interface ARADB extends DBSchema {
   conversations: {
@@ -132,8 +132,14 @@ export async function deleteConversation(id: string): Promise<void> {
 }
 
 export interface ConversationPage {
-  items: Conversation[];
+  items: ConversationSummary[];
   nextCursor?: IDBValidKey;
+}
+
+/** List rows only: phases and base64 images stay in IndexedDB until the conversation is opened (WS9-7). */
+export function toSummary(c: Conversation): ConversationSummary {
+  const { id, conversation_id, timestamp, problem, preset, method, kind, pipeline_id } = c;
+  return { id, conversation_id, timestamp, problem, preset, method, kind, pipeline_id };
 }
 
 export async function loadConversationsPage(
@@ -144,7 +150,7 @@ export async function loadConversationsPage(
   const tx = db.transaction(STORE_NAME, 'readonly');
   const store = tx.objectStore(STORE_NAME);
   const index = store.index('timestamp');
-  const results: Conversation[] = [];
+  const results: ConversationSummary[] = [];
   let lastCursor: IDBValidKey | undefined;
 
   const range = cursor === undefined
@@ -158,7 +164,7 @@ export async function loadConversationsPage(
   // The index is non-unique and the next page starts strictly after lastCursor, so
   // a page must not end inside a run of equal timestamps: finish the run.
   while (cursorResult && (results.length < PAGE_SIZE || cursorResult.key === lastCursor)) {
-    results.push(cursorResult.value as Conversation);
+    results.push(toSummary(cursorResult.value as Conversation));
     lastCursor = cursorResult.key;
     cursorResult = await cursorResult.continue();
   }

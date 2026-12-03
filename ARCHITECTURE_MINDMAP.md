@@ -13,7 +13,7 @@ This file used to carry long per-file descriptions that drifted from the code (2
 | Attribute | Value |
 |-----------|-------|
 | **Architecture Style** | Hexagonal DDD + CQRS + Event Sourcing + Workflow Strategy Composition |
-| **Backend** | Python 3.12+, FastAPI, Pydantic v2, ~533 source files |
+| **Backend** | Python 3.12+, FastAPI, Pydantic v2, ~539 source files |
 | **Frontend** | Next.js 16 (App Router), React 19, TypeScript 5, Tailwind CSS v4 |
 | **State Model** | `PipelineState` (`src/reasoner/domain/pipeline_state.py`) + `PipelineAggregate` (event-sourced) |
 | **Reasoning Methods** | 25 distinct `method` values across the presets (counted by `scripts/update_mindmap_meta.py`) |

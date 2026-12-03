@@ -21,8 +21,12 @@ from fastapi import HTTPException
 os.environ.setdefault("ENVIRONMENT", "testing")
 os.environ.setdefault("JWT_SECRET_KEY", "test-secret-key-do-not-use-in-production")
 
-from reasoner.api import dependencies as deps  # noqa: E402
-from reasoner.api import run_admission  # noqa: E402
+from reasoner.api import (
+    credit_deps,
+    quota_deps,  # noqa: E402
+    run_admission,  # noqa: E402
+)
+from reasoner.api import dependencies as deps
 from reasoner.domain.api_keys import ASSIGNABLE_SCOPES, DEFAULT_SCOPES, RUN_SCOPE  # noqa: E402
 from reasoner.domain.saas import User  # noqa: E402
 
@@ -87,7 +91,7 @@ async def test_admit_run_refuses_key_without_run_scope(monkeypatch):
     async def fake_preset_gate(preset, user, request):
         reached.append(preset)
 
-    monkeypatch.setattr(deps, "check_preset_access_if_authenticated", fake_preset_gate)
+    monkeypatch.setattr(quota_deps, "check_preset_access_if_authenticated", fake_preset_gate)
 
     with pytest.raises(HTTPException) as exc:
         await run_admission.admit_run(
@@ -174,9 +178,9 @@ def inflight_env(monkeypatch):
     monkeypatch.setattr(run_state, "_run_state_manager", manager)
 
     reserve = AsyncMock(return_value=5)
-    monkeypatch.setattr(deps, "check_preset_access_if_authenticated", AsyncMock())
-    monkeypatch.setattr(deps, "claim_quota_slot", AsyncMock(return_value=False))
-    monkeypatch.setattr(deps, "reserve_or_402", reserve)
+    monkeypatch.setattr(quota_deps, "check_preset_access_if_authenticated", AsyncMock())
+    monkeypatch.setattr(quota_deps, "claim_quota_slot", AsyncMock(return_value=False))
+    monkeypatch.setattr(credit_deps, "reserve_or_402", reserve)
     monkeypatch.setattr(
         idempotency_http, "register_run_or_error", AsyncMock(return_value=None)
     )

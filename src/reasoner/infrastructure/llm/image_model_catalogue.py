@@ -12,14 +12,12 @@ is the sanctioned direction; the reverse would be a new layering violation).
 
 from __future__ import annotations
 
-import json
-import logging
 import re
 from dataclasses import dataclass
 from functools import lru_cache
-from pathlib import Path
 
-logger = logging.getLogger(__name__)
+from reasoner.domain.pricing import MODEL_CATALOGUE
+
 
 # ── Price normalisation ───────────────────────────────────────────────
 #
@@ -130,27 +128,14 @@ def _price_per_image(pricing: dict[str, object]) -> float | None:
     return flat or None
 
 
-def _load_catalogue_entries() -> list[dict]:
-    """Load raw OpenRouter catalogue entries (same file domain/pricing.py reads)."""
-    path = Path(__file__).resolve().parents[2] / "domain" / "openrouter_models.json"
-    try:
-        with path.open("r", encoding="utf-8") as fh:
-            payload = json.load(fh)
-    except Exception as exc:  # missing/corrupt catalogue must not break generation
-        logger.warning("Failed to load image catalogue from %s: %s", path, exc)
-        return []
-    return payload.get("data", []) if isinstance(payload, dict) else payload
-
-
 @lru_cache(maxsize=1)
 def image_catalogue() -> dict[str, ImageModelInfo]:
     """alias → ImageModelInfo for every registered, image-output-capable model."""
     from reasoner.infrastructure.llm.registry import _REGISTRY
 
-    by_id = {e.get("id"): e for e in _load_catalogue_entries()}
     out: dict[str, ImageModelInfo] = {}
     for alias, cfg in _REGISTRY.items():
-        entry = by_id.get(cfg.get("model"))
+        entry = MODEL_CATALOGUE.get(cfg.get("model") or "")
         if not entry:
             continue
         arch = entry.get("architecture") or {}

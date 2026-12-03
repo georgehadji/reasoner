@@ -13,7 +13,8 @@ from pydantic import BaseModel, Field
 
 from reasoner.api.admin_auth import verify_admin_key
 from reasoner.api.auth_deps import require_csrf
-from reasoner.api.dependencies import check_rate_limit, get_current_user
+from reasoner.api.dependencies import get_current_user
+from reasoner.api.rate_limit_deps import check_rate_limit
 from reasoner.core.settings import settings
 from reasoner.domain.saas import User
 from reasoner.infrastructure.persistence.feedback_store import FeedbackEntry, FeedbackStore

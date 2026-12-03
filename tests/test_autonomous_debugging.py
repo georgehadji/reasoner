@@ -115,7 +115,7 @@ class TestCacheKeyCompleteness:
 class TestStopPipelineScope:
     @pytest.mark.asyncio
     async def test_invalid_run_id_does_not_cancel_active_runs(self):
-        from reasoner.api import _run_store, stop_pipeline
+        from reasoner.api.routes.run import _run_store, stop_pipeline
 
         await _run_store.reset()
         await _run_store.add("run-a")
@@ -131,7 +131,7 @@ class TestStopPipelineScope:
 
     @pytest.mark.asyncio
     async def test_valid_run_id_cancels_only_that_run(self):
-        from reasoner.api import _run_store, stop_pipeline
+        from reasoner.api.routes.run import _run_store, stop_pipeline
 
         await _run_store.reset()
         await _run_store.add("run-a")
@@ -149,7 +149,7 @@ class TestStopPipelineScope:
     async def test_global_stop_without_run_id_cancels_all(self):
         from uuid import UUID
 
-        from reasoner.api import _run_store, stop_pipeline
+        from reasoner.api.routes.run import _run_store, stop_pipeline
         from reasoner.domain.saas import User
 
         await _run_store.reset()

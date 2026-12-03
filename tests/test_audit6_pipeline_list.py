@@ -44,7 +44,7 @@ async def world(tmp_path: Path, monkeypatch):
         pid = f"p-{i:02d}"
         await owners.set_owner(pid, user_b if pid in B_PIPELINES else user_a, pid)
 
-    monkeypatch.setattr("reasoner.api.get_architecture_components", lambda: (store, None))
+    monkeypatch.setattr("reasoner.api.components.get_architecture_components", lambda: (store, None))
     monkeypatch.setattr(pipeline_ownership_repo, "get_pipeline_ownership_repo", lambda: owners)
     monkeypatch.setattr(
         pipeline_ownership_repo, "ensure_pipeline_ownership_backfilled", AsyncMock()

@@ -14,6 +14,7 @@ from uuid import uuid4
 import pytest
 from fastapi import HTTPException
 
+from reasoner.api import credit_deps
 from reasoner.api import dependencies as deps
 from reasoner.application.services import email_verification as ev
 from reasoner.application.services.email_verification import GatedFeature, email_gate_allows
@@ -100,7 +101,7 @@ def test_parse_cutoff(raw, expected):
 
 def test_paid_tier_grant_is_never_gated(mode, counted):
     mode("enforce")
-    assert deps.allowance_permitted(_user(verified=False), SubscriptionTier.PRO)
+    assert credit_deps.allowance_permitted(_user(verified=False), SubscriptionTier.PRO)
     assert counted == []
 
 
@@ -116,14 +117,14 @@ async def test_enforce_withholds_the_free_grant_until_verified(mode, monkeypatch
         return SubscriptionTier.FREE
 
     monkeypatch.setattr(deps, "_resolve_user_tier", free)
-    deps._allowance_checked.clear()
+    credit_deps._allowance_checked.clear()
     user = _user(verified=False)
-    await deps._top_up_allowance(_Service(), user)
+    await credit_deps._top_up_allowance(_Service(), user)
     assert grants == []
     # Not cached as done: the same period grants once the email is verified.
     from dataclasses import replace
 
-    await deps._top_up_allowance(_Service(), replace(user, email_verified=True))
+    await credit_deps._top_up_allowance(_Service(), replace(user, email_verified=True))
     assert grants == [str(user.id)]
 
 
@@ -139,8 +140,8 @@ async def test_observe_still_grants(mode, monkeypatch, counted):
         return SubscriptionTier.FREE
 
     monkeypatch.setattr(deps, "_resolve_user_tier", free)
-    deps._allowance_checked.clear()
-    await deps._top_up_allowance(_Service(), _user(verified=False))
+    credit_deps._allowance_checked.clear()
+    await credit_deps._top_up_allowance(_Service(), _user(verified=False))
     assert len(grants) == 1
     assert counted == [("free_credits", "allowed")]
 
@@ -200,7 +201,7 @@ async def test_402_marks_a_withheld_free_grant(mode, monkeypatch, setting, tier,
 
     monkeypatch.setattr(deps, "_load_user_by_id", load)
     monkeypatch.setattr(deps, "_resolve_user_tier", resolve)
-    exc = await deps.insufficient_credits(str(user.id), "short", required=5, available=0)
+    exc = await credit_deps.insufficient_credits(str(user.id), "short", required=5, available=0)
     assert exc.status_code == 402
     assert exc.detail["required"] == 5 and exc.detail["upgrade_url"] == "/pricing"
     assert exc.detail.get("email_unverified", False) is marked
@@ -213,5 +214,5 @@ async def test_402_is_still_a_402_when_the_lookup_fails(mode, monkeypatch):
         raise RuntimeError("db down")
 
     monkeypatch.setattr(deps, "_load_user_by_id", boom)
-    exc = await deps.insufficient_credits(str(uuid4()), "short")
+    exc = await credit_deps.insufficient_credits(str(uuid4()), "short")
     assert exc.status_code == 402 and "email_unverified" not in exc.detail

@@ -22,15 +22,15 @@ from collections.abc import AsyncIterator
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 
+from reasoner.api.credit_deps import require_credits_if_authenticated
 from reasoner.api.dependencies import (
-    check_quota_if_authenticated,
-    check_rate_limit,
     get_current_user,
     get_pipeline_service,
     get_preset_service,
-    require_credits_if_authenticated,
     resolve_request_tier,
 )
+from reasoner.api.quota_deps import check_quota_if_authenticated
+from reasoner.api.rate_limit_deps import check_rate_limit
 from reasoner.api.run_admission import Admission, MeteredSSEResponse, admit_run
 from reasoner.api.run_observability import CreditSink, PrometheusObserver
 from reasoner.api.schemas import RunRequest, RunResult

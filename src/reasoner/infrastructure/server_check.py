@@ -81,13 +81,6 @@ def main():
         return True
     checks.append(check_component("WebSocket", check_websocket))
 
-    # Check 5: API App
-    def check_api():
-        # app is passed into the check context or we just check the title from settings?
-        # Actually, the instruction says "Pass `app` as a function parameter; caller in `api/` supplies it."
-        # But wait, run_preflight_checks doesn't take `app` as an argument right now.
-        return True
-
     # Check 6: LLM Providers
     def check_llm():
         from reasoner.infrastructure.llm.registry import _REGISTRY as registry

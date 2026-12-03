@@ -27,7 +27,6 @@ class _Handlers:
 @pytest.fixture
 def charges(monkeypatch):
     """Record admit_flat_charge and close_flat_charge calls on the widget route."""
-    import reasoner.api as api
     from reasoner.api.routes import widgets
 
     log: dict = {"admitted": [], "closed": [], "handlers": _Handlers()}
@@ -43,7 +42,7 @@ def charges(monkeypatch):
 
     monkeypatch.setattr(widgets, "admit_flat_charge", admit)
     monkeypatch.setattr(widgets, "close_flat_charge", close)
-    monkeypatch.setattr(api, "get_architecture_components", lambda: (None, log["handlers"]))
+    monkeypatch.setattr("reasoner.api.components.get_architecture_components", lambda: (None, log["handlers"]))
     return log
 
 

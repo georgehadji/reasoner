@@ -26,6 +26,45 @@ WESTERN_MEMORY_SUFFIX = "-western"
 
 ALLOWED_BLOCS: ContextVar[frozenset[str] | None] = ContextVar("allowed_blocs", default=None)
 
+# ── Geopolitical training bloc ────────────────────────────────────────────
+# Buyl et al. (npj AI 2026, "LLMs reflect the ideology of their creators") show
+# the creator's geopolitical bloc is the dominant axis of an LLM's ideological
+# bias. "Cross-lab diversity" at the *company* level (e.g. DeepSeek vs Qwen) does
+# NOT buy ideological diversity when both labs sit in the same bloc. We therefore
+# map every vendor to a bloc and enforce cross-*bloc* spread in the consequential
+# pipeline roles (generation, synthesis, scoring) so no single bloc owns the
+# result. The paper also identifies Russian and Arabic blocs; no frontier model
+# from those blocs is currently routable via OpenRouter, so achievable diversity
+# here spans US, CN, and EU.
+#
+# Keyed by OpenRouter vendor slug (the part of a model id before "/"). The one
+# table serves both registry.bloc_of and direct.build_fallback_provider.
+VENDOR_BLOC: dict[str, str] = {
+    # United States / Western
+    "anthropic": "US", "openai": "US", "google": "US", "x-ai": "US",
+    "perplexity": "US", "meta-llama": "US", "meta": "US", "poolside": "US", "arcee-ai": "US",
+    "nvidia": "US", "nousresearch": "US", "thinkingmachines": "US", "morph": "US",
+    "krea": "US", "black-forest-labs": "US", "sourceful": "US", "recraft": "US", "microsoft": "US",
+    # China
+    "deepseek": "CN", "qwen": "CN", "moonshotai": "CN", "z-ai": "CN",
+    "xiaomi": "CN", "tencent": "CN", "bytedance-seed": "CN", "inclusionai": "CN",
+    "stepfun": "CN", "minimax": "CN", "baidu": "CN",
+    # European Union
+    "mistralai": "EU",
+}
+
+# Direct-adapter names (providers/direct.py) that differ from the vendor slug.
+_DIRECT_NAME_TO_SLUG: dict[str, str] = {"xai": "x-ai", "mistral": "mistralai"}
+
+
+def bloc_of_vendor(vendor: str) -> str:
+    """Bloc of a vendor slug or direct-adapter name; ``"OTHER"`` when unknown.
+
+    ``"OTHER"`` is in no allowed set, so an unmapped vendor fails closed in a
+    restricted run.
+    """
+    return VENDOR_BLOC.get(_DIRECT_NAME_TO_SLUG.get(vendor, vendor), "OTHER")
+
 
 class ModelNotAllowedError(ValueError):
     """A model outside the run's allowed blocs was requested."""

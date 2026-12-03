@@ -12,7 +12,8 @@ import anyio
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from reasoner.api.auth_deps import require_csrf
-from reasoner.api.dependencies import check_rate_limit, require_key_scope
+from reasoner.api.dependencies import require_key_scope
+from reasoner.api.rate_limit_deps import check_rate_limit
 from reasoner.api.run_admission import admit_flat_charge, close_flat_charge
 from reasoner.application.services.estimate_service import estimate_upload_cost
 from reasoner.core.constants_limits import (

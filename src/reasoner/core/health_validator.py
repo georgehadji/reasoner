@@ -29,10 +29,6 @@ class ValidationResult:
 class HealthReport:
     results: list[ValidationResult] = field(default_factory=list)
 
-    @property
-    def all_healthy(self) -> bool:
-        return all(r.enabled for r in self.results)
-
     def summary(self) -> str:
         lines = ["Feature Health Report:"]
         for r in self.results:

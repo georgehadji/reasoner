@@ -14,7 +14,7 @@ from uuid import uuid4
 import pytest
 from fastapi import HTTPException
 
-from tests.utils.subprocess_env import subprocess_env
+from reasoner.api import credit_deps
 from reasoner.api import dependencies as deps
 from reasoner.api.routes import images, uploads
 from reasoner.api.run_admission import FlatCharge
@@ -28,6 +28,7 @@ from reasoner.application.services.estimate_service import (
 from reasoner.domain.credits import CreditReason
 from reasoner.domain.saas import Subscription, SubscriptionStatus, SubscriptionTier, User
 from reasoner.infrastructure.persistence.credit_repo_memory import InMemoryCreditRepository
+from tests.utils.subprocess_env import subprocess_env
 
 pytestmark = pytest.mark.unit
 
@@ -197,10 +198,10 @@ async def test_unset_preset_is_priced_premium(monkeypatch):
 async def test_require_credits_fails_closed_on_ledger_error(monkeypatch):
     svc = SimpleNamespace(get_balance=AsyncMock(side_effect=TimeoutError()))
     monkeypatch.setattr(deps, "_require_persistence", lambda *_: None)
-    monkeypatch.setattr(deps, "_get_credit_service", lambda: svc)
-    monkeypatch.setattr(deps, "_top_up_allowance", AsyncMock())
+    monkeypatch.setattr(credit_deps, "_get_credit_service", lambda: svc)
+    monkeypatch.setattr(credit_deps, "_top_up_allowance", AsyncMock())
     with pytest.raises(HTTPException) as e:
-        await deps.require_credits(user=_user())
+        await credit_deps.require_credits(user=_user())
     assert e.value.status_code == 503
 
 
@@ -211,7 +212,7 @@ async def test_reserve_or_402_fails_closed_on_ledger_error(monkeypatch):
     monkeypatch.setattr(deps, "_require_persistence", lambda *_: None)
     monkeypatch.setattr(rm, "reserve_run_budget", AsyncMock(side_effect=TimeoutError()))
     with pytest.raises(HTTPException) as e:
-        await deps.reserve_or_402(user_id=str(uuid4()), preset="p", problem="x", reference_id="r")
+        await credit_deps.reserve_or_402(user_id=str(uuid4()), preset="p", problem="x", reference_id="r")
     assert e.value.status_code == 503
 
 

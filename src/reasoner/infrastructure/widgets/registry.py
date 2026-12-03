@@ -249,11 +249,6 @@ class WidgetRegistry:
 
         return (executions - errors) / executions
 
-    def clear_stats(self) -> None:
-        """Clear execution statistics."""
-        self._execution_count.clear()
-        self._error_count.clear()
-
 
 # ─────────────────────────────────────────────────────────────────────
 # GLOBAL REGISTRY INSTANCE

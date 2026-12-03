@@ -13,7 +13,8 @@ import time
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from reasoner.api.auth_deps import require_csrf
-from reasoner.api.dependencies import check_rate_limit, get_optional_user
+from reasoner.api.dependencies import get_optional_user
+from reasoner.api.rate_limit_deps import check_rate_limit
 from reasoner.api.run_admission import admit_flat_charge, close_flat_charge
 from reasoner.api.schemas import CalculationRequest
 from reasoner.core.constants_limits import SEARCH_ESTIMATED_COST_USD

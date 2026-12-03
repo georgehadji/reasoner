@@ -522,7 +522,7 @@ function ChatFeedComponent({
                         <img
                           src={img.data}
                           alt={`Generated image ${idx + 1}`}
-                          className="h-full w-full max-h-[520px] object-contain"
+                          className="h-full w-full max-h-[var(--image-max-h)] object-contain"
                           loading="lazy"
                         />
                       </button>

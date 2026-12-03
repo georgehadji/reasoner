@@ -25,10 +25,10 @@ import { useIsLocalHost } from '@/lib/local-host';
 
 import { ChatFeed, ChatFeedMessage, RenderedPhase } from '@/components/chat/ChatFeed';
 import { ChatErrorBoundary } from '@/components/chat/ChatErrorBoundary';
-import { PhaseEvent, Conversation, RunFollowupRequest, ConversationTurn, GateResponse } from '@/lib/types';
+import { PhaseEvent, Conversation, ConversationSummary, RunFollowupRequest, ConversationTurn, GateResponse } from '@/lib/types';
 import { METHOD_PHASES, LIMITS, PIPELINE_DEFAULTS } from '@/lib/config';
 import { buildMarkdownFromPhases } from '@/lib/markdown';
-import { saveConversation } from '@/lib/db';
+import { loadConversation, saveConversation } from '@/lib/db';
 import { conversationToMessages, saveFailureNotice } from '@/lib/conversation-history';
 import { readSSEStream } from '@/lib/sse-reader';
 import { AttachmentUploadError, uploadAttachments, type UploadedAttachment } from '@/lib/attachments';
@@ -1158,7 +1158,13 @@ export default function ChatPage() {
     }
   }
 
-  function handleLoad(conv: Conversation) {
+  // The list holds summaries (WS9-7): the full record is read when a row is opened.
+  // A later click wins if two loads overlap.
+  const loadSeqRef = useRef(0);
+  async function handleLoad(summary: ConversationSummary) {
+    const seq = ++loadSeqRef.current;
+    const conv = await loadConversation(summary.id).catch((err) => { console.error(err); return undefined; });
+    if (!conv || seq !== loadSeqRef.current) return;
     if (run.isActive()) handleStop();
     conversationIdRef.current = conv.conversation_id || conv.id;
     setConversationId(conversationIdRef.current);

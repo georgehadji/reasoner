@@ -13,7 +13,7 @@ folders:
 
 | File | What it does |
 |------|--------------|
-| `registry.py` (48KB) | **The model whitelist and provider factory.** `build_provider`, `list_models`, `_vendor_of`, `bloc_of`, `resolved_model_of`, `RegistryAdapter` (implements `ModelRegistryPort`). Add a model here. |
+| `registry.py` (48KB) | **The model whitelist and provider factory.** `build_provider`, `list_models`, `_vendor_of`, `bloc_of` (table in `core/model_policy.VENDOR_BLOC`), `resolved_model_of`, `RegistryAdapter` (implements `ModelRegistryPort`). Add a model here. |
 | `router.py` (32KB) | `ProviderRouter` (implements `LLMPort`): role-based routing, fallback chain, circuit-breaker wrapping, per-model semaphores, telemetry event emission. |
 | `propagation_resistance.py` | Per-model resistance to self-propagating content, from Papadopoulos et al. (arXiv:2608.10218): `propagation_resistance_of`, `is_measured`. Published measurements only — untested models score UNMEASURED and fail closed, because capability does not predict resistance. |
 | `executor.py` (36KB) | `LLMExecutor` — temperature resolution from phase configs, token-aware truncation, retry, response handling. Extracted out of `ReasonerPipeline`. |
@@ -23,8 +23,9 @@ folders:
 | `pricing_resolver.py` | Alias-aware pricing lookup — maps registry aliases to served model ids before hitting `domain/pricing.py`. |
 | `spend_tracker.py` | In-process monthly spend tracker keyed by billing subject. |
 | `capability_registry.py` (17KB) | `CapabilityRegistry` — JSON-backed model capability profiles derived from the OpenRouter catalogue (ACR Phase 2). |
-| `image_generation.py` (41KB) | OpenRouter multimodal image generation: prompt enhancement, parallel generation, policy-error detection, base64 normalization. |
-| `image_model_catalogue.py` | Capability families + measured price per image model (`FAMILY_VECTOR`, `FAMILY_PHOTOREAL`, …). |
+| `image_generation.py` (31KB) | OpenRouter multimodal image generation: prompt enhancement (`enhance_image_prompt`), parallel generation, policy-error detection and policy-safe rewrite. |
+| `image_response_parsing.py` | Turns image-model responses into a data URL: base64/data-URL detection, remote image URL extraction and download, `_resolve_first_image_candidate`. |
+| `image_model_catalogue.py` | Capability families + measured price per image model (`FAMILY_VECTOR`, `FAMILY_PHOTOREAL`, …). Reads `domain.pricing.MODEL_CATALOGUE`. |
 | `extraction/__init__.py` | Vision-LLM image captioning and OCR with an image-hash cache. |
 | `utils.py` | Platform patches, strict-JSON heuristics, Perplexity response formatting. |
 
@@ -97,11 +98,10 @@ folders:
 
 | File | What it does |
 |------|--------------|
-| `valkey/client.py` | Canonical shared connection pool (`get_valkey_pool`); `get_redis`/`set_redis` kept as deprecated aliases. |
+| `valkey/client.py` | Canonical shared connection pool (`get_valkey_pool`, `set_valkey_pool`, `close_valkey_pool`). |
 | `valkey/guarded.py` | `GuardedValkey` / `get_guarded_valkey`: per-operation timeout plus a cooldown after a failure; used by the cached repos and the Redis circuit breaker. |
 | `valkey/cache_adapter.py` / `memory_cache_adapter.py` | `SharedCachePort` adapters (Valkey, in-memory fallback). |
 | `valkey/state_adapter.py` / `memory_state_adapter.py` | `DistributedStatePort` adapters — Lua for token bucket and circuit state. |
-| `redis/client.py` | Older shared Redis pool (superseded by `valkey/client.py`). |
 | `redis/run_state.py` | `RunStateManager` — distributed active/cancelled run sets with in-memory fallback. |
 | `redis/in_memory.py` | `RunStateStore` — per-run cancellation events for single-process mode. |
 
@@ -176,7 +176,7 @@ folders:
 
 ## Key entry points & gotchas
 
-- **Adding a model:** `llm/registry.py` whitelist first, then presets in `domain/preset_registry.py`. `bloc_of` / `_vendor_of` must classify it or the bloc-diversity constraint will reject routings.
+- **Adding a model:** `llm/registry.py` whitelist first, then presets in `domain/preset_registry.py`. `core/model_policy.VENDOR_BLOC` must map its vendor or the bloc-diversity constraint will reject routings.
 - **Adding a provider:** subclass `BaseLLMProvider` (usually via `openai_compat.py`), register in the registry factory, then test with `--sequential` to avoid rate limits.
 - Fallbacks are cross-lab by design; never fall back blindly to the preset primary.
 - Two event stores exist (SQLite default, Postgres production) — check `settings` before assuming which one a test hits.

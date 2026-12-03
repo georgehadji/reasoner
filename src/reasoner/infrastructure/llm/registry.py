@@ -667,33 +667,6 @@ def list_models() -> dict[str, list[str]]:
     return groups
 
 
-# ══════════════════════════════════════════════════════════════════════════
-# Geopolitical training bloc
-# ══════════════════════════════════════════════════════════════════════════
-# Buyl et al. (npj AI 2026, "LLMs reflect the ideology of their creators") show
-# the creator's geopolitical bloc is the dominant axis of an LLM's ideological
-# bias. "Cross-lab diversity" at the *company* level (e.g. DeepSeek vs Qwen) does
-# NOT buy ideological diversity when both labs sit in the same bloc. We therefore
-# map every vendor to a bloc and enforce cross-*bloc* spread in the consequential
-# pipeline roles (generation, synthesis, scoring) so no single bloc owns the
-# result. The paper also identifies Russian and Arabic blocs; no frontier model
-# from those blocs is currently routable via OpenRouter, so achievable diversity
-# here spans US, CN, and EU.
-_VENDOR_BLOC: dict[str, str] = {
-    # United States / Western
-    "anthropic": "US", "openai": "US", "google": "US", "x-ai": "US",
-    "perplexity": "US", "meta-llama": "US", "meta": "US", "poolside": "US", "arcee-ai": "US",
-    "nvidia": "US", "nousresearch": "US", "thinkingmachines": "US", "morph": "US",
-    "krea": "US", "black-forest-labs": "US", "sourceful": "US", "recraft": "US", "microsoft": "US",
-    # China
-    "deepseek": "CN", "qwen": "CN", "moonshotai": "CN", "z-ai": "CN",
-    "xiaomi": "CN", "tencent": "CN", "bytedance-seed": "CN", "inclusionai": "CN",
-    "stepfun": "CN", "minimax": "CN", "baidu": "CN",
-    # European Union
-    "mistralai": "EU",
-}
-
-
 DEPRECATED_ALIASES: dict[str, str | None] = {
     # alias -> an alias naming the model it actually serves AND behaving
     # identically, or None when no such drop-in exists.
@@ -745,7 +718,7 @@ def bloc_of(model_id: str) -> str:
 
     One of ``"US"``, ``"CN"``, ``"EU"``, or ``"OTHER"`` (unknown/stealth vendors).
     """
-    return _VENDOR_BLOC.get(_vendor_of(model_id), "OTHER")
+    return model_policy.bloc_of_vendor(_vendor_of(model_id))
 
 
 # Vendors whose own API this deployment will use in preference to OpenRouter
