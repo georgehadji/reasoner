@@ -96,7 +96,7 @@ class TestGateRouteIsRateLimited:
         capacity is then a property of the bucket's arithmetic, not of how
         fast this machine happens to answer HTTP.
         """
-        from reasoner.api.dependencies import _get_rate_limiter_instance
+        from reasoner.api.rate_limit_deps import _get_rate_limiter_instance
 
         limiter = _get_rate_limiter_instance()
         monkeypatch.setattr(limiter, "_clock", _FakeClock())
@@ -152,7 +152,7 @@ class TestGateRouteIsRateLimited:
         that and the older plain-``Mount``-style ``.routes`` nesting, so this
         does not depend on which shape the installed version produces.
         """
-        from reasoner.api.dependencies import check_rate_limit
+        from reasoner.api.rate_limit_deps import check_rate_limit
 
         def _flatten_routes(routes):
             for r in routes:

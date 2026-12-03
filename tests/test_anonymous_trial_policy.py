@@ -203,8 +203,7 @@ def _anon_request():
 async def test_admit_run_refunds_an_anonymous_run_refused_after_the_cap(monkeypatch):
     from unittest.mock import AsyncMock, patch
 
-    from reasoner.api import dependencies as deps
-    from reasoner.api import idempotency_http
+    from reasoner.api import idempotency_http, quota_deps
     from reasoner.api import run_admission as ra
     from reasoner.application.services.anonymous_trial_policy import AnonymousTrialCharge
 
@@ -213,7 +212,7 @@ async def test_admit_run_refunds_an_anonymous_run_refused_after_the_cap(monkeypa
     refund = AsyncMock()
     with patch.object(ra, "enforce_anonymous_trial_cap", AsyncMock(return_value=charge)), \
          patch.object(ra, "refund_anonymous_trial", refund), \
-         patch.object(deps, "check_preset_access_if_authenticated", AsyncMock()), \
+         patch.object(quota_deps, "check_preset_access_if_authenticated", AsyncMock()), \
          patch("reasoner.application.services.estimate_service.estimate_cost",
                AsyncMock(return_value={"estimated_cost_usd": 0.01})), \
          patch.object(idempotency_http, "register_run_or_error",

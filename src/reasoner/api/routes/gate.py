@@ -17,7 +17,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from reasoner.api.auth_deps import require_csrf
 from reasoner.api.client_ip import get_client_ip
-from reasoner.api.dependencies import check_rate_limit, get_optional_user
+from reasoner.api.dependencies import get_optional_user
+from reasoner.api.rate_limit_deps import check_rate_limit
 from reasoner.api.run_admission import seconds_until_utc_midnight, within_gate_allowance
 from reasoner.api.schemas import RunRequest
 from reasoner.application.services.anonymous_trial_policy import enforce_anonymous_trial_cap

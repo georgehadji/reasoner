@@ -9,14 +9,9 @@ from pydantic import BaseModel, Field
 
 from reasoner.api.admin_auth import require_admin_key
 from reasoner.api.auth_deps import require_csrf
-from reasoner.api.dependencies import (
-    _get_credit_service,
-    _resolve_user_tier,
-    allowance_permitted,
-    check_rate_limit,
-    get_current_user,
-    require_key_scope,
-)
+from reasoner.api.credit_deps import _get_credit_service, allowance_permitted
+from reasoner.api.dependencies import _resolve_user_tier, get_current_user, require_key_scope
+from reasoner.api.rate_limit_deps import check_rate_limit
 from reasoner.domain.auth import Scope
 from reasoner.domain.credits import (
     CREDITS_PER_USD,

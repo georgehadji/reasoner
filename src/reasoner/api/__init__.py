@@ -195,7 +195,7 @@ async def lifespan(app: FastAPI):
         # First, so a failure further down cannot leave runs without search.
         from reasoner.infrastructure.wiring import inject_core_ports
         inject_core_ports()
-        from reasoner.api.dependencies import _get_credit_service
+        from reasoner.api.credit_deps import _get_credit_service
         from reasoner.application.services.billing_service import set_credit_service_provider
         set_credit_service_provider(_get_credit_service)
         from reasoner.infrastructure.valkey import inject_shared_cache_port

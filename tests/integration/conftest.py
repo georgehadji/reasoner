@@ -49,7 +49,7 @@ def _reset_shared_rate_limiter():
     different loop after that -- latent only because nothing contends it
     today. A sync fixture cannot touch the lock at all.
     """
-    from reasoner.api.dependencies import _get_rate_limiter_instance
+    from reasoner.api.rate_limit_deps import _get_rate_limiter_instance
 
     _get_rate_limiter_instance().reset_local_buckets()
     yield

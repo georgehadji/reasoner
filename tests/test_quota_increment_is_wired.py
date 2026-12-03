@@ -16,6 +16,7 @@ from uuid import uuid4
 import pytest
 from fastapi import HTTPException
 
+from reasoner.api import credit_deps, quota_deps
 from reasoner.api import dependencies as deps
 from reasoner.api.run_observability import CreditSink
 from reasoner.application.services.quota_service import QuotaService
@@ -80,10 +81,10 @@ def _user() -> User:
 async def test_claim_raises_429_when_the_limit_is_reached() -> None:
     service = QuotaService(_FakeQuotaRepo(used=20, limit=20))
     with patch.object(deps, "_persistence_is_configured", return_value=True), \
-         patch.object(deps, "_get_quota_service", return_value=service), \
+         patch.object(quota_deps, "_get_quota_service", return_value=service), \
          patch.object(deps, "resolve_request_tier", AsyncMock(return_value=SubscriptionTier.FREE)):
         with pytest.raises(HTTPException) as err:
-            await deps.claim_quota_slot(_user(), "p")
+            await quota_deps.claim_quota_slot(_user(), "p")
 
     assert err.value.status_code == 429
     assert err.value.headers["Retry-After"]
@@ -95,14 +96,14 @@ async def test_claim_reports_a_held_slot_only_for_a_finite_tier() -> None:
     for limit, held in ((20, True), (-1, False)):
         service = QuotaService(_FakeQuotaRepo(used=0, limit=limit))
         with patch.object(deps, "_persistence_is_configured", return_value=True), \
-             patch.object(deps, "_get_quota_service", return_value=service), \
+             patch.object(quota_deps, "_get_quota_service", return_value=service), \
              patch.object(deps, "resolve_request_tier", AsyncMock(return_value=SubscriptionTier.FREE)):
-            assert await deps.claim_quota_slot(user, "p") is held
+            assert await quota_deps.claim_quota_slot(user, "p") is held
 
 
 @pytest.mark.asyncio
 async def test_claim_for_an_anonymous_caller_takes_nothing() -> None:
-    assert await deps.claim_quota_slot(None, "p") is False
+    assert await quota_deps.claim_quota_slot(None, "p") is False
 
 
 @pytest.mark.asyncio
@@ -110,9 +111,9 @@ async def test_a_quota_outage_admits_the_run_uncounted() -> None:
     service = AsyncMock()
     service.increment.side_effect = ConnectionError("db down")
     with patch.object(deps, "_persistence_is_configured", return_value=True), \
-         patch.object(deps, "_get_quota_service", return_value=service), \
+         patch.object(quota_deps, "_get_quota_service", return_value=service), \
          patch.object(deps, "resolve_request_tier", AsyncMock(return_value=SubscriptionTier.FREE)):
-        assert await deps.claim_quota_slot(_user(), "p") is False
+        assert await quota_deps.claim_quota_slot(_user(), "p") is False
 
 
 # ── the sink no longer counts; the slot is released for a free run ──
@@ -121,8 +122,8 @@ async def test_a_quota_outage_admits_the_run_uncounted() -> None:
 @pytest.mark.asyncio
 async def test_settle_and_true_up_do_not_touch_the_quota() -> None:
     credit, quota = AsyncMock(), AsyncMock()
-    with patch("reasoner.api.dependencies._get_credit_service", return_value=credit), \
-         patch("reasoner.api.dependencies._get_quota_service", return_value=quota):
+    with patch("reasoner.api.credit_deps._get_credit_service", return_value=credit), \
+         patch("reasoner.api.quota_deps._get_quota_service", return_value=quota):
         await CreditSink().settle(user_id="u1", cost_usd=0.02, reference_id="r", preset="p")
         await CreditSink().true_up(
             user_id="u1", reserved_credits=5, cost_usd=0.02, reference_id="r", preset="p"
@@ -135,7 +136,7 @@ async def test_settle_and_true_up_do_not_touch_the_quota() -> None:
 @pytest.mark.asyncio
 async def test_settle_still_charges_credits() -> None:
     credit = AsyncMock()
-    with patch("reasoner.api.dependencies._get_credit_service", return_value=credit):
+    with patch("reasoner.api.credit_deps._get_credit_service", return_value=credit):
         await CreditSink().settle(user_id="u1", cost_usd=0.05, reference_id="run-9", preset="p")
 
     credit.charge_usd.assert_awaited_once()
@@ -231,10 +232,10 @@ async def test_admit_run_gives_the_slot_back_when_the_reservation_is_refused() -
     from reasoner.api.run_admission import admit_run
 
     claim, release = AsyncMock(return_value=True), AsyncMock()
-    with patch.object(deps, "claim_quota_slot", claim), \
-         patch.object(deps, "release_quota_slot", release), \
-         patch.object(deps, "check_preset_access_if_authenticated", AsyncMock()), \
-         patch.object(deps, "reserve_or_402", AsyncMock(side_effect=HTTPException(402))), \
+    with patch.object(quota_deps, "claim_quota_slot", claim), \
+         patch.object(quota_deps, "release_quota_slot", release), \
+         patch.object(quota_deps, "check_preset_access_if_authenticated", AsyncMock()), \
+         patch.object(credit_deps, "reserve_or_402", AsyncMock(side_effect=HTTPException(402))), \
          patch.object(idempotency_http, "register_run_or_error", AsyncMock(return_value=None)):
         user = _user()
         with pytest.raises(HTTPException) as err:
@@ -249,9 +250,9 @@ async def test_admit_run_marks_the_admission_with_the_slot() -> None:
     from reasoner.api import idempotency_http
     from reasoner.api.run_admission import admit_run
 
-    with patch.object(deps, "claim_quota_slot", AsyncMock(return_value=True)), \
-         patch.object(deps, "check_preset_access_if_authenticated", AsyncMock()), \
-         patch.object(deps, "reserve_or_402", AsyncMock(return_value=7)), \
+    with patch.object(quota_deps, "claim_quota_slot", AsyncMock(return_value=True)), \
+         patch.object(quota_deps, "check_preset_access_if_authenticated", AsyncMock()), \
+         patch.object(credit_deps, "reserve_or_402", AsyncMock(return_value=7)), \
          patch.object(idempotency_http, "register_run_or_error", AsyncMock(return_value=None)):
         adm = await admit_run(_request(), user=_user(), problem="x", preset="p")
 

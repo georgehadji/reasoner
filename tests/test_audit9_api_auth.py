@@ -129,7 +129,7 @@ async def test_discover_is_cached_and_topic_normalized():
 
 @pytest.mark.asyncio
 async def test_feedback_context_over_4kb_is_422_and_rate_limited():
-    from reasoner.api.dependencies import check_rate_limit
+    from reasoner.api.rate_limit_deps import check_rate_limit
     from reasoner.api.routes import feedback as fb
 
     params = inspect.signature(fb.submit_feedback).parameters
@@ -278,7 +278,7 @@ async def test_a_run_with_a_full_attachment_still_passes(path):
     ],
 )
 def test_cheap_routes_carry_the_rate_limit(module, path):
-    from reasoner.api.dependencies import check_rate_limit
+    from reasoner.api.rate_limit_deps import check_rate_limit
 
     mod = importlib.import_module(module)
     holder = getattr(mod, "router", None) or mod.app
@@ -338,7 +338,7 @@ async def test_search_failure_does_not_leak_the_provider_error(monkeypatch):
 @pytest.mark.parametrize("func", ["create_checkout", "create_portal"])
 def test_billing_money_routes_are_rate_limited(func):
     from reasoner.api import billing_router
-    from reasoner.api.dependencies import check_rate_limit
+    from reasoner.api.rate_limit_deps import check_rate_limit
 
     params = inspect.signature(getattr(billing_router, func)).parameters
     assert any(

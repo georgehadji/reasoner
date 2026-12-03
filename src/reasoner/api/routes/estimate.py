@@ -8,7 +8,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends
 
 from reasoner.api.auth_deps import require_csrf
-from reasoner.api.dependencies import check_rate_limit
+from reasoner.api.rate_limit_deps import check_rate_limit
 from reasoner.api.schemas import RunRequest
 from reasoner.application.services.estimate_service import estimate_cost as _estimate_cost
 

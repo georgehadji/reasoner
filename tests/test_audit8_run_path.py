@@ -91,7 +91,7 @@ async def test_second_exclusive_claim_is_refused(monkeypatch):
 
     monkeypatch.setattr(idempotency_http, "register_run", taken)
     monkeypatch.setattr(
-        "reasoner.api.dependencies.check_preset_access_if_authenticated", AsyncMock()
+        "reasoner.api.quota_deps.check_preset_access_if_authenticated", AsyncMock()
     )
     request = MagicMock()
     request.state = SimpleNamespace()
