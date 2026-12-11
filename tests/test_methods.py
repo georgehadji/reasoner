@@ -28,7 +28,6 @@ METHOD_PRESETS: dict[str, str] = {
     "brainstorming":     "brainstorming-budget",
     "coding":            "coding-budget",
     "cove":              "cove-budget",
-    "cross_language":    "cross-language-budget",
     "debate":            "debate-budget",
     "delphi":            "delphi-budget",
     "dialectical":       "dialectical-budget",

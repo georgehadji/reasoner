@@ -47,9 +47,9 @@ services:
           cpus: '1.5'
           memory: 3G
 
-  # The code sandbox stays off (EXEC_SANDBOX_ENABLED=false by default). The
-  # profile keeps these two from starting; enable with `--profile sandbox`.
-  # arm64 images for them are unchecked.
+  # arm64 images for these two are unchecked, so they start only with
+  # `--profile sandbox`. Without it, set EXEC_SANDBOX_ENABLED=false in .env
+  # (PoT reports execution as disabled); with it, do DEPLOY.md Step 2c first.
   docker-socket-proxy:
     profiles: ["sandbox"]
   sandbox-worker:

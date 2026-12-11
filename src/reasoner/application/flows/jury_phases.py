@@ -59,7 +59,6 @@ def _create_generation_candidate(data: dict[str, Any] | str | list[Any], generat
 # preset must route each one, or it runs on the primary model (FLOW-2).
 JURY_GENERATOR_ROLES: tuple[str, ...] = ("generator_1", "generator_2", "generator_3")
 JURY_CRITIC_ROLES: tuple[str, ...] = ("critic_1", "critic_2", "critic_3")
-JURY_PANEL_CRITIC_ROLE = "panel_critic"
 
 async def run_jury_generate_phase(state: PipelineState, services: WorkflowServices, gen_roles: list[str] | None = None) -> None:
     services.log("JURY", "Generating independent solutions...", state)
@@ -108,7 +107,7 @@ async def run_jury_generate_phase(state: PipelineState, services: WorkflowServic
         state.generation_candidates, failures, phase=2, phase_name="Generation Pool", causes=causes
     )
 
-async def run_jury_critique_phase(state: PipelineState, services: WorkflowServices, critic_roles: list[str] | None = None, batch_critique: bool = False) -> None:
+async def run_jury_critique_phase(state: PipelineState, services: WorkflowServices, critic_roles: list[str] | None = None) -> None:
     services.log("JURY_CRITIQUE", "Jury critiquing candidates...", state)
 
     async def _get_jury_critique(critic_id: str):
@@ -141,39 +140,26 @@ async def run_jury_critique_phase(state: PipelineState, services: WorkflowServic
             dissenting_note=str(data.get("dissenting_note") or ""),
         )
 
-    if batch_critique:
-        services.log("JURY_CRITIQUE", "Running batch critique (single panel critic)...", state)
-        try:
-            panel_score = await _get_jury_critique(JURY_PANEL_CRITIC_ROLE)
-            state.critic_scores.append(panel_score)
-        except Exception as exc:
-            msg = f"Batch jury critic failed: {exc}"
+    if not critic_roles:
+        critic_roles = list(JURY_CRITIC_ROLES)
+
+    tasks = [_get_jury_critique(role) for role in critic_roles]
+    results = await asyncio.gather(*tasks, return_exceptions=True)
+    failures: list[str] = []
+    causes: list[BaseException] = []
+    for i, r in enumerate(results):
+        if isinstance(r, Exception):
+            causes.append(r)
+            role = critic_roles[i]
+            msg = f"Jury critic '{role}' failed: {r}"
             services.log("JURY_CRITIQUE", msg, state)
             state.errors.append(msg)
-            require_survivors(
-                state.critic_scores, [msg], phase=3, phase_name="Critic Pool", causes=[exc]
-            )
-    else:
-        if not critic_roles:
-            critic_roles = list(JURY_CRITIC_ROLES)
-
-        tasks = [_get_jury_critique(role) for role in critic_roles]
-        results = await asyncio.gather(*tasks, return_exceptions=True)
-        failures: list[str] = []
-        causes: list[BaseException] = []
-        for i, r in enumerate(results):
-            if isinstance(r, Exception):
-                causes.append(r)
-                role = critic_roles[i]
-                msg = f"Jury critic '{role}' failed: {r}"
-                services.log("JURY_CRITIQUE", msg, state)
-                state.errors.append(msg)
-                failures.append(msg)
-            else:
-                state.critic_scores.append(r)
-        require_survivors(
-            state.critic_scores, failures, phase=3, phase_name="Critic Pool", causes=causes
-        )
+            failures.append(msg)
+        else:
+            state.critic_scores.append(r)
+    require_survivors(
+        state.critic_scores, failures, phase=3, phase_name="Critic Pool", causes=causes
+    )
 
 async def run_jury_verify_and_meta_eval_phase(state: PipelineState, services: WorkflowServices) -> None:
     services.log("JURY", "Verifying claims and meta-evaluating critics...", state)

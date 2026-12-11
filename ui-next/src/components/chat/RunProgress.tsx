@@ -61,7 +61,11 @@ export function RunProgress({
     return () => clearInterval(t);
   }, []);
 
-  const plan = method ? (METHOD_PHASES[method.replace(/_/g, '-')] ?? []) : [];
+  // A method with no plan (a saved run on a removed method such as
+  // cross_language or subagent) ran multi-perspective, so it shows that plan.
+  const plan = method
+    ? (METHOD_PHASES[method.replace(/_/g, '-')] ?? METHOD_PHASES['multi-perspective'] ?? [])
+    : [];
   const doneIds = new Set(phases.map((p) => p.phase));
   const planDone = plan.filter((p) => doneIds.has(p.id)).length;
   const active = currentPhase !== undefined && !doneIds.has(currentPhase);

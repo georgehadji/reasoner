@@ -117,9 +117,14 @@ services:
       - PROMETHEUS_MULTIPROC_DIR=/tmp/prometheus
       - SSL_CERTFILE=/certs/backend.crt
       - SSL_KEYFILE=/certs/backend.key
-      # Code execution: backend never touches Docker itself — it only calls
-      # sandbox-worker over the internal network. EXEC_SANDBOX_ENABLED stays
-      # false until an operator opts in; see .env.example.
+      # Code execution (Program-of-Thoughts), only through the container
+      # sandbox. backend never touches Docker itself — it only calls
+      # sandbox-worker over the internal network. On when .env sets
+      # EXEC_SANDBOX_ENABLED=true, as .env.example does; an older .env without
+      # the line keeps it off, so an upgrade does not start failing the
+      # SANDBOX_WORKER_TOKEN boot check. Operator steps: DEPLOY.md Step 2c.
+      - EXEC_SANDBOX_ENABLED=${EXEC_SANDBOX_ENABLED:-false}
+      - EXEC_SANDBOX_MODE=container
       - SANDBOX_WORKER_URL=http://sandbox-worker:8901
       - SANDBOX_WORKER_TOKEN=${SANDBOX_WORKER_TOKEN:-}
       # Persistent data paths (fix/persistent-data-paths): the installed
@@ -335,8 +340,8 @@ services:
         max-size: "50m"
         max-file: "3"
 
-  # Before enabling EXEC_SANDBOX_ENABLED=true, build the per-job sandbox
-  # image once so it's present on the Docker host sandbox-worker talks to
+  # With EXEC_SANDBOX_ENABLED=true (.env.example), before the first `up`
+  # build the per-job sandbox image once on the Docker host sandbox-worker talks to
   # (docker-socket-proxy intentionally has BUILD disabled, so this can't
   # happen automatically through the proxy):
   #   docker build -t reasoner-sandbox-python:latest \

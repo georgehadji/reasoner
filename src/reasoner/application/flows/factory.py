@@ -58,13 +58,14 @@ class WorkflowFactory:
             "iterative_critique": IterativeCritiqueFlow,
             "self_refine": SelfRefineFlow,
             "article": ArticleFlow,
-            "cross_language": MultiPerspectiveFlow,
-            "subagent": MultiPerspectiveFlow,
-            "image_gen": MultiPerspectiveFlow,
         }
 
     def get_strategy(self, method: str) -> WorkflowStrategy:
-        """Get an instance of the requested strategy."""
+        """Get an instance of the requested strategy.
+
+        An unknown method runs multi-perspective. That covers saved runs on the
+        removed cross_language, subagent and image_gen methods, which ran it.
+        """
         norm_method = method.replace("-", "_")
         strategy_cls = self._strategies.get(norm_method, MultiPerspectiveFlow)
         return strategy_cls()

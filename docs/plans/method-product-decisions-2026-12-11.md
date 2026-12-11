@@ -1,9 +1,25 @@
 # Method product decisions (audit of 2026-12-11)
 
-The audit of what each reasoning method does found six gaps that are not bugs
+The audit of what each reasoning method does found seven gaps that are not bugs
 but choices: the method does something different from what its name promises,
-and fixing it changes cost, security or the product surface. Nothing here has
-been changed. Each item lists the options and a recommendation.
+and fixing it changes cost, security or the product surface. Each item lists the options and a recommendation.
+
+## Decisions (2026-12-11, branch `feat/method-product-decisions`)
+
+1. Cross-Language: **A**, removed. A new request naming it gets a 422 that
+   says why; saved runs still load and resume as multi-perspective.
+2. Subagent: **A**, removed, with the decomposition, critique and search flags.
+3. Image-Gen: **A**, refused on the reasoning endpoint with a pointer to
+   `POST /api/generate-image`, which still takes `image-gen-budget|premium`.
+4. PoT: **A**, `.env.example` turns the container sandbox on; compose and the
+   code default stay off, so an older `.env` keeps booting. On Oracle its two
+   services need `--profile sandbox` (arm64 images unchecked). Subprocess mode
+   refuses to run while the host holds secret-looking variables, unless
+   `EXEC_SUBPROCESS_UNSAFE_EXPOSE_SECRETS`.
+5. Coding: **B**, described as generation only.
+6. Research: **B**, described as the default plan-and-search loop; Prism stays
+   behind `PRISM_RESEARCHER_ENABLED`.
+7. Jury batch critique: **A**, deleted with the `panel_critic` role.
 
 Auto-routing never picks the first three methods: the HyperGate taxonomy
 (`hypergate/sub_agents/method_classifier.py`, letters A to V) does not include
@@ -81,7 +97,7 @@ them. A user reaches them only by choosing a `cross-language-*`, `subagent-*` or
 ## 5. Coding never runs its code or tests
 
 - **What happens:** Coding generates files and test code but runs neither. The
-  old "contract" execution path was dead and is removed in this branch.
+  old "contract" execution path was dead and was removed (PR #324).
 - **Options:**
   - A. Run the generated tests in the same container sandbox as PoT (depends on
     item 4), and report pass/fail per file in the output.

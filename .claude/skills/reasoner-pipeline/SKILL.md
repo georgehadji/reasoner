@@ -10,7 +10,7 @@ Use this skill when adding a new reasoning method (e.g. a new `debate` variant, 
 
 ## What a "method" is
 
-A method is a named reasoning strategy that runs after HyperGate routes the problem. The current set is the distinct `method` values in `preset_registry.py` (CLAUDE.md §5 keeps the count): `multi-perspective`, `debate`, `jury`, `research`, `scientific`, `socratic`, `pre_mortem`, `bayesian`, `dialectical`, `analogical`, `delphi`, `cove`, `sot`, `tot`, `pot`, `self_discover`, `writing`, `coding`, `brainstorming`, `article`, `cross-language`, `iterative-critique`, `self-refine`, `subagent`, `image-gen`. List them with `python -c "from reasoner.domain.preset_registry import PRESETS; print(sorted({p['method'] for p in PRESETS.values()}))"`.
+A method is a named reasoning strategy that runs after HyperGate routes the problem. The current set is the distinct `method` values in `preset_registry.py` (CLAUDE.md §5 keeps the count): `multi-perspective`, `debate`, `jury`, `research`, `scientific`, `socratic`, `pre_mortem`, `bayesian`, `dialectical`, `analogical`, `delphi`, `cove`, `sot`, `tot`, `pot`, `self_discover`, `writing`, `coding`, `brainstorming`, `article`, `iterative-critique`, `self-refine` (`cross-language`, `subagent` and `image-gen` were removed on 2026-12-11; see `domain/preset_core.RETIRED_METHODS`). List them with `python -c "from reasoner.domain.preset_registry import PRESETS; print(sorted({p['method'] for p in PRESETS.values()}))"`.
 
 Each method maps to:
 - A **prompt module** in `src/reasoner/phases/<method_name>.py`

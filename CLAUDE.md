@@ -51,7 +51,7 @@ Every folder has a **map skill** in `.claude/skills/` listing what the folder co
 | Endpoints, SSE streaming, auth deps, middleware, CSRF, billing routes, MCP tools | `src/reasoner/api/` | `map-api` |
 | Pipeline behavior, reasoning flows and phase logic, CQRS handlers, event bus, services (routing, billing, metering, serializers, renderers) | `src/reasoner/application/` | `map-application` |
 | Constants, token budgets, settings/env, hexagonal ports, domain events, aggregates, JSON parsing, sanitization | `src/reasoner/core/` | `map-core` |
-| `PipelineState` fields, the <!-- gen:presets -->102<!-- /gen --> presets, pricing, credits, SaaS entities, ACR value objects, watermark domain | `src/reasoner/domain/` | `map-domain` |
+| `PipelineState` fields, the <!-- gen:presets -->90<!-- /gen --> presets, pricing, credits, SaaS entities, ACR value objects, watermark domain | `src/reasoner/domain/` | `map-domain` |
 | Adding a model or provider, routing and fallback, event stores and repos, Valkey/Redis, search adapters, code sandbox, widgets, websocket | `src/reasoner/infrastructure/` | `map-infrastructure` |
 | Routing decision (DIRECT / WEB_SEARCH / PIPELINE), method classification, fast-path regexes | `src/reasoner/hypergate/` | `map-hypergate` |
 | Writing or editing any prompt; per-method prompt modules | `src/reasoner/phases/` | `map-phases` |
@@ -104,7 +104,7 @@ src/reasoner/
 ├── domain/                 # Business entities and declarative routing configs
 │   ├── pipeline_state.py   # PipelineState (~60 fields) — canonical state model
 │   ├── preset_core.py      # PipelinePreset, build_auto_preset(), _KNOWN_ROUTING_ROLES
-│   └── preset_registry.py  # <!-- gen:presets -->102<!-- /gen --> preset configs with model routing and fallbacks
+│   └── preset_registry.py  # <!-- gen:presets -->90<!-- /gen --> preset configs with model routing and fallbacks
 ├── infrastructure/         # Adapters implementing Core ports
 │   ├── llm/
 │   │   ├── registry.py     # _MODEL_WHITELIST (<!-- gen:models -->203<!-- /gen --> aliases), _REGISTRY, build_provider()
@@ -130,7 +130,7 @@ ui-next/src/
 ├── lib/                    # api-client, db (IndexedDB), types, utils, security, markdown
 └── stores/                 # app-store.ts (Zustand global state with persistence)
 
-tests/                      # pytest suite (<!-- gen:test_files -->498<!-- /gen --> test_*.py files, recursive)
+tests/                      # pytest suite (<!-- gen:test_files -->500<!-- /gen --> test_*.py files, recursive)
 scripts/
 └── update_mindmap_meta.py  # Patches live counts into ARCHITECTURE_MINDMAP.md (run manually — see §10)
 ```
@@ -222,14 +222,14 @@ HyperGate → Phase 0: Classification (task type, language)
           → Phase 5: Synthesis (VERIFIED/HYPOTHESIS/UNKNOWN + Action Blueprint)
 ```
 
-### Reasoning Methods (<!-- gen:methods -->25<!-- /gen --> distinct)
+### Reasoning Methods (<!-- gen:methods -->22<!-- /gen --> distinct)
 
 | Method | Description |
 |--------|-------------|
 | **Orchestrated** | Default 6-phase multi-perspective |
 | **Debate** | Adversarial opening, rebuttal, judge |
 | **Jury** | Expert panel: generator, critic, verifier |
-| **Research** | Web-grounded iterative RAG (Prism loop) |
+| **Research** | Up to 3 rounds of model-planned web searches, then a cited answer. The Prism loop exists behind `PRISM_RESEARCHER_ENABLED` and is off by default |
 | **Scientific** | Hypothesis generation + falsification |
 | **Socratic** | Elenchus questioning to expose assumptions |
 | **Pre-Mortem** | Prospective failure analysis |
@@ -244,23 +244,23 @@ HyperGate → Phase 0: Classification (task type, language)
 | **Self-Discover** | Dynamic reasoning module composition |
 | **Writing** | Creative writing with hallucination guards |
 | **Brainstorming** | Divergent idea generation |
-| **Coding** | Code-focused structured reasoning |
+| **Coding** | Generates a spec, code files, a security review and tests; runs neither the code nor the tests |
 | **Article** | Long-form article generation |
-| **Cross-Language** | Reasoning that crosses natural-language boundaries |
 | **Iterative-Critique** | Repeated critique-and-revise passes |
 | **Self-Refine** | One model drafts, scores its own answer against a rubric, and revises until it reaches 9/10 or runs out of rounds or time; the score is self-assessed |
-| **Subagent** | Delegation to intra-phase sub-agents |
-| **Image-Gen** | Image generation routing (not text reasoning) |
 
-Every row is a distinct `method` value in `preset_registry.py`. The rows from
-Orchestrated to Coding are the text-reasoning methods usually described as the
-product; the rest are methods too, which is why the heading counts them. The count
+Every row is a distinct `method` value in `preset_registry.py`. Cross-Language,
+Subagent and Image-Gen were removed on 2026-12-11: the translation pivot runs for
+every method, the sub-agents are global flags, and images come from
+`POST /api/generate-image`. A request naming one of their presets gets a 422 that
+says why (`domain/preset_core.RETIRED_METHODS`); a saved run on one loads and
+resumes as multi-perspective, the flow it ran. The count
 is derived from `{p["method"] for p in PRESETS.values()}`, and
 `scripts/update_mindmap_meta.py` writes that same count into the site and the
 mindmaps (audit 8 D9). The number of prompt modules in `phases/` is not a
 method count.
 
-### Presets (<!-- gen:presets -->102<!-- /gen -->)
+### Presets (<!-- gen:presets -->90<!-- /gen -->)
 
 Every method has **Budget** (~$0.02/run) and **Premium** (~$0.15–$0.30/run) tiers. The UI orders Budget → Balanced → Premium, defaulting to the first (cheapest) method/preset.
 
@@ -322,7 +322,7 @@ Every count below must match exactly: a ratchet fails when the number rises and 
 |------|-------|-------|
 | Import-linter contract 1 (layers) | 24 | `pr-architecture.yml`, `scripts/count_importlinter_exceptions.py --contract 1` |
 | Import-linter contract 2 (`application -> infrastructure`) | 45 | same, `--contract 2` |
-| Ruff | 1890 | `test.yml`, `scripts/ruff_ratchet.py` |
+| Ruff | 1846 | `test.yml`, `scripts/ruff_ratchet.py` |
 | mypy | 423 | `test.yml`, `scripts/mypy_ratchet.py` |
 | Silent failures | 87 | `test.yml`, `scripts/silent_failure_ratchet.py` |
 | Vulture | 250 | `test.yml`, `scripts/vulture_ratchet.py` |
