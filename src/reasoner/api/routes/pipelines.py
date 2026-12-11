@@ -22,6 +22,7 @@ from reasoner.api.run_admission import MeteredSSEResponse, admit_run
 from reasoner.api.run_observability import CreditSink, PrometheusObserver
 from reasoner.application.queries import GetPipelineStatusQuery
 from reasoner.application.services.run_metering import metered
+from reasoner.core.settings import settings
 from reasoner.domain.api_keys import RUN_SCOPE
 from reasoner.domain.auth import Scope
 from reasoner.domain.saas import User
@@ -42,6 +43,14 @@ async def _refuse_if_running(pipeline_id: str) -> None:
     if active:
         raise HTTPException(
             status_code=409, detail="This pipeline is still running. Stop it first."
+        )
+    # lookup() reads "not active" when Redis cannot answer, which would let a run
+    # live on another worker through. Production refuses instead, as try_register does.
+    if settings.ENVIRONMENT == "production" and not await _run_store.is_authoritative():
+        raise HTTPException(
+            status_code=503,
+            detail="Run state is unavailable. Retry shortly.",
+            headers={"Retry-After": "10"},
         )
 
 

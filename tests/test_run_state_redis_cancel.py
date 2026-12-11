@@ -120,6 +120,26 @@ async def test_releases_reach_redis_during_the_breaker_cooldown():
 
 
 @pytest.mark.asyncio
+async def test_a_forced_release_gives_up_quickly_on_a_hung_redis():
+    """Forcing past the cooldown must not hold every teardown for the client's
+    socket timeouts during an outage (review of defect audit D10)."""
+    import asyncio
+    import time
+
+    redis = _FakeRedis()
+
+    async def zrem(key, member):
+        await asyncio.sleep(30)
+
+    redis.zrem = zrem
+    mgr = _manager(redis)
+    started = time.monotonic()
+    await mgr.release_run_slot("owner-4", "ref-4")
+    assert time.monotonic() - started < 2
+    assert mgr._redis_ok is False  # the timeout counts as a Redis failure
+
+
+@pytest.mark.asyncio
 async def test_idempotency_still_refuses_the_fallback_in_production(monkeypatch):
     monkeypatch.setattr(settings, "ENVIRONMENT", "production")
     mgr = _manager(_FakeRedis(fail=True))
