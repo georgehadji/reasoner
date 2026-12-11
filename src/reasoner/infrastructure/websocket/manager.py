@@ -159,8 +159,8 @@ class WebSocketManager:
         connection_id: str,
         metadata: dict[str, Any] | None = None,
         subprotocol: str | None = None,
-    ) -> None:
-        """Accept and register new WebSocket connection.
+    ) -> bool:
+        """Accept and register new WebSocket connection; False when refused at the limit.
 
         ``subprotocol`` is echoed back on ``accept()`` when the client
         negotiated one (the WS ticket travels via Sec-WebSocket-Protocol —
@@ -170,7 +170,7 @@ class WebSocketManager:
         async with self._lock:
             if len(self.active_connections) >= self._max_connections:
                 await websocket.close(code=1008, reason="Connection limit reached")
-                return
+                return False
             self.active_connections[connection_id] = websocket
             self.connection_metadata[connection_id] = metadata or {}
             # Created here, never on send: a send racing disconnect() re-created
@@ -190,7 +190,9 @@ class WebSocketManager:
 
         # Send welcome message outside the lock to avoid deadlock
         # if send_to_connection also tries to acquire the lock.
-        await self.send_to_connection(
+        # A failed welcome already dropped the connection: report that, so the
+        # endpoint does not read from a socket that is being closed.
+        return await self.send_to_connection(
             connection_id,
             WebSocketMessage(
                 type='connected',
@@ -435,11 +437,11 @@ class WebSocketManager:
         self,
         connection_id: str,
         message: WebSocketMessage,
-    ) -> None:
-        """Send message to specific connection."""
+    ) -> bool:
+        """Send message to specific connection; False when it was not delivered."""
         async with self._lock:
             if connection_id not in self.active_connections:
-                return
+                return False
             websocket = self.active_connections[connection_id]
 
             if websocket.client_state != WebSocketState.CONNECTED:
@@ -449,12 +451,12 @@ class WebSocketManager:
 
         if websocket.client_state != WebSocketState.CONNECTED:
             self.disconnect(connection_id)
-            return
+            return False
 
         # Use per-connection lock for the actual send
         conn_lock = self._connection_locks.get(connection_id)
         if conn_lock is None:  # disconnected meanwhile
-            return
+            return False
         async with conn_lock:
             try:
                 await asyncio.wait_for(websocket.send_text(message.to_json()), WS_SEND_TIMEOUT_S)
@@ -469,6 +471,8 @@ class WebSocketManager:
                     asyncio.get_running_loop().create_task(
                         self._close_timed_out(connection_id, websocket)
                     )
+                return False
+        return True
 
     @staticmethod
     async def _close_timed_out(connection_id: str, websocket: WebSocket) -> None:
@@ -591,7 +595,10 @@ async def websocket_endpoint(
         'origin': session.origin,
     }
 
-    await manager.connect(websocket, connection_id, metadata, subprotocol=subprotocol)
+    if not await manager.connect(websocket, connection_id, metadata, subprotocol=subprotocol):
+        # Refused at the limit and already closed: subscribing and reading a socket
+        # that was never accepted raised, and logged an error per refused client.
+        return
 
     # Subscribe to pipeline if provided
     if pipeline_id:

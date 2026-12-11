@@ -246,6 +246,57 @@ async def test_admit_run_gives_the_slot_back_when_the_reservation_is_refused() -
 
 
 @pytest.mark.asyncio
+async def test_a_cancel_during_the_claim_still_gives_the_slot_back() -> None:
+    """The claim's increment can commit after a cancel lands but before True comes
+    back. quota_slot stayed False and the slot was never released (defect audit D23)."""
+    import asyncio
+
+    from reasoner.api import idempotency_http
+    from reasoner.api.run_admission import admit_run
+
+    started, commit = asyncio.Event(), asyncio.Event()
+
+    async def _slow_claim(*a, **k):
+        started.set()
+        await commit.wait()
+        return True
+
+    release = AsyncMock()
+    with patch.object(quota_deps, "claim_quota_slot", _slow_claim), \
+         patch.object(quota_deps, "release_quota_slot", release), \
+         patch.object(quota_deps, "check_preset_access_if_authenticated", AsyncMock()), \
+         patch.object(credit_deps, "reserve_or_402", AsyncMock(return_value=7)), \
+         patch.object(idempotency_http, "register_run_or_error", AsyncMock(return_value=None)):
+        user = _user()
+        admit = asyncio.create_task(admit_run(_request(), user=user, problem="x", preset="p"))
+        await started.wait()
+        admit.cancel()
+        await asyncio.sleep(0)
+        commit.set()  # the increment lands after the cancel
+        with pytest.raises(asyncio.CancelledError):
+            await admit
+
+    release.assert_awaited_once_with(user)
+
+
+@pytest.mark.asyncio
+async def test_a_refused_claim_releases_nothing() -> None:
+    from reasoner.api import idempotency_http
+    from reasoner.api.run_admission import admit_run
+
+    release = AsyncMock()
+    with patch.object(quota_deps, "claim_quota_slot", AsyncMock(side_effect=HTTPException(429))), \
+         patch.object(quota_deps, "release_quota_slot", release), \
+         patch.object(quota_deps, "check_preset_access_if_authenticated", AsyncMock()), \
+         patch.object(idempotency_http, "register_run_or_error", AsyncMock(return_value=None)):
+        with pytest.raises(HTTPException) as err:
+            await admit_run(_request(), user=_user(), problem="x", preset="p")
+
+    assert err.value.status_code == 429
+    release.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_admit_run_marks_the_admission_with_the_slot() -> None:
     from reasoner.api import idempotency_http
     from reasoner.api.run_admission import admit_run
