@@ -226,7 +226,15 @@ class BillingService:
             if handler is None:
                 logger.debug("Unhandled PayPal event type: %s", event_type)
                 return
-            await handler(sub, repo, event_at, payload)
+            if handler is not _paypal_activate:
+                await handler(sub, repo, event_at, payload)
+                return
+            # Serialized and checked like a Stripe checkout: a user already paying
+            # through Stripe was charged twice and merged into one row (BIL-14).
+            lock = getattr(repo, "user_lock", None)
+            async with lock(str(sub.user_id)) if lock else nullcontext():
+                if not await self._is_duplicate_live(sub, repo):
+                    await handler(sub, repo, event_at, payload)
             return
 
         # --- Stripe events ---
@@ -321,10 +329,12 @@ class BillingService:
                 )
 
     async def _is_duplicate_live(self, sub, repo) -> bool:
-        """A second checkout completed while another subscription is live.
+        """A second subscription went live while another one is live.
 
         Both were billed; the new one is cancelled at the provider and never
         stored as live, so the user keeps one tracked subscription (BIL-14).
+        Either may be on either provider: ``self._port`` is the incoming
+        event's provider, which is the one that can cancel it.
         """
         from reasoner.domain.saas import LIVE_STATUSES
 
@@ -332,23 +342,34 @@ class BillingService:
         # subscription: cancelling and refunding it would refund the user's real one.
         if sub.status not in LIVE_STATUSES:
             return False
+        incoming = sub.stripe_subscription_id or sub.paypal_subscription_id
         existing = await repo.get_subscription_by_user(str(sub.user_id))
+        if existing is None:
+            return False
+        held = existing.stripe_subscription_id or existing.paypal_subscription_id
+        same = (
+            sub.stripe_subscription_id
+            and sub.stripe_subscription_id == existing.stripe_subscription_id
+        ) or (
+            sub.paypal_subscription_id
+            and sub.paypal_subscription_id == existing.paypal_subscription_id
+        )
         if (
-            existing is None
+            not incoming
+            or not held
+            or same
             or existing.status not in LIVE_STATUSES
             or existing.tier == SubscriptionTier.FREE
-            or not existing.stripe_subscription_id
-            or existing.stripe_subscription_id == sub.stripe_subscription_id
         ):
             return False
         logger.warning(
             "User %s already has live subscription %s; cancelling duplicate %s",
-            sub.user_id, existing.stripe_subscription_id, sub.stripe_subscription_id,
+            sub.user_id, held, incoming,
         )
-        await self._port.cancel_subscription(sub.stripe_subscription_id)
+        await self._port.cancel_subscription(incoming)
         # Both were billed. The refund is idempotent per subscription, so a
         # retried or replayed event cannot refund twice.
-        await self._port.refund_latest_charge(sub.stripe_subscription_id)
+        await self._port.refund_latest_charge(incoming)
         return True
 
 
