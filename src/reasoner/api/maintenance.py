@@ -75,6 +75,9 @@ async def _prune_processed_webhooks() -> dict:
     return {"available": False} if pruned is None else {"pruned": pruned}
 
 
+_GRACE_MAX_CONSECUTIVE_FAILURES = 3
+
+
 async def _expire_past_due_grace() -> dict:
     """Drop the quota of past-due users whose grace window has ended.
 
@@ -85,7 +88,7 @@ async def _expire_past_due_grace() -> dict:
         return {"available": False}
     from datetime import UTC, datetime
 
-    from reasoner.domain.saas import PAST_DUE_GRACE
+    from reasoner.domain.saas import PAST_DUE_GRACE, SubscriptionTier
     from reasoner.infrastructure.persistence.cached_subscription_repo import (
         invalidate_subscription,
     )
@@ -95,12 +98,26 @@ async def _expire_past_due_grace() -> dict:
 
     repo = PostgresSubscriptionRepository(settings.DATABASE_URL.replace("+asyncpg", ""))
     users = await repo.users_past_grace_with_paid_quota(datetime.now(UTC) - PAST_DUE_GRACE)
+    downgraded = failures = 0
     for user_id in users:
-        sub = await repo.get_subscription_by_user(user_id)
-        if sub is not None:
-            await repo.sync_quota_for_subscription(sub)
-            await invalidate_subscription(user_id)
-    return {"downgraded": len(users)}
+        try:
+            sub = await repo.get_subscription_by_user(user_id)
+            if sub is not None:
+                tier = await repo.sync_quota_for_subscription(sub)
+                await invalidate_subscription(user_id)
+                # A payment that recovered since the query keeps its tier.
+                if tier is SubscriptionTier.FREE:
+                    downgraded += 1
+            failures = 0
+        except Exception as exc:
+            failures += 1
+            if failures >= _GRACE_MAX_CONSECUTIVE_FAILURES:
+                # Not one bad user: the database is down. Each try can wait out a
+                # pool timeout, so stop and leave the rest for the next pass.
+                raise
+            # One failing user must not keep the rest on a paid quota.
+            degraded("maintenance.past_due_grace", None, exc=exc, detail=f"user {user_id}")
+    return {"downgraded": downgraded}
 
 
 def _jobs() -> list[tuple[str, Callable[[], Awaitable[dict]]]]:

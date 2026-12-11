@@ -347,3 +347,61 @@ async def test_delete_account_logs_a_truncated_ip_and_no_user_agent(monkeypatch)
     assert "user_agent" not in sql
     assert "203.0.113.0" in args and "203.0.113.77" not in args
     assert not any("Mozilla" in str(a) for a in args)
+
+
+# ── Past-due grace job: one bad user is skipped, an outage stops the pass ─────
+
+
+def _grace_job(monkeypatch, users, failing):
+    """Run the grace job over ``users``; resyncs of ``failing`` raise. Returns the
+    users whose resync was attempted."""
+    from reasoner.domain.saas import SubscriptionTier
+    from reasoner.infrastructure.persistence import cached_subscription_repo, subscription_repo
+
+    attempted: list[str] = []
+
+    class _Repo:
+        def __init__(self, dsn):
+            pass
+
+        async def users_past_grace_with_paid_quota(self, cutoff):
+            return users
+
+        async def get_subscription_by_user(self, user_id):
+            return SimpleNamespace(user_id=user_id)
+
+        async def sync_quota_for_subscription(self, sub):
+            attempted.append(sub.user_id)
+            if sub.user_id in failing:
+                raise RuntimeError("boom")
+            # "paid" recovered its payment after the query: it keeps its tier.
+            return SubscriptionTier.PRO if sub.user_id == "paid" else SubscriptionTier.FREE
+
+    async def _invalidate(user_id):
+        pass
+
+    monkeypatch.setattr(subscription_repo, "PostgresSubscriptionRepository", _Repo)
+    monkeypatch.setattr(cached_subscription_repo, "invalidate_subscription", _invalidate)
+    monkeypatch.setattr(settings, "DATABASE_URL", "postgresql://x/y", raising=False)
+    return attempted
+
+
+async def test_grace_job_skips_a_failing_user_and_counts_real_downgrades(monkeypatch, caplog):
+    attempted = _grace_job(monkeypatch, ["a", "bad", "paid", "b"], failing={"bad"})
+
+    with caplog.at_level("WARNING"):
+        result = await maintenance._expire_past_due_grace()
+
+    assert attempted == ["a", "bad", "paid", "b"]
+    assert result == {"downgraded": 2}  # not "bad" (failed), not "paid" (kept its tier)
+    assert "user bad" in caplog.text
+
+
+async def test_grace_job_stops_when_every_resync_fails(monkeypatch):
+    users = [f"u{i}" for i in range(10)]
+    attempted = _grace_job(monkeypatch, users, failing=set(users))
+
+    with pytest.raises(RuntimeError):
+        await maintenance._expire_past_due_grace()
+
+    assert attempted == users[: maintenance._GRACE_MAX_CONSECUTIVE_FAILURES]
