@@ -91,8 +91,8 @@ def delphi_round2_prompt(state: PipelineState, expert_id: str, round_num: int = 
         f'You are {expert_id}. You previously estimated:\n'
         f'{_wrap_external_content(json.dumps(_anonymous_view(original), indent=2))}\n\n'
         f'Anonymous group statistics:\n'
-        f'- Median: {median}\n'
-        f'- Spread (IQR): {spread}\n\n'
+        f'- Median: {_wrap_external_content(str(median))}\n'
+        f'- Spread (IQR): {_wrap_external_content(str(spread))}\n\n'
         f'The other experts\' estimates and reasoning (anonymous):\n'
         f'{_wrap_external_content(json.dumps(others, indent=2))}\n\n'
         f'Weigh their reasoning, not only the median. '
@@ -132,13 +132,15 @@ def delphi_dissent_prompt(
 ) -> str:
     """*outlier* is the dissenter's latest-round answer; *distance* its gap to the median."""
     consensus = state.delphi_state.get("consensus", {})
+    group = consensus.get("median", consensus.get("consensus_label", "unknown"))
     gap = '' if distance is None else (
         f'Your estimate differs from the group median by: {distance} units.\n'
     )
     return (
         f'{get_language_instruction(state)}\n\n'
         f'Problem: {_wrap_user_input(state.problem)}\n\n'
-        f'Group consensus: {consensus.get("median", consensus.get("consensus_label", "unknown"))}\n'
+        f'Group consensus: '
+        f'{_wrap_external_content(str(group))}\n'
         f'Your latest estimate and reasoning:\n'
         f'{_wrap_external_content(json.dumps(_anonymous_view(outlier or {}), indent=2))}\n'
         f'{gap}\n'

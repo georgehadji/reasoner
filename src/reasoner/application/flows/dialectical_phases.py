@@ -352,9 +352,13 @@ async def run_bayesian_likelihood_phase(state: PipelineState, services: Workflow
     state.bayesian_state["observations"] = data.get("observations", [])
 
 def _probability(value: object) -> float | None:
-    """A model-written probability as a float in [0, 1], or None when it is not a number."""
-    num = safe_float(value, -1.0, 0.0, 1.0)
-    return None if num < 0 else num
+    """A model-written probability as a float in [0, 1], or None when it is not one.
+
+    Out of range is None, not clamped: a percentage such as 40 clamped to 1.0
+    would pin every update at certainty.
+    """
+    num = safe_float(value, -1.0, float("-inf"), float("inf"))
+    return num if 0.0 <= num <= 1.0 else None
 
 
 def _hid(value: object) -> str:
@@ -399,7 +403,9 @@ def _bayes_posteriors(hypotheses: object, likelihoods: object) -> list[dict]:
         if used < len(mine):
             entry["note"] = f"{len(mine) - used} of {len(mine)} likelihood rows unusable"
     total = sum(e["posterior"] for e in out if e["posterior"] is not None)
-    if out and total > 0 and all(e["posterior"] is not None for e in out):
+    # One hypothesis has nothing to be normalised against: dividing it by
+    # itself would report certainty whatever the evidence said.
+    if len(out) >= 2 and total > 0 and all(e["posterior"] is not None for e in out):
         for e in out:
             e["posterior"] = round(e["posterior"] / total, 4)
     return out
@@ -447,7 +453,7 @@ async def run_bayesian_posterior_phase(state: PipelineState, services: WorkflowS
                                  "using the model's figure.", state)
     numeric = [p for p in posteriors if p["posterior_probability"] is not None]
     total = sum(p["posterior_probability"] for p in numeric)
-    if total > 0 and abs(total - 1.0) > 0.01:
+    if len(numeric) >= 2 and total > 0 and abs(total - 1.0) > 0.01:
         for p in numeric:
             p["posterior_probability"] = round(p["posterior_probability"] / total, 4)
     b["posteriors"] = posteriors

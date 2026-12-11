@@ -217,3 +217,17 @@ async def test_pot_without_executor_fails_closed_without_simulating():
     assert services.calls == []
     assert state.pot_state["execution_success"] is False
     assert not hasattr(phases, "POT_EXECUTE_SYSTEM")
+
+
+# ── PR 324 review: module names copied with their text ───────────────────
+
+
+def test_sd_module_name_copied_with_its_inventory_text_is_kept():
+    from reasoner.application.flows.cognitive_phases import _sd_known_modules
+
+    known, unknown = _sd_known_modules([
+        {"module": "critical_thinking: Critical Thinking: This style involves..."},
+        {"module": "- decompose"},
+    ])
+    assert [m["module"] for m in known] == ["critical_thinking", "decompose"]
+    assert unknown == []

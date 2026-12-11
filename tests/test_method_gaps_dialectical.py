@@ -277,3 +277,24 @@ def test_dialectical_thesis_and_antithesis_are_wrapped_in_later_prompts():
     for prompt in (build(state) for build in later):
         assert _wrapped("THESIS TEXT") in prompt
         assert _wrapped("ANTI TEXT") in prompt
+
+
+# ── PR 324 review: percentages and a single hypothesis ──────────────────
+
+
+def test_bayesian_percentage_priors_are_not_clamped_to_certainty():
+    out = dp._bayes_posteriors(
+        [{"id": "H1", "prior_probability": 40}, {"id": "H2", "prior_probability": 60}],
+        [{"hypothesis_id": h, "p_e_given_h": 0.5, "p_e_given_not_h": 0.5} for h in ("H1", "H2")],
+    )
+    assert [e["posterior"] for e in out] == [None, None]
+    assert all("prior" in e["note"] for e in out)
+
+
+def test_bayesian_single_hypothesis_keeps_its_updated_posterior():
+    out = dp._bayes_posteriors(
+        [{"id": "H1", "prior_probability": 0.3}],
+        [{"hypothesis_id": "H1", "p_e_given_h": 0.1, "p_e_given_not_h": 0.9}],
+    )
+    expected = 0.1 * 0.3 / (0.1 * 0.3 + 0.9 * 0.7)
+    assert out[0]["posterior"] == pytest.approx(expected)

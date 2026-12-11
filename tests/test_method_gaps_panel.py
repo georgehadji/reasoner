@@ -254,3 +254,26 @@ async def test_delphi_dissent_comes_from_the_latest_round_outlier():
     assert role == "expert_3"
     assert "R2-REASON-3" in prompt
     assert '"estimate": "500"' in prompt
+
+
+# ── PR 324 review: round 3 with nothing to revise; wrapped statistics ────
+
+
+async def test_delphi_third_round_skipped_when_round_2_produced_nothing():
+    from reasoner.application.flows.delphi_phases import run_delphi_round3_phase
+
+    state = _delphi_state()
+    state.delphi_state["round_2_estimates"] = []
+    state.delphi_state["converged"] = False
+    services = _Services(lambda *_: "{}")
+    await run_delphi_round3_phase(state, services)
+    assert services.calls == []
+
+
+async def test_delphi_round_3_prompt_wraps_the_model_written_consensus():
+    from reasoner.phases.delphi import delphi_round2_prompt
+
+    state = _delphi_state()
+    state.delphi_state["consensus"] = {"consensus_label": "MODEL-LABEL", "converged": False}
+    prompt = delphi_round2_prompt(state, "expert_1", round_num=3)
+    assert "Median: <<<EXTERNAL_CONTENT>>>\nMODEL-LABEL\n<<<END_EXTERNAL_CONTENT>>>" in prompt
