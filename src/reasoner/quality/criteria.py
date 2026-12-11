@@ -199,7 +199,14 @@ def _check_extract_claims(state: PipelineState) -> PhaseQualityResult:
     return _ok()
 
 
+def _is_coding_run(state: PipelineState) -> bool:
+    # Coding and writing share the phase name "Final Assembly"; state.method is often unset.
+    return bool(getattr(state, "coding_state", None))
+
+
 def _check_final_assembly(state: PipelineState) -> PhaseQualityResult:
+    if _is_coding_run(state):
+        return _ok()
     article = state.writing_state.get("final_article", "") or ""
     if len(article) < 500:
         return _fail(
@@ -374,6 +381,22 @@ def _pop_writing(key: str):
     return _reset
 
 
+def _reset_final_assembly(state: PipelineState) -> None:
+    if _is_coding_run(state):
+        return
+    article = state.writing_state.pop("final_article", None)
+    if article is not None:
+        # Assembly also appended the article as a candidate; a retry appends it again.
+        state.candidates = [c for c in state.candidates if c.content != article]
+
+
+def _reset_adversarial_debate(state: PipelineState) -> None:
+    state.adversarial_rounds = []
+    state.adversarial_converged = False
+    state.adversarial_convergence_round = 0
+    state.adversarial_convergence_reason = ""
+
+
 def _reset_vetted_context(state: PipelineState) -> None:
     state.vetted_context = []
     state.context_quality = "unknown"
@@ -391,7 +414,7 @@ _RESET: dict[str, Callable[[PipelineState], None]] = {
     "Decompose Topic":       _pop_writing("subquestions"),
     "Retrieve Sources":      _pop_writing("retrieved_sources"),
     "Extract Claims (CoVE)": _pop_writing("factcheck_reviews"),
-    "Final Assembly":        _pop_writing("final_article"),
+    "Final Assembly":        _reset_final_assembly,
     "Humanize":              _pop_writing("humanized_article"),
     # Brainstorming / VS phases
     "VS Idea Generation":    lambda s: s.brainstorming_state.clear(),
@@ -401,6 +424,8 @@ _RESET: dict[str, Callable[[PipelineState], None]] = {
     "Deep Development":      lambda s: s.brainstorming_state.pop("developments", None),
     # Self-Refine: the loop continues from rounds in state, so a retry must empty it
     "Self-Refine Loop":      lambda s: s.self_refine_state.clear(),
+    # Iterative critique: the loop restarts at round 1, so old rounds must go
+    "Adversarial Debate":    _reset_adversarial_debate,
 }
 
 

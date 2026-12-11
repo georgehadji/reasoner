@@ -130,7 +130,7 @@ ui-next/src/
 ├── lib/                    # api-client, db (IndexedDB), types, utils, security, markdown
 └── stores/                 # app-store.ts (Zustand global state with persistence)
 
-tests/                      # pytest suite (<!-- gen:test_files -->500<!-- /gen --> test_*.py files, recursive)
+tests/                      # pytest suite (<!-- gen:test_files -->504<!-- /gen --> test_*.py files, recursive)
 scripts/
 └── update_mindmap_meta.py  # Patches live counts into ARCHITECTURE_MINDMAP.md (run manually — see §10)
 ```
@@ -242,7 +242,7 @@ HyperGate → Phase 0: Classification (task type, language)
 | **ToT** | Tree-of-Thoughts: search + evaluate + backtrack |
 | **PoT** | Program-of-Thoughts: executable code as reasoning |
 | **Self-Discover** | Dynamic reasoning module composition |
-| **Writing** | Creative writing with hallucination guards |
+| **Writing** | Cited article: sources, a model fact-check with one rewrite, link check |
 | **Brainstorming** | Divergent idea generation |
 | **Coding** | Generates a spec, code files, a security review and tests; runs neither the code nor the tests |
 | **Article** | Long-form article generation |

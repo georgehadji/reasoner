@@ -164,7 +164,7 @@ Reasoner ships one Budget and one Premium preset per methodology, plus a few spe
 | **Program-of-Thoughts** | `pot-budget` | `pot-premium` | Generates and executes Python to compute exact answers | Quantitative analysis |
 | **Self-Discover** | `self-discover-budget` | `self-discover-premium` | Selects, adapts, and composes reasoning modules on the fly | Novel, unstructured problems |
 | **Self-Refine** | `self-refine-budget` | `self-refine-premium` | One model drafts, scores its own answer against a rubric and revises until it self-scores 9/10 or the round or time limit is reached; the score is self-assessed, not independent | Polishing a single answer when one voice is enough |
-| **Writing** | `writing-budget` | `writing-premium` | Long-form generation with hallucination guards | Professional documentation |
+| **Writing** | `writing-budget` | `writing-premium` | Cited article with a model fact-check and one rewrite | Professional documentation |
 | **Article** | `article-budget` | `article-premium` | Augmented pre-research (debate/jury/socratic) before drafting | Publication-grade articles |
 | **Brainstorming** | `brainstorming-budget` | `brainstorming-premium` | Verbalized sampling with clustering | Divergent ideation |
 | **Coding** | `coding-budget` | `coding-premium` | Spec → parallel generation → adversarial review → generated tests. Generates the code and tests but runs neither | Drafting a project to review and test yourself |
@@ -350,7 +350,7 @@ The CI pipeline (`.github/workflows/self-healing-ci.yml`) adds three healing loo
 
 Language choice measurably influences model outputs and ideological stance (Buyl et al., *"Large Language Models Reflect the Ideology of Their Creators"*, npj Artificial Intelligence, 2026; [arXiv:2410.18417](https://arxiv.org/abs/2410.18417)). Reasoner mitigates this with two mechanisms:
 
-**1. The English Pivot (always on).** Regardless of input language, the query is translated to English, the full reasoning pipeline executes in English, and the final synthesis is translated back to the user's language. Translation uses DeepL when `DEEPL_API_KEY` is set, falls back to lightweight translation LLMs, and finally to identity pass-through. Creative writing, brainstorming, and article presets bypass the pivot to preserve stylistic fidelity.
+**1. The English Pivot (always on).** Regardless of input language, the query is translated to English, the full reasoning pipeline executes in English, and the final synthesis is translated back to the user's language. Translation uses DeepL when `DEEPL_API_KEY` is set, falls back to lightweight translation LLMs, and finally to identity pass-through. Writing, brainstorming, and article presets bypass the pivot to preserve stylistic fidelity.
 
 **2. The Cross-Lingual Probe (canary).** For sensitive topics (geopolitics, governance, religion, and related domains flagged by the sensitivity classifier), the probe compares English reasoning against native-language reasoning. If the semantic cosine distance exceeds the configured threshold (`LANGUAGE_DIVERGENCE_COSINE = 0.15`, `src/reasoner/core/constants_limits.py`), the system downgrades the epistemic confidence label (e.g., `VERIFIED` → `HYPOTHESIS`) and appends a linguistic-variance warning.
 

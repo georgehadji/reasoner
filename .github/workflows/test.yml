@@ -641,6 +641,23 @@ jobs:
           docker run --rm --entrypoint python reasoner-sandbox-worker:smoke \
             -c "import reasoner.infrastructure.execution.sandbox_worker.app"
 
+      - name: Sandbox job image runs one job
+        if: steps.changes.outputs.build == 'true'
+        run: |
+          docker build -t reasoner-sandbox-python:latest \
+            src/reasoner/infrastructure/execution/sandbox_worker/sandbox_image
+          # The worker builds the docker argv, so this runs exactly what it would run.
+          mapfile -t argv < <(docker run --rm --entrypoint python reasoner-sandbox-worker:smoke -c "
+          from reasoner.core.ports.code_executor import ExecutionLimits
+          from reasoner.infrastructure.execution.runners.python_runner import PythonRunner
+          from reasoner.infrastructure.execution.sandbox_worker.docker_runner import _build_docker_argv
+          limits = ExecutionLimits(timeout_ms=10_000)
+          spec = PythonRunner().build_command('print(6 * 7)', '', limits)
+          print(*_build_docker_argv('sandbox-smoke', spec.image, spec.argv, limits=limits, seccomp_profile=None), sep='\n')
+          ")
+          out=$("${argv[@]}" </dev/null)
+          [ "$out" = "42" ] || { echo "sandbox job printed: ${out:-<nothing>}"; exit 1; }
+
       - name: Backend boots and reports ready
         if: steps.changes.outputs.build == 'true'
         run: |

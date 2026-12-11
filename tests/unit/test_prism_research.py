@@ -408,6 +408,8 @@ def test_research_synthesis_prompt_discipline():
     from reasoner.phases._universal import synthesis_prompt
 
     state_research = PipelineState(problem="test", preset_name="research-budget")
+    # With no sources the prompt says so instead (tests/test_research_no_sources.py).
+    state_research.web_discovery_results = [{"title": "t", "url": "https://example.org"}]
     prompt_research = synthesis_prompt(state_research)
     assert "RESEARCH METHOD CITATION AND REPORT DISCIPLINE" in prompt_research
 

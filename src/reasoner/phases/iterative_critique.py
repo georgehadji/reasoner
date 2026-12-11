@@ -205,7 +205,7 @@ def synthesis_prompt(state: PipelineState) -> str:
         f'Best Answer:\n{_wrap_external_content(_get_best_answer(state))}\n\n'
         f'{unresolved_block}'
         f'Produce the final synthesis incorporating all improvements '
-        f'(debate converged at round {convergence_round}).\n\n'
+        f'(debate ended at round {convergence_round}).\n\n'
         f'{SYNTHESIS_OUTPUT_FORMAT}'
     )
     return msg

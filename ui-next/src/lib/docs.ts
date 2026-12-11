@@ -178,7 +178,7 @@ Writes and executes code as the reasoning step, so arithmetic and simulation are
 Composes a bespoke reasoning structure for your specific problem out of atomic reasoning modules.
 
 ### Writing
-Long-form composition with retrieval, claim extraction, adversarial verification, and a journal-style review pass before assembly.
+A cited article: it retrieves sources, outlines, drafts with citations, has a model fact-check the draft (one rewrite if it fails), and removes links that were not retrieved. A failed second check is reported, not blocked.
 
 ### Brainstorming
 Divergent generation, clustering, then development of the most promising clusters.
@@ -426,7 +426,7 @@ Setting \`ARTICLE_USE_ADAPTERS=1\` swaps in an 11-phase variant that adds **Gap 
     minutes: 6,
     keywords: ['code', 'coding', 'code generation', 'security review', 'tests', 'cve', 'spec'],
     body: `
-The coding pipeline produces a project, not a snippet: a spec, one file per unit of work, a security review informed by real vulnerability data, a test suite, and a README of what it does and where it falls short.
+The coding pipeline produces a project, not a snippet: a spec, one file per unit of work, a security review informed by a web search for known vulnerabilities, a test suite, and a README of what it does and where it falls short.
 
 Presets are \`coding-budget\` and \`coding-premium\`. HyperGate routes here when the request is to build software — as opposed to *compute* something, which routes to Program-of-Thoughts instead.
 
@@ -435,14 +435,14 @@ Presets are \`coding-budget\` and \`coding-premium\`. HyperGate routes here when
 | Phase | What it does |
 | --- | --- |
 | **1.5 — Library research** | Searches code-oriented sources for library docs and API references for the stack in question |
-| **2 — Spec analysis** | Produces the spec: language, framework, the list of files to generate, and optionally a plan contract with validation commands |
+| **2 — Spec analysis** | Produces the spec: language, framework, and the list of files to generate |
 | **3 — Code generation** | One model call per file, in parallel |
-| **3.4 — CVE search** | Looks up known vulnerabilities, OWASP guidance, and secure-coding rules for the spec's language and framework |
-| **3.5 — Security review** | Adversarial review of the generated code against those findings — **critical**: if it fails, the run stops |
-| **4 — Test generation** | Writes a test suite against the generated files |
-| **5 — Final assembly** | Consolidates files, applies fixes, and writes the README and known limitations |
+| **3.4 — CVE search** | Web searches for known vulnerabilities, OWASP guidance, and secure-coding rules for the spec's language and framework |
+| **3.5 — Security review** | Adversarial review of the generated code against those findings — **critical**: if the review call fails, the run stops; a "needs fixes" verdict does not |
+| **4 — Test generation** | Writes a test suite from the generated code; the test files are delivered with it |
+| **5 — Final assembly** | Writes the README and known limitations. The code is delivered as generated: review issues are listed as open, not fixed |
 
-Doing the library and CVE searches *before* review, rather than trusting the model's memory of which versions are vulnerable, is the whole point of those two phases. Training data ages; CVE feeds do not.
+Doing the library and vulnerability searches *before* review, rather than trusting the model's memory of which versions are vulnerable, is the whole point of those two phases. Training data ages; the web is current. These are web searches, not a CVE database.
 
 ## Generation is per-file and capped
 
@@ -456,7 +456,7 @@ Three guardrails apply to every generated file:
 - **Parse failures degrade, they do not delete.** If a model returns raw code where JSON was requested, the raw output becomes the file content rather than being discarded.
 - **Reasoning tags are stripped** so no \`<think>\` block ever lands in shipped source.
 
-If the spec produces no files at all, a single-file fallback spec is synthesised so the request still returns working code.
+If the spec produces no files at all, a single-file fallback spec is synthesised so the request still returns code.
 
 ## Nothing is executed
 
@@ -480,7 +480,7 @@ Reasoning models that emit output on a separate channel are deliberately exclude
 
 The generated files, a test suite, a README, the list of fixes applied during assembly, and an explicit **known limitations** list.
 
-Read the limitations list. Nothing here is executed beyond the contract validation commands, so the code is reviewed and tested-on-paper rather than proven to run. Treat it as a strong first draft from someone who read the CVE feed — not as merge-ready output.
+Read the limitations list. Nothing here is executed, so the code is reviewed and tested-on-paper rather than proven to run. Treat it as a strong first draft from someone who read the CVE feed — not as merge-ready output.
 `,
   },
   {

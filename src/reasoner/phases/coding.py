@@ -6,6 +6,7 @@ from reasoner.phases._shared import (
     JSON_ONLY_FOOTER,
     TRUNCATION,
     PipelineState,
+    _wrap_external_content,
     _wrap_user_input,
     build_memory_context,
     build_web_sources_block,
@@ -236,7 +237,13 @@ def coding_tests_prompt(state: PipelineState) -> str:
         for issue in critical + high:
             issues_text += f"  - [{issue.get('file', '?')}] {issue.get('issue', '')}\n"
 
-    files_list = "\n".join(f"  - {f['path']}: {f.get('purpose', '')}" for f in files)
+    # The tests used to be written from file names alone; generated files
+    # carry no "purpose", so the model never saw what it was testing.
+    files_list = "\n".join(
+        f"\n--- {f.get('path', 'unknown')} ---\n"
+        + _wrap_external_content(f.get("content", "")[:TRUNCATION.SOLUTION])
+        for f in files
+    )
     test_strategy = spec.get("test_strategy", "unit + integration tests")
 
     return (

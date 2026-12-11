@@ -246,7 +246,15 @@ async def run_coding_assemble_phase(state: PipelineState, services: WorkflowServ
     # The generated files are delivered as they are. Assemble is shown only
     # their names and sizes, so any "files" in its reply would be code written
     # blind; it is ignored, and review issues stay open, listed below.
-    state.coding_state["final_files"] = state.coding_state.get("generated_files", [])
+    # The test files are part of the delivery; they used to be shown only as
+    # paths and "covers" lines, without their code.
+    tests = state.coding_state.get("tests") or {}
+    test_files = [
+        {"path": tf["path"], "content": tf["content"]}
+        for tf in (tests.get("test_files") or [])
+        if isinstance(tf, dict) and tf.get("path") and isinstance(tf.get("content"), str)
+    ]
+    state.coding_state["final_files"] = state.coding_state.get("generated_files", []) + test_files
     state.coding_state["readme"] = data.get("readme", "")
     state.coding_state["fixes_applied"] = []
     review = state.coding_state.get("review") or {}
