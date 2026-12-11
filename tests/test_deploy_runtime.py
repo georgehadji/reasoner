@@ -183,22 +183,19 @@ def test_compose_wiring_found_by_the_drill():
     assert "process.env.HOSTNAME = '127.0.0.1'" in _read("ui-next/https-server.js")
 
 
-# ── Code execution: the container sandbox is on in deployments ──────────────
+# ── Code execution: the container sandbox is switched on from .env ──────────
 
 
-@pytest.mark.parametrize(
-    "files", [("docker-compose.yml",), ("docker-compose.yml", "docker-compose.oracle.yml")]
-)
-def test_deployments_run_the_container_sandbox(files):
-    env: dict[str, str] = {}
-    for name in files:
-        services = _compose(name)["services"]
-        env.update(_env_defaults(services["backend"]))
-        # The worker starts with the stack: no profile keeps it (or its proxy) off.
-        for svc in ("sandbox-worker", "docker-socket-proxy"):
-            assert "profiles" not in services.get(svc, {}), (name, svc)
-    assert env["EXEC_SANDBOX_ENABLED"] == "true"
+def test_deployments_run_the_container_sandbox():
+    services = _compose("docker-compose.yml")["services"]
+    env = _env_defaults(services["backend"])
+    # Off unless .env says true: an older .env without the line must keep
+    # booting rather than fail the SANDBOX_WORKER_TOKEN check after an upgrade.
+    assert env["EXEC_SANDBOX_ENABLED"] == "false"
     assert env["EXEC_SANDBOX_MODE"] == "container"
+    # The worker starts with the stack on x86 deployments.
+    for svc in ("sandbox-worker", "docker-socket-proxy"):
+        assert "profiles" not in services[svc], svc
     assert env["SANDBOX_WORKER_URL"] == "http://sandbox-worker:8901"
     # Both ends read the token from .env, never a literal.
     base = _compose("docker-compose.yml")["services"]
@@ -207,11 +204,18 @@ def test_deployments_run_the_container_sandbox(files):
         assert token.startswith("SANDBOX_WORKER_TOKEN=${SANDBOX_WORKER_TOKEN"), (svc, token)
 
 
-def test_env_example_leaves_the_sandbox_switch_to_compose():
-    # A value in .env beats the compose default; the old `false` kept it off.
+def test_env_example_turns_the_sandbox_on():
     lines = _read(".env.example").splitlines()
-    assert "EXEC_SANDBOX_ENABLED=" in lines
-    assert not [line for line in lines if re.match(r"EXEC_SANDBOX_ENABLED=\S", line)]
+    assert [line for line in lines if line.startswith("EXEC_SANDBOX_ENABLED=")] == [
+        "EXEC_SANDBOX_ENABLED=true"
+    ]
+
+
+def test_oracle_starts_the_sandbox_only_with_its_profile():
+    # arm64 images for the proxy and the worker are unchecked.
+    services = _compose("docker-compose.oracle.yml")["services"]
+    for svc in ("sandbox-worker", "docker-socket-proxy"):
+        assert services[svc]["profiles"] == ["sandbox"], svc
 
 
 # ── WS8-9: DEPLOY.md names every service ────────────────────────────────────

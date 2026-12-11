@@ -46,10 +46,13 @@ logger = logging.getLogger(__name__)
 
 _IS_WINDOWS = platform.system() == "Windows"
 
-# Variable names that look like credentials. Broad on purpose: a false match
-# only means subprocess mode refuses to run, a miss means a leak.
+# Variable names that look like credentials: an underscore-separated part that
+# ends in one of these words (OPENAI_API_KEY, GH_TOKEN, OPENAIAPIKEY), so
+# TOKENIZERS_PARALLELISM or KEYCLOAK_URL do not count. Still broad: a false
+# match only means subprocess mode refuses to run, a miss means a leak.
 _SECRET_NAME = re.compile(
-    r"KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|PRIVATE|DATABASE_URL|DSN|WEBHOOK"
+    r"(?:^|_)[A-Z0-9]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|PRIVATE|DSN|WEBHOOK)S?(?:_|$)"
+    r"|DATABASE_URL"
 )
 
 
@@ -60,6 +63,10 @@ def secret_env_names(environ: Mapping[str, str]) -> list[str]:
     AST guard can be bypassed (e.g. ``inspect.importlib``), and the child can
     then read the parent's ``/proc/<pid>/environ`` or ``.env`` and open a
     socket. So the wiring refuses this executor while any of these are set.
+
+    This looks at the environment only. Secret files the user can read stay
+    readable (``~/.ssh``, ``~/.aws/credentials``, a ``.env`` that was not
+    loaded), so an empty result does not make the host safe to run it on.
     """
     return sorted(
         name for name, value in environ.items() if value and _SECRET_NAME.search(name.upper())
