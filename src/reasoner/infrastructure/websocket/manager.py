@@ -461,13 +461,21 @@ class WebSocketManager:
             except Exception as e:
                 logger.error(f"Send error to {connection_id}: {e}")
                 self.disconnect(connection_id)
-                # Dropped from the manager but left open, the client sat on a
-                # socket that would never carry another message.
-                try:
-                    await asyncio.wait_for(websocket.close(code=1011), WS_SEND_TIMEOUT_S)
-                except Exception as close_exc:
-                    logger.warning("WS close after send error failed for %s: %s",
-                                   connection_id, close_exc)
+                # A timed-out client is still attached: dropped but left open, it sat
+                # on a socket that would never carry another message. Closed in the
+                # background, so a broadcast does not wait on it twice. Any other
+                # error means the peer is already gone and a close would only fail.
+                if isinstance(e, TimeoutError):
+                    asyncio.get_running_loop().create_task(
+                        self._close_timed_out(connection_id, websocket)
+                    )
+
+    @staticmethod
+    async def _close_timed_out(connection_id: str, websocket: WebSocket) -> None:
+        try:
+            await asyncio.wait_for(websocket.close(code=1011), WS_SEND_TIMEOUT_S)
+        except Exception as exc:
+            logger.warning("WS close after send timeout failed for %s: %s", connection_id, exc)
 
     async def broadcast_event(
         self,
