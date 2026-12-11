@@ -74,6 +74,8 @@ _RICH_JSON = {
     "open_questions": ["How did Paris's role evolve during the 20th century?"],
     # ToT's Generate is critical and stops the run without a decision point.
     "decision_points": [{"id": "dp1", "description": "Which city is the capital?"}],
+    # SoT's Skeleton is critical too and stops the run without a sub-problem.
+    "sub_problems": [{"id": "sp1", "description": "Why is Paris the capital?"}],
     "claim_labels": {"Paris is the capital": "verified"},
     "meta_audit": {
         "most_dangerous_assumption": "That political and cultural significance overlap.",

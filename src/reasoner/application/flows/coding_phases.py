@@ -13,7 +13,7 @@ from reasoner.domain.core_types import SolutionCandidate
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.infrastructure.search.discovery import get_search_client_for_method
 from reasoner.models import PerspectiveType
-from reasoner.parsing import extract_json
+from reasoner.parsing import coerce_list, extract_json
 
 logger = logging.getLogger(__name__)
 
@@ -135,7 +135,11 @@ async def run_coding_spec_phase(state: PipelineState, services: WorkflowServices
     state.coding_state["language"] = data.get("language", "")
     state.coding_state["framework"] = data.get("framework", "")
 
-    files = data.get("files", [])
+    # A model may list a file as a bare path string; every reader expects a dict.
+    files = [
+        f if isinstance(f, dict) else {"path": str(f)}
+        for f in coerce_list(data.get("files")) if f
+    ]
     if not files:
         # Spec parse failed or returned no files. Synthesize a single default
         # file spec so the generate phase can still produce code from the request.

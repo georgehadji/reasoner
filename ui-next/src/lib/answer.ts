@@ -55,8 +55,8 @@ const ANSWER_KEYS = [
   'aufhebung',
   'transferred_solution',
   'backtrack_decision',
-  'convergence',
-  'dissent_report',
+  'consensus',
+  'dissent',
   'final_files',
 ];
 

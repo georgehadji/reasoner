@@ -5,11 +5,8 @@ from __future__ import annotations
 import logging
 
 from reasoner.application.flows.base import WorkflowServices
+from reasoner.application.flows.synthesis_phase import finalize_solution
 from reasoner.core.exceptions import PhaseError
-from reasoner.domain.core_types import (
-    FinalSolution,
-    MetaCognitiveAudit,
-)
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.parsing import extract_json, safe_float
 from reasoner.phases.brainstorming import (
@@ -158,50 +155,21 @@ async def run_brainstorm_synthesis_phase(state: PipelineState, services: Workflo
         state=state,
     )
 
+    if not (raw and raw.strip()):
+        services.log(_LOG_TAG, "Synthesis returned an empty reply.", state)
+        state.errors.append("VS synthesis: empty reply")
+        return
+    # The shared finishing step every method uses: link check, artifact scrub,
+    # high-stakes scope and missing-facts questions.
+    solution = finalize_solution(raw, state, services)
+    # VS_SYNTHESIS returns the audit fields at the top level, not under meta_audit.
     try:
         data = extract_json(raw)
-        raw_bp = data.get("action_blueprint", [])
-        action_blueprint: list[dict] = []
-        for step in raw_bp if isinstance(raw_bp, list) else []:
-            if isinstance(step, dict):
-                action_blueprint.append(step)
-            elif step is not None and str(step).strip():
-                action_blueprint.append({"action": str(step).strip()})
-
-        meta_audit = MetaCognitiveAudit(
-            most_dangerous_assumption=data.get("most_dangerous_assumption", ""),
-            dominant_bias=data.get("dominant_bias", ""),
-            remaining_uncertainty=data.get("remaining_uncertainty", ""),
-            assumption_failure_impact="",
-            non_obvious_insight="",
-        )
-
-        state.final_solution = FinalSolution(
-            core_solution=data.get("core_solution", ""),
-            critical_insights=data.get("critical_insights", []),
-            action_blueprint=action_blueprint,
-            open_questions=data.get("open_questions", []),
-            claim_labels={},
-            meta_audit=meta_audit,
-            sources=[],
-        )
-        services.log(_LOG_TAG, "Brainstorming synthesis complete.", state)
-    except Exception as exc:
-        services.log(_LOG_TAG, f"Synthesis parse error: {exc}", state)
-        state.errors.append(f"VS synthesis: {exc}")
-        if raw and raw.strip():
-            state.final_solution = FinalSolution(
-                core_solution=raw.strip(),
-                critical_insights=[],
-                action_blueprint=[],
-                open_questions=[],
-                claim_labels={},
-                meta_audit=MetaCognitiveAudit(
-                    most_dangerous_assumption="",
-                    dominant_bias="",
-                    remaining_uncertainty="",
-                    assumption_failure_impact="",
-                    non_obvious_insight="",
-                ),
-                sources=[],
-            )
+    except Exception:
+        data = {}
+    if isinstance(data, dict):
+        for key in ("most_dangerous_assumption", "dominant_bias", "remaining_uncertainty"):
+            if not getattr(solution.meta_audit, key) and isinstance(data.get(key), str):
+                setattr(solution.meta_audit, key, data[key])
+    state.final_solution = solution
+    services.log(_LOG_TAG, "Brainstorming synthesis complete.", state)

@@ -168,14 +168,26 @@ async def run_jury_verify_and_meta_eval_phase(state: PipelineState, services: Wo
         out: list[VerificationResult] = []
         for v in raw_list:
             try:
-                verdict_raw = v.get("verdict", "UNKNOWN")
-                verdict = ClaimLabel(verdict_raw) if verdict_raw in [e.value for e in ClaimLabel] else ClaimLabel.UNKNOWN
+                verdict_raw = str(v.get("verdict") or "UNKNOWN").strip().upper()
+                evidence = str(v.get("evidence", ""))
+                if verdict_raw in [e.value for e in ClaimLabel]:
+                    verdict = ClaimLabel(verdict_raw)
+                else:
+                    # ClaimLabel has no REFUTED; keep the model's verdict in the
+                    # evidence so a refuted claim does not pass as a plain UNKNOWN.
+                    verdict = ClaimLabel.UNKNOWN
+                    evidence = f"[{verdict_raw}] {evidence}".strip()
+                    logger.warning(
+                        "Jury verdict %r stored as UNKNOWN with the verdict kept in evidence",
+                        verdict_raw,
+                    )
                 out.append(VerificationResult(
                     claim=str(v.get("claim", "")),
                     source_generator=str(v.get("source_generator", "")),
                     verdict=verdict,
-                    evidence=str(v.get("evidence", "")),
-                    confidence=safe_float(v.get("confidence"), 0.0, 0.0, 1.0),
+                    evidence=evidence,
+                    # None when the model gave none: 0.0 would read as "certainly wrong".
+                    confidence=safe_float(v.get("confidence"), None, 0.0, 1.0),
                 ))
             except Exception as exc:
                 logger.warning("Skipping malformed VerificationResult entry: %s", exc)
@@ -187,7 +199,7 @@ async def run_jury_verify_and_meta_eval_phase(state: PipelineState, services: Wo
                 # A list here raised AttributeError in the ranking's .get().
                 critic_reliability=_as_dict(data.get("critic_reliability")),
                 bias_analysis=_as_dict(data.get("bias_analysis")),
-                agreement_rate=safe_float(data.get("agreement_rate"), 0.0, 0.0, 1.0),
+                agreement_rate=safe_float(data.get("agreement_rate"), None, 0.0, 1.0),
                 most_reliable_critic=str(data.get("most_reliable_critic", "")),
                 least_reliable_critic=str(data.get("least_reliable_critic", "")),
                 meta_insight=str(data.get("meta_insight", "")),
@@ -197,7 +209,7 @@ async def run_jury_verify_and_meta_eval_phase(state: PipelineState, services: Wo
             return MetaEvaluation(
                 critic_reliability={},
                 bias_analysis={},
-                agreement_rate=0.0,
+                agreement_rate=None,
                 most_reliable_critic="",
                 least_reliable_critic="",
                 meta_insight="",
@@ -236,7 +248,16 @@ async def run_jury_weighted_ranking_phase(state: PipelineState, services: Workfl
     weighted: dict[str, float] = {}
     total_weight: dict[str, float] = {}
     for cs in state.critic_scores:
-        weight = safe_float(reliability.get(cs.critic_id, 1.0), 1.0)
+        rel = reliability.get(cs.critic_id)
+        # Models answer {"critic_1": {"score": 9.5}}, as _render_jury.py reads.
+        if isinstance(rel, dict):
+            rel = rel.get("score", rel.get("reliability", rel.get("value")))
+        weight = safe_float(rel, None)
+        if weight is None:
+            logger.warning(
+                "Jury: no usable reliability for %s (%r); weighting it 1.0", cs.critic_id, rel
+            )
+            weight = 1.0
         for gen_id, dims in cs.candidate_scores.items():
             # .total applies confidence_vs_accuracy_penalty; the raw sum ignored it.
             score = dims.total

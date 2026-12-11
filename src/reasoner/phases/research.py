@@ -3,7 +3,11 @@ from __future__ import annotations
 import json
 
 from reasoner.domain.pipeline_state import PipelineState
-from reasoner.phases._shared import _wrap_user_input, get_language_instruction
+from reasoner.phases._shared import (
+    _wrap_external_content,
+    _wrap_user_input,
+    get_language_instruction,
+)
 
 DEEP_RESEARCH_SYSTEM = (
     "You are an analytical research assistant. Your goal is to gather high-quality, "
@@ -13,7 +17,10 @@ DEEP_RESEARCH_SYSTEM = (
 )
 
 def deep_research_prompt(state: PipelineState, current_knowledge: list[dict], iteration: int, max_iterations: int) -> str:
-    knowledge_str = json.dumps(current_knowledge, indent=2) if current_knowledge else "No information gathered yet."
+    knowledge_str = (
+        _wrap_external_content(json.dumps(current_knowledge, indent=2))
+        if current_knowledge else "No information gathered yet."
+    )
     source_count = len(current_knowledge)
     return (
         f'{get_language_instruction(state)}\n\n'

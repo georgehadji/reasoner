@@ -78,7 +78,7 @@ async def test_scientific_posterior_counts_supported_in_any_case():
         {"hypothesis_id": "H1", "result": "FALSIFIED"},
     ]})
     await run_scientific_test_phase(state, _Services(lambda *_: reply))
-    assert state.scientific_state["hypotheses"][0]["posterior_probability"] == 0.5
+    assert state.scientific_state["hypotheses"][0]["support_score"] == 0.5
 
 
 # ── 10. Retries start clean ─────────────────────────────────────────────

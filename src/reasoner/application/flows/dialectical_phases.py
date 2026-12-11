@@ -99,20 +99,19 @@ async def run_scientific_test_phase(state: PipelineState, services: WorkflowServ
 
     state.scientific_state["test_results"] = coerce_list(data.get("test_results"))
 
-    # Bayesian posterior update
+    # Share of predicted test results that support each hypothesis. Not a
+    # posterior: no prior or likelihood goes in, so it is not called one.
     hypotheses = state.scientific_state.get("hypotheses", [])
     test_results = state.scientific_state.get("test_results", [])
+    weights = {"SUPPORTED": 1.0, "WEAKENED": 0.5}
     for hyp in hypotheses:
         if not isinstance(hyp, dict):
             continue
         hyp_id = hyp.get("id", "")
         tests = [t for t in test_results if isinstance(t, dict) and t.get("hypothesis_id") == hyp_id]
-        supported = sum(
-            1 for t in tests
-            if isinstance(t, dict) and str(t.get("result", "")).strip().upper() == "SUPPORTED"
-        )
+        support = sum(weights.get(str(t.get("result", "")).strip().upper(), 0.0) for t in tests)
         # No test is no evidence, not evidence against (FLOW-4).
-        hyp["posterior_probability"] = round(supported / len(tests), 2) if tests else None
+        hyp["support_score"] = round(support / len(tests), 2) if tests else None
     state.scientific_state["hypotheses"] = hypotheses
 
 # --- Socratic ---
@@ -425,7 +424,12 @@ async def run_bayesian_posterior_phase(state: PipelineState, services: WorkflowS
         user_prompt=phases.bayesian_posterior_prompt(state),
         state=state
     )
-    data = extract_json(raw)
+    try:
+        data = extract_json(raw)
+    except ParseError as exc:
+        # The posteriors above are computed, not parsed: an unreadable
+        # explanation reply must not discard them.
+        data = degraded("bayesian.posterior_explanation", {}, exc=exc, state=state)
     model_rows = {
         _hid(p.get("hypothesis_id")): p
         for p in coerce_list(data.get("posteriors")) if isinstance(p, dict)
@@ -603,13 +607,17 @@ async def run_analogical_domain_search_phase(state: PipelineState, services: Wor
     )
     try:
         data = extract_json(raw)
-    except ParseError:
-        data = {}
+    except ParseError as exc:
+        data = degraded("analogical.domain_search", {}, exc=exc, state=state)
     _raw_domains = data.get("source_domains", [])
     state.analogical_state["source_domains"] = _raw_domains if isinstance(_raw_domains, list) else []
 
 async def run_analogical_mapping_phase(state: PipelineState, services: WorkflowServices) -> None:
     if not state.analogical_state.get("source_domains"):
+        services.log("ANALOGICAL", "No source domain found — skipping mapping.", state)
+        state.add_error(
+            "Analogical: no source domain found, so no analogy was mapped or transferred."
+        )
         return
     services.log("ANALOGICAL", "Mapping source domain elements to target problem...", state)
     raw, _ = await services.call_llm(
@@ -620,8 +628,8 @@ async def run_analogical_mapping_phase(state: PipelineState, services: WorkflowS
     )
     try:
         data = extract_json(raw)
-    except ParseError:
-        data = {}
+    except ParseError as exc:
+        data = degraded("analogical.mapping", {}, exc=exc, state=state)
     _raw_mappings = data.get("analogy_mappings", [])
     state.analogical_state["analogy_mappings"] = _raw_mappings if isinstance(_raw_mappings, list) else []
     state.analogical_state["unmapped_elements"] = data.get("unmapped_elements", [])
@@ -629,6 +637,7 @@ async def run_analogical_mapping_phase(state: PipelineState, services: WorkflowS
 
 async def run_analogical_transfer_phase(state: PipelineState, services: WorkflowServices) -> None:
     if not state.analogical_state.get("source_domains"):
+        services.log("ANALOGICAL", "No source domain found — skipping transfer.", state)
         return
     services.log("ANALOGICAL", "Transferring and adapting solution from source domain...", state)
     raw, _ = await services.call_llm(
@@ -639,8 +648,8 @@ async def run_analogical_transfer_phase(state: PipelineState, services: Workflow
     )
     try:
         data = extract_json(raw)
-    except ParseError:
-        data = {}
+    except ParseError as exc:
+        data = degraded("analogical.transfer", {}, exc=exc, state=state)
 
     state.analogical_state["transferred_solution"] = data.get("transferred_solution", "") or ""
     state.analogical_state["transfer_steps"] = data.get("transfer_steps", [])

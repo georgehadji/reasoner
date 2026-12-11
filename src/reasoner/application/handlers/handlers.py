@@ -225,7 +225,16 @@ class RunPipelineCommandHandler:
                     enhance_prompt=metadata.get("enhance_prompt", False),
                     augmentation_methods=metadata.get("augmentation_methods"),
                 )
-                outcome = RunOutcome("completed", await pipeline.run(problem=command.problem))
+                state = await pipeline.run(problem=command.problem)
+                if getattr(state, "_run_fatal", False):
+                    # The runner stopped on a critical phase; the web driver
+                    # raises on this flag, and here it was recorded as completed.
+                    outcome = RunOutcome(
+                        "failed", state,
+                        state.errors[-1] if state.errors else "run stopped on a fatal phase error",
+                    )
+                else:
+                    outcome = RunOutcome("completed", state)
 
             match outcome.status:
                 case "completed":

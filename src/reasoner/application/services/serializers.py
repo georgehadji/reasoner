@@ -120,9 +120,9 @@ def _ser_2(state: PipelineState) -> dict:
         }
 
     delphi = _get_v(state, 'delphi_state', {})
-    if delphi and delphi.get("round1_estimates"):
+    if delphi and delphi.get("round_1_estimates"):
         return {
-            "delphi_state": {"round1_estimates": delphi["round1_estimates"]},
+            "delphi_state": {"round_1_estimates": delphi["round_1_estimates"]},
             "tokens": next((v for k, v in state.phase_tokens.items() if k.startswith("Phase 2:")), {"input": 0, "output": 0}),
         }
 
@@ -379,9 +379,9 @@ def _ser_3(state: PipelineState) -> dict:
         }
 
     delphi = _get_v(state, 'delphi_state', {})
-    if delphi and delphi.get("aggregated"):
+    if delphi and delphi.get("aggregated_stats"):
         return {
-            "delphi_state": {"aggregated": delphi["aggregated"]},
+            "delphi_state": {"aggregated_stats": delphi["aggregated_stats"]},
             "tokens": state.phase_tokens.get("Phase 3: Aggregation", {"input": 0, "output": 0}),
         }
 
@@ -565,9 +565,9 @@ def _ser_4(state: PipelineState) -> dict:
         }
 
     delphi = _get_v(state, 'delphi_state', {})
-    if delphi and delphi.get("round2_estimates"):
+    if delphi and delphi.get("round_2_estimates"):
         return {
-            "delphi_state": {"round2_estimates": delphi["round2_estimates"]},
+            "delphi_state": {"round_2_estimates": delphi["round_2_estimates"]},
             "tokens": state.phase_tokens.get("Phase 4: Round 2 Estimates", {"input": 0, "output": 0}),
         }
 
