@@ -242,7 +242,7 @@ HyperGate → Phase 0: Classification (task type, language)
 | **ToT** | Tree-of-Thoughts: search + evaluate + backtrack |
 | **PoT** | Program-of-Thoughts: executable code as reasoning |
 | **Self-Discover** | Dynamic reasoning module composition |
-| **Writing** | Creative writing with hallucination guards |
+| **Writing** | Cited article: sources, a model fact-check with one rewrite, link check |
 | **Brainstorming** | Divergent idea generation |
 | **Coding** | Generates a spec, code files, a security review and tests; runs neither the code nor the tests |
 | **Article** | Long-form article generation |

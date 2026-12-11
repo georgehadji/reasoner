@@ -51,6 +51,7 @@ def jury_critic_prompt(state: PipelineState) -> str:
     guidelines = state.jury_guidelines or decomp.get("jury_guidelines", [])
     return (
         f'{get_language_instruction(state)}\n\n'
+        f'Problem: {_wrap_user_input(state.problem)}\n\n'
         f'Jury Guidelines:\n{_wrap_external_content(json.dumps(guidelines))}\n\n'
         f'Candidates:\n{_wrap_external_content(json.dumps(candidates_summary, indent=2))}\n\n'
         f'Score each candidate on factuality, reasoning, completeness, helpfulness (0-10 each).\n\n'
@@ -79,7 +80,7 @@ JURY_VERIFIER_SYSTEM = "You are an analytical assistant. Verify these claims. Ou
 def jury_verifier_prompt(state: PipelineState) -> str:
     all_claims = [{"claim": claim, "source": gc.generator_id} for gc in state.generation_candidates for claim in gc.key_claims]
     sources = build_web_sources_block(state, heading="Evidence")
-    return f'{get_language_instruction(state)}\n\nVerify these claims:\n{_wrap_external_content(json.dumps(all_claims, indent=2))}{sources}\n\nOutput JSON: {{"verifications": [{{"claim": "...", "verdict": "VERIFIED|...", "evidence": "..."}}]}}'
+    return f'{get_language_instruction(state)}\n\nProblem: {_wrap_user_input(state.problem)}\n\nVerify these claims:\n{_wrap_external_content(json.dumps(all_claims, indent=2))}{sources}\n\nOutput JSON: {{"verifications": [{{"claim": "...", "verdict": "VERIFIED|...", "evidence": "..."}}]}}'
 
 JURY_META_EVAL_SYSTEM = "You are an analytical assistant. Assess reliability and bias. Output ONLY valid JSON."
 

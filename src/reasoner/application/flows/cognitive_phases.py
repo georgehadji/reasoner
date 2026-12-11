@@ -108,6 +108,18 @@ async def run_cove_answer_phase(state: PipelineState, services: WorkflowServices
 
 async def run_cove_revise_phase(state: PipelineState, services: WorkflowServices) -> None:
     services.log("COVE", "Revising answer based on verification...", state)
+    if not state.cove_state.get("verification_answers"):
+        # Nothing was verified: a revision would label an unchecked draft as revised.
+        note = "The draft was not verified: no verification question was answered."
+        services.log("COVE", "No verification answers; keeping the draft, unverified.", state)
+        state.cove_state["remaining_uncertainties"] = [note]
+        state.candidates.append(SolutionCandidate(
+            perspective=PerspectiveType.CONSTRUCTIVE,
+            content=f"UNVERIFIED DRAFT ({note})\n\n{state.cove_state.get('draft_answer', '')}",
+            key_insights=[note],
+            model_used="unknown",
+        ))
+        return
     raw, _ = await services.call_llm(
         role="cove_revise",
         system_prompt=phases.COVE_REVISE_SYSTEM,
@@ -141,7 +153,11 @@ async def run_sot_skeleton_phase(state: PipelineState, services: WorkflowService
 
 async def run_sot_solve_phase(state: PipelineState, services: WorkflowServices) -> None:
     services.log("SoT", "Solving sub-problems in parallel...", state)
-    sub_problems = state.sot_state.get("sub_problems", [])
+    # A skeleton may list plain strings instead of objects.
+    sub_problems = [
+        sp if isinstance(sp, dict) else {"id": f"sp{i}", "description": str(sp)}
+        for i, sp in enumerate(coerce_list(state.sot_state.get("sub_problems")), 1)
+    ]
     if not sub_problems:
         state.errors.append("SoT: No sub-problems to solve.")
         return
@@ -167,16 +183,25 @@ async def run_sot_solve_phase(state: PipelineState, services: WorkflowServices) 
             }
     tasks = [_solve_one(sp) for sp in sub_problems]
     results = await asyncio.gather(*tasks, return_exceptions=True)
-    solutions = []
+    solutions, failures = [], []
     for i, result in enumerate(results):
-        if isinstance(result, Exception):
+        if isinstance(result, BaseException):
+            failures.append(f"sub-problem {i + 1}: {result}")
             state.errors.append(f"SoT: Sub-problem {i+1} solve failed: {result}")
             continue
         solutions.append(result)
     state.sot_state["solutions"] = solutions
+    require_survivors(
+        solutions, failures, phase=3, phase_name="Solve",
+        causes=[r for r in results if isinstance(r, BaseException)],
+    )
 
 async def run_sot_assemble_phase(state: PipelineState, services: WorkflowServices) -> None:
     services.log("SoT", "Assembling sub-problem solutions...", state)
+    # Solve is not critical, so the run reaches here even when it solved nothing.
+    if not state.sot_state.get("solutions"):
+        raise PhaseError("SoT: no sub-problem solutions to assemble.",
+                         phase=4, phase_name="Assemble")
     raw, _ = await services.call_llm(
         role="sot_assemble",
         system_prompt=phases.SOT_ASSEMBLE_SYSTEM,
@@ -321,9 +346,11 @@ async def run_tot_evaluate_phase(state: PipelineState, services: WorkflowService
         state.errors.append("ToT: No candidates to evaluate.")
         return
     state.tot_state["evaluations"] = []
-    path: list[str] = state.tot_state.setdefault("current_path", [])
+    # Reset, not setdefault: a retried phase re-scores level 1 and must not stack on the old path.
+    path: list[str] = []
+    backtracks: list[dict] = []
+    state.tot_state["current_path"], state.tot_state["backtracks"] = path, backtracks
     untried: list[list[tuple[str, float | None]]] = []  # per path level, best first
-    backtracks: list[dict] = state.tot_state.setdefault("backtracks", [])
     ranked = await _tot_evaluate(state, services, candidates)
     while ranked:  # empty: no candidate chosen, expanding further would loop
         (choice, score), untried_here = ranked[0], ranked[1:]
@@ -353,6 +380,11 @@ async def run_tot_evaluate_phase(state: PipelineState, services: WorkflowService
 
 async def run_tot_backtrack_phase(state: PipelineState, services: WorkflowServices) -> None:
     services.log("ToT", "Backtracking / finalizing path...", state)
+    # The answer is the path the search chose; the model only explains it.
+    path = [str(step) for step in coerce_list(state.tot_state.get("current_path"))]
+    if not path:
+        raise PhaseError("ToT: the search chose no path to finalize.",
+                         phase=5, phase_name="Backtrack")
     raw, _ = await services.call_llm(
         role="tot_backtrack",
         system_prompt=phases.TOT_BACKTRACK_SYSTEM,
@@ -371,12 +403,14 @@ async def run_tot_backtrack_phase(state: PipelineState, services: WorkflowServic
         )
         data = extract_json(raw)
     state.tot_state["backtrack_decision"] = data.get("decision", "terminate")
-    state.tot_state["final_path"] = data.get("final_path", [])
+    state.tot_state["final_path"] = path
     state.tot_state["tot_confidence"] = data.get("confidence", 0.0)
-    path_text = " → ".join(state.tot_state.get("final_path", []))
+    explanation = str(data.get("explanation", "") or "")
+    state.tot_state["path_explanation"] = explanation
+    content = f"Tree-of-Thoughts searched path: {' → '.join(path)}"
     state.candidates.append(SolutionCandidate(
         perspective=PerspectiveType.CONSTRUCTIVE,
-        content=f"Tree-of-Thoughts optimal path: {path_text}",
+        content=f"{content}\n\n{explanation}" if explanation else content,
         key_insights=[f"Decision: {data.get('decision', 'terminate')}"],
         model_used="unknown",
     ))
@@ -409,10 +443,11 @@ async def _pot_run(state: PipelineState, executor: Any, code: str) -> Any:
     pot = state.pot_state
     pot["execution_output"] = result.stdout
     pot["execution_success"] = result.success
-    pot["execution_error"] = result.stderr
+    pot["execution_error"] = result.stderr or result.blocked_reason
     pot["execution_exit_code"] = result.exit_code
     pot["execution_timed_out"] = result.timed_out
     pot["execution_truncated"] = result.truncated
+    pot["execution_blocked"] = result.blocked
     # A blocked run executed nothing, so there is no execution to cite.
     pot["execution_evidence_id"] = "" if result.blocked else f"pot_exec:{uuid.uuid4().hex}"
 
@@ -443,6 +478,7 @@ async def run_pot_execute_phase(state: PipelineState, services: WorkflowServices
         reason = "No code was generated" if not code else "No code executor available"
         state.errors.append(f"PoT: {reason}.")
         state.pot_state["execution_success"] = False
+        state.pot_state["execution_blocked"] = True
         state.pot_state["execution_output"] = ""
         state.pot_state["execution_error"] = reason
         return
@@ -450,6 +486,8 @@ async def run_pot_execute_phase(state: PipelineState, services: WorkflowServices
     result = await _pot_run(state, executor, code)
     outcome = "OK" if result.success else "failed"
     services.log("PoT", f"Execution {outcome}: {result.summary}", state)
+    if result.blocked:
+        state.errors.append(f"PoT: the code was not executed ({result.blocked_reason}).")
     if result.success or result.blocked or result.timed_out or not result.stderr:
         return
 
@@ -500,7 +538,14 @@ async def run_pot_interpret_phase(state: PipelineState, services: WorkflowServic
     services.log("PoT", "Interpreting execution results...", state)
     if not state.pot_state.get("execution_success", False):
         services.log("PoT", "Skipping interpretation — execution did not succeed.", state)
-        state.pot_state["interpretation"] = "Execution failed; no results to interpret."
+        # Synthesis reads this; it must not present the program's answer as computed.
+        state.pot_state["interpretation"] = (
+            "The code was NOT executed ("
+            + str(state.pot_state.get("execution_error") or "execution blocked")
+            + "). Any result attributed to it is unverified."
+            if state.pot_state.get("execution_blocked")
+            else "Execution failed; no results to interpret."
+        )
         state.pot_state["computed_answer"] = ""
         state.pot_state["caveats"] = []
         return

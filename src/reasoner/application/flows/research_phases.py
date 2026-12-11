@@ -137,3 +137,6 @@ async def run_research_web_search_phase(
 
     state.web_discovery_results = current_knowledge
     services.log("RESEARCH", f"Deep research complete. Total sources: {len(state.web_discovery_results)}", state)
+    if not current_knowledge:
+        # Synthesis then says so (synthesis_prompt) instead of citing nothing silently.
+        state.errors.append("Research: no web sources found; the answer is not web-grounded.")
