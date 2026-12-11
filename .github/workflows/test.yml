@@ -142,7 +142,8 @@ jobs:
           # and dropped unused imports in the repointed tests (-12).
           # 1903: merged with main after PRs A, E and F (whose limit read 1937).
           # 1902: the duplicate-subscription check rewrite shortened an over-long line (-1).
-          python scripts/ruff_ratchet.py --max 1902
+          # 1898: the method-audit fixes deleted Debate's dead sub_problems branch (-4).
+          python scripts/ruff_ratchet.py --max 1898
 
       - name: Security scan (bandit)
         run: |

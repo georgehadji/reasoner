@@ -142,7 +142,7 @@ async def test_tot_builds_a_path_over_every_decision_point():
         if role == "tot_generate":
             return json.dumps({"candidates": ["x", "y"]})
         n["eval"] += 1
-        return json.dumps({"evaluations": [{"candidate": "x", "score": 8}],
+        return json.dumps({"evaluations": [{"candidate": f"step-{n['eval']}", "score": 8}],
                            "best_candidate": f"step-{n['eval']}"})
 
     services = _Services(reply)

@@ -833,6 +833,11 @@ MAX_SOT_SUBPROBLEMS: int = 8
 MAX_CODING_FILES: int = 12
 # Decision points Tree-of-Thoughts expands, one generate + evaluate round each.
 MAX_TOT_DEPTH: int = 4
+# A level whose best candidate scores below this (0-10) sends ToT back to the
+# deepest earlier level that still has an untried candidate, at most
+# MAX_TOT_BACKTRACKS times a run (each one costs a few generate/evaluate calls).
+TOT_BACKTRACK_BELOW: float = 5.0
+MAX_TOT_BACKTRACKS: int = 2
 
 # Upper bound on a run's credit settlement (release + true-up) once the stream
 # ends. Settlement runs shielded from client-disconnect cancellation, so this is

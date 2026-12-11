@@ -131,7 +131,6 @@ export const METHOD_PHASES: Record<string, MethodPhase[]> = {
     { id: 1.5, name: "Literature Search" },
     { id: 2, name: "Hypothesize" },
     { id: 3, name: "Falsification Tests" },
-    { id: 4, name: "Stress Testing" },
     { id: 5, name: "Synthesis" },
   ],
   "self-discover": [
