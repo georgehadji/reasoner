@@ -24,6 +24,14 @@ class AuthPort(Protocol):
         """
         ...
 
+    def answers_locally(self, token: str) -> bool:
+        """True when ``authenticate(token)`` would answer without a network call.
+
+        The API throttles, per client address, only the tokens this returns False
+        for, so a caller rotating forged tokens cannot queue a provider call each.
+        """
+        ...
+
     async def delete_identity(self, user_id: str) -> None:
         """
         Delete the provider's identity for *user_id*, so its tokens stop working.

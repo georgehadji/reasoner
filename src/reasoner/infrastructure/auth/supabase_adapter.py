@@ -90,6 +90,19 @@ class SupabaseAuthAdapter(AuthPort):
         if not isinstance(exp, int | float) or exp <= time.time():
             raise AuthenticationError("Invalid or expired token", status_code=401)
 
+    def answers_locally(self, token: str) -> bool:
+        """True for a token cached either way, or one the precheck refuses."""
+        key = hashlib.sha256(token.encode()).hexdigest()
+        now = time.time()
+        cached = self._cache.get(key)
+        if (cached and cached[0] > now) or self._rejected.get(key, 0.0) > now:
+            return True
+        try:
+            self._precheck(token)
+        except AuthenticationError:
+            return True
+        return False
+
     async def authenticate(self, token: str) -> User:
         """
         Validate a Supabase JWT access token.

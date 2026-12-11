@@ -135,7 +135,7 @@ async def test_a_request_authenticates_once(monkeypatch):
 
     calls = []
 
-    async def _resolve(token):
+    async def _resolve(token, request=None):
         calls.append(token)
         return User(id=uuid.uuid4(), email="a@b.c")
 
@@ -151,6 +151,52 @@ async def test_a_request_authenticates_once(monkeypatch):
     second = await dependencies.get_current_user(request, creds)
     assert second is first
     assert len(calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_rotating_forged_tokens_from_one_address_are_throttled(monkeypatch):
+    """Each fresh token cost a Supabase call on a 4-thread pool, and the per-address
+    limit applied only after authentication (defect audit D20)."""
+    from fastapi import HTTPException
+
+    from reasoner.api import dependencies
+    from reasoner.infrastructure.rate_limiter import RateLimitConfig, RateLimiter
+
+    adapter = _adapter()
+    monkeypatch.setattr(dependencies, "get_auth_adapter", lambda: adapter)
+    monkeypatch.setattr(
+        dependencies, "_token_check_limiter",
+        RateLimiter(RateLimitConfig(requests_per_minute=3, requests_per_hour=3, burst_size=3)),
+    )
+    # A distinct exp per token: within one second _token(3600) repeats itself, and
+    # a repeat is a cache hit that rightly skips the throttle.
+    for i in range(3):
+        await dependencies._resolve_auth_token(_token(3600 + i), _from("9.9.9.9"))
+    with pytest.raises(HTTPException) as exc:
+        await dependencies._resolve_auth_token(_token(3610), _from("9.9.9.9"))
+
+    assert exc.value.status_code == 429
+    assert adapter._client.auth.calls == 3
+    # Another address is not held back.
+    verified = _token(7200)
+    await dependencies._resolve_auth_token(verified, _from("8.8.8.8"))
+    # Nor is a token already verified, even from the throttled address.
+    for _ in range(5):
+        await dependencies._resolve_auth_token(verified, _from("9.9.9.9"))
+    assert adapter._client.auth.calls == 4
+
+
+def _from(ip: str):
+    from starlette.requests import Request
+
+    return Request({"type": "http", "headers": [], "client": (ip, 1)})
+
+
+def test_only_a_provider_round_trip_counts():
+    adapter = _adapter()
+    assert adapter.answers_locally("not-a-jwt") is True
+    assert adapter.answers_locally(_token(-10)) is True  # expired: refused locally
+    assert adapter.answers_locally(_token(3600)) is False
 
 
 @pytest.mark.asyncio
