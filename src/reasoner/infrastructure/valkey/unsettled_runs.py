@@ -42,8 +42,17 @@ class ValkeyUnsettledRunStore:
             )
 
     async def list_pending(self, limit: int) -> list[UnsettledRun]:
-        members = await get_valkey_pool().zrange(KEY, 0, max(0, limit - 1))
-        return [UnsettledRun(**json.loads(m)) for m in members]
+        client = get_valkey_pool()
+        runs = []
+        for member in await client.zrange(KEY, 0, max(0, limit - 1)):
+            try:
+                runs.append(UnsettledRun(**json.loads(member)))
+            except (ValueError, TypeError):
+                # Unreadable, so never replayable: left in place it aborted every
+                # pass, and 50 of them blocked every newer entry.
+                logger.error("unsettled_runs: dropping malformed entry %.200r", member)
+                await client.zrem(KEY, member)
+        return runs
 
     async def remove(self, run: UnsettledRun) -> None:
         await get_valkey_pool().zrem(KEY, _member(run))
