@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from uuid import uuid4
 
 import pytest
@@ -213,15 +214,37 @@ async def test_credit_sink_stores_the_unsettled_run_and_counts_it(monkeypatch):
 @pytest.mark.asyncio
 async def test_credit_sink_logs_when_the_store_is_down_too(monkeypatch, caplog):
     monkeypatch.setattr(run_observability, "ValkeyUnsettledRunStore", lambda: _FakeStore(fail=True))
+    monkeypatch.setattr(run_observability, "_RECORD_RETRY_SECONDS", 0)
+    monkeypatch.setattr(run_observability, "_RECORD_RETRY_ATTEMPTS", 1)
     _counter_spy(monkeypatch)
 
     with caplog.at_level("ERROR"):
         await CreditSink().record_unsettled(
             user_id="u", reference_id="r", cost_usd=0.5, reserved_credits=20, preset="p", error="boom"
         )
+        await asyncio.gather(*run_observability._RETRYING)
 
     assert "UNSETTLED RUN (valkey unavailable" in caplog.text
     assert "reference=r" in caplog.text
+    assert "not recorded after 1 retries" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_an_unrecorded_run_is_recorded_once_valkey_is_back(monkeypatch):
+    """With the ledger and Valkey both down the record was lost, so the orphan
+    sweep later released the reservation and the run was free (defect audit D24)."""
+    store = _FakeStore(fail=True)
+    monkeypatch.setattr(run_observability, "ValkeyUnsettledRunStore", lambda: store)
+    monkeypatch.setattr(run_observability, "_RECORD_RETRY_SECONDS", 0)
+    _counter_spy(monkeypatch)
+
+    await CreditSink().record_unsettled(
+        user_id="u", reference_id="r", cost_usd=0.5, reserved_credits=20, preset="p", error="boom"
+    )
+    assert store.runs == []
+    store.fail = False  # Valkey recovers
+    await asyncio.gather(*run_observability._RETRYING)
+    assert [(r.user_id, r.reference_id) for r in store.runs] == [("u", "r")]
 
 
 def test_failopen_counter_never_raises(monkeypatch):

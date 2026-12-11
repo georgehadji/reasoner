@@ -159,8 +159,8 @@ class WebSocketManager:
         connection_id: str,
         metadata: dict[str, Any] | None = None,
         subprotocol: str | None = None,
-    ) -> None:
-        """Accept and register new WebSocket connection.
+    ) -> bool:
+        """Accept and register new WebSocket connection; False when refused at the limit.
 
         ``subprotocol`` is echoed back on ``accept()`` when the client
         negotiated one (the WS ticket travels via Sec-WebSocket-Protocol —
@@ -170,7 +170,7 @@ class WebSocketManager:
         async with self._lock:
             if len(self.active_connections) >= self._max_connections:
                 await websocket.close(code=1008, reason="Connection limit reached")
-                return
+                return False
             self.active_connections[connection_id] = websocket
             self.connection_metadata[connection_id] = metadata or {}
             # Created here, never on send: a send racing disconnect() re-created
@@ -197,6 +197,7 @@ class WebSocketManager:
                 data={'connection_id': connection_id},
             ),
         )
+        return True
 
     def disconnect(self, connection_id: str) -> None:
         """Remove disconnected connection."""
@@ -591,7 +592,10 @@ async def websocket_endpoint(
         'origin': session.origin,
     }
 
-    await manager.connect(websocket, connection_id, metadata, subprotocol=subprotocol)
+    if not await manager.connect(websocket, connection_id, metadata, subprotocol=subprotocol):
+        # Refused at the limit and already closed: subscribing and reading a socket
+        # that was never accepted raised, and logged an error per refused client.
+        return
 
     # Subscribe to pipeline if provided
     if pipeline_id:
