@@ -77,6 +77,20 @@ async def test_successful_saves_stay_contiguous() -> None:
     assert [v for _, v in store.saved] == [1, 2]
 
 
+async def test_a_direct_answer_closes_a_resumed_pipeline_only() -> None:
+    """A resume that HyperGate answered directly stored nothing, so a pipeline
+    left `running` stayed resumable. A fresh run has no aggregate to close."""
+    store = _FlakyStore(fail_on=None)
+    with patch(_GET_STORE, return_value=store):
+        await _stream().answered()
+        assert store.saved == []
+
+        resumed = _stream()
+        resumed.event_version = 4  # what continue_history sets after 3 stored events
+        await resumed.answered()
+    assert store.saved == [(EventType.PIPELINE_COMPLETED, 4)]
+
+
 class _TakenVersionStore:
     """Holds versions 1..head already; a save at a taken version conflicts."""
 
