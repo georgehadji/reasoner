@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import logging
 import os
 from typing import TYPE_CHECKING, Any
@@ -15,6 +16,18 @@ if TYPE_CHECKING:
     from reasoner.pipeline import ReasonerPipeline
 
 logger = logging.getLogger(__name__)
+
+
+@functools.cache
+def _log_subprocess_refused(exposed: tuple[str, ...]) -> None:
+    """Log the refusal once per process: services are built several times per run."""
+    logger.error(
+        "EXEC_SANDBOX_MODE=subprocess refused: model-written code could read "
+        "%s from this host and send it over the network. Unset them, use "
+        "EXEC_SANDBOX_MODE=container, or set EXEC_SUBPROCESS_UNSAFE_EXPOSE_SECRETS=true.",
+        ", ".join(exposed),
+    )
+
 
 class PipelineWorkflowServices(WorkflowServices):
     """Binds ReasonerPipeline methods to the WorkflowServices port."""
@@ -66,16 +79,12 @@ class PipelineWorkflowServices(WorkflowServices):
         #
         # It is no boundary: the AST guard can be bypassed to open sockets and
         # files (including /proc/<pid>/environ), so it never runs on a host that
-        # holds secrets unless the operator explicitly accepts the exposure.
+        # holds secret-looking variables unless the operator explicitly accepts
+        # the exposure. Secret files on disk are not checked (secret_env_names).
         from reasoner.infrastructure.execution.subprocess_executor import secret_env_names
         exposed = secret_env_names(os.environ)
         if exposed and not settings.EXEC_SUBPROCESS_UNSAFE_EXPOSE_SECRETS:
-            logger.error(
-                "EXEC_SANDBOX_MODE=subprocess refused: model-written code could read "
-                "%s from this host and send it over the network. Unset them, use "
-                "EXEC_SANDBOX_MODE=container, or set EXEC_SUBPROCESS_UNSAFE_EXPOSE_SECRETS=true.",
-                ", ".join(exposed),
-            )
+            _log_subprocess_refused(tuple(exposed))
             from reasoner.infrastructure.execution.noop_executor import NoopExecutor
             self.code_executor = NoopExecutor()
             return

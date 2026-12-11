@@ -98,8 +98,10 @@ pinned addresses on `172.28.0.0/24`); leave it out of `.env`.
 ## 6. Data directories, then start
 
 Create and hand over the bind-mounted directories as in `DEPLOY.md` Step 2b,
-set up the code sandbox as in Step 2c (token in `.env`, sandbox image built),
-then build and start. The first build on 2 OCPUs takes a while.
+and decide on the code sandbox. Its two services start only with
+`--profile sandbox`, because their arm64 images are unchecked: either set
+`EXEC_SANDBOX_ENABLED=false` in `.env`, or do `DEPLOY.md` Step 2c and add
+`--profile sandbox` to the `up` command. Then build and start. The first build on 2 OCPUs takes a while.
 
 ```bash
 docker compose up -d --build
@@ -144,9 +146,9 @@ gets up to 11 minutes to finish in-flight runs before it stops.
   on arm64. Any dependency without an aarch64 wheel compiles from source in the
   builder stage (it has `gcc`) or fails there.
 - arm64 images for `tecnativa/docker-socket-proxy` and the sandbox image
-  (`DEPLOY.md` Step 2c). If either fails on arm64, set
-  `EXEC_SANDBOX_ENABLED=false` in `.env`: PoT then reports execution as
-  disabled.
+  (`DEPLOY.md` Step 2c), which is why they sit behind `--profile sandbox`.
+  Without the profile, set `EXEC_SANDBOX_ENABLED=false` in `.env`: PoT then
+  reports execution as disabled.
 - Whether Oracle's host firewall blocks Docker-published ports without the
   `iptables` step in section 2.
 - Memory use of the running stack against the idle-reclaim line.

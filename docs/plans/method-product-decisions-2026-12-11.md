@@ -11,9 +11,11 @@ and fixing it changes cost, security or the product surface. Each item lists the
 2. Subagent: **A**, removed, with the decomposition, critique and search flags.
 3. Image-Gen: **A**, refused on the reasoning endpoint with a pointer to
    `POST /api/generate-image`, which still takes `image-gen-budget|premium`.
-4. PoT: **A**, the container sandbox is on in both compose files (code default
-   stays off). Subprocess mode refuses to run while the host holds
-   secret-looking variables, unless `EXEC_SUBPROCESS_UNSAFE_EXPOSE_SECRETS`.
+4. PoT: **A**, `.env.example` turns the container sandbox on; compose and the
+   code default stay off, so an older `.env` keeps booting. On Oracle its two
+   services need `--profile sandbox` (arm64 images unchecked). Subprocess mode
+   refuses to run while the host holds secret-looking variables, unless
+   `EXEC_SUBPROCESS_UNSAFE_EXPOSE_SECRETS`.
 5. Coding: **B**, described as generation only.
 6. Research: **B**, described as the default plan-and-search loop; Prism stays
    behind `PRISM_RESEARCHER_ENABLED`.

@@ -25,7 +25,7 @@ Internet
 | `postgres` | — | 5432 | PostgreSQL database |
 | `valkey` | — | 6379 | Valkey (Redis-compatible): rate limits, spend counters, run claims |
 | `docker-socket-proxy` | — | 2375 | Restricted Docker API for the code sandbox |
-| `sandbox-worker` | — | — | Runs model-written code (Program-of-Thoughts) in throwaway containers; on by default, see Step 2c |
+| `sandbox-worker` | — | — | Runs model-written code (Program-of-Thoughts) in throwaway containers; on when `.env` sets `EXEC_SANDBOX_ENABLED=true`, see Step 2c |
 
 `docker-compose.observability.yml` adds two more, published on the host's
 loopback only:
@@ -53,8 +53,8 @@ call it. So this
 is a hardening gap rather than an open hole: a leaked `SANDBOX_WORKER_TOKEN` or a bug in the worker's
 `docker_runner.py` would not be stopped by the proxy. The mitigation is to run
 the job containers on rootless Docker or under gVisor (`runsc`) on the sandbox
-host; this repository does not set either up. The sandbox is on in
-`docker-compose.yml`; on a host you are not prepared to treat that way, set
+host; this repository does not set either up. `.env.example` turns the
+sandbox on; on a host you are not prepared to treat that way, set
 `EXEC_SANDBOX_ENABLED=false` in `.env` (Step 2c). `sandbox-worker` has a Compose
 healthcheck on its `/health`, which answers 503 until Docker responds and the
 sandbox image is built.
@@ -100,7 +100,7 @@ any is missing or too short, exits with one error that lists all of them
 | `ANONYMOUS_TIER` | `free` (the default) |
 | `STRIPE_WEBHOOK_SECRET` | When `STRIPE_SECRET_KEY` is set |
 | `PAYPAL_WEBHOOK_ID` | When `PAYPAL_CLIENT_ID` is set |
-| `SANDBOX_WORKER_TOKEN`, `SANDBOX_WORKER_URL` | When `EXEC_SANDBOX_ENABLED=true`, which `docker-compose.yml` sets (Step 2c); `EXEC_SANDBOX_MODE` must then be `container` |
+| `SANDBOX_WORKER_TOKEN`, `SANDBOX_WORKER_URL` | When `EXEC_SANDBOX_ENABLED=true`, as `.env.example` sets it (Step 2c); `EXEC_SANDBOX_MODE` must then be `container` |
 | `RATE_LIMITER_MODE`, `CIRCUIT_BREAKER_MODE` | Not `memory` when `UVICORN_WORKERS` is above 1 |
 
 Compose itself needs `POSTGRES_PASSWORD`. The Alembic migration that runs
@@ -293,8 +293,9 @@ them.
 
 ## Step 2c — Code execution sandbox
 
-`docker-compose.yml` runs the backend with `EXEC_SANDBOX_ENABLED=true` and
-`EXEC_SANDBOX_MODE=container`: Program-of-Thoughts code runs in a throwaway
+With `EXEC_SANDBOX_ENABLED=true` in `.env` (as in `.env.example`),
+`docker-compose.yml` runs the backend with `EXEC_SANDBOX_MODE=container`:
+Program-of-Thoughts code runs in a throwaway
 container (`--network none`) started by `sandbox-worker`, never on the backend
 host. Before the first `docker compose up`, and after a change to the sandbox
 image:
@@ -308,8 +309,9 @@ image:
 
    Without it the backend refuses to boot (`SANDBOX_WORKER_TOKEN must be set
    when EXEC_SANDBOX_ENABLED=true`), and the worker answers 503 to every job.
-2. Remove any `EXEC_SANDBOX_ENABLED=false` line from `.env`. Older copies of
-   `.env.example` had one, and a value in `.env` overrides compose's `true`.
+2. Set `EXEC_SANDBOX_ENABLED=true` in `.env`. Copies of the older
+   `.env.example` have `false` or no line, and compose defaults to off, so an
+   existing deployment keeps booting without the sandbox until you do.
 3. Build the per-job image on the Docker host. `docker-socket-proxy` blocks
    builds, so the worker cannot do it:
 

@@ -14,6 +14,7 @@ import os
 
 import pytest
 
+from reasoner.application.flows import services as services_mod
 from reasoner.application.flows.services import PipelineWorkflowServices
 from reasoner.core.settings import settings
 from reasoner.infrastructure.execution.noop_executor import NoopExecutor
@@ -35,6 +36,7 @@ def clean_host(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
     monkeypatch.setattr(settings, "EXEC_SUBPROCESS_UNSAFE_EXPOSE_SECRETS", False, raising=False)
     for name in secret_env_names(os.environ):
         monkeypatch.delenv(name)
+    services_mod._log_subprocess_refused.cache_clear()
     return monkeypatch
 
 
@@ -45,7 +47,8 @@ def _executor():
 @pytest.mark.parametrize(
     "name",
     ["OPENAI_API_KEY", "SANDBOX_WORKER_TOKEN", "STRIPE_WEBHOOK_SECRET", "POSTGRES_PASSWORD",
-     "DATABASE_URL", "SENTRY_DSN", "PAYPAL_WEBHOOK_ID", "openrouter_api_key"],
+     "DATABASE_URL", "SENTRY_DSN", "PAYPAL_WEBHOOK_ID", "openrouter_api_key",
+     "OPENAIAPIKEY", "AWS_SECRET_ACCESS_KEY", "GITHUB_TOKENS"],
 )
 def test_secret_names_are_recognised(name: str) -> None:
     assert secret_env_names({name: "x", "PATH": "/usr/bin", "HOME": "/root"}) == [name]
@@ -53,6 +56,13 @@ def test_secret_names_are_recognised(name: str) -> None:
 
 def test_empty_values_and_plain_names_are_not_secrets() -> None:
     assert secret_env_names({"OPENAI_API_KEY": "", "LOG_LEVEL": "INFO", "PATH": "/bin"}) == []
+
+
+@pytest.mark.parametrize("name", ["TOKENIZERS_PARALLELISM", "KEYCLOAK_URL", "MAX_TOKENS_PER_RUN"])
+def test_words_inside_a_longer_name_part_are_not_secrets(name: str) -> None:
+    # MAX_TOKENS_PER_RUN ends a part in TOKENS, so it counts; the other two do not.
+    expected = [name] if name == "MAX_TOKENS_PER_RUN" else []
+    assert secret_env_names({name: "1"}) == expected
 
 
 def test_clean_host_gets_the_subprocess_executor(clean_host) -> None:
@@ -67,6 +77,14 @@ def test_subprocess_mode_refuses_when_a_secret_is_set(clean_host, caplog) -> Non
     assert result.blocked and result.blocked_reason == "execution_disabled"
     # Names the variable, never its value.
     assert "ANTHROPIC_API_KEY" in caplog.text and "sk-ant-not-real" not in caplog.text
+
+
+def test_refusal_is_logged_once_per_process(clean_host, caplog) -> None:
+    # A run builds the services more than once; the error must not repeat.
+    clean_host.setenv("ANTHROPIC_API_KEY", "sk-ant-not-real")
+    for _ in range(3):
+        assert isinstance(_executor(), NoopExecutor)
+    assert caplog.text.count("EXEC_SANDBOX_MODE=subprocess refused") == 1
 
 
 def test_explicit_opt_in_runs_it_anyway(clean_host) -> None:

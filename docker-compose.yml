@@ -117,12 +117,13 @@ services:
       - PROMETHEUS_MULTIPROC_DIR=/tmp/prometheus
       - SSL_CERTFILE=/certs/backend.crt
       - SSL_KEYFILE=/certs/backend.key
-      # Code execution (Program-of-Thoughts): on, and only through the
-      # container sandbox. backend never touches Docker itself — it only calls
-      # sandbox-worker over the internal network. Boot fails without
-      # SANDBOX_WORKER_TOKEN (production_settings_problems). EXEC_SANDBOX_ENABLED=false
-      # in .env turns it off. Operator steps: DEPLOY.md Step 2c.
-      - EXEC_SANDBOX_ENABLED=${EXEC_SANDBOX_ENABLED:-true}
+      # Code execution (Program-of-Thoughts), only through the container
+      # sandbox. backend never touches Docker itself — it only calls
+      # sandbox-worker over the internal network. On when .env sets
+      # EXEC_SANDBOX_ENABLED=true, as .env.example does; an older .env without
+      # the line keeps it off, so an upgrade does not start failing the
+      # SANDBOX_WORKER_TOKEN boot check. Operator steps: DEPLOY.md Step 2c.
+      - EXEC_SANDBOX_ENABLED=${EXEC_SANDBOX_ENABLED:-false}
       - EXEC_SANDBOX_MODE=container
       - SANDBOX_WORKER_URL=http://sandbox-worker:8901
       - SANDBOX_WORKER_TOKEN=${SANDBOX_WORKER_TOKEN:-}
@@ -339,7 +340,7 @@ services:
         max-size: "50m"
         max-file: "3"
 
-  # backend runs with EXEC_SANDBOX_ENABLED=true, so before the first `up`
+  # With EXEC_SANDBOX_ENABLED=true (.env.example), before the first `up`
   # build the per-job sandbox image once on the Docker host sandbox-worker talks to
   # (docker-socket-proxy intentionally has BUILD disabled, so this can't
   # happen automatically through the proxy):
