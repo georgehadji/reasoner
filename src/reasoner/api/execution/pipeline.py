@@ -142,6 +142,11 @@ def _seed_state(
     # Carry the ceilings into the run so the executor halts mid-pipeline if the
     # accumulated cost crosses one.
     apply_spend_limits(state, user_tier, user_id)
+    # ReasonerPipeline.run copies the tier's augmentation methods; this driver
+    # never calls run(). None stays None: [] is the budget tier's "none".
+    augmentation_methods = getattr(preflight, "augmentation_methods", None)
+    if augmentation_methods is not None:
+        state.meta.augmentation_methods = augmentation_methods
     if preflight.recalled_chunks:
         state.neuro_context = preflight.recalled_chunks
     if getattr(req, "attachments", None):

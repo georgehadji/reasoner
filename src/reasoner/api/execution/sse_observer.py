@@ -287,6 +287,23 @@ class SseRunObserver:
     async def _both(self, payload: dict) -> None:
         await self.stream.both(payload)
 
+    async def _drain_state_events(self, state: PipelineState) -> None:
+        """Send the events phases queue on state.pending_events.
+
+        Phases write warnings and Prism research steps there, a different list
+        from the emitter's, and nothing else reads it. A warning also goes to
+        state.errors, which the done frame lists and the client shows.
+        """
+        events = list(getattr(state, "pending_events", None) or [])
+        if not events:
+            return
+        state.pending_events.clear()
+        for ev in events:
+            message = ev.get("message")
+            if ev.get("type") == "phase_warning" and message and message not in state.errors:
+                state.errors.append(message)
+            await self.sse_emit(ev)
+
     # ── PhaseObserver ────────────────────────────────────────────────
 
     async def on_phase_start(self, step: PhaseStep, state: PipelineState) -> None:
@@ -371,6 +388,7 @@ class SseRunObserver:
             "error_code": error_code,
         })
 
+        await self._drain_state_events(state)
         await self._persist(EventType.PHASE_FAILED, phase_name=step.name, error=client_message)
         self.emitter.emit("PHASE_FAILED", phase_name=step.name, error=client_message)
 
@@ -384,6 +402,7 @@ class SseRunObserver:
 
         for ev in self.emitter.pop_pending_events():
             await self.sse_emit(ev)
+        await self._drain_state_events(state)
 
         if step.name == "Synthesis":
             await self._stream_synthesis_sentences(state)

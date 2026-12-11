@@ -220,7 +220,7 @@ def synthesis_prompt(state: PipelineState) -> str:
             "\n\nRESEARCH METHOD CITATION AND REPORT DISCIPLINE:\n"
             "Because this is a dedicated Research/web-grounded synthesis, you MUST apply strict report formatting and citation discipline:\n"
             "1. REPORT STRUCTURE: Deliver an exhaustive, professional-grade research-report structure targeting comprehensive depth.\n"
-            "2. INLINE CITATIONS: Every factual assertion or claim MUST be backed by a clear inline reference using the format [n] (e.g. \"According to recent studies [1]...\") referencing the gathered citation index numbers.\n"
+            "2. INLINE CITATIONS: Every factual assertion or claim MUST be backed by an inline markdown link to its source, [the source's real title](its url). Do not use numbered [n] references.\n"
             "3. EPISTEMIC LABELLING: If a statement is speculative or cannot be supported by any of the gathered citations, you MUST explicitly label it as [HYPOTHESIS] or [UNKNOWN] using the project's standard epistemic vocabulary. Do NOT present unverified claims with confidence.\n"
             "4. SOURCE INTEGRITY: Rely only on the provided WEB SOURCES. Never fabricate citations or URLs."
         )

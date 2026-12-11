@@ -7,6 +7,7 @@ import logging
 
 import reasoner.phases as phases
 from reasoner.application.flows.base import WorkflowServices
+from reasoner.application.flows.search_phases import vet_results
 from reasoner.core.constants import TRUNCATION
 from reasoner.core.settings import settings
 from reasoner.domain.pipeline_state import PipelineState
@@ -135,6 +136,10 @@ async def run_research_web_search_phase(
         services.log("RESEARCH", f"Found {len(new_results)} new unique sources.", state)
         current_knowledge.extend(new_results)
 
+    if current_knowledge:
+        # Vetted as in multi_perspective and debate: synthesis reads these as sources.
+        await vet_results(state, current_knowledge, services)
+        current_knowledge = list(state.vetted_context)
     state.web_discovery_results = current_knowledge
     services.log("RESEARCH", f"Deep research complete. Total sources: {len(state.web_discovery_results)}", state)
     if not current_knowledge:

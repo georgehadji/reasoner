@@ -317,6 +317,11 @@ class ReasonerPipeline:
         self._log("ORCHESTRATOR", f"Routing to '{method}' method pipeline.", state)
 
         # ── Optional: Cross-Language Translate In ──
+        # Fusion sets state.language, but it runs after this check, so a fresh
+        # state still held the "English" default and the pivot never ran.
+        if self.initial_state is None:
+            from reasoner.phases._shared import detect_language
+            state.language = detect_language(state.problem)
         from reasoner.core.constants_limits import NATIVE_LANGUAGE_METHODS
         from reasoner.core.settings import settings as _settings
         _pivot_eligible = (
@@ -675,7 +680,7 @@ class ReasonerPipeline:
             for step in (fs.action_blueprint or []):
                 if isinstance(step, dict):
                     translated_step = dict(step)
-                    for key in ("step", "action", "rationale", "expected_outcome"):
+                    for key in ("step", "action", "time_horizon", "go_criteria", "fallback"):
                         if key in translated_step and isinstance(translated_step[key], str):
                             translated_step[key] = await _t(translated_step[key])
                     translated_blueprint.append(translated_step)

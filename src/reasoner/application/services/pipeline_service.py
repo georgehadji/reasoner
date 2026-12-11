@@ -567,7 +567,10 @@ class PipelineSerializationService:
                         source_generator=vr.get('source_generator', ''),
                         verdict=ClaimLabel(vr.get('verdict', ClaimLabel.UNKNOWN.value)),
                         evidence=vr.get('evidence', ''),
-                        confidence=float(vr.get('confidence') or 0),
+                        # None: the verifier gave no confidence; 0.0 would read as a real zero.
+                        confidence=(
+                            None if vr.get('confidence') is None else float(vr['confidence'])
+                        ),
                     ))
                 except (TypeError, ValueError, KeyError):
                     pass  # skip malformed verification result entry

@@ -122,8 +122,8 @@ async def test_untested_hypothesis_has_no_posterior():
     reply = json.dumps({"test_results": [{"hypothesis_id": "H1", "result": "SUPPORTED"}]})
     await run_scientific_test_phase(state, _Services(lambda *_: reply))
     by_id = {h["id"]: h for h in state.scientific_state["hypotheses"]}
-    assert by_id["H1"]["posterior_probability"] == 1.0
-    assert by_id["H2"]["posterior_probability"] is None
+    assert by_id["H1"]["support_score"] == 1.0
+    assert by_id["H2"]["support_score"] is None
 
 
 # ── FLOW-6: ToT expands every decision point ───────────────────────────

@@ -41,6 +41,9 @@ async def run_cove_draft_phase(state: PipelineState, services: WorkflowServices)
         state=state
     )
     data = extract_json(raw)
+    # Critical phase: an empty draft must fail here, not reach synthesis.
+    if not str(data.get("draft_answer") or "").strip():
+        raise PhaseError("CoVE: the draft answer is empty.", phase=2, phase_name="Draft Answer")
     state.cove_state["draft_answer"] = data.get("draft_answer", "")
     state.cove_state["claims"] = data.get("claims", [])
 
@@ -149,6 +152,8 @@ async def run_sot_skeleton_phase(state: PipelineState, services: WorkflowService
         state=state
     )
     data = extract_json(raw)
+    if not coerce_list(data.get("sub_problems")):
+        raise PhaseError("SoT: the skeleton has no sub-problems.", phase=2, phase_name="Skeleton")
     state.sot_state["sub_problems"] = data.get("sub_problems", [])
 
 async def run_sot_solve_phase(state: PipelineState, services: WorkflowServices) -> None:
@@ -664,6 +669,10 @@ async def run_sd_implement_phase(state: PipelineState, services: WorkflowService
         )
         data = extract_json(raw)
 
+    if not str(data.get("final_answer") or "").strip():
+        raise PhaseError(
+            "Self-Discover: the final answer is empty.", phase=4, phase_name="Implement"
+        )
     state.self_discover_state["module_outputs"] = data.get("module_outputs", [])
     state.self_discover_state["final_answer"] = data.get("final_answer", "")
     state.self_discover_state["module_attribution"] = data.get("module_attribution", {})

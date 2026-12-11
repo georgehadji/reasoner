@@ -164,7 +164,7 @@ def test_load_verification_result_truncated() -> None:
     assert vr.source_generator == ""  # missing → empty string default
     assert vr.verdict.value == "VERIFIED"  # the one field we did provide
     assert vr.evidence == ""        # missing → empty string default
-    assert vr.confidence == 0.0     # missing → 0.0 default
+    assert vr.confidence is None    # missing → None, not a real 0.0
 
 
 def test_load_generation_candidate_truncated() -> None:

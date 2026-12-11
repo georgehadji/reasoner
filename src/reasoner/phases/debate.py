@@ -44,6 +44,7 @@ DEBATE_JUDGE_SYSTEM = (
 def debate_judge_prompt(state: PipelineState) -> str:
     return (
         f'{get_language_instruction(state)}\n\n'
+        f'Problem: {_wrap_user_input(state.problem)}\n\n'
         f'Debate Transcript:\n'
         f'{_wrap_external_content(json.dumps(state.debate_rounds, indent=2))}\n\n'
         f'Score both sides and declare a winner.\n\n'
