@@ -27,7 +27,6 @@ from reasoner.application.flows.factory import WorkflowFactory
 from reasoner.application.flows.jury_phases import (
     JURY_CRITIC_ROLES,
     JURY_GENERATOR_ROLES,
-    JURY_PANEL_CRITIC_ROLE,
 )
 from reasoner.core.perspectives import DEFAULT_PERSPECTIVES
 from reasoner.domain.pipeline_state import PipelineState
@@ -55,16 +54,10 @@ _PERSPECTIVE_ROLES = tuple(p.name for p in DEFAULT_PERSPECTIVES)
 
 # Roles passed to call_llm through a variable, per flow method.
 DYNAMIC_ROLES: dict[str, tuple[str, ...]] = {
-    "jury": (*JURY_GENERATOR_ROLES, *JURY_CRITIC_ROLES, JURY_PANEL_CRITIC_ROLE),
+    "jury": (*JURY_GENERATOR_ROLES, *JURY_CRITIC_ROLES),
     "delphi": ("expert_1", "expert_2", "expert_3", "expert_4"),
     "multi_perspective": _PERSPECTIVE_ROLES,
-    "cross_language": _PERSPECTIVE_ROLES,
-    "subagent": _PERSPECTIVE_ROLES,
 }
-
-# image-gen presets are served by api/routes/images.py, which calls the image
-# model directly; they never run the text flow the factory maps them to.
-NOT_TEXT_FLOWS = frozenset({"image_gen"})
 
 
 def _role_args(tree: ast.AST) -> tuple[set[str], bool]:
@@ -118,8 +111,6 @@ def test_every_dynamic_role_is_a_known_routing_role():
 
 @pytest.mark.parametrize("method", sorted({_norm(p["method"]) for p in PRESETS.values()}))
 def test_a_flow_with_variable_roles_declares_them(method):
-    if method in NOT_TEXT_FLOWS:
-        return
     _, dynamic = _phase_roles(method)
     assert not dynamic or method in DYNAMIC_ROLES, (
         f"{method} passes a variable role to call_llm; list its roles in DYNAMIC_ROLES"
@@ -130,7 +121,7 @@ def test_a_flow_with_variable_roles_declares_them(method):
 def test_preset_routes_every_role_its_flow_uses(name):
     preset = PRESETS[name]
     method = _norm(preset["method"])
-    if method in NOT_TEXT_FLOWS or "test" in name or "experimental" in name:
+    if "test" in name or "experimental" in name:
         return
     used, _ = _phase_roles(method)
     used |= set(DYNAMIC_ROLES.get(method, ()))

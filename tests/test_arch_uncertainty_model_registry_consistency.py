@@ -109,10 +109,6 @@ def test_preset_methods_map_to_flow_strategies() -> None:
     for preset_id, _preset in PRESETS.items():
         method = get_method_from_preset(preset_id)
         norm_method = method.replace("-", "_")
-        # Known: cross_language has no flow strategy — it uses multi_perspective fallback.
-        # The cross-language translation is handled by the pipeline core, not a method flow.
-        if norm_method == "cross_language":
-            continue
         assert factory.is_migrated(norm_method), (
             f"Preset '{preset_id}' derives method '{method}' which is not "
             "registered in WorkflowFactory."

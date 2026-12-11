@@ -83,7 +83,7 @@ async def test_jury_critique_populates_scores(pipeline, state):
         generator_id="g1", model_used="fake", solution="S", confidence=0.8,
         key_claims=[], approach_summary="A"
     )]
-    await run_jury_critique_phase(state, _svc(pipeline), batch_critique=pipeline.batch_critique_jury)
+    await run_jury_critique_phase(state, _svc(pipeline))
     assert len(state.critic_scores) > 0
 
 

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+import os
 from typing import TYPE_CHECKING, Any
 
 from reasoner.application.flows.base import PhaseStep, WorkflowServices
@@ -11,6 +13,8 @@ from reasoner.domain.pipeline_state import PipelineState
 if TYPE_CHECKING:
     from reasoner.application.flows.runner import WorkflowRunner
     from reasoner.pipeline import ReasonerPipeline
+
+logger = logging.getLogger(__name__)
 
 class PipelineWorkflowServices(WorkflowServices):
     """Binds ReasonerPipeline methods to the WorkflowServices port."""
@@ -59,6 +63,22 @@ class PipelineWorkflowServices(WorkflowServices):
         # Legacy/dev-only path. settings.py raises at import time if this
         # mode is ever combined with EXEC_SANDBOX_ENABLED=true in production,
         # so reaching here in production is not possible.
+        #
+        # It is no boundary: the AST guard can be bypassed to open sockets and
+        # files (including /proc/<pid>/environ), so it never runs on a host that
+        # holds secrets unless the operator explicitly accepts the exposure.
+        from reasoner.infrastructure.execution.subprocess_executor import secret_env_names
+        exposed = secret_env_names(os.environ)
+        if exposed and not settings.EXEC_SUBPROCESS_UNSAFE_EXPOSE_SECRETS:
+            logger.error(
+                "EXEC_SANDBOX_MODE=subprocess refused: model-written code could read "
+                "%s from this host and send it over the network. Unset them, use "
+                "EXEC_SANDBOX_MODE=container, or set EXEC_SUBPROCESS_UNSAFE_EXPOSE_SECRETS=true.",
+                ", ".join(exposed),
+            )
+            from reasoner.infrastructure.execution.noop_executor import NoopExecutor
+            self.code_executor = NoopExecutor()
+            return
         try:
             from reasoner.infrastructure.execution.subprocess_executor import SubprocessExecutor
             self.code_executor = SubprocessExecutor()

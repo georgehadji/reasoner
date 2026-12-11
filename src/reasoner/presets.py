@@ -53,12 +53,12 @@ def get_method_from_preset(preset: str) -> str:
     is only consulted when the patterns fall through to the default.
 
     That precedence is deliberate. The registry declares methods in display
-    form ("cross-language"), while flows, serializers and _METHOD_TO_SLUG use
-    the canonical form ("cross_language"). Preferring the declared field meant
-    cross-language presets resolved to a method name nothing was registered
-    under. The patterns produce canonical names, so they lead; the declared
-    field still covers presets whose method cannot be read off the name
-    (image-gen, for one).
+    form ("self-refine"), while flows, serializers and _METHOD_TO_SLUG use the
+    canonical form ("self_refine"). The patterns produce canonical names, so
+    they lead; the declared field covers the rest. A preset of a removed method
+    (cross-language-*, subagent-*, image-gen-*) matches no pattern and is not
+    registered, so a saved run that names one resolves to multi-perspective,
+    the flow it ran.
     """
     derived = _derive_method_from_preset_name(preset)
     if derived != _DEFAULT_METHOD:
@@ -117,8 +117,6 @@ def _derive_method_from_preset_name(preset: str) -> str:
         return "tot"
     if "pot" in preset:
         return "pot"
-    if "cross-language" in preset or "cross_language" in preset:
-        return "cross_language"
     return _DEFAULT_METHOD
 
 def required_env_vars(preset: PipelinePreset) -> list[str]:

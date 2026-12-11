@@ -47,10 +47,5 @@ services:
           cpus: '1.5'
           memory: 3G
 
-  # The code sandbox stays off (EXEC_SANDBOX_ENABLED=false by default). The
-  # profile keeps these two from starting; enable with `--profile sandbox`.
-  # arm64 images for them are unchecked.
-  docker-socket-proxy:
-    profiles: ["sandbox"]
-  sandbox-worker:
-    profiles: ["sandbox"]
+  # docker-socket-proxy and sandbox-worker start as in docker-compose.yml: the
+  # code sandbox is on (DEPLOY.md Step 2c: token in .env, sandbox image built).

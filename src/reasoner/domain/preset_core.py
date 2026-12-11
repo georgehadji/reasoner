@@ -51,7 +51,6 @@ _KNOWN_ROUTING_ROLES: frozenset[str] = frozenset({
     "critic_1",
     "critic_2",
     "critic_3",
-    "panel_critic",
     # Egress rewrite (flows/egress_rewrite_phase.py)
     "egress_rewrite",
     # Prompt enhancement (opt-in pre-phase)
@@ -81,14 +80,7 @@ _KNOWN_ROUTING_ROLES: frozenset[str] = frozenset({
     # PhaseSubAgent roles (v2.2 — per-subagent routing with fallbacks)
     "subagent_synthesis_analysis",
     "subagent_synthesis_writer",
-    "subagent_critique_logic",
-    "subagent_critique_evidence",
-    "subagent_critique_bias",
-    "subagent_critique_counter",
     "subagent_enhancement",
-    "subagent_decomposition",
-    "subagent_search_query",
-    "subagent_search_eval",
     # Article Pipeline roles (research-backed article generation)
     "article_decompose",
     "article_claim_extract",
@@ -121,8 +113,6 @@ _KNOWN_ROUTING_ROLES: frozenset[str] = frozenset({
     "writing_outline",
     "writing_factcheck",
     "writing_assemble",
-    # Image generation roles
-    "image_generate",
     # Post-synthesis verification (all presets, v3.5)
     "post_synthesis_verify",
     # HyperGate sub-agent roles (W4). One per sub-agent, so the five that run
@@ -237,6 +227,44 @@ def build_auto_preset(method: str, tier: str = "budget", western: bool = False) 
     return f"multi-perspective-western-{safe_tier}" if western else f"multi-perspective-{safe_tier}"
 
 
+# Methods removed on 2026-12-11 (docs/plans/method-product-decisions-2026-12-11.md),
+# with the reason a new request naming one is refused. Each ran as
+# multi-perspective, so a saved run that names one is shown and resumed as
+# multi-perspective (retired_to_multi_perspective).
+RETIRED_METHODS: dict[str, str] = {
+    "cross_language": (
+        "it was removed; every method now accepts a question that is not in "
+        "English. Use a multi-perspective preset"
+    ),
+    "subagent": "it was removed; it ran plain multi-perspective. Use a multi-perspective preset",
+    "image_gen": (
+        "it is not a reasoning preset. Generate images with POST /api/generate-image "
+        "(preset image-gen-budget or image-gen-premium)"
+    ),
+}
+
+
+def retired_method(name: str) -> str | None:
+    """The retired method a preset id or method name refers to, else None."""
+    norm = name.replace("-", "_")
+    return next((m for m in RETIRED_METHODS if norm == m or norm.startswith(f"{m}_")), None)
+
+
+def retired_message(name: str) -> str | None:
+    """Why a request naming a retired method or preset is refused, else None."""
+    method = retired_method(name)
+    return f"{name!r}: {RETIRED_METHODS[method]}." if method else None
+
+
+def retired_to_multi_perspective(preset_id: str) -> str:
+    """The preset a saved run on a retired preset resumes on; other ids unchanged."""
+    if retired_method(preset_id) is None:
+        return preset_id
+    tier = "premium" if preset_id.endswith("-premium") else "budget"
+    western = "western-" if is_western_preset(preset_id) else ""
+    return f"multi-perspective-{western}{tier}"
+
+
 # Agent model used for follow-up synthesis / classification / decomposition.
 # This ensures a consistent conversational persona across all methods.
 FOLLOWUP_AGENT_MODELS: dict[str, str] = {
@@ -276,7 +304,6 @@ class PipelinePreset:
     enhance_prompt: bool = field(default=False)
     skip_stress_test: bool = field(default=False)
     skip_deep_read: bool = field(default=False)
-    batch_critique_jury: bool = field(default=False) # New field for batching jury critique
     cascading_routing: dict[str, list[str]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -300,7 +327,7 @@ class PipelinePreset:
                 f"Valid roles: {sorted(_KNOWN_ROUTING_ROLES)}"
             )
 
-    # required_env_vars holds only the keys a preset declares (DEEPL_API_KEY
-    # for cross-language, which no model implies). The keys its models imply
-    # come from presets.required_env_vars(), which reads the registry port at
-    # call time; domain may not reach the port (audit 8, WS1-1).
+    # required_env_vars holds only the keys a preset declares (keys no model
+    # implies). The keys its models imply come from presets.required_env_vars(),
+    # which reads the registry port at call time; domain may not reach the port
+    # (audit 8, WS1-1).

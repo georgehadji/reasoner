@@ -351,7 +351,7 @@ The pipeline supports multiple reasoning methodologies. Each method has its own 
 1. **Multi-Perspective** -- Parallel constructive/destructive/systemic/minimalist analysis
 2. **Debate** -- Adversarial reasoning with opening, rebuttal, judge phases
 3. **Jury** -- Expert panel with generator, critic, verifier roles
-4. **Research** -- Web-grounded iterative RAG with deep discovery
+4. **Research** -- Up to 3 rounds of planned web searches, then a cited answer (the Prism loop, `PRISM_RESEARCHER_ENABLED`, is off by default)
 5. **Scientific** -- Hypothesis generation and falsification
 6. **Socratic** -- Deep questioning through dialectic
 7. **Pre-Mortem** -- Risk analysis via future failure simulation
@@ -367,10 +367,10 @@ The pipeline supports multiple reasoning methodologies. Each method has its own 
 17. **Writing** -- Creative writing with hallucination guards
 18. **Article** -- Augmented long-form pipeline with parallel pre-research
 19. **Brainstorming** -- Divergent idea generation
-20. **Coding** -- Code generation with verification
+20. **Coding** -- Generates code and tests; runs neither
 21. **Iterative Critique** -- Generator-critic refinement loops with convergence guards
 
-Cross-language presets (`cross-language-budget` / `cross-language-premium`) run the language-probe flow (`application/flows/language_probe_phase.py`) rather than a dedicated `phases/` module.
+Questions that are not in English are translated for every method (`LANGUAGE_PIVOT_ENABLED`, except `NATIVE_LANGUAGE_METHODS`); the Cross-Language, Subagent and Image-Gen methods were removed on 2026-12-11 (`domain/preset_core.RETIRED_METHODS`).
 
 **Vertical Solution (VS) Phases**
 - `vs_behavioral_audit.py`, `vs_calibration.py`, `vs_claim_extraction.py`, `vs_conflict_surfacing.py`, `vs_coverage_audit.py`, `vs_decomposition.py`, `vs_generation.py`, `vs_probe_generation.py`, `vs_verification_routing.py`

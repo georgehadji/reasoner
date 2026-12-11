@@ -182,7 +182,6 @@ _REGISTRY: dict[str, dict] = {
         "critic_1":       "llama-4-scout",         # 🇺🇸 Meta — $0.10/$0.30
         "critic_2":       "hy3",                   # 🇨🇳 Tencent — $0.0825/$0.33
         "critic_3":       "gemma-4-31b",           # 🇺🇸 Google — $0.09/$0.34
-        "panel_critic":   "qwen3-30b-a3b",         # 🇨🇳 Qwen — $0.12/$0.50 (batch mode)
             "synthesis": "llama-4-maverick",  # 🇺🇸 Meta — $0.200/$0.800 per M, 1048K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
         # ── Reasoning model assignments (budget, v3.4) ──
         "fusion":         "qwen3.5-9b",  # 🇨🇳 Qwen — $0.100/$0.150 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
@@ -199,7 +198,6 @@ _REGISTRY: dict[str, dict] = {
             "critic_1": "qwen3.6-flash",
             "critic_2": "ministral-3b",
             "critic_3": "qwen3-30b-a3b",
-            "panel_critic": "llama-4-scout",
         },
         "tags": ["budget", "governance", "decision-making"],
     },
@@ -214,7 +212,6 @@ _REGISTRY: dict[str, dict] = {
         "critic_1":       "gemini-pro-real",       # 🇺🇸 Google — $2/$12
         "critic_2":       "hy4",    # 🇨🇳 Tencent — $0.417/$1.25 per M, 1M ctx (was qwen3-max-thinking; retired 2026-11)
         "critic_3":       "nemotron-3-ultra",      # 🇺🇸 NVIDIA — $0.625/$3.125
-        "panel_critic":   "mimo-v2.5-pro",         # 🇨🇳 Xiaomi — $0.435/$0.87 (batch mode)
             "synthesis": "inkling-small",  # 🇺🇸 Thinking Machines — $0.450/$1.200 per M, 524K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
         # ── Reasoning model assignments (premium, v3.4) ──
         "deep_read":      "gemini-3.7-flash",    # Google 🇺🇸 — AA Intel 56.0 vs 47.7, 1M ctx, $0.375/$1.875 (5.3x cheaper)
@@ -232,7 +229,6 @@ _REGISTRY: dict[str, dict] = {
             "critic_1": "mimo-v2.5-pro",
             "critic_2": "mistral-large-3",
             "critic_3": "qwen3.8-max",  # 🇨🇳 Qwen — $2.00/$6.00 per M, 1M ctx (was qwen3-max-real; retired by OpenRouter 2026-11)
-            "panel_critic": "nemotron-3-ultra",
         },
         "tags": ["premium", "governance", "decision-making"],
     },
@@ -771,67 +767,6 @@ _REGISTRY: dict[str, dict] = {
         },
         "tags": ["premium", "reasoning", "self-improvement"],
     },
-    "subagent-budget": {
-        "method": "subagent",
-        "primary_id": "qwen3.5-flash",
-        "routing": {
-        # ── Flow roles (FLOW-2): these ran on the primary model before ──
-        "constructive":   "gpt-oss-120b",          # 🇺🇸 OpenAI — $0.037/$0.17
-        "destructive":    "mistral-small-3.2-24b", # 🇪🇺 Mistral — $0.075/$0.20
-        "systemic":       "qwen3.6-flash",         # 🇨🇳 Qwen — $0.1875/$1.125
-        "minimalist":     "gemma-4-31b",           # 🇺🇸 Google — $0.09/$0.34
-            "synthesis": "llama-4-maverick",  # 🇺🇸 Meta — $0.200/$0.800 per M, 1048K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
-        # ── Reasoning model assignments (budget, v3.4) ──
-        "fusion":                     "hy3",  # 🇨🇳 Tencent — $0.132/$0.528 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
-        "meta_evaluator":             "minimax-m3",  # 🇨🇳 MiniMax — $0.300/$1.200 per M, 1048K ctx (was qwen3.7-plus; one model per phase)
-        "scoring":                    "deepseek-v4-flash",  # 🇨🇳 DeepSeek — cross-bloc critic of 🇺🇸 synthesis
-        "stress_testing":             "glm-5.3-flash",
-        "subagent_critique_bias":     "qwen3.5-9b",  # 🇨🇳 Qwen — $0.100/$0.150 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
-        "subagent_critique_counter":  "qwen3.7-flash",  # 🇨🇳 Qwen — $0.030/$0.130 per M, 1000K ctx (was deepseek-v4-flash; one model per phase)
-        "subagent_critique_evidence": "mimo-v2.5",  # 🇨🇳 Xiaomi — $0.140/$0.280 per M, 1050K ctx (was deepseek-v4-flash; one model per phase)
-        "subagent_critique_logic":    "seed-2.0-mini",  # 🇨🇳 ByteDance — $0.100/$0.400 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
-        "subagent_decomposition":     "qwen3-30b-a3b",  # 🇨🇳 Qwen — $0.130/$0.520 per M, 131K ctx (was deepseek-v4-flash; one model per phase)
-        "verifier":                   "qwen3.7-plus",  # cross-lab from DeepSeek scoring
-        "post_synthesis_verify": "sonar",  # added v3.5
-        },
-        "tags": ["budget", "multi-agent", "delegation"],
-    },
-    "subagent-premium": {
-        "method": "subagent",
-        "primary_id": "gpt-5",  # 🇺🇸 OpenAI — $1.250/$10.000 per M, 400K ctx (was gemini-pro; one model per phase)
-        "routing": {
-        # ── Flow roles (FLOW-2): these ran on the primary model before ──
-        "constructive":   "claude-sonnet",         # 🇺🇸 Anthropic — $2/$10
-        "destructive":    "mistral-large-3",       # 🇪🇺 Mistral — $0.50/$1.50
-        "systemic":       "nemotron-3-ultra",      # 🇺🇸 NVIDIA — $0.625/$3.125
-        "minimalist":     "mimo-v2.5-pro",         # 🇨🇳 Xiaomi — $0.435/$0.87
-            "synthesis": "gemini-3.7-flash",  # 🇺🇸 Google — $0.375/$1.875 per M, 1048K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
-        # ── Reasoning model assignments (premium, v3.4) ──
-        "deep_read":                  "gemini-2.5-flash",  # 🇺🇸 Google — $0.300/$2.500 per M, 1048K ctx; honours temperature (phase target 0.2) (was claude-sonnet: fixed-temp, silently ran at 1.0)
-        "fusion":                     "mimo-v2.6-pro",  # 🇨🇳 Xiaomi — $0.435/$0.87 per M, 1M ctx (was qwen3.6-max-preview; retired 2026-11)
-        "meta_evaluator":             "qwen3.7-max",  # 🇨🇳 Qwen — cross-bloc from 🇺🇸 synthesis
-        "scoring":                    "glm-5.2",  # 🇨🇳 Zhipu — AA Intel 52.6 vs ~32, cross-bloc critic of 🇺🇸 synthesis
-        "stress_testing":             "gemini-pro-real",  # 🇺🇸 Google — $2.000/$12.000 per M, 1048K ctx (was claude-sonnet; one model per phase)
-        "subagent_critique_bias":     "deepseek-v4-pro",
-        "subagent_critique_counter":  "qwen3.8-max",  # 🇨🇳 Qwen — $2.00/$6.00 per M, 1M ctx (was qwen3-max-real; retired by OpenRouter 2026-11)
-        "subagent_critique_evidence": "qwen3.6-27b",  # 🇨🇳 Qwen — $0.600/$3.600 per M, 262K ctx (was deepseek-v4-pro; one model per phase)
-        "subagent_critique_logic":    "glm-5.3",  # 🇨🇳 Zhipu — $1.400/$4.400 per M, 1048K ctx (was deepseek-v4-pro; one model per phase)
-        "subagent_decomposition":     "gpt-5.6-terra",  # 🇺🇸 OpenAI — $2.000/$12.000 per M, 1050K ctx (was claude-sonnet; one model per phase)
-        "verifier":                   "hy4",  # 🇨🇳 Tencent — $0.417/$1.25 per M, 1M ctx (was qwen3-max-thinking; retired 2026-11)
-        "post_synthesis_verify": "sonar-pro",  # added v3.5
-        },
-        # gpt-5 is this preset's primary_id, so it also serves every role
-        # with no explicit routing entry -- classification among them. It
-        # had no fallback at all, so _resolve_fallback returned None and a
-        # single empty completion degraded the phase with nowhere to go.
-        # "primary" is the dual-purpose key (role fallback + primary_id
-        # catch-all). glm-5.3 is CN, cross-bloc from US OpenAI as the
-        # routing philosophy requires, and premium-tier.
-        "fallback_routing": {
-            "primary": "glm-5.3",  # CN Zhipu -- cross-bloc from gpt-5
-        },
-        "tags": ["premium", "multi-agent", "delegation"],
-    },
     "writing-budget": {
         "method": "writing",
         "primary_id": "qwen3.5-flash",
@@ -1065,51 +1000,6 @@ _REGISTRY: dict[str, dict] = {
         },
         "tags": ["premium", "coding", "software-development"],
     },
-    "cross-language-budget": {
-        "method": "cross-language",
-        "primary_id": "qwen3.5-flash",
-        "routing": {
-        # ── Flow roles (FLOW-2): these ran on the primary model before ──
-        "constructive":   "gpt-oss-120b",          # 🇺🇸 OpenAI — $0.037/$0.17
-        "destructive":    "mistral-small-3.2-24b", # 🇪🇺 Mistral — $0.075/$0.20
-        "systemic":       "mimo-v2.5",             # 🇨🇳 Xiaomi — $0.14/$0.28
-        "minimalist":     "llama-4-scout",         # 🇺🇸 Meta — $0.10/$0.30
-            "synthesis": "llama-4-maverick",  # 🇺🇸 Meta — $0.200/$0.800 per M, 1048K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
-        # ── Reasoning model assignments (budget, v3.4) ──
-        "fusion":         "qwen3.5-9b",  # 🇨🇳 Qwen — $0.100/$0.150 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
-        "meta_evaluator": "qwen3.7-flash",           # Qwen 🇨🇳 — $0.03/$0.13 (-54% vs 3.5-flash), newer gen, 1M ctx, vision
-        "scoring":        "deepseek-v4-flash",        # 🇨🇳 DeepSeek — cross-bloc critic of 🇺🇸 synthesis
-        "stress_testing": "glm-5.3-flash",
-        "verifier":       "gemini-2.5-flash-lite",   # Google 🇺🇸 — 3.3% HHEM hallucination (3rd best measured), $0.10/$0.40
-        "post_synthesis_verify": "sonar",  # added v3.5
-        },
-        # Not implied by any model entry: translation goes through DeepL, not
-        # an LLM provider, so the preflight cannot derive this one.
-        "required_env_vars": ["DEEPL_API_KEY"],
-        "tags": ["budget", "translation", "multilingual"],
-    },
-    "cross-language-premium": {
-        "method": "cross-language",
-        "primary_id": "claude-sonnet",
-        "routing": {
-        # ── Flow roles (FLOW-2): these ran on the primary model before ──
-        "constructive":   "gpt-5",                 # 🇺🇸 OpenAI — $1.25/$10
-        "destructive":    "qwen3.7-max",           # 🇨🇳 Qwen — $1.475/$4.425
-        "systemic":       "mistral-large-3",       # 🇪🇺 Mistral — $0.50/$1.50
-        "minimalist":     "nemotron-3-ultra",      # 🇺🇸 NVIDIA — $0.625/$3.125
-            "synthesis": "glm-5.2",              # 🇨🇳 Zhipu — cross-bloc final voice, $0.476/$1.496 live (comment said $0.95/$3.00)
-        # ── Reasoning model assignments (premium, v3.4) ──
-        "deep_read":      "gemini-3.7-flash",    # Google 🇺🇸 — AA Intel 56.0 vs 47.7, 1M ctx, $0.375/$1.875 (5.3x cheaper)
-        "fusion":         "deepseek-v4-pro",
-        "meta_evaluator": "minimax-m3",          # MiniMax 🇨🇳 — AI² Intel 44.4, $0.30/$1.20 (3× cheaper than qwen3.7-max)
-        "scoring":        "gemini-pro-real",     # 🇺🇸 Google — multilingual cross-bloc critic of 🇨🇳 synthesis (was qwen 🇨🇳)
-        "stress_testing": "grok-4.6",             # xAI 🇺🇸 — AA Intel 60.9 vs 37.6 for 4.3, $2/$6, 500K ctx
-        "verifier":       "qwen3.6-27b",  # 🇨🇳 Qwen — $0.600/$3.600 per M, 262K ctx (was glm-5.2; one model per phase)
-        "post_synthesis_verify": "sonar-pro",  # added v3.5
-        },
-        "required_env_vars": ["DEEPL_API_KEY"],
-        "tags": ["premium", "translation", "multilingual"],
-    },
     # nvidia-nemotron-test removed 2026-08-21. It was a 3-role experimental
     # probe for Nemotron routing; the model it existed to exercise
     # (nvidia-nemotron-super) stays in the registry and is reachable from any
@@ -1157,77 +1047,6 @@ _REGISTRY: dict[str, dict] = {
         "post_synthesis_verify": "sonar-pro",  # added v3.5
         },
         "tags": ["premium", "creative"],
-    },
-    "image-gen-budget": {
-        "method": "image-gen",
-        "primary_id": "grok-4.3",
-        "routing": {
-            "image_generate": "gemini-3.1-flash-lite-image",
-        # ── Reasoning model assignments (budget, v3.4) ──
-        "fusion":         "qwen3.5-9b",  # 🇨🇳 Qwen — $0.100/$0.150 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
-        "meta_evaluator": "qwen3.7-flash",           # Qwen 🇨🇳 — $0.03/$0.13 (-54% vs 3.5-flash), newer gen, 1M ctx, vision
-        "scoring":        "deepseek-v4-flash",
-        "stress_testing": "glm-5.3-flash",
-        "verifier":       "gemini-2.5-flash-lite",   # Google 🇺🇸 — 3.3% HHEM hallucination (3rd best measured), $0.10/$0.40
-        "post_synthesis_verify": "sonar",  # added v3.5
-        },
-        # Every fallback is a different VENDOR, not just a different model, so a
-        # provider outage cannot take both the primary and its backup. Each also
-        # resolves to a different served model than the role it backs — a
-        # fallback sharing the served model is not a fallback.
-        # None of these are fixed-temperature models: fusion/meta_evaluator/
-        # scoring/stress_testing/verifier all run below 0.7, and a model that
-        # ignores temperature would silently sample at 1.0 there.
-        # No image_generate entry here: this preset's actual image call
-        # (api/routes/images.py -> generate_images()) never reads this dict —
-        # it is resolved entirely through IMAGE_GEN_FALLBACKS in
-        # core/constants_limits.py (5 cross-vendor models for budget, 7 for
-        # premium), or by hypergate's auto model selector. A prior version of
-        # this comment claimed both were consulted; that was wrong, and an
-        # image_generate key here would be dead data implying a fallback path
-        # that does not exist.
-        "fallback_routing": {
-            "fusion":          "seed-2.0-mini",         # 🇨🇳 ByteDance — $0.10/$0.40, 262K ctx
-            "meta_evaluator":  "mistral-small-2603",    # 🇫🇷 Mistral — EU bloc, accepts temperature
-            "scoring":         "hy3",                   # 🇨🇳 Tencent — anti-hallucination scoring
-            "stress_testing":  "stepfun-3.7-flash",     # 🇨🇳 StepFun — cheap adversarial pass
-            "verifier":        "gpt-oss-120b",          # 🇺🇸 OpenAI open-weight — unlike the hosted gpt-5.x tiers this one DOES accept temperature
-            "post_synthesis_verify": "sonar-reasoning-pro",  # 🇺🇸 Perplexity — search family preserved
-        },
-        "tags": ["image-generation", "creative", "budget"],
-    },
-    "image-gen-premium": {
-        "method": "image-gen",
-        "primary_id": "claude-sonnet",
-        "routing": {
-            "image_generate": "gemini-pro-image",
-        # ── Reasoning model assignments (premium, v3.4) ──
-        "deep_read":      "gemini-3.7-flash",    # Google 🇺🇸 — AA Intel 56.0 vs 47.7, 1M ctx, $0.375/$1.875 (5.3x cheaper)
-        "fusion":         "deepseek-v4-pro",
-        "meta_evaluator": "minimax-m3",          # MiniMax 🇨🇳 — AI² Intel 44.4, $0.30/$1.20 (3× cheaper than qwen3.7-max)
-        "scoring":        "glm-5.2",             # 🇨🇳 Zhipu — AA Intel 52.6 vs ~32, cheaper both sides
-        "stress_testing": "grok-4.6",             # xAI 🇺🇸 — AA Intel 60.9 vs 37.6 for 4.3, $2/$6, 500K ctx
-        "verifier":       "grok-4.3",           # xAI 🇺🇸 — record 78% non-hallucination (AA Omniscience), 1M ctx, same price
-        "post_synthesis_verify": "sonar-pro",  # added v3.5
-        },
-        # Same rules as image-gen-budget: different vendor from the role it
-        # backs, distinct served model, and no fixed-temperature model in a
-        # sub-0.7 phase (deep_read 0.2, fusion 0.2, scoring 0.3, verifier 0.2,
-        # stress_testing 0.5) — which rules out the gpt-5.x tiers, claude-opus,
-        # claude-sonnet and claude-fable-5 for all of them. No image_generate
-        # entry: see image-gen-budget's fallback_routing comment — that role's
-        # fallback lives entirely in core/constants_limits.py's
-        # IMAGE_GEN_FALLBACKS, not in this dict.
-        "fallback_routing": {
-            "deep_read":       "claude-haiku",          # 🇺🇸 Anthropic — accepts temperature, unlike sonnet/opus/fable
-            "fusion":          "qwen3.8-max",        # 🇨🇳 Qwen — $2.00/$6.00 per M, 1M ctx (was qwen3-max-real; retired by OpenRouter 2026-11)
-            "meta_evaluator":  "mistral-medium-3-5",    # 🇫🇷 Mistral — EU bloc
-            "scoring":         "kimi-k2-6",             # 🇨🇳 Moonshot — cross-vendor from Zhipu, keeps scoring CN vs 🇺🇸 synthesis. Not deepseek-v4-pro: that is this preset's fusion model, so falling back to it would run one model in two phases.
-            "stress_testing":  "gemini-pro-real",       # 🇺🇸 Google (real) — "claude-sonnet" would alias to Anthropic
-            "verifier":        "gemini-flash-lite-real",# 🇺🇸 Google (real) — cross-vendor from xAI
-            "post_synthesis_verify": "sonar-deep-research",  # 🇺🇸 Perplexity — search family preserved
-        },
-        "tags": ["image-generation", "creative", "premium"],
     },
     "iterative-critique-budget": {
         "method": "iterative-critique",

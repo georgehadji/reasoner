@@ -67,10 +67,7 @@ TOKEN_OPTIMIZATION = {
 
 USE_PHASE_SUBAGENTS = {
     "enhancement": settings.USE_SUBAGENT_ENHANCEMENT,
-    "decomposition": settings.USE_SUBAGENT_DECOMPOSITION,
-    "critique": settings.USE_SUBAGENT_CRITIQUE,
     "synthesis": settings.USE_SUBAGENT_SYNTHESIS,
-    "search": settings.USE_SUBAGENT_SEARCH,
 }
 
 token_cache = pipeline_token_cache() if TOKEN_OPTIMIZATION["caching"] else None
@@ -99,7 +96,6 @@ class ReasonerPipeline:
         domain: str | None = None,
         enhance_prompt: bool = False,
         complexity: str | None = None,
-        batch_critique_jury: bool = False,
         phase_configs: dict[str, PhaseConfig] | None = None,
         augmentation_methods: list[str] | None = None,
         user_id: str | None = None,
@@ -114,7 +110,6 @@ class ReasonerPipeline:
         self.domain = domain
         self.enhance_prompt = enhance_prompt
         self.complexity = complexity
-        self.batch_critique_jury = batch_critique_jury
         self.augmentation_methods = augmentation_methods
         self.user_id = user_id
         self.phase_configs = phase_configs or self._PHASE_CONFIGS

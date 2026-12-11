@@ -125,26 +125,12 @@ PRESET_CASES = [
         ["Synthesis"],
         1,
     ),
-    # ── Cross-language ──
-    (
-        "cross-language-budget",
-        "Explain the concept of 'Schadenfreude' and provide equivalent concepts in Japanese and Arabic.",
-        ["Synthesis"],
-        1,
-    ),
     # ── Article ──
     (
         "article-budget",
         "Write a short article about the Fermi paradox suitable for a science magazine audience.",
         ["Synthesis"],
         1,
-    ),
-    # ── Image generation (no LLM phases to assert beyond success) ──
-    (
-        "image-gen-budget",
-        "Describe a futuristic cityscape with floating gardens and vertical farms.",
-        [],
-        0,
     ),
 ]
 

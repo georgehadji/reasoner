@@ -1,4 +1,4 @@
-"""Tests for cross-language reasoning and DeepL translation."""
+"""Tests for the translation pivot (every method) and DeepL translation."""
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -161,7 +161,7 @@ class TestCrossLanguagePipeline:
         from reasoner.pipeline import ReasonerPipeline
 
         router = _make_mock_router()
-        pipeline = ReasonerPipeline(router=router, preset_name="cross-language-budget")
+        pipeline = ReasonerPipeline(router=router, preset_name="multi-perspective-budget")
         state = PipelineState(problem="Hello world", language="English")
         await pipeline._phase_cross_language_translate_in(state)
         assert state.problem == "Hello world"
@@ -183,7 +183,7 @@ class TestCrossLanguagePipeline:
                 "detected_source_language": "DE",
             }
             router = _make_mock_router()
-            pipeline = ReasonerPipeline(router=router, preset_name="cross-language-budget")
+            pipeline = ReasonerPipeline(router=router, preset_name="multi-perspective-budget")
             state = PipelineState(problem="Hallo Welt", language="German")
             await pipeline._phase_cross_language_translate_in(state)
             assert state.problem == "Hello world"
@@ -199,7 +199,7 @@ class TestCrossLanguagePipeline:
         with patch("reasoner.infrastructure.translation.deepl_client.DeepLClient.translate", new_callable=AsyncMock) as mock_translate:
             mock_translate.side_effect = RuntimeError("API down")
             router = _make_mock_router()
-            pipeline = ReasonerPipeline(router=router, preset_name="cross-language-budget")
+            pipeline = ReasonerPipeline(router=router, preset_name="multi-perspective-budget")
             state = PipelineState(problem="Hallo Welt", language="German")
             await pipeline._phase_cross_language_translate_in(state)
             assert state.problem == "Hallo Welt"  # unchanged
@@ -212,7 +212,7 @@ class TestCrossLanguagePipeline:
         from reasoner.pipeline import ReasonerPipeline
 
         router = _make_mock_router()
-        pipeline = ReasonerPipeline(router=router, preset_name="cross-language-budget")
+        pipeline = ReasonerPipeline(router=router, preset_name="multi-perspective-budget")
         state = PipelineState(problem="Hello")
         await pipeline._phase_cross_language_translate_out(state)
         assert state.cross_language_state == {}
@@ -232,7 +232,7 @@ class TestCrossLanguagePipeline:
                 "detected_source_language": "EN",
             }
             router = _make_mock_router()
-            pipeline = ReasonerPipeline(router=router, preset_name="cross-language-budget")
+            pipeline = ReasonerPipeline(router=router, preset_name="multi-perspective-budget")
             state = PipelineState(problem="Hello world")
             # translate_out gates on pivot_active/output_language now;
             # cross_language_state alone is legacy resume data and makes the
@@ -254,7 +254,7 @@ class TestCrossLanguagePipeline:
         with patch("reasoner.infrastructure.translation.deepl_client.DeepLClient.translate", new_callable=AsyncMock) as mock_translate:
             mock_translate.side_effect = RuntimeError("API down")
             router = _make_mock_router()
-            pipeline = ReasonerPipeline(router=router, preset_name="cross-language-budget")
+            pipeline = ReasonerPipeline(router=router, preset_name="multi-perspective-budget")
             state = PipelineState(problem="Hello world")
             state.pivot_active = True
             state.output_language = "German"
@@ -264,36 +264,6 @@ class TestCrossLanguagePipeline:
             assert state.final_solution.core_solution == "Hello world"  # unchanged
             assert len(state.errors) == 1
             assert "translation-out error" in state.errors[0]
-
-
-class TestCrossLanguagePreset:
-    """Tests for preset configuration."""
-
-    def test_preset_exists(self):
-        """Cross-language presets should be registered."""
-        from reasoner.domain.preset_registry import PRESETS
-        assert "cross-language-budget" in PRESETS
-        assert "cross-language-premium" in PRESETS
-
-    def test_preset_requires_deepl_key(self):
-        """Cross-language presets should require DEEPL_API_KEY."""
-        from reasoner.domain.preset_registry import get_preset
-        # PRESETS holds raw config dicts; get_preset() builds the PipelinePreset.
-        preset = get_preset("cross-language-budget")
-        assert "DEEPL_API_KEY" in preset.required_env_vars
-
-    def test_method_extraction(self):
-        """Preset names should map to the cross_language method."""
-        from reasoner.presets import get_method_from_preset
-        assert get_method_from_preset("cross-language-budget") == "cross_language"
-        assert get_method_from_preset("cross-language-premium") == "cross_language"
-
-    def test_pipeline_method_extraction(self):
-        """ReasonerPipeline should extract cross_language from preset name."""
-        from reasoner.pipeline import ReasonerPipeline
-        router = _make_mock_router()
-        pipeline = ReasonerPipeline(router=router, preset_name="cross-language-budget")
-        assert pipeline._get_method_from_preset() == "cross_language"
 
 
 class TestCrossLanguageSerializer:

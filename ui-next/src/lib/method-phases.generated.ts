@@ -53,13 +53,6 @@ export const METHOD_PHASES: Record<string, MethodPhase[]> = {
     { id: 5, name: "Final Revision" },
     { id: 6, name: "Synthesis" },
   ],
-  "cross-language": [
-    { id: 1.5, name: "Evidence Search" },
-    { id: 2, name: "Perspectives" },
-    { id: 3, name: "Critique & Pruning" },
-    { id: 4, name: "Stress Testing" },
-    { id: 5, name: "Synthesis" },
-  ],
   "debate": [
     { id: 1.5, name: "Evidence Search" },
     { id: 2, name: "Opening Statements" },
@@ -83,13 +76,6 @@ export const METHOD_PHASES: Record<string, MethodPhase[]> = {
     { id: 4, name: "Contradictions" },
     { id: 5, name: "Aufhebung" },
     { id: 6, name: "Synthesis" },
-  ],
-  "image-gen": [
-    { id: 1.5, name: "Evidence Search" },
-    { id: 2, name: "Perspectives" },
-    { id: 3, name: "Critique & Pruning" },
-    { id: 4, name: "Stress Testing" },
-    { id: 5, name: "Synthesis" },
   ],
   "iterative-critique": [
     { id: 3, name: "Adversarial Debate" },
@@ -153,13 +139,6 @@ export const METHOD_PHASES: Record<string, MethodPhase[]> = {
     { id: 2, name: "Skeleton" },
     { id: 3, name: "Solve" },
     { id: 4, name: "Assemble" },
-    { id: 5, name: "Synthesis" },
-  ],
-  "subagent": [
-    { id: 1.5, name: "Evidence Search" },
-    { id: 2, name: "Perspectives" },
-    { id: 3, name: "Critique & Pruning" },
-    { id: 4, name: "Stress Testing" },
     { id: 5, name: "Synthesis" },
   ],
   "tot": [

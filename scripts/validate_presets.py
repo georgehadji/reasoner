@@ -46,8 +46,6 @@ _GENERATOR_ROLES = {
 _PERSPECTIVES = frozenset({"constructive", "destructive", "systemic", "minimalist"})
 _BLOC_GROUPS: dict[str, tuple[frozenset[str], ...]] = {
     "multi-perspective": (_PERSPECTIVES,),
-    "cross-language": (_PERSPECTIVES,),
-    "subagent": (_PERSPECTIVES,),
     "debate": (frozenset({"constructive", "destructive", "systemic"}),),
     "socratic": (frozenset({"constructive", "destructive"}),),
     "dialectical": (frozenset({"constructive", "destructive"}),),
@@ -106,8 +104,8 @@ _VALID_METHODS = {
     "multi-perspective", "debate", "jury", "research", "scientific",
     "socratic", "pre_mortem", "bayesian", "dialectical", "analogical",
     "delphi", "cove", "sot", "tot", "pot", "self_discover",
-    "writing", "article", "coding", "brainstorming", "subagent",
-    "cross-language", "iterative-critique", "self-refine", "image-gen",
+    "writing", "article", "coding", "brainstorming",
+    "iterative-critique", "self-refine",
 }
 
 

@@ -226,7 +226,6 @@ async def _ask(
         metadata={
             "initial_state": None,
             "enhance_prompt": args.enhance_prompt,
-            "batch_critique_jury": final_preset.batch_critique_jury if final_preset else False,
             "augmentation_methods": preflight.augmentation_methods,
         }
     )

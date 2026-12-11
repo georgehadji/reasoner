@@ -210,7 +210,7 @@ Before any sub-agent fires:
 | **jury** | Orchestrated multi-critic: generator, critic, verifier | 3 | JuryVote[] + ranking |
 | **research** | Web search → context retrieval → draft | 1–3 | ResearchCandidate[] + citations |
 | **article** | Source retrieval → outline → draft → fact-check | 1 | ArticleCandidate + metadata |
-| **coding** | Spec analysis → code generation → review analysis | 3–5 | CodeCandidate[] + explanations |
+| **coding** | Spec analysis → code generation → review → test generation (nothing is run) | 3–5 | CodeCandidate[] + explanations |
 | **sot** (Skeleton-of-Thought) | Outline skeleton → parallel detailed solves | 3–5 | SkeletonCandidate[] + fills |
 | **tot** (Tree-of-Thought) | Explore reasoning tree, evaluate paths | Variable | TreePath[] + scores |
 | **pot** (Program-of-Thought) | Convert problem to executable program | 1–3 | ProgramCandidate[] + traces |
@@ -225,7 +225,6 @@ Before any sub-agent fires:
 | **cove** | Claim verification, fact-checking cycles | 1 | VerificationChain[] |
 | **brainstorming** | Divergent idea generation via Verbalized Sampling | 10–20 | Idea[] + clusters |
 | **writing** | Outline → draft → revise → final | 1 | WritingCandidate + drafts |
-| **cross-language** | Multilingual reasoning with bloc diversity | 2–4 | CandidateByLanguage[] |
 | **iterative-critique** | Adversarial rounds, convergence detection | Variable | ConvergencePath[] |
 
 **Key Invariants**:
@@ -469,7 +468,10 @@ def postflight(state: PipelineState, req: RunPipelineRequest, user_id: str):
 - sot (Skeleton-of-Thought), tot (Tree-of-Thoughts), pot (Program-of-Thoughts)
 
 **Domain-Specific Methods**
-- research (web-grounded), cross-language (multilingual), image-gen
+- research (web-grounded)
+
+Cross-language, subagent and image-gen were removed on 2026-12-11. Non-English
+questions are translated for every method; images come from `POST /api/generate-image`.
 
 **Meta-Methods**
 - self-discover (adapt reasoning modules), iterative-critique (convergence detection)
@@ -512,12 +514,13 @@ def postflight(state: PipelineState, req: RunPipelineRequest, user_id: str):
 
 **Strategy**: Web search → context grounding → synthesis
 
-**Flow**:
-1. Decompose problem → search queries (≤5)
-2. Web search via SearXNG or Perplexity Sonar
-3. Retrieve top-k results per query, parse content
-4. Fact-check candidate claims against retrieved context
-5. Phase 5: Synthesize grounded solution with citations
+**Flow** (default):
+1. Up to 3 rounds: a model plans search queries from the sources found so far, or stops
+2. Run the queries (3 results each) and keep the new, de-duplicated sources
+3. Phase 5: Synthesize a grounded solution with citations
+
+A longer Prism loop (up to 6 plan/act iterations) exists behind
+`PRISM_RESEARCHER_ENABLED` and is off by default.
 
 **When to Use**: Temporal queries (news, current events), factual questions requiring live data
 
@@ -601,12 +604,13 @@ def postflight(state: PipelineState, req: RunPipelineRequest, user_id: str):
 1. Parse spec: requirements, constraints, edge cases
 2. Generate: multiple code implementations
 3. Review: code quality, security, performance
-4. Test: generate test cases, verify correctness
-5. Assemble: select best implementation, integrate tests
+4. Test: generate a test suite (it is not run)
+5. Assemble: consolidate files, README and known limitations
 
 **When to Use**: Code generation, technical problems
 
-**Output**: Runnable code + test suite + explanation
+**Output**: Generated code + generated test suite + explanation. Neither the code
+nor the tests are executed; the user must run them.
 
 ---
 
@@ -691,23 +695,6 @@ def postflight(state: PipelineState, req: RunPipelineRequest, user_id: str):
 **When to Use**: High-stakes decisions, requires multiple opinions
 
 **Output**: Jury votes + reasoning per critic
-
----
-
-#### cross-language
-
-**Strategy**: Multilingual reasoning with bloc diversity
-
-**Flow**:
-1. Detect source language (HyperGate LanguageDetector)
-2. Translate to English (if non-English)
-3. Reason in English (full pipeline)
-4. Translate solution back to source language
-5. Cross-bloc diversity enforced (perspective generators span ≥2 blocs)
-
-**When to Use**: Non-English problems, multilingual reasoning required
-
-**Output**: Solution in source language + model used + quality hints
 
 ---
 
@@ -905,12 +892,10 @@ class PipelinePreset:
 | writing | ✓ | ✓ | $0.25 / $1.00 | Long-form content |
 | article | ✓ | ✓ | $0.35 / $1.30 | Research-backed articles |
 | coding | ✓ | ✓ | $0.40 / $1.50 | Code generation + review |
-| cross-language | ✓ | ✓ | $0.20 / $0.90 | Multilingual reasoning |
 | iterative-critique | ✓ | ✓ | $0.30 / $1.20 | Convergence-based refinement |
 
-#### Special/Experimental (2)
-
-- `image-gen-budget` / `image-gen-premium`: Specialized image generation
+`image-gen-budget` / `image-gen-premium` are accepted only by `POST /api/generate-image`;
+the reasoning endpoint refuses them with a 422 that names that endpoint.
 
 ### Preset Selection Logic
 

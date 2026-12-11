@@ -183,6 +183,37 @@ def test_compose_wiring_found_by_the_drill():
     assert "process.env.HOSTNAME = '127.0.0.1'" in _read("ui-next/https-server.js")
 
 
+# ── Code execution: the container sandbox is on in deployments ──────────────
+
+
+@pytest.mark.parametrize(
+    "files", [("docker-compose.yml",), ("docker-compose.yml", "docker-compose.oracle.yml")]
+)
+def test_deployments_run_the_container_sandbox(files):
+    env: dict[str, str] = {}
+    for name in files:
+        services = _compose(name)["services"]
+        env.update(_env_defaults(services["backend"]))
+        # The worker starts with the stack: no profile keeps it (or its proxy) off.
+        for svc in ("sandbox-worker", "docker-socket-proxy"):
+            assert "profiles" not in services.get(svc, {}), (name, svc)
+    assert env["EXEC_SANDBOX_ENABLED"] == "true"
+    assert env["EXEC_SANDBOX_MODE"] == "container"
+    assert env["SANDBOX_WORKER_URL"] == "http://sandbox-worker:8901"
+    # Both ends read the token from .env, never a literal.
+    base = _compose("docker-compose.yml")["services"]
+    for svc in ("backend", "sandbox-worker"):
+        token = next(e for e in base[svc]["environment"] if e.startswith("SANDBOX_WORKER_TOKEN="))
+        assert token.startswith("SANDBOX_WORKER_TOKEN=${SANDBOX_WORKER_TOKEN"), (svc, token)
+
+
+def test_env_example_leaves_the_sandbox_switch_to_compose():
+    # A value in .env beats the compose default; the old `false` kept it off.
+    lines = _read(".env.example").splitlines()
+    assert "EXEC_SANDBOX_ENABLED=" in lines
+    assert not [line for line in lines if re.match(r"EXEC_SANDBOX_ENABLED=\S", line)]
+
+
 # ── WS8-9: DEPLOY.md names every service ────────────────────────────────────
 
 
@@ -343,6 +374,42 @@ def test_production_requires_langfuse_and_encryption_keys(monkeypatch):
     problems = " ".join(production_settings_problems(s, {}))
     for name in ("LANGFUSE_SECRET_KEY", "ENCRYPTION_KEY", "BLIND_INDEX_KEY"):
         assert name in problems
+
+
+def _sandboxed_production(monkeypatch, **overrides):
+    s = _valid_production(monkeypatch)
+    values = {
+        "EXEC_SANDBOX_ENABLED": True,
+        "EXEC_SANDBOX_MODE": "container",
+        "SANDBOX_WORKER_URL": "http://sandbox-worker:8901",
+        "SANDBOX_WORKER_TOKEN": "t" * 64,
+        **overrides,
+    }
+    for key, value in values.items():
+        monkeypatch.setattr(s, key, value)
+    return s
+
+
+def test_production_with_the_container_sandbox_passes(monkeypatch):
+    from reasoner.core.settings import validate_production_settings
+
+    validate_production_settings(_sandboxed_production(monkeypatch), env=_PROD_ENV)
+
+
+@pytest.mark.parametrize(
+    ("overrides", "named"),
+    [
+        ({"SANDBOX_WORKER_TOKEN": ""}, "SANDBOX_WORKER_TOKEN"),
+        ({"SANDBOX_WORKER_URL": ""}, "SANDBOX_WORKER_URL"),
+        ({"EXEC_SANDBOX_MODE": "subprocess"}, "EXEC_SANDBOX_MODE"),
+    ],
+)
+def test_production_sandbox_refuses_to_boot_half_configured(monkeypatch, overrides, named):
+    from reasoner.core.settings import validate_production_settings
+
+    with pytest.raises(RuntimeError) as exc:
+        validate_production_settings(_sandboxed_production(monkeypatch, **overrides), env=_PROD_ENV)
+    assert named in str(exc.value)
 
 
 def test_development_skips_the_production_check(monkeypatch):

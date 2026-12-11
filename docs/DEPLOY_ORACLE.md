@@ -98,6 +98,7 @@ pinned addresses on `172.28.0.0/24`); leave it out of `.env`.
 ## 6. Data directories, then start
 
 Create and hand over the bind-mounted directories as in `DEPLOY.md` Step 2b,
+set up the code sandbox as in Step 2c (token in `.env`, sandbox image built),
 then build and start. The first build on 2 OCPUs takes a while.
 
 ```bash
@@ -114,7 +115,6 @@ curl -fsS "https://$DOMAIN/api/ready" | jq -e '.status == "healthy"'
 | caddy | Mounts `Caddyfile.prod` (HTTPS, security headers) instead of the dev `:80` file; gets `DOMAIN`, `ACME_EMAIL` |
 | backend | Limit 1.5 CPU and 3 GB; `MEMORY_LIMIT_MB` 960 per worker, so 3 workers x 960 + 160 MiB fits (the memory budget in `DEPLOY.md` Step 1) |
 | caddy, frontend | Fixed addresses `172.28.0.10` and `.11`, named in `TRUSTED_PROXIES` |
-| docker-socket-proxy, sandbox-worker | Behind the `sandbox` profile, so they do not start. Code execution stays off, as `EXEC_SANDBOX_ENABLED` defaults to false |
 
 ## Idle reclaim
 
@@ -143,7 +143,10 @@ gets up to 11 minutes to finish in-flight runs before it stops.
 - Building `Dockerfile` (Python 3.14, `requirements.txt`) and `ui-next/Dockerfile`
   on arm64. Any dependency without an aarch64 wheel compiles from source in the
   builder stage (it has `gcc`) or fails there.
-- arm64 images for `tecnativa/docker-socket-proxy` and the sandbox image.
+- arm64 images for `tecnativa/docker-socket-proxy` and the sandbox image
+  (`DEPLOY.md` Step 2c). If either fails on arm64, set
+  `EXEC_SANDBOX_ENABLED=false` in `.env`: PoT then reports execution as
+  disabled.
 - Whether Oracle's host firewall blocks Docker-published ports without the
   `iptables` step in section 2.
 - Memory use of the running stack against the idle-reclaim line.
