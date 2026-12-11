@@ -49,6 +49,11 @@ def _allowed_citation_urls(state: PipelineState) -> set[str]:
     """Every URL this run may legitimately cite: what it retrieved, and what the user gave."""
     urls = {r.get("url", "") for r in (state.vetted_context or [])}
     urls.update(r.get("url", "") for r in (state.web_discovery_results or []))
+    # Writing and Article keep their sources here, not in web_discovery_results.
+    urls.update(
+        r.get("url", "") for r in (state.writing_state.get("retrieved_sources") or [])
+        if isinstance(r, dict)
+    )
     prism = state.method_state.get("prism") if getattr(state, "method_state", None) else None
     citations = (prism or {}).get("citations") or []
     urls.update(c.get("url", "") for c in citations if isinstance(c, dict))

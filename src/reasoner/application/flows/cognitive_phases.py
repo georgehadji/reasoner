@@ -8,12 +8,17 @@ from typing import Any
 
 import reasoner.phases as phases
 from reasoner.application.flows.base import WorkflowServices
-from reasoner.core.constants_limits import MAX_SOT_SUBPROBLEMS, MAX_TOT_DEPTH
+from reasoner.core.constants_limits import (
+    MAX_SOT_SUBPROBLEMS,
+    MAX_TOT_BACKTRACKS,
+    MAX_TOT_DEPTH,
+    TOT_BACKTRACK_BELOW,
+)
 from reasoner.core.degrade import degraded
 from reasoner.domain.core_types import SolutionCandidate
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.models import PerspectiveType
-from reasoner.parsing import coerce_list, extract_json
+from reasoner.parsing import coerce_list, extract_json, safe_float
 
 logger = logging.getLogger(__name__)
 
@@ -201,17 +206,34 @@ async def _tot_generate(state: PipelineState, services: WorkflowServices, dp: An
     return coerce_list(data.get("candidates"))
 
 
-async def _tot_evaluate(state: PipelineState, services: WorkflowServices, candidates: list) -> None:
-    """Score one decision point's candidates and extend the path with the best."""
+def _tot_ranked(data: dict) -> list[tuple[str, float | None]]:
+    """The evaluated candidates, best score first.
+
+    The code ranks by score; the model's best_candidate is used only when no
+    candidate came back with a name, and then carries no score.
+    """
+    ranked = [
+        (str(e["candidate"]), safe_float(e.get("score"), 0.0, 0.0, 10.0))
+        for e in coerce_list(data.get("evaluations"))
+        if isinstance(e, dict) and e.get("candidate")
+    ]
+    ranked.sort(key=lambda pair: pair[1], reverse=True)
+    if not ranked and data.get("best_candidate"):
+        return [(str(data["best_candidate"]), None)]
+    return ranked
+
+
+async def _tot_evaluate(
+    state: PipelineState, services: WorkflowServices, candidates: list
+) -> list[tuple[str, float | None]]:
+    """Score one decision point's candidates; return them ranked."""
     data = await _tot_call(
         state, services, role="tot_evaluate", system=phases.TOT_EVALUATE_SYSTEM,
         prompt=phases.tot_evaluate_prompt(state, candidates), label="Evaluate",
     )
     state.tot_state.setdefault("evaluations", []).extend(coerce_list(data.get("evaluations")))
-    best = data.get("best_candidate", "")
-    state.tot_state["best_candidate"] = best
-    if best:
-        state.tot_state.setdefault("current_path", []).append(best)
+    state.tot_state["best_candidate"] = data.get("best_candidate", "")
+    return _tot_ranked(data)
 
 
 def _next_decision_point(state: PipelineState) -> Any:
@@ -232,11 +254,13 @@ async def run_tot_generate_phase(state: PipelineState, services: WorkflowService
 
 
 async def run_tot_evaluate_phase(state: PipelineState, services: WorkflowServices) -> None:
-    """Evaluate the first decision point, then expand the rest of the tree.
+    """Search the decision points depth-first, best score first, with backtracking.
 
-    Only the first decision point was ever expanded, so the "path" held one
-    step whatever the problem (FLOW-6). Each later point now gets its own
-    generate and evaluate round, up to MAX_TOT_DEPTH.
+    Each decision point gets a generate and evaluate round, up to MAX_TOT_DEPTH
+    (FLOW-6). The highest-scoring candidate extends the path and the others are
+    kept. When a level's best scores below TOT_BACKTRACK_BELOW, the path goes
+    back to the deepest earlier level with an untried candidate and continues
+    from it, at most MAX_TOT_BACKTRACKS times.
     """
     services.log("ToT", "Evaluating candidates...", state)
     candidates = state.tot_state.get("current_candidates", [])
@@ -244,17 +268,35 @@ async def run_tot_evaluate_phase(state: PipelineState, services: WorkflowService
         state.errors.append("ToT: No candidates to evaluate.")
         return
     state.tot_state["evaluations"] = []
-    await _tot_evaluate(state, services, candidates)
-    while (dp := _next_decision_point(state)) is not None:
+    path: list[str] = state.tot_state.setdefault("current_path", [])
+    untried: list[list[tuple[str, float | None]]] = []  # per path level, best first
+    backtracks: list[dict] = state.tot_state.setdefault("backtracks", [])
+    ranked = await _tot_evaluate(state, services, candidates)
+    while ranked:  # empty: no candidate chosen, expanding further would loop
+        (choice, score), untried_here = ranked[0], ranked[1:]
+        path.append(choice)
+        untried.append(untried_here)
+        weak = score is not None and score < TOT_BACKTRACK_BELOW
+        if weak and len(backtracks) < MAX_TOT_BACKTRACKS:
+            level = next((i for i in range(len(path) - 2, -1, -1) if untried[i]), None)
+            if level is not None:
+                backtracks.append({"level": level, "abandoned": path[level:], "score": score})
+                services.log(
+                    "ToT", f"Best score {score} is weak; backtracking to level {level + 1}.", state
+                )
+                ranked = untried[level]
+                del path[level:]
+                del untried[level:]
+                continue
+        dp = _next_decision_point(state)
+        if dp is None:
+            break
         candidates = await _tot_generate(state, services, dp)
         if not candidates:
             dp_id = dp.get("id", "?") if isinstance(dp, dict) else "?"
             state.errors.append(f"ToT: no candidates for decision point {dp_id}; stopping.")
             break
-        before = len(state.tot_state.get("current_path", []))
-        await _tot_evaluate(state, services, candidates)
-        if len(state.tot_state.get("current_path", [])) == before:
-            break  # no best candidate chosen; expanding further would loop
+        ranked = await _tot_evaluate(state, services, candidates)
 
 async def run_tot_backtrack_phase(state: PipelineState, services: WorkflowServices) -> None:
     services.log("ToT", "Backtracking / finalizing path...", state)

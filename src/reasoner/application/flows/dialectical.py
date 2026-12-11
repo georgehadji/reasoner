@@ -29,7 +29,6 @@ from reasoner.application.flows.dialectical_phases import (
     run_socratic_answer_phase,
     run_socratic_question_phase,
 )
-from reasoner.application.flows.perspective_phases import run_stress_test_phase
 from reasoner.application.flows.synthesis_phase import run_synthesis_phase
 from reasoner.application.services.serializers import _ser_2, _ser_3, _ser_4, _ser_5, _ser_synthesis
 from reasoner.domain.pipeline_state import PipelineState
@@ -43,7 +42,6 @@ class ScientificFlow(WorkflowStrategy):
             PhaseStep(1.5, "Literature Search", run_scientific_literature_search_phase, _ser_2),
             PhaseStep(2, "Hypothesize", run_scientific_hypothesize_phase, _ser_2, critical=True),
             PhaseStep(3, "Falsification Tests", run_scientific_test_phase, _ser_3),
-            PhaseStep(4, "Stress Testing", run_stress_test_phase, _ser_4),
             PhaseStep(5, "Synthesis", run_synthesis_phase, _ser_synthesis, critical=True),
         ]
 
