@@ -25,6 +25,50 @@ class FakeWebSocket:
         self.send_json = AsyncMock()
 
 
+async def _settle():
+    for _ in range(3):  # disconnect() schedules its cleanup as a task
+        await asyncio.sleep(0)
+
+
+class TestConnectionCleanup:
+    """Defect audit 2026-12-11, D14 and D15."""
+
+    @pytest.mark.asyncio
+    async def test_a_failed_handshake_does_not_hold_a_slot(self):
+        manager = WebSocketManager()
+        ws = FakeWebSocket()
+        ws.accept = AsyncMock(side_effect=RuntimeError("handshake failed"))
+        with pytest.raises(RuntimeError):
+            await manager.connect(ws, "conn-x")
+        await _settle()
+        assert manager.get_connection_count() == 0
+        assert "conn-x" not in manager._connection_locks
+
+    @pytest.mark.asyncio
+    async def test_a_send_timeout_closes_the_socket(self):
+        manager = WebSocketManager()
+        ws = FakeWebSocket()
+        ws.close = AsyncMock()
+        await manager.connect(ws, "conn-y")
+        ws.send_text = AsyncMock(side_effect=TimeoutError())
+        await manager.send_to_connection("conn-y", WebSocketMessage(type="ping", data={}))
+        await _settle()
+        ws.close.assert_awaited_once()
+        assert manager.get_connection_count() == 0
+        assert "conn-y" not in manager._connection_locks
+
+    @pytest.mark.asyncio
+    async def test_a_send_after_disconnect_leaves_no_lock(self):
+        manager = WebSocketManager()
+        ws = FakeWebSocket()
+        await manager.connect(ws, "conn-z")
+        manager.disconnect("conn-z")
+        await _settle()
+        manager.active_connections["conn-z"] = ws  # a send that read it before cleanup
+        await manager.send_to_connection("conn-z", WebSocketMessage(type="ping", data={}))
+        assert "conn-z" not in manager._connection_locks
+
+
 class TestWebSocketManagerConcurrency:
     @pytest.mark.asyncio
     async def test_concurrent_connect_and_disconnect(self):
