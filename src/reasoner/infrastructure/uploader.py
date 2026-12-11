@@ -585,12 +585,13 @@ async def save_uploaded_file(
         text_content = await extract_text(
             content, filename, force_ocr=force_ocr, on_described=on_described
         )
-        if not is_extraction_notice(text_content):
-            await asyncio.to_thread(
-                lambda: _text_cache_path(file_id).write_bytes(
-                    _encrypt_bytes(text_content.encode("utf-8"))
-                )
+        # A notice is cached too: uncached, every GET re-ran the failed (paid,
+        # unbilled) image description. Indexing below still skips notices.
+        await asyncio.to_thread(
+            lambda: _text_cache_path(file_id).write_bytes(
+                _encrypt_bytes(text_content.encode("utf-8"))
             )
+        )
 
         # DAT-8, decision Q8: semantic search covers only the first
         # DOCUMENT_INDEX_MAX_CHARS characters. Said in the listing and the
@@ -608,6 +609,12 @@ async def save_uploaded_file(
         # (or be matched by) a later upload from anyone.
         if user_id:
             await asyncio.to_thread(_record_hash, user_id, content_hash, file_id)
+    except asyncio.CancelledError:
+        # A client that drops mid-upload cancels here; the files are not counted
+        # against quota while "writing" and nothing else would delete them.
+        for path in created:
+            path.unlink(missing_ok=True)
+        raise
     except Exception as e:
         logger.error(f"File upload failed: {e}")
         for path in created:
