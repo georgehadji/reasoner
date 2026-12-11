@@ -214,6 +214,8 @@ async def test_m7_refusal_blocks_normal_use_but_lets_the_delete_route_resume(mon
         return _get
 
     user = User(id=uuid.uuid4(), email="a@b.c")
+    # With no DSN outside production, provisioning is skipped entirely.
+    monkeypatch.setattr(deps.settings, "DATABASE_URL", "postgresql://test/db")
     for status, resume, refused in [
         ("partial", False, True), ("partial", True, False), ("erasing", True, False),
         ("requested", True, False), ("erased", True, True), ("erased", False, True),
