@@ -95,12 +95,18 @@ async def _expire_past_due_grace() -> dict:
 
     repo = PostgresSubscriptionRepository(settings.DATABASE_URL.replace("+asyncpg", ""))
     users = await repo.users_past_grace_with_paid_quota(datetime.now(UTC) - PAST_DUE_GRACE)
+    downgraded = 0
     for user_id in users:
-        sub = await repo.get_subscription_by_user(user_id)
-        if sub is not None:
-            await repo.sync_quota_for_subscription(sub)
-            await invalidate_subscription(user_id)
-    return {"downgraded": len(users)}
+        try:
+            sub = await repo.get_subscription_by_user(user_id)
+            if sub is not None:
+                await repo.sync_quota_for_subscription(sub)
+                await invalidate_subscription(user_id)
+                downgraded += 1
+        except Exception as exc:
+            # One failing user must not keep the rest on a paid quota.
+            degraded("maintenance.past_due_grace", None, exc=exc)
+    return {"downgraded": downgraded}
 
 
 def _jobs() -> list[tuple[str, Callable[[], Awaitable[dict]]]]:
