@@ -214,16 +214,14 @@ def test_a_wholly_malformed_synthesis_payload_yields_empty_lists():
 # ── The endpoint itself ─────────────────────────────────────────────
 
 
-@pytest.mark.slow
 @pytest.mark.timeout(900)
-@pytest.mark.integration
 async def test_agent_run_sync_returns_populated_insights(monkeypatch):
     """Drive the real handler over a stubbed stream.
 
-    Marked slow because importing ``reasoner.api`` takes minutes; the pure
-    extraction above is what gives fast feedback. This exists to prove the
-    handler is actually wired to that extraction, which is the thing the
-    original bug got wrong.
+    This exists to prove the handler is actually wired to the extraction above,
+    which is the thing the original bug got wrong. It makes no network call, so
+    it runs in the default lane: marked slow/integration it was deselected
+    everywhere and stayed broken once admission began reading ``request.state``.
     """
     import reasoner.api  # noqa: F401 -- import side effects register the app
     import reasoner.api.streaming as streaming
@@ -246,6 +244,19 @@ async def test_agent_run_sync_returns_populated_insights(monkeypatch):
     # module attribute is enough.
     monkeypatch.setattr(streaming, "run_stream_cached", fake_stream)
     monkeypatch.setattr(CreditSink, "settle", fake_settle)
+
+    # Admission (quota, credits, run claim) has its own tests and reads
+    # request.state, which request=None lacks; this test is about what the handler
+    # does with the stream, so admit with no reservation and settle at the end.
+    from reasoner.api.routes import agent
+    from reasoner.api.run_admission import Admission
+
+    async def fake_admit(request, *, user, problem, preset, client_run_id=None):
+        return Admission(
+            user_id=str(user.id), preset=preset, reference_id=f"{preset}:t", reserved_credits=0,
+        )
+
+    monkeypatch.setattr(agent, "admit_run", fake_admit)
 
     fake_user = type("User", (), {"id": "test-user"})()
 
