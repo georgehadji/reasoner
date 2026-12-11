@@ -11,6 +11,7 @@ from reasoner.application.flows.cognitive_phases import (
     run_pot_execute_phase,
     run_pot_generate_phase,
     run_pot_interpret_phase,
+    run_pot_synthesis_phase,
     run_sd_adapt_phase,
     run_sd_implement_phase,
     run_sd_select_phase,
@@ -36,7 +37,7 @@ class CoVEFlow(WorkflowStrategy):
         return [
             PhaseStep(2, "Draft Answer", run_cove_draft_phase, _ser_2, critical=True),
             PhaseStep(3, "Verification", run_cove_verify_phase, _ser_3),
-            PhaseStep(4, "Revised Answer", run_cove_answer_phase, _ser_4),
+            PhaseStep(4, "Verification Answers", run_cove_answer_phase, _ser_4),
             PhaseStep(5, "Final Revision", run_cove_revise_phase, _ser_5),
             PhaseStep(6, "Synthesis", run_synthesis_phase, _ser_synthesis, critical=True)
         ]
@@ -69,7 +70,7 @@ class PoTFlow(WorkflowStrategy):
             PhaseStep(2, "Generate Code", run_pot_generate_phase, _ser_2, critical=True),
             PhaseStep(3, "Execute", run_pot_execute_phase, _ser_3),
             PhaseStep(4, "Interpret", run_pot_interpret_phase, _ser_4),
-            PhaseStep(5, "Synthesis", run_synthesis_phase, _ser_synthesis, critical=True)
+            PhaseStep(5, "Synthesis", run_pot_synthesis_phase, _ser_synthesis, critical=True)
         ]
 
 class SelfDiscoverFlow(WorkflowStrategy):

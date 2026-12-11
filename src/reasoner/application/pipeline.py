@@ -533,6 +533,9 @@ class ReasonerPipeline:
             "failure_modes": coerce_list(data.get("failure_modes")),
             "critical_sources": coerce_list(data.get("critical_sources")),
         }
+        # Only jury presets ask for these (fusion_prompt); the jury critics read them.
+        if guidelines := coerce_list(data.get("jury_guidelines")):
+            state.decomposition["jury_guidelines"] = guidelines
         self._log("PHASE-FUSION", f"Task type: {state.task_type.value}, Language: {state.language}", state)
 
         # W2 premise audit (docs/plans/sycophancy-mitigation.md) — counts only;

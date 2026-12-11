@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import uuid
 from typing import Any
 
 import reasoner.phases as phases
-from reasoner.application.flows.base import WorkflowServices
+from reasoner.application.flows.base import WorkflowServices, require_survivors
+from reasoner.application.flows.synthesis_phase import run_synthesis_phase
 from reasoner.core.constants_limits import (
     MAX_SOT_SUBPROBLEMS,
     MAX_TOT_BACKTRACKS,
@@ -15,12 +17,18 @@ from reasoner.core.constants_limits import (
     TOT_BACKTRACK_BELOW,
 )
 from reasoner.core.degrade import degraded
+from reasoner.core.exceptions import PhaseError
 from reasoner.domain.core_types import SolutionCandidate
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.models import PerspectiveType
 from reasoner.parsing import coerce_list, extract_json, safe_float
 
 logger = logging.getLogger(__name__)
+
+# CoVE answers each verification question in its own call, at most this many
+# at once, and at most MAX_COVE_QUESTIONS questions per run.
+COVE_ANSWER_CONCURRENCY = 4
+MAX_COVE_QUESTIONS = 20
 
 # --- CoVE (Chain-of-Verification) ---
 
@@ -48,15 +56,55 @@ async def run_cove_verify_phase(state: PipelineState, services: WorkflowServices
     state.cove_state["verification_questions"] = data.get("verification_questions", [])
 
 async def run_cove_answer_phase(state: PipelineState, services: WorkflowServices) -> None:
+    """Answer each verification question in its own call (factored CoVE).
+
+    The answering call sees only the problem and the question, never the draft
+    or the claim under test; the claim is kept beside the answer for Revise.
+    A failed question is recorded and skipped; the phase fails only if all do.
+    """
     services.log("COVE", "Answering verification questions independently...", state)
-    raw, _ = await services.call_llm(
-        role="cove_answer",
-        system_prompt=phases.COVE_ANSWER_SYSTEM,
-        user_prompt=phases.cove_answer_prompt(state),
-        state=state
+    questions = coerce_list(state.cove_state.get("verification_questions"))
+    state.cove_state["verification_answers"] = []
+    if not questions:
+        state.errors.append("CoVE: No verification questions to answer.")
+        return
+    if len(questions) > MAX_COVE_QUESTIONS:
+        msg = f"{len(questions)} verification questions; answering the first {MAX_COVE_QUESTIONS}."
+        services.log("COVE", msg, state)
+        questions = questions[:MAX_COVE_QUESTIONS]
+    semaphore = asyncio.Semaphore(COVE_ANSWER_CONCURRENCY)
+
+    async def _answer_one(q: Any) -> dict:
+        question = str(q.get("question", "")) if isinstance(q, dict) else str(q)
+        async with semaphore:
+            raw, _ = await services.call_llm(
+                role="cove_answer",
+                system_prompt=phases.COVE_ANSWER_SYSTEM,
+                user_prompt=phases.cove_answer_prompt(state, question),
+                state=state,
+            )
+        data = extract_json(raw)
+        return {
+            "question": question,
+            "target_claim": q.get("target_claim", "") if isinstance(q, dict) else "",
+            "answer": data.get("answer", ""),
+            "confidence": data.get("confidence"),
+            "reasoning": data.get("reasoning", ""),
+        }
+
+    results = await asyncio.gather(*(_answer_one(q) for q in questions), return_exceptions=True)
+    answers, failures = [], []
+    for i, result in enumerate(results):
+        if isinstance(result, BaseException):
+            failures.append(f"question {i + 1}: {result}")
+            state.errors.append(f"CoVE: verification question {i + 1} failed: {result}")
+            continue
+        answers.append(result)
+    state.cove_state["verification_answers"] = answers
+    require_survivors(
+        answers, failures, phase=4, phase_name="Verification Answers",
+        causes=[r for r in results if isinstance(r, BaseException)],
     )
-    data = extract_json(raw)
-    state.cove_state["verification_answers"] = data.get("answers", [])
 
 async def run_cove_revise_phase(state: PipelineState, services: WorkflowServices) -> None:
     services.log("COVE", "Revising answer based on verification...", state)
@@ -244,13 +292,18 @@ def _next_decision_point(state: PipelineState) -> Any:
 
 async def run_tot_generate_phase(state: PipelineState, services: WorkflowServices) -> None:
     services.log("ToT", "Generating candidate actions...", state)
+    # Critical phase: an empty result must raise, or the run synthesizes an
+    # empty path (require_survivors explains why a return is not enough).
     if not state.tot_state.get("decision_points"):
-        state.errors.append("ToT: No decision points to generate candidates for.")
-        return
+        raise PhaseError("ToT: no decision points to generate candidates for.",
+                         phase=3, phase_name="Generate")
     current_dp = _next_decision_point(state)
     if current_dp is None:
         return
-    state.tot_state["current_candidates"] = await _tot_generate(state, services, current_dp)
+    candidates = await _tot_generate(state, services, current_dp)
+    state.tot_state["current_candidates"] = candidates
+    if not candidates:
+        raise PhaseError("ToT: no candidate actions generated.", phase=3, phase_name="Generate")
 
 
 async def run_tot_evaluate_phase(state: PipelineState, services: WorkflowServices) -> None:
@@ -343,83 +396,105 @@ async def run_pot_generate_phase(state: PipelineState, services: WorkflowService
     state.pot_state["explanation"] = data.get("explanation", "")
     state.pot_state["expected_output_type"] = data.get("expected_output_type", "")
 
+async def _pot_run(state: PipelineState, executor: Any, code: str) -> Any:
+    """Execute *code* once, record the result in pot_state and the audit trail."""
+    # Audit trail: record the attempt before dispatch, so it's captured
+    # even if the executor hangs or the host is killed mid-run.
+    from reasoner.application.services.event_emission_service import get_event_emitter
+    _emitter = get_event_emitter()
+    if _emitter:
+        _emitter.emit("CODE_EXECUTION_REQUESTED", phase_name="pot_execute", language="python")
+
+    result = await executor.execute(code)
+    pot = state.pot_state
+    pot["execution_output"] = result.stdout
+    pot["execution_success"] = result.success
+    pot["execution_error"] = result.stderr
+    pot["execution_exit_code"] = result.exit_code
+    pot["execution_timed_out"] = result.timed_out
+    pot["execution_truncated"] = result.truncated
+    # A blocked run executed nothing, so there is no execution to cite.
+    pot["execution_evidence_id"] = "" if result.blocked else f"pot_exec:{uuid.uuid4().hex}"
+
+    # Audit trail: record the outcome — rejected (AST guard / disabled /
+    # unhealthy sandbox, never contains code or output) vs. completed
+    # (ran, success or runtime failure).
+    if _emitter:
+        if result.blocked:
+            _emitter.emit("CODE_EXECUTION_REJECTED",
+                          phase_name="pot_execute",
+                          blocked_reason=result.blocked_reason)
+        else:
+            _emitter.emit("CODE_EXECUTION_COMPLETED",
+                          phase_name="pot_execute",
+                          exit_code=result.exit_code,
+                          success=result.success,
+                          duration_ms=result.duration_ms,
+                          policy_version=result.policy_version)
+    return result
+
+
 async def run_pot_execute_phase(state: PipelineState, services: WorkflowServices) -> None:
     services.log("PoT", "Executing generated code...", state)
     code = state.pot_state.get("code", "")
-    if not code:
-        state.errors.append("PoT: No code to execute.")
+    executor = getattr(services, "code_executor", None)
+    if not code or executor is None:
+        # Fail closed: a model simulating the run is not execution evidence.
+        reason = "No code was generated" if not code else "No code executor available"
+        state.errors.append(f"PoT: {reason}.")
         state.pot_state["execution_success"] = False
         state.pot_state["execution_output"] = ""
-        state.pot_state["execution_error"] = "No code was generated"
+        state.pot_state["execution_error"] = reason
         return
 
-    # Use real code executor if available, otherwise fall back to LLM simulation
-    executor = getattr(services, "code_executor", None)
-    if executor is not None:
-        # Audit trail: record the attempt before dispatch, so it's captured
-        # even if the executor hangs or the host is killed mid-run.
-        from reasoner.application.services.event_emission_service import get_event_emitter
-        _emitter = get_event_emitter()
-        if _emitter:
-            _emitter.emit("CODE_EXECUTION_REQUESTED", phase_name="pot_execute", language="python")
+    result = await _pot_run(state, executor, code)
+    outcome = "OK" if result.success else "failed"
+    services.log("PoT", f"Execution {outcome}: {result.summary}", state)
+    if result.success or result.blocked or result.timed_out or not result.stderr:
+        return
 
-        result = await executor.execute(code)
-        state.pot_state["execution_output"] = result.stdout
-        state.pot_state["execution_success"] = result.success
-        state.pot_state["execution_error"] = result.stderr
-        state.pot_state["execution_exit_code"] = result.exit_code
-        state.pot_state["execution_timed_out"] = result.timed_out
-        state.pot_state["execution_truncated"] = result.truncated
-        state.pot_state["execution_evidence_id"] = str(result.exit_code)  # simplified evidence link
-
-        if not result.success:
-            services.log("PoT", f"Execution failed: {result.summary}", state)
-        else:
-            services.log("PoT", f"Execution OK: {result.summary}", state)
-
-        # Audit trail: record the outcome — rejected (AST guard / disabled /
-        # unhealthy sandbox, never contains code or output) vs. completed
-        # (ran, success or runtime failure).
-        if _emitter:
-            if result.blocked:
-                _emitter.emit("CODE_EXECUTION_REJECTED",
-                              phase_name="pot_execute",
-                              blocked_reason=result.blocked_reason)
-            else:
-                _emitter.emit("CODE_EXECUTION_COMPLETED",
-                              phase_name="pot_execute",
-                              exit_code=result.exit_code,
-                              success=result.success,
-                              duration_ms=result.duration_ms,
-                              policy_version=result.policy_version)
-
-        # Link execution evidence to claims for #3 evidence bundles
-        try:
-            from reasoner.application.services.evidence_service import attach_execution_evidence
-            if hasattr(state, 'final_solution') and state.final_solution:
-                state.final_solution.evidence = attach_execution_evidence(
-                    state.final_solution.evidence,
-                    f"pot_exec:{result.exit_code}:{result.duration_ms}ms",
-                )
-        except Exception as exc:
-            # The execution record is the evidence behind a PoT claim. Losing
-            # it leaves the claim asserted rather than demonstrated, with no
-            # trace that the demonstration was dropped.
-            degraded("pot.attach_execution_evidence", None, exc=exc, state=state)
-    else:
-        # Fallback — use LLM to simulate execution (original path)
-        services.log("PoT", "No code executor available; using LLM simulation.", state)
+    # One repair: show the model its error, run the fixed code once.
+    services.log("PoT", "Asking the model to repair the code once.", state)
+    try:
         raw, _ = await services.call_llm(
-            role="pot_execute",
-            system_prompt=phases.POT_EXECUTE_SYSTEM,
-            user_prompt=phases.pot_execute_prompt(state),
-            state=state
+            role="pot_generate",
+            system_prompt=phases.POT_GENERATE_SYSTEM,
+            user_prompt=phases.pot_repair_prompt(state, code, result.stderr),
+            state=state,
         )
-        data = extract_json(raw)
-        state.pot_state["execution_output"] = data.get("output", "")
-        state.pot_state["execution_success"] = data.get("success", False)
-        state.pot_state["execution_error"] = data.get("error", "")
-        state.pot_state["intermediate_steps"] = data.get("intermediate_steps", [])
+        fixed = str(extract_json(raw).get("code", "") or "")
+    except Exception as exc:
+        degraded("pot.repair", None, exc=exc, state=state)
+        return
+    if not fixed:
+        return
+    state.pot_state["repair"] = {"original_code": code, "original_error": result.stderr}
+    state.pot_state["code"] = fixed
+    result = await _pot_run(state, executor, fixed)
+    outcome = "OK" if result.success else "failed"
+    services.log("PoT", f"Repaired code {outcome}: {result.summary}", state)
+
+
+async def run_pot_synthesis_phase(state: PipelineState, services: WorkflowServices) -> None:
+    """Synthesis, then link the execution record to the solution.
+
+    The link needs state.final_solution, which only Synthesis creates; doing it
+    in Execute meant it never happened on a fresh run.
+    """
+    await run_synthesis_phase(state, services)
+    evidence_id = state.pot_state.get("execution_evidence_id")
+    if not evidence_id or state.final_solution is None:
+        return
+    try:
+        from reasoner.application.services.evidence_service import attach_execution_evidence
+        state.final_solution.evidence = attach_execution_evidence(
+            state.final_solution.evidence, evidence_id
+        )
+    except Exception as exc:
+        # The execution record is the evidence behind a PoT claim. Losing
+        # it leaves the claim asserted rather than demonstrated, with no
+        # trace that the demonstration was dropped.
+        degraded("pot.attach_execution_evidence", None, exc=exc, state=state)
 
 async def run_pot_interpret_phase(state: PipelineState, services: WorkflowServices) -> None:
     services.log("PoT", "Interpreting execution results...", state)
@@ -448,6 +523,37 @@ async def run_pot_interpret_phase(state: PipelineState, services: WorkflowServic
 
 # --- Self-Discover ---
 
+def _sd_known_modules(selected: Any) -> tuple[list[dict], list[str]]:
+    """The selected modules found in the inventory, and the names that are not."""
+    known, unknown = [], []
+    for item in coerce_list(selected):
+        entry = dict(item) if isinstance(item, dict) else {"module": item}
+        raw_name = str(entry.get("module", ""))
+        # The inventory is shown as "- name: text"; a reply may copy the whole line.
+        bare = raw_name.strip().lstrip("-").split(":", 1)[0]
+        name = bare.strip().lower().replace(" ", "_").replace("-", "_")
+        if name in phases.SD_REASONING_MODULES:
+            description = phases.SD_REASONING_MODULES[name]
+            known.append({**entry, "module": name, "description": description})
+        else:
+            unknown.append(raw_name)
+    return known, unknown
+
+
+def _sd_modules(state: PipelineState, services: WorkflowServices) -> list[dict]:
+    """The selected modules, or the default set when Select failed or chose none."""
+    sd = state.self_discover_state
+    if not sd.get("selected_modules"):
+        sd["selected_modules"] = [
+            {"module": name, "description": phases.SD_REASONING_MODULES[name], "order": i}
+            for i, name in enumerate(phases.SD_DEFAULT_MODULES, 1)
+        ]
+        sd.setdefault("fallbacks", []).append("select: default module set")
+        state.errors.append("Self-Discover: no reasoning modules selected; using the default set.")
+        services.log("SELF-DISCOVER", "No modules selected; using the default set.", state)
+    return sd["selected_modules"]
+
+
 async def run_sd_select_phase(state: PipelineState, services: WorkflowServices) -> None:
     services.log("SELF-DISCOVER", "Selecting reasoning modules...", state)
     raw, _ = await services.call_llm(
@@ -457,11 +563,16 @@ async def run_sd_select_phase(state: PipelineState, services: WorkflowServices) 
         state=state
     )
     data = extract_json(raw)
-    state.self_discover_state["selected_modules"] = data.get("selected_modules", [])
+    known, unknown = _sd_known_modules(data.get("selected_modules"))
+    state.self_discover_state["selected_modules"] = known
     state.self_discover_state["composition_strategy"] = data.get("composition_strategy", "")
+    if unknown:
+        state.self_discover_state["unknown_modules"] = unknown
+        services.log("SELF-DISCOVER", f"Dropped modules not in the inventory: {unknown}", state)
 
 async def run_sd_adapt_phase(state: PipelineState, services: WorkflowServices) -> None:
     services.log("SELF-DISCOVER", "Adapting modules to problem...", state)
+    _sd_modules(state, services)
     raw, _ = await services.call_llm(
         role="sd_adapt",
         system_prompt=phases.SD_ADAPT_SYSTEM,
@@ -473,21 +584,37 @@ async def run_sd_adapt_phase(state: PipelineState, services: WorkflowServices) -
 
 async def run_sd_implement_phase(state: PipelineState, services: WorkflowServices) -> None:
     services.log("SELF-DISCOVER", "Implementing adapted reasoning pipeline...", state)
+    sd = state.self_discover_state
+    modules = _sd_modules(state, services)
+    if not sd.get("adapted_modules"):
+        # Adapt failed or returned nothing: run the modules as the paper states them.
+        sd["adapted_modules"] = [
+            {"module": m.get("module", ""), "instruction": m.get("description", "")}
+            for m in modules
+        ]
+        sd.setdefault("fallbacks", []).append("adapt: unadapted module text")
+        services.log("SELF-DISCOVER", "No adapted modules; using the module text as is.", state)
+    prompt = phases.sd_implement_prompt(state)
     raw, model = await services.call_llm(
         role="sd_implement",
         system_prompt=phases.SD_IMPLEMENT_SYSTEM,
-        user_prompt=phases.sd_implement_prompt(state),
+        user_prompt=prompt,
         state=state
     )
-    data = extract_json(raw)
-
-    # Rescue loop
+    # Retry on a non-JSON reply as well as an empty one, as _tot_call does:
+    # extract_json raises on the first, so the critical phase failed unretried.
+    try:
+        data = extract_json(raw)
+    except Exception:
+        data = None
     if not data:
         services.log("SELF-DISCOVER", "Implement phase failed JSON extraction, retrying...", state)
         raw, model = await services.call_llm(
             role="sd_implement",
-            system_prompt="You are an analytical assistant. You MUST produce a valid JSON object ONLY. Do not include introductory text or markdown. Output JSON ONLY.",
-            user_prompt=f"Previous attempt failed JSON parsing. Please re-generate the JSON for: {phases.sd_implement_prompt(state)}",
+            system_prompt=_JSON_ONLY_RETRY_SYSTEM,
+            user_prompt=(
+                f"Previous attempt failed JSON parsing. Please re-generate the JSON for: {prompt}"
+            ),
             state=state
         )
         data = extract_json(raw)

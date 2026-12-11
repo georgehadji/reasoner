@@ -13,7 +13,11 @@ from __future__ import annotations
 import json
 
 from reasoner.domain.pipeline_state import PipelineState
-from reasoner.phases._shared import _wrap_user_input, get_language_instruction
+from reasoner.phases._shared import (
+    _wrap_user_input,
+    build_web_sources_block,
+    get_language_instruction,
+)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # System prompts
@@ -96,9 +100,17 @@ def vs_generation_prompt(
         f'"core_insight": "one-sentence novelty hook"}}]}}'
     )
 
+    # Filled by the Prior Art Search phase; "" when it found nothing.
+    prior_art = build_web_sources_block(
+        state,
+        heading="Prior art: existing solutions found on the web",
+        trailer="Do not re-propose these as new. Extend them, combine them, or go where they do not.",
+    ) if getattr(state, "web_discovery_results", None) else ""
+
     return (
         f"{lang}\n\n{cot_prefix}"
         f"Problem: {_wrap_user_input(state.problem)}"
+        f"{prior_art}"
         f"{prev_section}\n\n"
         f"Generate exactly {k} ideas for Round {round_num}. "
         f"Include at least {n_tail} ideas with probability below {threshold}.\n\n"

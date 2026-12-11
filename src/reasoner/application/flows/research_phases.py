@@ -93,7 +93,9 @@ async def run_research_web_search_phase(
         reasoning = data.get("reasoning", "")
         services.log("RESEARCH", f"Action: {action}. Reason: {reasoning}", state)
 
-        if action == "done" or i == max_iterations:
+        # No i == max_iterations stop here: a plan call is paid for, so its
+        # searches run. The loop's range ends research without a plan nobody uses.
+        if action == "done":
             break
 
         _raw_q = data.get("queries", [])

@@ -126,6 +126,14 @@ def _as_dict_list(v: Any) -> list[dict]:
     return [x for x in v if isinstance(x, dict)] if isinstance(v, list) else []
 
 
+def _as_flaw_list(v: Any) -> list[dict]:
+    """Critic flaws as dicts; a plain-string flaw becomes ``{"flaw": text}``, not dropped."""
+    if not isinstance(v, list):
+        return []
+    return [x if isinstance(x, dict) else {"flaw": str(x).strip()}
+            for x in v if isinstance(x, dict) or str(x).strip()]
+
+
 def _trailing_degraded(rounds: list[AdversarialRound]) -> int:
     n = 0
     for r in reversed(rounds):
@@ -214,7 +222,9 @@ async def run_generator_phase(state: PipelineState, services: WorkflowServices,
                                round_num: int = 0,
                                rejected: AdversarialRound | None = None) -> GeneratorOutput:
     """Run the generator model — initial, revision, or a fresh start after a REJECT."""
-    is_revision = bool(previous_answer and flaws and round_num > 0)
+    # The caller passes previous_answer only after a REVISE verdict, so it alone
+    # decides: a REVISE with no (parseable) flaws still patches, never restarts.
+    is_revision = bool(previous_answer and round_num > 0)
 
     if rejected is not None:
         # The critic called the whole approach wrong. Patching it again would
@@ -226,7 +236,7 @@ async def run_generator_phase(state: PipelineState, services: WorkflowServices,
         previous_answer = rejected.answer
     elif is_revision:
         system_prompt = ic_phases.GENERATOR_REVISION_SYSTEM
-        user_prompt = ic_phases.generator_revision_prompt(state, flaws, previous_answer, round_num)
+        user_prompt = ic_phases.generator_revision_prompt(state, flaws or [], previous_answer, round_num)
     else:
         system_prompt = ic_phases.GENERATOR_INITIAL_SYSTEM
         user_prompt = ic_phases.generator_initial_prompt(state)
@@ -433,7 +443,7 @@ async def _llm_critic_round(state: PipelineState, services: WorkflowServices,
         critic_model=critic_model,
         critic_score=_parse_critic_dimensions(scores),
         # Dicts only: check_convergence indexes flaws_identified[0]["flaw"] (WS2-4).
-        flaws_identified=_as_dict_list(data.get("flaws_identified")),
+        flaws_identified=_as_flaw_list(data.get("flaws_identified")),
         verdict=coerce_verdict(data.get("verdict")) or "REVISE",
     )
 

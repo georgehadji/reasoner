@@ -31,8 +31,15 @@ logger = logging.getLogger(__name__)
 _USE_ADAPTERS = os.environ.get("ARTICLE_USE_ADAPTERS", "0") == "1"
 
 
-async def _adapter_bridge(adapter_fn, state: PipelineState, services: WorkflowServices, **kwargs):
-    """Bridge from adapter (Context, Deps) -> Result back to PhaseStep.fn (state, services) -> None."""
+async def _adapter_bridge(
+    adapter_fn, state: PipelineState, services: WorkflowServices, critical: bool = False, **kwargs
+):
+    """Bridge from adapter (Context, Deps) -> Result back to PhaseStep.fn (state, services) -> None.
+
+    A critical phase raises on failure so the runner's ``critical`` flag can
+    stop the run; any other phase logs and lets the run go on.
+    """
+    name = getattr(adapter_fn, "__name__", "?")
     from reasoner.application.flows.article_adapters import (
         AdapterDeps,
     )
@@ -57,7 +64,9 @@ async def _adapter_bridge(adapter_fn, state: PipelineState, services: WorkflowSe
     try:
         result = await adapter_fn(ctx, deps)
     except Exception as exc:
-        logger.warning("Adapter '%s' crashed: %s", getattr(adapter_fn, "__name__", "?"), exc, exc_info=True)
+        if critical:
+            raise
+        logger.warning("Adapter '%s' crashed: %s", name, exc, exc_info=True)
         return
 
     from reasoner.domain.article_domain import Err, Ok
@@ -69,6 +78,11 @@ async def _adapter_bridge(adapter_fn, state: PipelineState, services: WorkflowSe
             state.writing_state["suggested_title"] = new_ctx.doc.title
         if new_ctx.sources:
             state.writing_state["retrieved_sources"] = list(new_ctx.sources)
+        if new_ctx.outline is not None:
+            state.writing_state["outline"] = new_ctx.outline.get("outline", [])
+            state.writing_state["argument_map"] = new_ctx.outline.get("argument_map", {})
+        if new_ctx.metrics is not None:
+            state.writing_state["metrics"] = new_ctx.metrics
         if new_ctx.ledger:
             state.writing_state["claim_ledger"] = [
                 {"claim": c.text, "source": c.sources[0] if c.sources else None, "status": c.verdict.value}
@@ -83,7 +97,10 @@ async def _adapter_bridge(adapter_fn, state: PipelineState, services: WorkflowSe
         if new_ctx.errors:
             state.errors.extend(new_ctx.errors)
     elif isinstance(result, Err):
-        logger.warning("Adapter '%s' returned error: %s", getattr(adapter_fn, "__name__", "?"), result.error.value)
+        if critical:
+            # _run_phase_adapter already logged the underlying exception.
+            raise RuntimeError(f"Article adapter '{name}' failed: {result.error.value}")
+        logger.warning("Adapter '%s' returned error: %s", name, result.error.value)
         if result.fallback is not None and isinstance(result.fallback, Context):
             fb = result.fallback
             if fb.doc is not None:
@@ -91,21 +108,15 @@ async def _adapter_bridge(adapter_fn, state: PipelineState, services: WorkflowSe
 
 
 def context_to_writing_state_reverse(ctx: Context, ws: dict) -> Context:
-    """Minimal reverse conversion: populate Context fields from writing_state dict."""
-    from dataclasses import replace
+    """Populate Context fields from the writing_state dict.
 
-    from reasoner.domain.article_domain import Document
+    Carries ledger, verification, critique, audit, metrics and outline as well
+    as the document and sources: keeping only those two meant the developmental
+    edit never saw the structural critique and gap retrieval never saw a gap.
+    """
+    from reasoner.application.flows.article_adapters import writing_state_to_context
 
-    doc = ctx.doc
-    if ws.get("final_article"):
-        doc = Document(
-            version=(doc.version + 1) if doc else 1,
-            markdown=ws["final_article"],
-            title=ws.get("suggested_title", doc.title if doc else ""),
-            produced_by="adapter_bridge",
-        )
-    sources = tuple(ws.get("retrieved_sources", [])) if ws.get("retrieved_sources") else ctx.sources
-    return replace(ctx, doc=doc, sources=sources)
+    return writing_state_to_context(ctx, ws, deps=None)
 
 
 class ArticleFlow(WorkflowStrategy):
@@ -162,24 +173,22 @@ class ArticleFlow(WorkflowStrategy):
             adapter_synthesis,
         )
 
-        def bridge(adapter_fn):
+        def step(num, name, adapter_fn, serializer, critical=False):
             async def wrapped(state, services, **kwargs):
-                await _adapter_bridge(adapter_fn, state, services, **kwargs)
+                await _adapter_bridge(adapter_fn, state, services, critical=critical, **kwargs)
             wrapped.__name__ = f"adapter_bridge_{adapter_fn.__name__}"
-            return wrapped
+            return PhaseStep(num, name, wrapped, serializer, critical=critical)
 
         return [
-            PhaseStep(2,   "Evidence Collection",      bridge(adapter_retrieve_sources),    _ser_2),
-            PhaseStep(2.5, "Argument Map / Outline",    bridge(adapter_build_outline),      _ser_2),
-            PhaseStep(3,   "First Draft",               bridge(adapter_draft),              _ser_3,
-                      critical=True),
-            PhaseStep(4,   "Fact Check + Ledger",       bridge(adapter_fact_check),         _ser_4),
-            PhaseStep(4.5, "Gap Retrieval",             bridge(adapter_gap_retrieval),      _ser_2),
-            PhaseStep(5,   "Structural Review",          bridge(adapter_structural_review),  _ser_4),
-            PhaseStep(5.5, "Developmental Edit",         bridge(adapter_developmental_edit), _ser_4),
-            PhaseStep(6,   "Style + Copy Edit",         bridge(adapter_style_copy_edit),    _ser_5),
-            PhaseStep(7,   "Final Audit",               bridge(adapter_final_audit),        _ser_5),
-            PhaseStep(7.5, "Surface Signals",           bridge(adapter_surface_signals),    _ser_5),
-            PhaseStep(8,   "Synthesis",                 bridge(adapter_synthesis),          _ser_5,
-                      critical=True),
+            step(2,   "Evidence Collection",      adapter_retrieve_sources,    _ser_2),
+            step(2.5, "Argument Map / Outline",    adapter_build_outline,      _ser_2),
+            step(3,   "First Draft",               adapter_draft,              _ser_3, critical=True),
+            step(4,   "Fact Check + Ledger",       adapter_fact_check,         _ser_4),
+            step(4.5, "Gap Retrieval",             adapter_gap_retrieval,      _ser_2),
+            step(5,   "Structural Review",          adapter_structural_review,  _ser_4),
+            step(5.5, "Developmental Edit",         adapter_developmental_edit, _ser_4),
+            step(6,   "Style + Copy Edit",         adapter_style_copy_edit,    _ser_5),
+            step(7,   "Final Audit",               adapter_final_audit,        _ser_5),
+            step(7.5, "Surface Signals",           adapter_surface_signals,    _ser_5),
+            step(8,   "Synthesis",                 adapter_synthesis,          _ser_5, critical=True),
         ]

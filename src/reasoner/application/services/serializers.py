@@ -249,8 +249,16 @@ def _ser_3(state: PipelineState) -> dict:
 
     socratic = _get_v(state, 'socratic_state', {})
     if socratic and socratic.get("answers"):
+        # Phase 2 already showed the first round's questions; Phase 3 adds the follow-ups.
+        follow_ups = [
+            q for q in socratic.get("questions") or []
+            if isinstance(q, dict) and q.get("round", 1) != 1
+        ]
+        socratic_out = {"answers": socratic["answers"]}
+        if follow_ups:
+            socratic_out["questions"] = follow_ups
         return {
-            "socratic_state": {"answers": socratic["answers"]},
+            "socratic_state": socratic_out,
             "tokens": state.phase_tokens.get("Phase 3: Dialectic Answers", {"input": 0, "output": 0}),
         }
 
@@ -468,7 +476,7 @@ def _ser_4(state: PipelineState) -> dict:
     if cove and cove.get("verification_answers"):
         return {
             "cove_state": {"verification_answers": cove["verification_answers"]},
-            "tokens": state.phase_tokens.get("Phase 4: Revised Answer", {"input": 0, "output": 0}),
+            "tokens": state.phase_tokens.get("Phase 4: Verification Answers", {"input": 0, "output": 0}),
         }
 
     pre_mortem = _get_v(state, 'pre_mortem_state', {})

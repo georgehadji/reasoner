@@ -7,6 +7,7 @@ from reasoner.core.constants import (
     ARTICLE_MIN_SOURCE_COUNT,
     JSON_ONLY_FOOTER,
 )
+from reasoner.core.parsing import coerce_list
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.phases._shared import (
     HUMANIZATION_RULES,
@@ -274,6 +275,43 @@ def writing_factcheck_prompt(state: PipelineState) -> str:
         f'"hallucination_risk": "low|medium|high", '
         f'"recommendations": ["<suggested fix>"], '
         f'"needs_rewrite": false}}'
+    )
+
+
+WRITING_FACTCHECK_REWRITE_SYSTEM = (
+    "You are a careful research editor. The fact-checker flagged claims in this draft that the "
+    "sources do not support. Fix only those claims: attach an inline citation [Source Title](URL) "
+    "when a provided source supports the claim, otherwise remove or soften it. "
+    "Do NOT add new facts, statistics, or quotes. Leave every other sentence as it is. "
+    + JSON_ONLY_FOOTER
+)
+
+
+def writing_factcheck_rewrite_prompt(state: PipelineState) -> str:
+    article = state.writing_state.get("article", "")
+    reviews = state.writing_state.get("factcheck_reviews", [])
+    flagged = [
+        claim
+        for review in coerce_list(reviews)
+        if isinstance(review, dict)
+        for claim in coerce_list(review.get("unverified_claims"))
+        if claim
+    ]
+    recommendations = state.writing_state.get("fc_recommendations", [])
+    sources = _writing_sources(state)
+    sources_text = json.dumps(sources, indent=2, ensure_ascii=False) if sources else "[]"
+    return (
+        f'{get_language_instruction(state)}\n\n'
+        f'Draft:\n{_wrap_external_content(article)}\n\n'
+        f'Claims flagged UNVERIFIED:\n'
+        f'{_wrap_external_content(json.dumps(flagged, indent=2, ensure_ascii=False))}\n\n'
+        f'Fact-checker recommendations:\n'
+        f'{_wrap_external_content(json.dumps(recommendations, indent=2, ensure_ascii=False))}\n\n'
+        f'Sources:\n{_wrap_external_content(sources_text)}\n\n'
+        f'Rewrite the draft. For each flagged claim, cite a source above that supports it, '
+        f'or remove it. Keep everything else, including existing citations.\n\n'
+        f'Output JSON: {{"article": "<full revised article>", '
+        f'"changes_made": ["<change description>"]}}'
     )
 
 
