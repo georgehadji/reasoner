@@ -271,6 +271,7 @@ def _build_runner(
 
 _CANCEL_POLL_SECONDS = 2.0
 _STOPPED = "stopped by user"
+_ANSWERED = "answered without a pipeline"
 
 
 async def _cancel_requested(run_id: str, cancel_event: Any) -> None:
@@ -438,7 +439,7 @@ async def _settle_preflight(
         })
 
     if await _answer_without_a_pipeline(preflight, req, run_id, cancel_event, stream):
-        return None, "answered without a pipeline"
+        return None, _ANSWERED
 
     # Refuse a run the caller's plan cannot pay for. Checked against the preset
     # preflight actually resolved, not the one requested -- auto presets only
@@ -530,25 +531,30 @@ class PipelineExecutionService:
         set_correlation_id(run_id)
         await _claim_ownership(run_id, user_id)
 
-        cancel_event = await _run_store.add(run_id, user_id=user_id)
+        # Built before the run is registered: everything after add() runs inside
+        # the try, so a cancel or raise there still reaches _teardown (an early
+        # disconnect used to leave run_owner set and the cancel relay polling).
+        orchestrator = PipelineOrchestrator(
+            PresetService(), PipelineService(), adaptive_routing=build_adaptive_routing_service()
+        )
         # Tracks per-run WS broadcast tasks so they can be cancelled on
         # disconnect (B-13).
         conn_context = StreamingConnectionContext(run_id)
         stream = RunStream(run_id, sse_emit, conn_context.tracked_broadcast)
-        await stream.continue_history()
-
-        # Emit immediately so the UI has content to render while preflight
-        # (HyperGate LLM calls) completes.
-        await stream.emit({"type": "connecting", "message": "Running system check…"})
-        keepalive = asyncio.ensure_future(stream.keepalive())
-        # Covers preflight, direct answers and the phases alike.
-        cancel_relay = asyncio.ensure_future(_relay_remote_cancel(run_id, cancel_event))
-
         state: PipelineState | None = None
-        orchestrator = PipelineOrchestrator(
-            PresetService(), PipelineService(), adaptive_routing=build_adaptive_routing_service()
-        )
+        keepalive: asyncio.Future | None = None
+        cancel_relay: asyncio.Future | None = None
+        cancel_event = await _run_store.add(run_id, user_id=user_id)
         try:
+            await stream.continue_history()
+
+            # Emit immediately so the UI has content to render while preflight
+            # (HyperGate LLM calls) completes.
+            await stream.emit({"type": "connecting", "message": "Running system check…"})
+            keepalive = asyncio.ensure_future(stream.keepalive())
+            # Covers preflight, direct answers and the phases alike.
+            cancel_relay = asyncio.ensure_future(_relay_remote_cancel(run_id, cancel_event))
+
             # Resolve the caller's plan up front -- the spend ceilings it
             # implies gate the run below and bound every LLM call inside it.
             user_tier = await resolve_user_tier(
@@ -562,6 +568,8 @@ class PipelineExecutionService:
                 if stopped_because == _STOPPED:
                     await stream.cancelled(None, _STOPPED)
                     return RunOutcome("cancelled", reason=_STOPPED)
+                if stopped_because == _ANSWERED:
+                    return RunOutcome("answered", reason=_ANSWERED)
                 return RunOutcome("rejected", reason=stopped_because)
 
             pipeline, state, emitter, method = _build_run(
@@ -608,10 +616,9 @@ class PipelineExecutionService:
                 "failed", state, f"{type(exc).__name__}: {redact_capped(str(exc))[:120]}"
             )
         finally:
-            keepalive.cancel()
-            cancel_relay.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await keepalive
-            with contextlib.suppress(asyncio.CancelledError, Exception):
-                await cancel_relay
+            for task in (keepalive, cancel_relay):
+                if task is not None:
+                    task.cancel()
+                    with contextlib.suppress(asyncio.CancelledError, Exception):
+                        await task
             await _teardown(conn_context, run_id)

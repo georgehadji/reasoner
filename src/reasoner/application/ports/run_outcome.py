@@ -14,14 +14,15 @@ from typing import Literal
 
 from reasoner.domain.pipeline_state import PipelineState
 
-RunStatus = Literal["completed", "cancelled", "failed", "rejected"]
+RunStatus = Literal["completed", "answered", "cancelled", "failed", "rejected"]
 
 
 @dataclass(frozen=True)
 class RunOutcome:
-    """completed: every phase ran. cancelled: the caller stopped it.
-    failed: it broke part-way. rejected: it never started (plan cap, or an
-    answer given without a pipeline)."""
+    """completed: every phase ran. answered: HyperGate answered it directly
+    (DIRECT or WEB_SEARCH), so no pipeline ran but the caller got an answer.
+    cancelled: the caller stopped it. failed: it broke part-way. rejected: it
+    never started (plan cap)."""
 
     status: RunStatus
     state: PipelineState | None = None

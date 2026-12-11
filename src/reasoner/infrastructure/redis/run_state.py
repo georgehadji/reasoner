@@ -117,13 +117,15 @@ class RunStateManager:
             return True
         return time.monotonic() - self._redis_last_fail > self._redis_cooldown_seconds
 
-    async def _redis_op(self, coro_factory) -> Any:
+    async def _redis_op(self, coro_factory, *, force: bool = False) -> Any:
         """Execute a Redis coroutine factory, falling back to memory on failure.
 
         Uses a factory (callable) instead of a pre-created coroutine to avoid
         'never awaited' warnings when the circuit breaker rejects early.
+        ``force`` makes one attempt even during the cooldown: for idempotent
+        releases, which otherwise vanish when a run ends inside that window.
         """
-        if not self._should_try_redis():
+        if not force and not self._should_try_redis():
             raise _RedisUnavailable("Redis cooldown active")
         try:
             result = await coro_factory()
@@ -310,9 +312,11 @@ class RunStateManager:
     async def release_run_slot(self, owner: str, member: str) -> None:
         """Give back the slot ``acquire_run_slot`` took. Safe to call twice (ZREM)."""
         self._store().release_slot(owner, member)
+        # Forced past the cooldown: a skipped ZREM held the owner's slot for
+        # ACTIVE_TTL_SECONDS (15 min) after the run ended.
         with contextlib.suppress(_RedisUnavailable):
             await self._redis_op(
-                lambda: self._get_redis().zrem(f"{INFLIGHT_PREFIX}{owner}", member)
+                lambda: self._get_redis().zrem(f"{INFLIGHT_PREFIX}{owner}", member), force=True
             )
 
     async def claim_finished(self, client_run_id: str) -> bool:
@@ -344,8 +348,9 @@ class RunStateManager:
 
     async def remove(self, run_id: str) -> None:
         """Clean up a run's state."""
+        # Forced past the cooldown, as release_run_slot: run_owner would linger 1h.
         with contextlib.suppress(_RedisUnavailable):
-            await self._redis_op(lambda: self._remove_redis(run_id))
+            await self._redis_op(lambda: self._remove_redis(run_id), force=True)
         await self._store().remove(run_id)
 
     async def _remove_redis(self, run_id: str) -> None:

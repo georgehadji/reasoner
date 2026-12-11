@@ -115,8 +115,19 @@ async def upload_file(
             # reservation, but refuse a user already at quota without reading.
             if await usage.reserve(user_id, max(declared, 0), UPLOAD_USER_QUOTA_BYTES):
                 reserved = max(declared, 0)
-            elif await usage.get(user_id) >= UPLOAD_USER_QUOTA_BYTES:
-                await _reserve_quota(usage, user_id, 1)
+            else:
+                used = await usage.get(user_id)
+                # Framing slack (1 MiB) is the only overshoot the per-file fallback
+                # is for; a body that cannot fit without it was spooled to disk by
+                # request.form() before being refused.
+                if used >= UPLOAD_USER_QUOTA_BYTES or (
+                    declared - 1024 * 1024 > UPLOAD_USER_QUOTA_BYTES - used
+                ):
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"Upload quota of {UPLOAD_USER_QUOTA_BYTES // 2**20}MB "
+                        "per user exceeded",
+                    )
 
         form = await request.form()
 

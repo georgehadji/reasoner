@@ -109,21 +109,24 @@ async def discover(
         # Unknown topics already fall back to "tech" downstream; do it here so
         # arbitrary strings cannot mint cache keys.
         topics = get_widget_registry().get_widget("discover").topics
-        key = (topic.lower() if topic.lower() in topics else "tech", mode[:32])
+        # Keyed on the topic alone: mode only changes the echo, and as a key part
+        # 64 junk modes filled the cache for good, making every request a paid search.
+        key = topic.lower() if topic.lower() in topics else "tech"
+        echo = {"mode": mode[:32]}
         hit = _discover_cache.get(key)
         if hit and time.monotonic() - hit[0] < _DISCOVER_TTL_SECONDS:
-            return hit[1]
+            return hit[1] | echo
         charge = await admit_flat_charge(
             request, user=user, cost_usd=SEARCH_ESTIMATED_COST_USD, kind="widget-discover"
         )
-        data = await _run("discover", {"topic": key[0]})
+        data = await _run("discover", {"topic": key})
         served = not data.get("error")  # an error payload is not a search the caller got
         # Legacy shape: echoes the mode, no "sources".
-        content = {k: v for k, v in data.items() if k != "sources"} | {"mode": key[1]}
+        content = {k: v for k, v in data.items() if k != "sources"}
         cacheable = isinstance(content, dict) and not content.get("error")
         if cacheable and (len(_discover_cache) < _DISCOVER_CACHE_MAX or key in _discover_cache):
             _discover_cache[key] = (time.monotonic(), content)
-        return content
+        return content | echo
     except HTTPException:
         raise
     except Exception as e:

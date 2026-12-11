@@ -99,3 +99,49 @@ async def test_admin_bypasses_even_on_lookup_error():
         side_effect=RuntimeError("db is on fire"),
     ):
         assert await _check_pipeline_ownership("p1", admin) is True
+
+
+@pytest.mark.asyncio
+async def test_live_run_cannot_be_deleted_or_resumed():
+    """A delete during a live run let it write the erased rows back; a resume
+    re-registered the same run id and left one run unstoppable (defect audit
+    D3, D4). Both answer 409 until the run ends."""
+    from unittest.mock import AsyncMock, MagicMock
+
+    from fastapi import HTTPException
+
+    from reasoner.api.routes import pipelines
+
+    store = MagicMock()
+    with (
+        patch.object(pipelines, "_check_pipeline_ownership", AsyncMock(return_value=True)),
+        patch.object(pipelines._run_store, "lookup", AsyncMock(return_value=(True, "u"))),
+        patch.object(pipelines.components, "get_architecture_components",
+                     return_value=(store, None)),
+    ):
+        with pytest.raises(HTTPException) as exc:
+            await pipelines.delete_pipeline("p1", user=_user(), csrf_checked=None)
+        assert exc.value.status_code == 409
+        store.delete_aggregate.assert_not_called()
+
+        with pytest.raises(HTTPException) as exc:
+            await pipelines._refuse_if_running("p1")
+        assert exc.value.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_finished_run_can_be_deleted():
+    from unittest.mock import AsyncMock, MagicMock
+
+    from reasoner.api.routes import pipelines
+
+    store = MagicMock(delete_aggregate=AsyncMock())
+    with (
+        patch.object(pipelines, "_check_pipeline_ownership", AsyncMock(return_value=True)),
+        patch.object(pipelines._run_store, "lookup", AsyncMock(return_value=(False, None))),
+        patch.object(pipelines.components, "get_architecture_components",
+                     return_value=(store, None)),
+    ):
+        result = await pipelines.delete_pipeline("p1", user=_user(), csrf_checked=None)
+    assert result["status"] == "deleted"
+    store.delete_aggregate.assert_awaited_once_with("p1")

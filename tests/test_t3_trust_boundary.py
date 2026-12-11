@@ -213,6 +213,26 @@ class TestMcpGateToolRequiresCredentials:
             "MCP client can spend HyperGate's LLM budget"
         )
 
+    @pytest.mark.asyncio
+    async def test_gate_tool_validates_the_problem_like_the_http_route(self):
+        """POST /api/gate goes through RunRequest (length cap, prompt
+        sanitizers); the MCP twin sent the raw text into HyperGate's prompts
+        (defect audit D7). Refused before any caller or allowance is touched."""
+        mcp = pytest.importorskip("mcp")  # noqa: F841
+        from reasoner.api.mcp import build_mcp_server
+
+        server = build_mcp_server()
+        resolve = AsyncMock(return_value=_user())
+        decide = AsyncMock(return_value={"action": "direct"})
+        with (
+            patch("reasoner.api.mcp.tools.resolve_caller", new=resolve),
+            patch("reasoner.application.services.gate_service.decide_route", new=decide),
+        ):
+            with pytest.raises(Exception):  # noqa: B017 -- the SDK wraps the ValidationError
+                await server.call_tool("reasoner_gate", {"problem": "x" * 10_001})
+        resolve.assert_not_called()
+        decide.assert_not_called()
+
 
 # ─────────────────────────────────────────────────────────────────────
 # D3 — history ownership check fails open on an owner-less entry
