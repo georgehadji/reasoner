@@ -91,6 +91,7 @@ async def test_cove_revise_populates_revised(pipeline, state):
     pipeline._call_llm_cached = AsyncMock(return_value=(
         json.dumps({"revised_answer": "Revised", "changes_made": ["M1"]}), {}
     ))
+    state.cove_state["verification_answers"] = [{"question": "Q", "answer": "A"}]
     await run_cove_revise_phase(state, _svc(pipeline))
     assert state.cove_state["revised_answer"] == "Revised"
 
@@ -133,6 +134,7 @@ async def test_tot_backtrack_sets_decision(pipeline, state):
     pipeline._call_llm_cached = AsyncMock(return_value=(
         json.dumps({"decision": "terminate", "final_path": []}), {}
     ))
+    state.tot_state["current_path"] = ["a"]
     await run_tot_backtrack_phase(state, _svc(pipeline))
     assert state.tot_state["backtrack_decision"] == "terminate"
 

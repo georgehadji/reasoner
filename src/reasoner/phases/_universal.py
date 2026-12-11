@@ -203,8 +203,19 @@ def synthesis_prompt(state: PipelineState) -> str:
         sources_info += "\n\n" + prism_context
 
     method_hint = "Synthesize the best possible solution."
-    is_research = state.preset_name and "research" in state.preset_name.lower()
-    if is_research:
+    # The method decides, not the preset's name: method=research with another
+    # preset used to get no citation discipline.
+    is_research = state.method == "research" or bool(
+        state.preset_name and "research" in state.preset_name.lower()
+    )
+    if is_research and not sources_info.strip():
+        method_hint += (
+            "\n\nNO WEB SOURCES: the research step found no sources (search returned "
+            "nothing or no search provider is configured). Say so in the first sentence. "
+            "Answer from general knowledge only, label every factual claim [UNKNOWN] or "
+            "[HYPOTHESIS], and do not cite anything."
+        )
+    elif is_research:
         method_hint += (
             "\n\nRESEARCH METHOD CITATION AND REPORT DISCIPLINE:\n"
             "Because this is a dedicated Research/web-grounded synthesis, you MUST apply strict report formatting and citation discipline:\n"

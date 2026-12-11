@@ -80,7 +80,8 @@ def _build_docker_argv(
     # The in-container clock: the job dies on time even if this worker does,
     # which the host-side wait_for cannot promise.
     seconds = max(1, -(-limits.timeout_ms // 1000))
-    cmd += [image, "timeout", "-s", "KILL", str(seconds), *argv]
+    # The image's ENTRYPOINT is python3, so timeout must replace it, not follow it.
+    cmd += ["--entrypoint", "timeout", image, "-s", "KILL", str(seconds), *argv]
     return cmd
 
 

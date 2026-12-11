@@ -9,7 +9,7 @@ import reasoner.phases as phases
 from reasoner.application.flows.base import WorkflowServices, require_survivors
 from reasoner.core.constants import TRUNCATION
 from reasoner.domain.pipeline_state import PipelineState
-from reasoner.parsing import _parse_critique_scores, extract_json
+from reasoner.parsing import ParseError, _parse_critique_scores, extract_json
 
 logger = logging.getLogger(__name__)
 
@@ -132,7 +132,13 @@ async def run_debate_cross_examine_phase(state: PipelineState, services: Workflo
             services.log("DEBATE", f"Cross-examine error: {r}", state)
             continue
         raw, _ = r
-        data = extract_json(raw)
+        # Per side: one unparseable reply must not drop the other side's result.
+        try:
+            data = extract_json(raw)
+        except ParseError as exc:
+            services.log("DEBATE", f"Cross-examine parse error: {exc}", state)
+            state.errors.append(f"Debate cross-examine: parse error: {exc}")
+            continue
         state.debate_rounds.append({
             "round": 3,
             "type": "cross_examination",

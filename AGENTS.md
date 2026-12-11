@@ -364,7 +364,7 @@ The pipeline supports multiple reasoning methodologies. Each method has its own 
 14. **ToT** -- Tree-of-Thoughts
 15. **PoT** -- Program-of-Thoughts
 16. **Self-Discover** -- Dynamic reasoning module composition
-17. **Writing** -- Creative writing with hallucination guards
+17. **Writing** -- Cited article: sources, a model fact-check with one rewrite, link check
 18. **Article** -- Augmented long-form pipeline with parallel pre-research
 19. **Brainstorming** -- Divergent idea generation
 20. **Coding** -- Generates code and tests; runs neither

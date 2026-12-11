@@ -485,9 +485,9 @@ Copy `.env.example` to `.env` and fill in:
 
 ---
 
-## 11. Reasoning Methods (17)
+## 11. Reasoning Methods (22)
 
-The pipeline supports 17 reasoning methodologies. Each method has its own phase module and renderer:
+The pipeline supports 22 reasoning methodologies. Each method has its own phase module and renderer:
 
 1. **Multi-Perspective** — Parallel constructive/destructive/systemic/minimalist analysis
 2. **Debate** — Adversarial reasoning with opening, rebuttal, judge phases
@@ -505,7 +505,12 @@ The pipeline supports 17 reasoning methodologies. Each method has its own phase 
 14. **ToT** — Tree-of-Thoughts
 15. **PoT** — Program-of-Thoughts
 16. **Self-Discover** — Dynamic reasoning module composition
-17. **Writing** — Creative writing with hallucination guards
+17. **Writing** — Cited article: sources, a model fact-check with one rewrite, link check
+18. **Brainstorming** — Divergent generation, clustering, ranked development
+19. **Coding** — Spec, per-file code, security review and tests; nothing is run
+20. **Iterative Critique** — Repeated critique-and-revise passes between two models
+21. **Self-Refine** — One model drafts, scores itself and revises
+22. **Article** — Long-form article with a fact-check ledger and editing passes
 
 ---
 

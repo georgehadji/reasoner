@@ -173,7 +173,7 @@ Methods where web search adds marginal value. These methods are about reasoning 
 | **iterative-critique** | `iterative-critique-budget/premium` | Adversarial debate loop — structural, not evidential |
 | **CoVE** | `cove-budget/premium` | Chain-of-Verification self-checks — adding search would help but the method is designed for self-consistency |
 | **SoT / ToT / PoT / Self-Discover** | all budget/premium pairs | Tree/graph search over reasoning paths — structural |
-| **cross-language** | `cross-language-budget/premium` | Pure translation — no reasoning to ground |
+| ~~cross-language~~ | removed 2026-12 | Retired; runs fall back to multi-perspective |
 
 These methods are **not exempt from search** — they'd all benefit from having a search step. But the benefit is marginal compared to the HIGH tier methods where search fundamentally transforms the output.
 
@@ -194,7 +194,7 @@ Every method runs `_phase_post_synthesis_verify` after synthesis. It calls `role
 | ✅ Done | article, research | 4 presets | Source retrieval + verification | — |
 | 🔴 HIGH | scientific, coding, pre-mortem | 6 presets | Hypothesis grounding, API doc search, case study retrieval | Transformative |
 | 🟡 MEDIUM | multi-perspective, debate, jury, bayesian, analogical, writing, brainstorming | 15 presets | Evidence for claims, real priors, web domain search, prior art | Significant |
-| 🟢 LOW | socratic, dialectical, delphi, iterative-critique, CoVE, SoT, ToT, PoT, Self-Discover, cross-language | 20 presets | Optional verification | Marginal |
+| 🟢 LOW | socratic, dialectical, delphi, iterative-critique, CoVE, SoT, ToT, PoT, Self-Discover | 18 presets | Optional verification | Marginal |
 | 🔴 ALL | post-synthesis verify | **50 presets** | Live web verification of final output | Pervasive |
 
 The single highest-ROI change: add `post_synthesis_verify: "sonar"` to every budget preset and `post_synthesis_verify: "sonar-pro"` to every premium preset. One routing entry × 50 presets = every pipeline run gets live web verification of its final answer.
