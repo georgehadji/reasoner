@@ -25,6 +25,10 @@ class FakeWebSocket:
         self.send_json = AsyncMock()
 
 
+async def _call_endpoint(ws_module, ws):
+    await ws_module.websocket_endpoint(ws, None, user_id="u1", origin="o")
+
+
 async def _settle():
     for _ in range(3):  # disconnect() schedules its cleanup as a task
         await asyncio.sleep(0)
@@ -77,6 +81,42 @@ class TestConnectionCleanup:
         ws.close.assert_called_once()
         never.set()
         await _settle()
+
+    @pytest.mark.asyncio
+    async def test_connect_reports_a_refusal_at_the_limit(self):
+        """The endpoint went on to subscribe and read a socket it never accepted."""
+        manager = WebSocketManager()
+        manager._max_connections = 1
+        ws1, ws2 = FakeWebSocket(), FakeWebSocket()
+        ws2.close = AsyncMock()
+        assert await manager.connect(ws1, "conn-1") is True
+        assert await manager.connect(ws2, "conn-2") is False
+        ws2.accept.assert_not_awaited()
+        ws2.close.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_connect_reports_a_failed_welcome(self):
+        """A welcome that times out drops the connection; reading on would fail."""
+        manager = WebSocketManager()
+        ws = FakeWebSocket()
+        ws.close = AsyncMock()
+        ws.send_text = AsyncMock(side_effect=TimeoutError())
+        assert await manager.connect(ws, "conn-w") is False
+        await _settle()
+
+    @pytest.mark.asyncio
+    async def test_the_endpoint_stops_after_a_refusal(self, monkeypatch):
+        from reasoner.infrastructure.websocket import manager as ws_module
+
+        refused = WebSocketManager()
+        refused.connect = AsyncMock(return_value=False)
+        refused.subscribe = AsyncMock()
+        monkeypatch.setattr(ws_module, "get_websocket_manager", lambda: refused)
+        ws = FakeWebSocket()
+        ws.receive_text = AsyncMock(side_effect=ws_module.WebSocketDisconnect())
+        ws.headers = {}
+        await _call_endpoint(ws_module, ws)
+        ws.receive_text.assert_not_awaited()  # never read a socket it did not accept
 
     @pytest.mark.asyncio
     async def test_a_gone_client_is_not_closed_again(self):

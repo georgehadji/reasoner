@@ -120,6 +120,18 @@ def reset_shared_pg_pool():
 
 
 @pytest.fixture(autouse=True)
+def no_unsettled_retry_task(monkeypatch):
+    """A settlement failure with no Valkey queues the run and starts a task that
+    sleeps 60s; left behind, it is destroyed pending at loop close. Queue only;
+    tests of the retry await run_observability._drain_pending themselves."""
+    from reasoner.api import run_observability
+
+    run_observability._pending.clear()
+    monkeypatch.setattr(run_observability, "_drainer", None)
+    monkeypatch.setattr(run_observability, "_start_drainer", lambda: None)
+
+
+@pytest.fixture(autouse=True)
 def no_real_provision_pool(monkeypatch):
     """The deleted-account lookup fails closed (503) when Postgres is unreachable.
     Tests that exercise JWT auth have no database, so answer "not deleted";
