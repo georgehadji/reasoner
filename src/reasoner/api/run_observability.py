@@ -8,6 +8,7 @@ so the binding exists exactly once.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from datetime import datetime
@@ -146,6 +147,38 @@ class CreditSink:
                 "reserved_credits=%d preset=%s error=%s",
                 exc, user_id, reference_id, cost_usd, reserved_credits, preset, error,
             )
+            # With the record lost, the orphan sweep later released the reservation
+            # and the run was free (defect audit D24). A replay after that sweep
+            # still charges, so keep trying to record it.
+            task = asyncio.get_running_loop().create_task(_retry_record(run))
+            _RETRYING.add(task)
+            task.add_done_callback(_RETRYING.discard)
+
+
+_RECORD_RETRY_SECONDS = 60.0
+_RECORD_RETRY_ATTEMPTS = 60
+_RETRYING: set[asyncio.Task] = set()
+
+
+async def _retry_record(run: UnsettledRun) -> None:
+    """Record ``run`` once Valkey is back, for up to an hour.
+
+    shortcut: lives in this worker only; a restart during the outage still loses
+    the record, leaving the ERROR log. Persist locally if that ever matters.
+    """
+    for _ in range(_RECORD_RETRY_ATTEMPTS):
+        await asyncio.sleep(_RECORD_RETRY_SECONDS)
+        try:
+            await ValkeyUnsettledRunStore().record(run)
+        except Exception as exc:
+            logger.warning("Unsettled run %s still not recorded: %s", run.reference_id, exc)
+            continue
+        logger.info("Unsettled run %s recorded after Valkey recovered", run.reference_id)
+        return
+    logger.error(
+        "UNSETTLED RUN not recorded after %d retries: user=%s reference=%s",
+        _RECORD_RETRY_ATTEMPTS, run.user_id, run.reference_id,
+    )
 
 
 class PrometheusObserver:

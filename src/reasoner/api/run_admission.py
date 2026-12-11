@@ -358,10 +358,13 @@ async def _hold_run(
         reference_id = run_reference(client_run_id, kind)
         # Before the quota claim and the reservation, so a refusal holds nothing.
         await _take_inflight_slot(request, user, owner_key, reference_id, held, tier=tier)
-        # Atomic claim, before the reservation so a denial holds no credits.
-        quota_slot = await quota_deps.claim_quota_slot(user, preset, request)
-        if quota_slot:
-            held.hold(AdmissionResource.QUOTA_SLOT, lambda: quota_deps.release_quota_slot(user))
+        # Atomic claim, before the reservation so a denial holds no credits. Its own
+        # task, held before it is awaited: a cancel landing after the increment
+        # committed but before True came back left quota_slot False, and the slot
+        # was never given back (defect audit D23). The release waits for the claim.
+        claim_task = asyncio.create_task(quota_deps.claim_quota_slot(user, preset, request))
+        held.hold(AdmissionResource.QUOTA_SLOT, lambda: _release_quota_if_claimed(claim_task, user))
+        quota_slot = await asyncio.shield(claim_task)
         reserved_credits = await credit_deps.reserve_or_402(
             user_id=user_id, preset=preset, problem=problem, reference_id=reference_id,
         )
@@ -384,6 +387,15 @@ async def _hold_run(
         exclusive_claim=exclusive_claim,
         inflight_owner=owner_key,
     )
+
+
+async def _release_quota_if_claimed(claim: asyncio.Task[bool], user: User | None) -> None:
+    """Give back the slot ``claim`` took, once it has finished; a refused claim took none."""
+    from reasoner.api import quota_deps
+
+    await asyncio.wait({claim})
+    if not claim.cancelled() and claim.exception() is None and claim.result():
+        await quota_deps.release_quota_slot(user)
 
 
 async def _take_inflight_slot(
