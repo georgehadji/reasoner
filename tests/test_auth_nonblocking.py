@@ -168,10 +168,12 @@ async def test_rotating_forged_tokens_from_one_address_are_throttled(monkeypatch
         dependencies, "_token_check_limiter",
         RateLimiter(RateLimitConfig(requests_per_minute=3, requests_per_hour=3, burst_size=3)),
     )
-    for _ in range(3):
-        await dependencies._resolve_auth_token(_token(3600), _from("9.9.9.9"))
+    # A distinct exp per token: within one second _token(3600) repeats itself, and
+    # a repeat is a cache hit that rightly skips the throttle.
+    for i in range(3):
+        await dependencies._resolve_auth_token(_token(3600 + i), _from("9.9.9.9"))
     with pytest.raises(HTTPException) as exc:
-        await dependencies._resolve_auth_token(_token(3600), _from("9.9.9.9"))
+        await dependencies._resolve_auth_token(_token(3610), _from("9.9.9.9"))
 
     assert exc.value.status_code == 429
     assert adapter._client.auth.calls == 3
