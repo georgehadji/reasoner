@@ -88,6 +88,48 @@ async def test_duplicate_live_subscription_is_cancelled_and_refunded(event):
     assert repo.upserts == 0
 
 
+def _paypal_sub(paypal_id, user_id=None):
+    return SimpleNamespace(
+        user_id=user_id or uuid4(), stripe_subscription_id=None, tier=SubscriptionTier.PRO,
+        status=SubscriptionStatus.ACTIVE, paypal_subscription_id=paypal_id,
+    )
+
+
+@pytest.mark.asyncio
+async def test_paypal_activation_on_top_of_a_live_stripe_plan_is_a_duplicate():
+    """PayPal activation ran no duplicate check, so a user paying through both
+    providers was charged twice and merged into one row (defect audit D19)."""
+    port, live = _Port(), _sub("sub_live")
+    repo = _Repo(existing=live)
+    incoming = _paypal_sub("I-DUP", user_id=live.user_id)
+    await BillingService(port)._apply_webhook(
+        "BILLING.SUBSCRIPTION.ACTIVATED", incoming, repo, None
+    )
+    assert port.calls == [("cancel", "I-DUP"), ("refund", "I-DUP")]
+    assert repo.upserts == 0
+
+
+@pytest.mark.asyncio
+async def test_stripe_checkout_on_top_of_a_live_paypal_plan_is_a_duplicate():
+    port, live = _Port(), _paypal_sub("I-LIVE")
+    repo = _Repo(existing=live)
+    await BillingService(port)._apply_webhook(
+        "checkout.session.completed", _sub("sub_dup"), repo, None
+    )
+    assert port.calls == [("cancel", "sub_dup"), ("refund", "sub_dup")]
+    assert repo.upserts == 0
+
+
+@pytest.mark.asyncio
+async def test_paypal_reactivation_of_the_same_plan_is_not_a_duplicate():
+    port, live = _Port(), _paypal_sub("I-LIVE")
+    repo = _Repo(existing=live)
+    await BillingService(port)._apply_webhook(
+        "BILLING.SUBSCRIPTION.RE-ACTIVATED", _paypal_sub("I-LIVE"), repo, None
+    )
+    assert port.calls == [] and repo.upserts == 1
+
+
 @pytest.mark.asyncio
 async def test_same_subscription_update_is_not_a_duplicate():
     port = _Port()

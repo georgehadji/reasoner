@@ -141,7 +141,8 @@ jobs:
           # 1905: the dependencies.py split moved the logger below the imports (E402)
           # and dropped unused imports in the repointed tests (-12).
           # 1903: merged with main after PRs A, E and F (whose limit read 1937).
-          python scripts/ruff_ratchet.py --max 1903
+          # 1902: the duplicate-subscription check rewrite shortened an over-long line (-1).
+          python scripts/ruff_ratchet.py --max 1902
 
       - name: Security scan (bandit)
         run: |
