@@ -148,8 +148,18 @@ WRITING_OUTLINE_SYSTEM = (
 )
 
 
+def _writing_sources(state: PipelineState) -> list:
+    """The sources Source Retrieval found, else the ones the user supplied.
+
+    Retrieval stores them in writing_state; web_discovery_results is set only by
+    the user-context route, so reading it alone gave every phase "No sources".
+    """
+    sources = state.writing_state.get("retrieved_sources") or state.web_discovery_results or []
+    return sources[:ARTICLE_MAX_SOURCES_FOR_CLAIM_EXTRACTION]
+
+
 def writing_outline_prompt(state: PipelineState) -> str:
-    sources = state.web_discovery_results[:ARTICLE_MAX_SOURCES_FOR_CLAIM_EXTRACTION]
+    sources = _writing_sources(state)
     sources_text = json.dumps(sources, indent=2, ensure_ascii=False) if sources else "No sources available."
     # ── Inject pre-research insights ──
     pre_research = state.writing_state.get("pre_research_summary", "")
@@ -195,7 +205,7 @@ WRITING_DRAFT_SYSTEM = (
 
 def writing_draft_prompt(state: PipelineState) -> str:
     outline = state.writing_state.get("outline", [])
-    sources = state.web_discovery_results[:ARTICLE_MAX_SOURCES_FOR_CLAIM_EXTRACTION]
+    sources = _writing_sources(state)
     outline_json = json.dumps(outline, indent=2, ensure_ascii=False) if outline else "[]"
     sources_text = json.dumps(sources, indent=2, ensure_ascii=False) if sources else "No sources available."
     # ── Inject pre-research insights ──
@@ -240,7 +250,7 @@ WRITING_FACTCHECK_SYSTEM = (
 
 def writing_factcheck_prompt(state: PipelineState) -> str:
     article = state.writing_state.get("article", "")
-    sources = state.web_discovery_results[:ARTICLE_MAX_SOURCES_FOR_CLAIM_EXTRACTION]
+    sources = _writing_sources(state)
     sources_text = json.dumps(sources, indent=2, ensure_ascii=False) if sources else "[]"
     return (
         f'{get_language_instruction(state)}\n\n'
@@ -333,7 +343,7 @@ def writing_assemble_prompt(state: PipelineState) -> str:
     article = state.writing_state.get("article", "")
     reviews = state.writing_state.get("factcheck_reviews", [])
     reviews_json = json.dumps(reviews, indent=2, ensure_ascii=False) if reviews else "[]"
-    sources = state.web_discovery_results[:ARTICLE_MAX_SOURCES_FOR_CLAIM_EXTRACTION]
+    sources = _writing_sources(state)
     sources_text = json.dumps(sources, indent=2, ensure_ascii=False) if sources else "[]"
     return (
         f'{get_language_instruction(state)}\n\n'
