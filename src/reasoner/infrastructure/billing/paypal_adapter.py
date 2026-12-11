@@ -10,8 +10,9 @@ from uuid import UUID, uuid4
 
 import httpx
 
+from reasoner.core.exceptions import ConfigurationError
 from reasoner.core.ports.billing_port import BillingPort
-from reasoner.domain.saas import Subscription, SubscriptionStatus, SubscriptionTier
+from reasoner.domain.saas import LIVE_STATUSES, Subscription, SubscriptionStatus, SubscriptionTier
 
 logger = logging.getLogger(__name__)
 
@@ -195,6 +196,15 @@ class PayPalBillingAdapter(BillingPort):
 
         plan_id = paypal_sub.get("plan_id")
         tier = self._tier_from_plan(plan_id)
+        if plan_id and tier == SubscriptionTier.FREE and status in LIVE_STATUSES:
+            # Same guard as stripe_adapter: syncing an unmapped paying plan to FREE
+            # would cut the user's quota while PayPal keeps billing them. Raising
+            # dead-letters the event and leaves the stored tier unchanged.
+            logger.error(
+                "Live PayPal subscription %s has unmapped plan %s; tier left unchanged",
+                paypal_sub.get("id"), plan_id,
+            )
+            raise ConfigurationError(f"PayPal plan {plan_id} maps to no tier")
 
         # Parse billing info for current period end
         current_period_end = None

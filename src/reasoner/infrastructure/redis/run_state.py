@@ -40,6 +40,8 @@ ACTIVE_TTL_SECONDS = int(PIPELINE_ABSOLUTE_TIMEOUT_SECONDS) + 300
 # 600s pipeline timeout; remove() deletes it as soon as the run ends.
 OWNER_PREFIX = "run_owner:"
 OWNER_TTL_SECONDS = 3600
+# A forced release (see _redis_op) gives up after this long.
+_FORCED_OP_TIMEOUT_SECONDS = 0.5
 
 # Owner-checked claim release (9.2): delete only if the key still holds this
 # holder's token. A stale release from an earlier run must not free a later
@@ -117,16 +119,23 @@ class RunStateManager:
             return True
         return time.monotonic() - self._redis_last_fail > self._redis_cooldown_seconds
 
-    async def _redis_op(self, coro_factory) -> Any:
+    async def _redis_op(self, coro_factory, *, force: bool = False) -> Any:
         """Execute a Redis coroutine factory, falling back to memory on failure.
 
         Uses a factory (callable) instead of a pre-created coroutine to avoid
         'never awaited' warnings when the circuit breaker rejects early.
+        ``force`` makes one attempt even during the cooldown: for idempotent
+        releases, which otherwise vanish when a run ends inside that window.
+        The attempt is capped short, so an outage cannot hold every run's
+        teardown for the client's 2s socket timeouts.
         """
-        if not self._should_try_redis():
+        if not force and not self._should_try_redis():
             raise _RedisUnavailable("Redis cooldown active")
         try:
-            result = await coro_factory()
+            if force:
+                result = await asyncio.wait_for(coro_factory(), _FORCED_OP_TIMEOUT_SECONDS)
+            else:
+                result = await coro_factory()
             if not self._redis_ok:
                 self._redis_ok = True
                 logger.info("Redis run-state recovered")
@@ -310,9 +319,11 @@ class RunStateManager:
     async def release_run_slot(self, owner: str, member: str) -> None:
         """Give back the slot ``acquire_run_slot`` took. Safe to call twice (ZREM)."""
         self._store().release_slot(owner, member)
+        # Forced past the cooldown: a skipped ZREM held the owner's slot for
+        # ACTIVE_TTL_SECONDS (15 min) after the run ended.
         with contextlib.suppress(_RedisUnavailable):
             await self._redis_op(
-                lambda: self._get_redis().zrem(f"{INFLIGHT_PREFIX}{owner}", member)
+                lambda: self._get_redis().zrem(f"{INFLIGHT_PREFIX}{owner}", member), force=True
             )
 
     async def claim_finished(self, client_run_id: str) -> bool:
@@ -344,8 +355,9 @@ class RunStateManager:
 
     async def remove(self, run_id: str) -> None:
         """Clean up a run's state."""
+        # Forced past the cooldown, as release_run_slot: run_owner would linger 1h.
         with contextlib.suppress(_RedisUnavailable):
-            await self._redis_op(lambda: self._remove_redis(run_id))
+            await self._redis_op(lambda: self._remove_redis(run_id), force=True)
         await self._store().remove(run_id)
 
     async def _remove_redis(self, run_id: str) -> None:

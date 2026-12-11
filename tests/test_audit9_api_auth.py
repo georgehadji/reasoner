@@ -124,6 +124,26 @@ async def test_discover_is_cached_and_topic_normalized():
     lw._discover_cache.clear()
 
 
+@pytest.mark.asyncio
+async def test_junk_modes_cannot_fill_the_discover_cache():
+    """mode was part of the key and nothing evicted: 64 junk modes filled the
+    cache for good and every later request was a paid search (defect audit D11)."""
+    from reasoner.api.routes import legacy_widgets as lw
+
+    lw._discover_cache.clear()
+    fake = AsyncMock(return_value={"results": [1]})
+    with patch.object(lw, "_run", fake), patch.object(lw, "admit_flat_charge", AsyncMock()), \
+            patch.object(lw, "close_flat_charge", AsyncMock()):
+        for i in range(lw._DISCOVER_CACHE_MAX + 5):
+            out = await lw.discover(SimpleNamespace(), topic="tech", mode=f"junk{i}")
+        # The echo still follows the caller.
+        assert out["mode"] == f"junk{lw._DISCOVER_CACHE_MAX + 4}"
+        await lw.discover(SimpleNamespace(), topic="tech", mode="normal")
+    assert fake.await_count == 1
+    assert len(lw._discover_cache) == 1
+    lw._discover_cache.clear()
+
+
 # 4. feedback / telemetry -----------------------------------------------------
 
 
@@ -208,7 +228,11 @@ class _Pool:
 async def test_deletion_lookup_failure_fails_closed_503():
     from reasoner.api import dependencies as deps
 
-    with patch.object(deps, "_get_provision_pool", AsyncMock(return_value=_Pool(fail=True))):
+    with (
+        patch.object(deps, "_get_provision_pool", AsyncMock(return_value=_Pool(fail=True))),
+        # With no DSN outside production, provisioning is skipped entirely.
+        patch.object(deps.settings, "DATABASE_URL", "postgresql://test/db"),
+    ):
         with pytest.raises(HTTPException) as e:
             await deps._ensure_user_in_db(User(id=uuid4(), email="x@y.z"))
     assert e.value.status_code == 503
@@ -224,6 +248,7 @@ async def test_mcp_resolve_caller_refuses_deleted_jwt_user():
         patch.object(mctx, "_bearer_token_from_context", return_value="aaa.bbb.ccc"),
         patch.object(deps, "_resolve_auth_token", AsyncMock(return_value=user)),
         patch.object(deps, "_get_provision_pool", AsyncMock(return_value=_Pool(deleted=True))),
+        patch.object(deps.settings, "DATABASE_URL", "postgresql://test/db"),
     ):
         deps.forget_provisioned_user(user.id)
         with pytest.raises(mctx.McpAuthError):

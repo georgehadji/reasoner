@@ -22,12 +22,36 @@ from reasoner.api.run_admission import MeteredSSEResponse, admit_run
 from reasoner.api.run_observability import CreditSink, PrometheusObserver
 from reasoner.application.queries import GetPipelineStatusQuery
 from reasoner.application.services.run_metering import metered
+from reasoner.core.settings import settings
 from reasoner.domain.api_keys import RUN_SCOPE
 from reasoner.domain.auth import Scope
 from reasoner.domain.saas import User
+from reasoner.infrastructure.redis.run_state import _run_state_manager as _run_store
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+
+async def _refuse_if_running(pipeline_id: str) -> None:
+    """409 while a run with this id is live on any worker.
+
+    A resume would re-register the same run id (overwriting its cancel event,
+    and the first teardown would leave the other unstoppable); a delete would
+    erase rows the live run then writes back.
+    """
+    active, _ = await _run_store.lookup(pipeline_id)
+    if active:
+        raise HTTPException(
+            status_code=409, detail="This pipeline is still running. Stop it first."
+        )
+    # lookup() reads "not active" when Redis cannot answer, which would let a run
+    # live on another worker through. Production refuses instead, as try_register does.
+    if settings.ENVIRONMENT == "production" and not await _run_store.is_authoritative():
+        raise HTTPException(
+            status_code=503,
+            detail="Run state is unavailable. Retry shortly.",
+            headers={"Retry-After": "10"},
+        )
 
 
 async def _check_pipeline_ownership(pipeline_id: str, user: User) -> bool:
@@ -228,6 +252,7 @@ async def resume_pipeline_stream(
         client_run_id=pipeline_id,
     )
 
+    await _refuse_if_running(pipeline_id)
     # No client_run_id claim: the pipeline id is not a fresh idempotency key,
     # and each resume gets its own ledger reference under this prefix.
     adm = await admit_run(
@@ -268,6 +293,7 @@ async def delete_pipeline(
     """Delete pipeline and all events (GDPR compliance)."""
     if not await _check_pipeline_ownership(pipeline_id, user):
         raise HTTPException(status_code=403, detail="Not authorized to access this pipeline")
+    await _refuse_if_running(pipeline_id)
     try:
         event_store, _ = components.get_architecture_components()
         await event_store.delete_aggregate(pipeline_id)

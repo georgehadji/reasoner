@@ -91,6 +91,55 @@ async def test_stop_works_in_production_when_redis_is_down(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_releases_reach_redis_during_the_breaker_cooldown():
+    """A run ending within 5s of any Redis error had its ZREM and owner delete
+    skipped by the cooldown: the slot stayed held 15 minutes and run_owner an
+    hour (defect audit D10). Releases now make one attempt regardless."""
+    import time
+
+    redis = _FakeRedis()
+    removed: list[tuple[str, str]] = []
+
+    async def zrem(key, member):
+        removed.append((key, member))
+
+    redis.zrem = zrem
+    mgr = _manager(redis)
+    await mgr.add("run-3", user_id="u3")
+    assert "run_owner:run-3" in redis.values
+
+    # Breaker tripped a moment ago: an ordinary op would not even try Redis.
+    mgr._redis_ok = False
+    mgr._redis_last_fail = time.monotonic()
+    assert not mgr._should_try_redis()
+
+    await mgr.release_run_slot("owner-3", "ref-3")
+    await mgr.remove("run-3")
+    assert removed and removed[0][1] == "ref-3"
+    assert "run_owner:run-3" not in redis.values
+
+
+@pytest.mark.asyncio
+async def test_a_forced_release_gives_up_quickly_on_a_hung_redis():
+    """Forcing past the cooldown must not hold every teardown for the client's
+    socket timeouts during an outage (review of defect audit D10)."""
+    import asyncio
+    import time
+
+    redis = _FakeRedis()
+
+    async def zrem(key, member):
+        await asyncio.sleep(30)
+
+    redis.zrem = zrem
+    mgr = _manager(redis)
+    started = time.monotonic()
+    await mgr.release_run_slot("owner-4", "ref-4")
+    assert time.monotonic() - started < 2
+    assert mgr._redis_ok is False  # the timeout counts as a Redis failure
+
+
+@pytest.mark.asyncio
 async def test_idempotency_still_refuses_the_fallback_in_production(monkeypatch):
     monkeypatch.setattr(settings, "ENVIRONMENT", "production")
     mgr = _manager(_FakeRedis(fail=True))

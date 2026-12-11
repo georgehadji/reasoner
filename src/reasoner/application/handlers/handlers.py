@@ -247,6 +247,17 @@ class RunPipelineCommandHandler:
                     if self.event_store and not sse_emit:
                         await self.event_store.save_events([completion_event])
                     await self.event_bus.publish(completion_event)
+                case "answered":
+                    # A direct answer reached the caller: close the run as a
+                    # success (it was published as PIPELINE_FAILED before).
+                    answered_event = make_event(
+                        EventType.PIPELINE_COMPLETED,
+                        aggregate_id=command.command_id,
+                        version=aggregate.version + 1,
+                        total_duration_seconds=max(_time.perf_counter() - _started_at, 0.0),
+                    )
+                    aggregate.record_event(answered_event)
+                    await self.event_bus.publish(answered_event)
                 case "cancelled" | "failed" | "rejected":
                     # The stream already carried the cause to the client and
                     # RunStream stored its own terminal event; this tells the

@@ -125,3 +125,18 @@ async def test_an_unlisted_paypal_event_writes_nothing():
     repo = _Repo()
     await _deliver(repo, "BILLING.SUBSCRIPTION.UPDATED", 1)
     assert repo.status is None
+
+
+def test_live_subscription_on_an_unmapped_plan_is_refused(monkeypatch):
+    """A rotated or mis-set plan id mapped to FREE, and activation synced the
+    paying user's quota down to 20 while PayPal kept billing (defect audit D1)."""
+    from reasoner.core.exceptions import ConfigurationError
+
+    monkeypatch.setenv("PAYPAL_PRO_PLAN_ID", "P-PRO")
+    adapter = PayPalBillingAdapter()
+    resource = {"id": PAYPAL_ID, "plan_id": "P-ROTATED", "custom_id": str(uuid4())}
+    with pytest.raises(ConfigurationError):
+        adapter._paypal_sub_to_domain(resource, status=SubscriptionStatus.ACTIVE)
+    # Ending events still map: nothing live is being written as FREE.
+    ended = adapter._paypal_sub_to_domain(resource, status=SubscriptionStatus.CANCELLED)
+    assert ended.status == SubscriptionStatus.CANCELLED
