@@ -7,6 +7,7 @@ from reasoner.domain.pipeline_state import PipelineState
 from reasoner.phases._shared import (
     _wrap_external_content,
     _wrap_user_input,
+    build_web_sources_block,
     get_language_instruction,
 )
 
@@ -18,7 +19,8 @@ def jury_generator_prompt(state: PipelineState, generator_id: str) -> str:
     return (
         f'{get_language_instruction(state)}\n\n'
         f'Problem: {_wrap_user_input(state.problem)}\n'
-        f'Decomposition:\n{_wrap_external_content(json.dumps(state.decomposition, indent=2))}\n\n'
+        f'Decomposition:\n{_wrap_external_content(json.dumps(state.decomposition, indent=2))}'
+        f'{build_web_sources_block(state, heading="Evidence")}\n\n'
         f'You are {generator_id}. Generate a complete, well-reasoned solution.\n\n'
         f'Output JSON: {{"generator_id": "{generator_id}", '
         f'"solution": "<full solution text>", '
@@ -43,9 +45,13 @@ def jury_critic_prompt(state: PipelineState) -> str:
     ]
     gen_ids = [c.generator_id for c in state.generation_candidates]
     ranking_example = json.dumps(gen_ids)
+    # Fusion writes the guidelines into the decomposition; nothing sets
+    # state.jury_guidelines, so critics always got "[]".
+    decomp = state.decomposition if isinstance(state.decomposition, dict) else {}
+    guidelines = state.jury_guidelines or decomp.get("jury_guidelines", [])
     return (
         f'{get_language_instruction(state)}\n\n'
-        f'Jury Guidelines:\n{_wrap_external_content(json.dumps(state.jury_guidelines))}\n\n'
+        f'Jury Guidelines:\n{_wrap_external_content(json.dumps(guidelines))}\n\n'
         f'Candidates:\n{_wrap_external_content(json.dumps(candidates_summary, indent=2))}\n\n'
         f'Score each candidate on factuality, reasoning, completeness, helpfulness (0-10 each).\n\n'
         f'CONFIDENCE vs ACCURACY: Reward honest uncertainty. If a candidate states confident claims '
@@ -72,7 +78,8 @@ JURY_VERIFIER_SYSTEM = "You are an analytical assistant. Verify these claims. Ou
 
 def jury_verifier_prompt(state: PipelineState) -> str:
     all_claims = [{"claim": claim, "source": gc.generator_id} for gc in state.generation_candidates for claim in gc.key_claims]
-    return f'{get_language_instruction(state)}\n\nVerify these claims:\n{_wrap_external_content(json.dumps(all_claims, indent=2))}\n\nOutput JSON: {{"verifications": [{{"claim": "...", "verdict": "VERIFIED|...", "evidence": "..."}}]}}'
+    sources = build_web_sources_block(state, heading="Evidence")
+    return f'{get_language_instruction(state)}\n\nVerify these claims:\n{_wrap_external_content(json.dumps(all_claims, indent=2))}{sources}\n\nOutput JSON: {{"verifications": [{{"claim": "...", "verdict": "VERIFIED|...", "evidence": "..."}}]}}'
 
 JURY_META_EVAL_SYSTEM = "You are an analytical assistant. Assess reliability and bias. Output ONLY valid JSON."
 

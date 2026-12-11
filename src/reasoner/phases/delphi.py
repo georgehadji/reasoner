@@ -61,19 +61,41 @@ DELPHI_REVISION_SYSTEM = (
     "You may revise toward consensus or defend your original position with reasoning. " + JSON_ONLY_FOOTER
 )
 
-def delphi_round2_prompt(state: PipelineState, expert_id: str) -> str:
-    stats = state.delphi_state.get("aggregated_stats", {})
-    original = next(
-        (e for e in state.delphi_state.get("round_1_estimates", []) if e.get("expert_id") == expert_id),
-        {}
+def _anonymous_view(estimate: dict) -> dict:
+    """One expert's estimate and reasoning from any round, without the expert id.
+
+    Round 1 answers use estimate_*/reasoning; revision rounds use
+    revised_*/rationale.
+    """
+    label = estimate.get("revised_label") or estimate.get("estimate_label")
+    value = estimate.get("revised_estimate", estimate.get("estimate_value"))
+    return {
+        "estimate": label or value,
+        "reasoning": estimate.get("rationale") or estimate.get("reasoning", ""),
+    }
+
+def delphi_round2_prompt(state: PipelineState, expert_id: str, round_num: int = 2) -> str:
+    """The revision prompt for round *round_num* (2 or 3), built from the round before it."""
+    # Round 2 sees the round-1 aggregate; round 3 sees the round-2 convergence check.
+    stats = state.delphi_state.get("aggregated_stats" if round_num == 2 else "consensus", {})
+    previous = state.delphi_state.get(f"round_{round_num - 1}_estimates", [])
+    original = next((e for e in previous if e.get("expert_id") == expert_id), {})
+    others = [_anonymous_view(e) for e in previous if e.get("expert_id") != expert_id]
+    median = stats.get(
+        "median", stats.get("central_theme", stats.get("consensus_label", "unknown"))
     )
+    spread = stats.get("iqr", stats.get("spread", stats.get("remaining_disagreement", "unknown")))
     return (
         f'{get_language_instruction(state)}\n\n'
-        f'You are {expert_id}. You previously estimated: {original.get("estimate_label", "unknown")}\n\n'
+        f'Problem: {_wrap_user_input(state.problem)}\n\n'
+        f'You are {expert_id}. You previously estimated:\n'
+        f'{_wrap_external_content(json.dumps(_anonymous_view(original), indent=2))}\n\n'
         f'Anonymous group statistics:\n'
-        f'- Median: {stats.get("median", stats.get("central_theme", "unknown"))}\n'
-        f'- Spread (IQR): {stats.get("iqr", stats.get("spread", "unknown"))}\n\n'
-        f'You can see the group median. '
+        f'- Median: {median}\n'
+        f'- Spread (IQR): {spread}\n\n'
+        f'The other experts\' estimates and reasoning (anonymous):\n'
+        f'{_wrap_external_content(json.dumps(others, indent=2))}\n\n'
+        f'Weigh their reasoning, not only the median. '
         f'Do you revise your estimate, or do you defend your original position?\n\n'
         f'Output JSON: {{"revised_estimate": <number or null>, '
         f'"revised_label": "<your revised estimate in words>", '
@@ -86,11 +108,12 @@ DELPHI_CONVERGENCE_SYSTEM = (
     "You are a Delphi facilitator checking if expert estimates have converged to consensus. " + JSON_ONLY_FOOTER
 )
 
-def delphi_convergence_prompt(state: PipelineState) -> str:
-    r2 = state.delphi_state.get("round_2_estimates", [])
+def delphi_convergence_prompt(state: PipelineState, round_num: int = 2) -> str:
+    estimates = state.delphi_state.get(f"round_{round_num}_estimates", [])
     return (
         f'{get_language_instruction(state)}\n\n'
-        f'Round 2 estimates:\n{_wrap_external_content(json.dumps(r2, indent=2))}\n\n'
+        f'Round {round_num} estimates:\n'
+        f'{_wrap_external_content(json.dumps(estimates, indent=2))}\n\n'
         f'Have the experts converged to a consensus? '
         f'Convergence means the estimates are close enough to support a single recommendation.\n\n'
         f'Output JSON: {{"converged": <true or false, a JSON boolean, not a string>, '
@@ -104,14 +127,21 @@ DELPHI_DISSENT_SYSTEM = (
     "Explain what the consensus is missing. Output ONLY valid JSON."
 )
 
-def delphi_dissent_prompt(state: PipelineState) -> str:
-    stats = state.delphi_state.get("aggregated_stats", {})
+def delphi_dissent_prompt(
+    state: PipelineState, outlier: dict | None = None, distance: float | None = None
+) -> str:
+    """*outlier* is the dissenter's latest-round answer; *distance* its gap to the median."""
     consensus = state.delphi_state.get("consensus", {})
+    gap = '' if distance is None else (
+        f'Your estimate differs from the group median by: {distance} units.\n'
+    )
     return (
         f'{get_language_instruction(state)}\n\n'
         f'Problem: {_wrap_user_input(state.problem)}\n\n'
         f'Group consensus: {consensus.get("median", consensus.get("consensus_label", "unknown"))}\n'
-        f'Your estimate differs from the group median by: {stats.get("outlier_distance", stats.get("iqr", "unknown"))} units.\n\n'
+        f'Your latest estimate and reasoning:\n'
+        f'{_wrap_external_content(json.dumps(_anonymous_view(outlier or {}), indent=2))}\n'
+        f'{gap}\n'
         f'As the outlier expert, document your dissenting rationale. '
         f'What does the consensus miss? What evidence supports your position?\n\n'
         f'Output JSON: {{"dissenting_estimate": "<your position>", '

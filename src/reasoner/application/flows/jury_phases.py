@@ -252,8 +252,8 @@ async def run_jury_weighted_ranking_phase(state: PipelineState, services: Workfl
     for cs in state.critic_scores:
         weight = safe_float(reliability.get(cs.critic_id, 1.0), 1.0)
         for gen_id, dims in cs.candidate_scores.items():
-            score = (safe_float(dims.factuality) + safe_float(dims.reasoning)
-                     + safe_float(dims.completeness) + safe_float(dims.helpfulness))
+            # .total applies confidence_vs_accuracy_penalty; the raw sum ignored it.
+            score = dims.total
             weighted[gen_id] = weighted.get(gen_id, 0.0) + score * weight
             total_weight[gen_id] = total_weight.get(gen_id, 0.0) + weight
     generator_scores = {

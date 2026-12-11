@@ -7,11 +7,15 @@ import logging
 import reasoner.phases as phases
 from reasoner.application.flows.base import WorkflowServices
 from reasoner.core.degrade import degraded
+from reasoner.core.exceptions import is_run_fatal
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.infrastructure.search.discovery import get_search_client_for_method
-from reasoner.parsing import ParseError, coerce_list, extract_json
+from reasoner.parsing import ParseError, coerce_list, extract_json, safe_float
 
 logger = logging.getLogger(__name__)
+
+# Socratic elenchus: follow-up question/answer rounds after the first answers.
+SOCRATIC_MAX_FOLLOWUP_ROUNDS = 2
 
 # --- Scientific ---
 
@@ -122,9 +126,24 @@ async def run_socratic_question_phase(state: PipelineState, services: WorkflowSe
     state.socratic_state["questions"] = coerce_list(data.get("questions"))
 
 async def run_socratic_answer_phase(state: PipelineState, services: WorkflowServices) -> None:
-    if not state.socratic_state.get("questions"):
+    """Answer the questions, then cross-examine the answers (elenchus).
+
+    Up to SOCRATIC_MAX_FOLLOWUP_ROUNDS more rounds: the questioner probes the
+    answers' own assumptions and contradictions and the answerer replies, until
+    the questioner reports no aporia left. Follow-up questions and answers are
+    appended to ``questions`` and ``answers``, tagged with ``round`` and ids
+    ``R<n>-Q<i>``, so older readers of those two keys see every round.
+    """
+    ss = state.socratic_state
+    # A rerun (retry, resume) starts again from the phase-2 questions.
+    questions = [
+        q for q in coerce_list(ss.get("questions"))
+        if not (isinstance(q, dict) and q.get("round", 1) != 1)
+    ]
+    if not questions:
         services.log("SOCRATIC", "No questions to answer; skipping.", state)
         return
+    ss["questions"] = questions
     services.log("SOCRATIC", "Attempting Dialectic answers...", state)
     raw, _ = await services.call_llm(
         role="constructive",
@@ -133,7 +152,46 @@ async def run_socratic_answer_phase(state: PipelineState, services: WorkflowServ
         state=state
     )
     data = extract_json(raw)
-    state.socratic_state["answers"] = coerce_list(data.get("answers"))
+    ss["answers"] = coerce_list(data.get("answers"))
+    ss["rounds_completed"] = 1
+    ss["elenchus_stop_reason"] = "max_rounds"
+    try:
+        for rnd in range(2, 2 + SOCRATIC_MAX_FOLLOWUP_ROUNDS):
+            services.log("SOCRATIC", f"Cross-examining the answers (round {rnd})...", state)
+            raw, _ = await services.call_llm(
+                role="destructive",
+                system_prompt=phases.SOCRATIC_QUESTION_SYSTEM,
+                user_prompt=phases.socratic_followup_prompt(state),
+                state=state
+            )
+            data = extract_json(raw)
+            follow_ups = [q for q in coerce_list(data.get("questions")) if isinstance(q, dict)]
+            aporia = str(data.get("aporia_remaining", True)).strip().lower()
+            if not follow_ups or aporia in ("false", "no", "0", "none"):
+                ss["elenchus_stop_reason"] = "no_further_aporia"
+                break
+            for i, q in enumerate(follow_ups, 1):
+                q["id"], q["round"] = f"R{rnd}-Q{i}", rnd
+            raw, _ = await services.call_llm(
+                role="constructive",
+                system_prompt=phases.SOCRATIC_ANSWER_SYSTEM,
+                user_prompt=phases.socratic_answer_prompt(state, follow_ups),
+                state=state
+            )
+            answers = coerce_list(extract_json(raw).get("answers"))
+            replies = [a for a in answers if isinstance(a, dict)]
+            for a in replies:
+                a["round"] = rnd
+            ss["questions"] = ss["questions"] + follow_ups
+            ss["answers"] = ss["answers"] + replies
+            ss["rounds_completed"] = rnd
+    except Exception as exc:
+        # The first round's answers stand; a failed follow-up only shortens the
+        # elenchus. A run-fatal error (credits, auth) fails every later call too.
+        if is_run_fatal(exc):
+            raise
+        ss["elenchus_stop_reason"] = "error"
+        degraded("socratic.elenchus_round", None, exc=exc, state=state)
 
 # --- Pre-Mortem ---
 
@@ -161,10 +219,10 @@ async def run_pre_mortem_case_study_phase(state: PipelineState, services: Workfl
                 failure_q = f"{q} failure case study OR postmortem OR lessons learned"
                 return await client.search(failure_q, num_results=5)
             except Exception as exc:
-                # Each dropped query narrows the antithesis to whatever the
+                # Each dropped query narrows the case studies to whatever the
                 # other queries happened to find. Silently returning [] made a
-                # thin antithesis indistinguishable from a well-searched one.
-                return degraded("dialectical.antithesis_search", [], exc=exc, state=state)
+                # thin search indistinguishable from a well-searched one.
+                return degraded("pre_mortem.case_study_search", [], exc=exc, state=state)
 
         results = await _asyncio.gather(*[_search(q) for q in queries], return_exceptions=True)
         flattened = []
@@ -193,8 +251,6 @@ async def run_pre_mortem_failure_phase(state: PipelineState, services: WorkflowS
         state=state
     )
     data = extract_json(raw)
-    if not isinstance(data, dict):
-        data = {"what_happened": str(data)[:500], "immediate_triggers": [], "severity": "unknown"}
     state.pre_mortem_state["failure_narrative"] = data
 
 async def run_pre_mortem_backtrack_phase(state: PipelineState, services: WorkflowServices) -> None:
@@ -206,8 +262,6 @@ async def run_pre_mortem_backtrack_phase(state: PipelineState, services: Workflo
         state=state
     )
     data = extract_json(raw)
-    if not isinstance(data, dict):
-        data = {"pivot_decision": str(data)[:300], "cascade": []}
     state.pre_mortem_state["root_cause"] = data
 
 async def run_pre_mortem_signals_phase(state: PipelineState, services: WorkflowServices) -> None:
@@ -231,8 +285,6 @@ async def run_pre_mortem_redesign_phase(state: PipelineState, services: Workflow
         state=state
     )
     data = extract_json(raw)
-    if not isinstance(data, dict):
-        data = {"hardened_solution": str(data)[:500]}
     state.pre_mortem_state["hardened_solution"] = data.get("hardened_solution", "")
     state.pre_mortem_state["safeguards"] = data.get("safeguards", [])
     state.pre_mortem_state["checkpoints"] = data.get("checkpoints", [])
@@ -299,8 +351,65 @@ async def run_bayesian_likelihood_phase(state: PipelineState, services: Workflow
     state.bayesian_state["evidence_likelihoods"] = data.get("likelihoods", [])
     state.bayesian_state["observations"] = data.get("observations", [])
 
+def _probability(value: object) -> float | None:
+    """A model-written probability as a float in [0, 1], or None when it is not a number."""
+    num = safe_float(value, -1.0, 0.0, 1.0)
+    return None if num < 0 else num
+
+
+def _hid(value: object) -> str:
+    return str(value if value is not None else "").strip()
+
+
+def _bayes_posteriors(hypotheses: object, likelihoods: object) -> list[dict]:
+    """P(H|E) for each hypothesis, from the model's priors and likelihoods.
+
+    Each observation updates P(H) by Bayes rule with its P(E|H) and P(E|not-H),
+    so observations are treated as independent given H. The priors prompt asks
+    for competing hypotheses whose priors sum to 1, so the results are
+    normalised -- only when every hypothesis could be computed, since a figure
+    the model supplies instead is normalised with them later. ``posterior`` is
+    None, with a ``note``, when the prior or every likelihood row is unusable.
+    """
+    rows = [r for r in coerce_list(likelihoods) if isinstance(r, dict)]
+    out: list[dict] = []
+    for h in coerce_list(hypotheses):
+        if not isinstance(h, dict):
+            continue
+        hid = _hid(h.get("id"))
+        p = _probability(h.get("prior_probability"))
+        entry: dict = {"hypothesis_id": hid, "prior": p, "posterior": None, "note": ""}
+        out.append(entry)
+        if p is None:
+            entry["note"] = "prior missing or not a number"
+            continue
+        mine = [r for r in rows if _hid(r.get("hypothesis_id")) == hid]
+        used = 0
+        for r in mine:
+            e_h = _probability(r.get("p_e_given_h"))
+            e_not_h = _probability(r.get("p_e_given_not_h"))
+            if e_h is None or e_not_h is None or e_h * p + e_not_h * (1 - p) <= 0:
+                continue
+            p = e_h * p / (e_h * p + e_not_h * (1 - p))
+            used += 1
+        if not used:
+            entry["note"] = "no usable likelihoods"
+            continue
+        entry["posterior"] = p
+        if used < len(mine):
+            entry["note"] = f"{len(mine) - used} of {len(mine)} likelihood rows unusable"
+    total = sum(e["posterior"] for e in out if e["posterior"] is not None)
+    if out and total > 0 and all(e["posterior"] is not None for e in out):
+        for e in out:
+            e["posterior"] = round(e["posterior"] / total, 4)
+    return out
+
+
 async def run_bayesian_posterior_phase(state: PipelineState, services: WorkflowServices) -> None:
     services.log("BAYESIAN", "Computing posteriors...", state)
+    b = state.bayesian_state
+    computed = _bayes_posteriors(b.get("hypotheses_with_priors"), b.get("evidence_likelihoods"))
+    b["computed_posteriors"] = computed
     raw, _ = await services.call_llm(
         role="scoring",
         system_prompt=phases.BAYESIAN_POSTERIOR_SYSTEM,
@@ -308,15 +417,44 @@ async def run_bayesian_posterior_phase(state: PipelineState, services: WorkflowS
         state=state
     )
     data = extract_json(raw)
-    posteriors = data.get("posteriors", [])
-    # Normalize
-    total = sum(p.get("posterior_probability", 0.0) for p in posteriors if isinstance(p, dict))
+    model_rows = {
+        _hid(p.get("hypothesis_id")): p
+        for p in coerce_list(data.get("posteriors")) if isinstance(p, dict)
+    }
+    posteriors = []
+    # The computed figure wins; the model's own stays beside it, and stands
+    # in where none was computed.
+    for c in computed:
+        row = dict(model_rows.pop(c["hypothesis_id"], {}), hypothesis_id=c["hypothesis_id"])
+        row["model_posterior_probability"] = _probability(row.get("posterior_probability"))
+        if c["posterior"] is not None:
+            row["posterior_probability"] = c["posterior"]
+            row["posterior_source"] = "computed"
+        else:
+            row["posterior_probability"] = row["model_posterior_probability"]
+            row["posterior_source"] = "model"
+            row["posterior_note"] = c["note"]
+        posteriors.append(row)
+    for hid, row in model_rows.items():
+        p = _probability(row.get("posterior_probability"))
+        posteriors.append(dict(
+            row, hypothesis_id=hid, posterior_probability=p, model_posterior_probability=p,
+            posterior_source="model", posterior_note="not among the priors",
+        ))
+    fallbacks = [p["hypothesis_id"] for p in posteriors if p["posterior_source"] == "model"]
+    if fallbacks:
+        services.log("BAYESIAN", f"Posterior not computable for {', '.join(fallbacks)}; "
+                                 "using the model's figure.", state)
+    numeric = [p for p in posteriors if p["posterior_probability"] is not None]
+    total = sum(p["posterior_probability"] for p in numeric)
     if total > 0 and abs(total - 1.0) > 0.01:
-        for p in posteriors:
-            if isinstance(p, dict) and "posterior_probability" in p:
-                p["posterior_probability"] = round(p["posterior_probability"] / total, 4)
-    state.bayesian_state["posteriors"] = posteriors
-    state.bayesian_state["most_probable"] = data.get("most_probable", "")
+        for p in numeric:
+            p["posterior_probability"] = round(p["posterior_probability"] / total, 4)
+    b["posteriors"] = posteriors
+    b["most_probable"] = (
+        max(numeric, key=lambda p: p["posterior_probability"])["hypothesis_id"] if numeric
+        else data.get("most_probable", "")
+    )
 
 async def run_bayesian_sensitivity_phase(state: PipelineState, services: WorkflowServices) -> None:
     services.log("BAYESIAN", "Running sensitivity analysis...", state)
@@ -494,8 +632,6 @@ async def run_analogical_transfer_phase(state: PipelineState, services: Workflow
         data = extract_json(raw)
     except ParseError:
         data = {}
-    if isinstance(data, str):
-        data = {"transferred_solution": data}
 
     state.analogical_state["transferred_solution"] = data.get("transferred_solution", "") or ""
     state.analogical_state["transfer_steps"] = data.get("transfer_steps", [])

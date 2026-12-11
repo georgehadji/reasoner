@@ -111,20 +111,21 @@ async def run_debate_cross_examine_phase(state: PipelineState, services: Workflo
                     side_a_claims.append(rebuttal_entry.get("rebuttal_content", "")[:TRUNCATION.CONTENT])
                 elif rebuttal_entry.get("side") == "B":
                     side_b_claims.append(rebuttal_entry.get("rebuttal_content", "")[:TRUNCATION.CONTENT])
+    # A side whose opponent produced no rebuttal has nothing to examine: the
+    # call would be paid for on an empty claim list.
     tasks = [
         services.call_llm(
-            role="constructive",
+            role="constructive" if side == "A" else "destructive",
             system_prompt=phases.DEBATE_CROSS_SYSTEM,
-            user_prompt=phases.debate_cross_examine_prompt(state, "A", side_b_claims),
+            user_prompt=phases.debate_cross_examine_prompt(state, side, claims),
             state=state
-        ),
-        services.call_llm(
-            role="destructive",
-            system_prompt=phases.DEBATE_CROSS_SYSTEM,
-            user_prompt=phases.debate_cross_examine_prompt(state, "B", side_a_claims),
-            state=state
-        ),
+        )
+        for side, claims in (("A", side_b_claims), ("B", side_a_claims))
+        if claims
     ]
+    if not tasks:
+        services.log("DEBATE", "Cross-examination skipped: no rebuttal claims to examine.", state)
+        return
     results = await asyncio.gather(*tasks, return_exceptions=True)
     for r in results:
         if isinstance(r, Exception):
@@ -139,6 +140,8 @@ async def run_debate_cross_examine_phase(state: PipelineState, services: Workflo
         })
 
 async def run_debate_judge_phase(state: PipelineState, services: WorkflowServices) -> None:
+    # A retried judge must not see, or duplicate, its own earlier verdict.
+    state.debate_rounds = [r for r in state.debate_rounds if r.get("type") != "judgment"]
     if not state.debate_rounds:
         msg = "Debate judging skipped: no rounds in transcript"
         services.log("DEBATE", msg, state)
@@ -153,3 +156,15 @@ async def run_debate_judge_phase(state: PipelineState, services: WorkflowService
     )
     data = extract_json(raw)
     state.scores = _parse_critique_scores(data.get("scores", []))
+    # Kept in the transcript, which synthesis (phases/_context.py) and the UI
+    # already read; only the scores used to survive.
+    winner = str(data.get("winner") or "")
+    rationale = str(data.get("verdict_rationale") or "")
+    if winner or rationale:
+        state.debate_rounds.append({
+            "round": 4,
+            "type": "judgment",
+            "winner": winner,
+            "verdict_rationale": rationale,
+            "summary": f"Winner: {winner or 'undeclared'}. {rationale}".strip(),
+        })

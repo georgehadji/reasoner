@@ -45,10 +45,15 @@ def _render_cove(state: PipelineState) -> None:
     if answers:
         a_text = Text()
         for a in answers:
-            verdict = a.get("verdict", "unknown")
-            color = "green" if verdict == "supports" else "red" if verdict == "contradicts" else "yellow"
-            a_text.append("Verdict: ", style="bold")
-            a_text.append(f"{verdict}\n", style=f"bold {color}")
+            # Factored answers carry no verdict (the answerer never sees the claim);
+            # runs saved before that change do.
+            if "verdict" in a:
+                verdict = a["verdict"]
+                color = "green" if verdict == "supports" else "red" if verdict == "contradicts" else "yellow"
+                a_text.append("Verdict: ", style="bold")
+                a_text.append(f"{verdict}\n", style=f"bold {color}")
+            else:
+                a_text.append(f"Q: {a.get('question', '')}\n", style="bold")
             a_text.append(f"  Answer: {a.get('answer', '')}\n", style="white")
             a_text.append(f"  Reasoning: {a.get('reasoning', '')}\n\n", style="dim")
         console.print(Panel(a_text, title="[cyan]Independent Verification[/cyan]", box=box.ROUNDED))

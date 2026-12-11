@@ -204,7 +204,7 @@ async def test_malformed_stress_entries_keep_the_valid_ones():
 # ── WS2-4: string flaws do not crash convergence ───────────────────────────────
 
 @pytest.mark.asyncio
-async def test_string_flaws_are_dropped_before_convergence():
+async def test_string_flaws_become_dicts_before_convergence():
     from reasoner.application.flows import iterative_critique_phases as icp
 
     rounds = []
@@ -218,8 +218,10 @@ async def test_string_flaws_are_dropped_before_convergence():
             await icp._llm_critic_round(PipelineState(problem="q"), _Services(reply), "a", n)
         )
 
-    assert all(r.flaws_identified == [] for r in rounds)
-    assert icp.check_convergence(rounds) == (False, "")
+    # Kept, not dropped (a REVISE with its flaws dropped restarted the answer);
+    # as dicts, so check_convergence can index them: same top flaw x3 is a stalemate.
+    assert all(r.flaws_identified == [{"flaw": "vague"}, {"flaw": "wrong"}] for r in rounds)
+    assert icp.check_convergence(rounds) == (True, "stalemate_detected")
 
 
 # ── WS2-5: resume does not double the candidates ───────────────────────────────

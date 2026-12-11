@@ -5,12 +5,13 @@ from __future__ import annotations
 import logging
 
 from reasoner.application.flows.base import WorkflowServices
+from reasoner.core.exceptions import PhaseError
 from reasoner.domain.core_types import (
     FinalSolution,
     MetaCognitiveAudit,
 )
 from reasoner.domain.pipeline_state import PipelineState
-from reasoner.parsing import extract_json
+from reasoner.parsing import extract_json, safe_float
 from reasoner.phases.brainstorming import (
     VS_CLUSTER_SYSTEM,
     VS_DEVELOP_SYSTEM,
@@ -24,6 +25,12 @@ from reasoner.phases.brainstorming import (
 
 logger = logging.getLogger(__name__)
 _LOG_TAG = "BRAINSTORM"
+
+
+def _idea_score(idea: dict) -> float:
+    """The cluster prompt's three 0-10 scores, summed; a missing or junk score counts 0."""
+    return sum(safe_float(idea.get(k)) for k in ("feasibility", "novelty", "impact"))
+
 
 async def run_brainstorm_generate_phase(state: PipelineState, services: WorkflowServices) -> None:
     cfg: dict = state.brainstorming_state.setdefault("config", {})
@@ -61,10 +68,11 @@ async def run_brainstorm_generate_phase(state: PipelineState, services: Workflow
 
 async def run_brainstorm_cluster_phase(state: PipelineState, services: WorkflowServices) -> None:
     raw_ideas: list[dict] = state.brainstorming_state.get("raw_ideas", [])
+    # Critical phase: a failure must raise, or the runner counts it complete.
     if not raw_ideas:
-        services.log(_LOG_TAG, "No raw ideas to cluster — skipping.", state)
-        state.errors.append("Brainstorming: VS generation produced no raw ideas; clustering skipped.")
-        return
+        raise PhaseError(
+            "VS generation produced no raw ideas to cluster", phase=3, phase_name="Cluster & Score"
+        )
 
     services.log(_LOG_TAG, f"Clustering {len(raw_ideas)} raw ideas…", state)
     raw, _ = await services.call_llm(
@@ -85,6 +93,8 @@ async def run_brainstorm_cluster_phase(state: PipelineState, services: WorkflowS
             for idea in (cluster.get("ideas") or [])
             if isinstance(idea, dict) and idea.get("keep", True)
         ]
+        # Best first: Develop takes the head of this list, not the first clusters.
+        top_ideas.sort(key=_idea_score, reverse=True)
         state.brainstorming_state["top_ideas"] = top_ideas
         services.log(
             _LOG_TAG,
@@ -92,8 +102,9 @@ async def run_brainstorm_cluster_phase(state: PipelineState, services: WorkflowS
             state,
         )
     except Exception as exc:
-        services.log(_LOG_TAG, f"Cluster parse error: {exc}", state)
-        state.errors.append(f"VS cluster: {exc}")
+        raise PhaseError(
+            f"Cluster parse error: {exc}", phase=3, phase_name="Cluster & Score"
+        ) from exc
 
 async def run_brainstorm_develop_phase(state: PipelineState, services: WorkflowServices) -> None:
     top_ideas: list[dict] = state.brainstorming_state.get("top_ideas", [])
