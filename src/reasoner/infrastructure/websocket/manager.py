@@ -173,10 +173,18 @@ class WebSocketManager:
                 return
             self.active_connections[connection_id] = websocket
             self.connection_metadata[connection_id] = metadata or {}
+            # Created here, never on send: a send racing disconnect() re-created
+            # the lock after its cleanup and leaked it.
+            self._connection_locks[connection_id] = asyncio.Lock()
             if _METRICS_AVAILABLE:
                 REASONER_WEBSOCKET_CONNECTIONS.set(len(self.active_connections))
 
-        await websocket.accept(subprotocol=subprotocol)
+        try:
+            await websocket.accept(subprotocol=subprotocol)
+        except BaseException:
+            # A failed handshake left its entry counting toward the connection cap.
+            self.disconnect(connection_id)
+            raise
 
         logger.info(f"WebSocket connected: {connection_id}")
 
@@ -444,13 +452,30 @@ class WebSocketManager:
             return
 
         # Use per-connection lock for the actual send
-        conn_lock = self._connection_locks.setdefault(connection_id, asyncio.Lock())
+        conn_lock = self._connection_locks.get(connection_id)
+        if conn_lock is None:  # disconnected meanwhile
+            return
         async with conn_lock:
             try:
                 await asyncio.wait_for(websocket.send_text(message.to_json()), WS_SEND_TIMEOUT_S)
             except Exception as e:
                 logger.error(f"Send error to {connection_id}: {e}")
                 self.disconnect(connection_id)
+                # A timed-out client is still attached: dropped but left open, it sat
+                # on a socket that would never carry another message. Closed in the
+                # background, so a broadcast does not wait on it twice. Any other
+                # error means the peer is already gone and a close would only fail.
+                if isinstance(e, TimeoutError):
+                    asyncio.get_running_loop().create_task(
+                        self._close_timed_out(connection_id, websocket)
+                    )
+
+    @staticmethod
+    async def _close_timed_out(connection_id: str, websocket: WebSocket) -> None:
+        try:
+            await asyncio.wait_for(websocket.close(code=1011), WS_SEND_TIMEOUT_S)
+        except Exception as exc:
+            logger.warning("WS close after send timeout failed for %s: %s", connection_id, exc)
 
     async def broadcast_event(
         self,

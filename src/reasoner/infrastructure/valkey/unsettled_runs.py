@@ -65,5 +65,12 @@ class ValkeyUnsettledRunStore:
         """
         client = get_valkey_pool()
         for member in await client.zrange(KEY, 0, -1):
-            if json.loads(member).get("user_id") == user_id:
+            try:
+                owner = json.loads(member).get("user_id")
+            except (ValueError, AttributeError):
+                # A malformed member failed the whole erasure. It is unreadable, so
+                # it cannot be shown to belong to anyone else: drop it, as list_pending does.
+                logger.error("unsettled_runs: dropping malformed entry %.200r", member)
+                owner = user_id
+            if owner == user_id:
                 await client.zrem(KEY, member)

@@ -299,3 +299,27 @@ async def test_a_malformed_entry_is_dropped_and_the_rest_still_listed(monkeypatc
     monkeypatch.setattr(unsettled_runs, "get_valkey_pool", lambda: _Client())
     assert await unsettled_runs.ValkeyUnsettledRunStore().list_pending(50) == [good]
     assert members == [json.dumps(asdict(good))]
+
+
+async def test_erasure_survives_a_malformed_entry(monkeypatch):
+    """A malformed member made erase_user raise, failing the account's data
+    erasure (follow-up to defect audit D22)."""
+    import json
+    from dataclasses import asdict
+
+    from reasoner.infrastructure.valkey import unsettled_runs
+
+    mine = UnsettledRun("u1", "ref-1", 0.1, 10, "p", "timeout", 1.0)
+    theirs = UnsettledRun("u2", "ref-2", 0.1, 10, "p", "timeout", 2.0)
+    members = ["not json", "[1]", json.dumps(asdict(mine)), json.dumps(asdict(theirs))]
+
+    class _Client:
+        async def zrange(self, key, start, stop):
+            return list(members)
+
+        async def zrem(self, key, member):
+            members.remove(member)
+
+    monkeypatch.setattr(unsettled_runs, "get_valkey_pool", lambda: _Client())
+    await unsettled_runs.ValkeyUnsettledRunStore().erase_user("u1")
+    assert members == [json.dumps(asdict(theirs))]
