@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from collections import deque
 from datetime import datetime
 
 from reasoner.core.ports.unsettled_run_port import UnsettledRun
@@ -148,37 +149,76 @@ class CreditSink:
                 exc, user_id, reference_id, cost_usd, reserved_credits, preset, error,
             )
             # With the record lost, the orphan sweep later released the reservation
-            # and the run was free (defect audit D24). A replay after that sweep
-            # still charges, so keep trying to record it.
-            task = asyncio.get_running_loop().create_task(_retry_record(run))
-            _RETRYING.add(task)
-            task.add_done_callback(_RETRYING.discard)
+            # and the run was free (defect audit D24). Settling or recording it
+            # later still bills it: a replay after the sweep charges on reference_id.
+            _queue_retry(run)
 
 
-_RECORD_RETRY_SECONDS = 60.0
-_RECORD_RETRY_ATTEMPTS = 60
-_RETRYING: set[asyncio.Task] = set()
+_RETRY_SECONDS = 60.0
+_MAX_PENDING = 1000
+_pending: deque[UnsettledRun] = deque()
+_drainer: asyncio.Task | None = None
 
 
-async def _retry_record(run: UnsettledRun) -> None:
-    """Record ``run`` once Valkey is back, for up to an hour.
+def _queue_retry(run: UnsettledRun) -> None:
+    """Queue ``run`` for the worker's one retry task, starting it if idle.
 
-    shortcut: lives in this worker only; a restart during the outage still loses
-    the record, leaving the ERROR log. Persist locally if that ever matters.
+    shortcut: the queue lives in this worker only; a restart during the outage
+    still loses it, leaving the ERROR logs. Persist locally if that ever matters.
     """
-    for _ in range(_RECORD_RETRY_ATTEMPTS):
-        await asyncio.sleep(_RECORD_RETRY_SECONDS)
+    global _drainer
+    if len(_pending) >= _MAX_PENDING:
+        dropped = _pending.popleft()
+        logger.error(
+            "UNSETTLED RUN dropped, retry queue full: user=%s reference=%s",
+            dropped.user_id, dropped.reference_id,
+        )
+    _pending.append(run)
+    if _drainer is None or _drainer.done():
+        _drainer = _start_drainer()
+
+
+def _start_drainer() -> asyncio.Task | None:
+    return asyncio.get_running_loop().create_task(_drain_pending())
+
+
+async def _drain_pending() -> None:
+    """Every ``_RETRY_SECONDS``, settle or record each queued run, until none is left.
+
+    One task per worker, so a long outage costs one pass a minute, not one
+    wake-up per lost run.
+    """
+    while _pending:
+        await asyncio.sleep(_RETRY_SECONDS)
+        for _ in range(len(_pending)):
+            run = _pending.popleft()
+            if not await _settle_or_record(run):
+                _pending.append(run)
+
+
+async def _settle_or_record(run: UnsettledRun) -> bool:
+    """Bill ``run`` if the ledger is back, else record it if Valkey is; True once done."""
+    try:
+        await CreditSink().true_up(
+            user_id=run.user_id,
+            reserved_credits=run.reserved_credits,
+            cost_usd=run.cost_usd,
+            reference_id=run.reference_id,
+            preset=run.preset,
+        )
+    except Exception as settle_exc:
         try:
             await ValkeyUnsettledRunStore().record(run)
-        except Exception as exc:
-            logger.warning("Unsettled run %s still not recorded: %s", run.reference_id, exc)
-            continue
-        logger.info("Unsettled run %s recorded after Valkey recovered", run.reference_id)
-        return
-    logger.error(
-        "UNSETTLED RUN not recorded after %d retries: user=%s reference=%s",
-        _RECORD_RETRY_ATTEMPTS, run.user_id, run.reference_id,
-    )
+        except Exception as record_exc:
+            logger.warning(
+                "Unsettled run %s still neither settled (%s) nor recorded (%s)",
+                run.reference_id, settle_exc, record_exc,
+            )
+            return False
+        logger.info("Unsettled run %s recorded on retry", run.reference_id)
+        return True
+    logger.info("Unsettled run %s settled on retry", run.reference_id)
+    return True
 
 
 class PrometheusObserver:

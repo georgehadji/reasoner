@@ -190,14 +190,15 @@ class WebSocketManager:
 
         # Send welcome message outside the lock to avoid deadlock
         # if send_to_connection also tries to acquire the lock.
-        await self.send_to_connection(
+        # A failed welcome already dropped the connection: report that, so the
+        # endpoint does not read from a socket that is being closed.
+        return await self.send_to_connection(
             connection_id,
             WebSocketMessage(
                 type='connected',
                 data={'connection_id': connection_id},
             ),
         )
-        return True
 
     def disconnect(self, connection_id: str) -> None:
         """Remove disconnected connection."""
@@ -436,11 +437,11 @@ class WebSocketManager:
         self,
         connection_id: str,
         message: WebSocketMessage,
-    ) -> None:
-        """Send message to specific connection."""
+    ) -> bool:
+        """Send message to specific connection; False when it was not delivered."""
         async with self._lock:
             if connection_id not in self.active_connections:
-                return
+                return False
             websocket = self.active_connections[connection_id]
 
             if websocket.client_state != WebSocketState.CONNECTED:
@@ -450,12 +451,12 @@ class WebSocketManager:
 
         if websocket.client_state != WebSocketState.CONNECTED:
             self.disconnect(connection_id)
-            return
+            return False
 
         # Use per-connection lock for the actual send
         conn_lock = self._connection_locks.get(connection_id)
         if conn_lock is None:  # disconnected meanwhile
-            return
+            return False
         async with conn_lock:
             try:
                 await asyncio.wait_for(websocket.send_text(message.to_json()), WS_SEND_TIMEOUT_S)
@@ -470,6 +471,8 @@ class WebSocketManager:
                     asyncio.get_running_loop().create_task(
                         self._close_timed_out(connection_id, websocket)
                     )
+                return False
+        return True
 
     @staticmethod
     async def _close_timed_out(connection_id: str, websocket: WebSocket) -> None:

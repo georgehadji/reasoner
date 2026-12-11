@@ -214,37 +214,74 @@ async def test_credit_sink_stores_the_unsettled_run_and_counts_it(monkeypatch):
 @pytest.mark.asyncio
 async def test_credit_sink_logs_when_the_store_is_down_too(monkeypatch, caplog):
     monkeypatch.setattr(run_observability, "ValkeyUnsettledRunStore", lambda: _FakeStore(fail=True))
-    monkeypatch.setattr(run_observability, "_RECORD_RETRY_SECONDS", 0)
-    monkeypatch.setattr(run_observability, "_RECORD_RETRY_ATTEMPTS", 1)
     _counter_spy(monkeypatch)
 
     with caplog.at_level("ERROR"):
         await CreditSink().record_unsettled(
             user_id="u", reference_id="r", cost_usd=0.5, reserved_credits=20, preset="p", error="boom"
         )
-        await asyncio.gather(*run_observability._RETRYING)
 
     assert "UNSETTLED RUN (valkey unavailable" in caplog.text
     assert "reference=r" in caplog.text
-    assert "not recorded after 1 retries" in caplog.text
+    assert [r.reference_id for r in run_observability._pending] == ["r"]  # queued for retry
+
+
+def _down_ledger(monkeypatch, failures: int):
+    """CreditSink.true_up that fails ``failures`` times, then records its calls."""
+    settled: list[str] = []
+    left = [failures]
+
+    async def true_up(self, **kw):
+        if left[0] > 0:
+            left[0] -= 1
+            raise ConnectionError("ledger down")
+        settled.append(kw["reference_id"])
+
+    monkeypatch.setattr(CreditSink, "true_up", true_up)
+    monkeypatch.setattr(run_observability, "_RETRY_SECONDS", 0)
+    return settled
+
+
+def _run(ref: str) -> UnsettledRun:
+    return UnsettledRun("u", ref, 0.5, 20, "p", "boom", 1.0)
 
 
 @pytest.mark.asyncio
-async def test_an_unrecorded_run_is_recorded_once_valkey_is_back(monkeypatch):
+async def test_a_queued_run_is_recorded_once_valkey_is_back(monkeypatch):
     """With the ledger and Valkey both down the record was lost, so the orphan
     sweep later released the reservation and the run was free (defect audit D24)."""
+    store = _FakeStore()
+    monkeypatch.setattr(run_observability, "ValkeyUnsettledRunStore", lambda: store)
+    settled = _down_ledger(monkeypatch, failures=99)
+    run_observability._pending.append(_run("r"))
+
+    await run_observability._drain_pending()
+
+    assert settled == [] and [r.reference_id for r in store.runs] == ["r"]
+    assert not run_observability._pending
+
+
+@pytest.mark.asyncio
+async def test_a_queued_run_is_billed_directly_once_the_ledger_is_back(monkeypatch):
+    """Valkey may stay down longer than the ledger: settle without waiting for it."""
     store = _FakeStore(fail=True)
     monkeypatch.setattr(run_observability, "ValkeyUnsettledRunStore", lambda: store)
-    monkeypatch.setattr(run_observability, "_RECORD_RETRY_SECONDS", 0)
-    _counter_spy(monkeypatch)
+    settled = _down_ledger(monkeypatch, failures=1)  # first pass fails both ways
+    run_observability._pending.extend([_run("r")])
 
-    await CreditSink().record_unsettled(
-        user_id="u", reference_id="r", cost_usd=0.5, reserved_credits=20, preset="p", error="boom"
-    )
-    assert store.runs == []
-    store.fail = False  # Valkey recovers
-    await asyncio.gather(*run_observability._RETRYING)
-    assert [(r.user_id, r.reference_id) for r in store.runs] == [("u", "r")]
+    await run_observability._drain_pending()
+
+    assert settled == ["r"] and store.runs == []
+    assert not run_observability._pending
+
+
+def test_the_retry_queue_is_bounded(monkeypatch, caplog):
+    monkeypatch.setattr(run_observability, "_MAX_PENDING", 2)
+    with caplog.at_level("ERROR"):
+        for ref in ("a", "b", "c"):
+            run_observability._queue_retry(_run(ref))
+    assert [r.reference_id for r in run_observability._pending] == ["b", "c"]
+    assert "retry queue full" in caplog.text and "reference=a" in caplog.text
 
 
 def test_failopen_counter_never_raises(monkeypatch):

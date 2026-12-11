@@ -95,6 +95,16 @@ class TestConnectionCleanup:
         ws2.close.assert_awaited_once()
 
     @pytest.mark.asyncio
+    async def test_connect_reports_a_failed_welcome(self):
+        """A welcome that times out drops the connection; reading on would fail."""
+        manager = WebSocketManager()
+        ws = FakeWebSocket()
+        ws.close = AsyncMock()
+        ws.send_text = AsyncMock(side_effect=TimeoutError())
+        assert await manager.connect(ws, "conn-w") is False
+        await _settle()
+
+    @pytest.mark.asyncio
     async def test_the_endpoint_stops_after_a_refusal(self, monkeypatch):
         from reasoner.infrastructure.websocket import manager as ws_module
 
