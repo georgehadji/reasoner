@@ -176,6 +176,35 @@ async def test_failure_after_the_content_write_leaves_no_files(upload_dir, monke
     assert _upload_files(upload_dir) == set()
 
 
+async def test_cancelled_upload_leaves_no_files(upload_dir, monkeypatch):
+    """A client dropping mid-upload cancels the task. CancelledError is not an
+    Exception, so the cleanup was skipped and the files stayed (defect audit D16)."""
+    async def _cancel(*a, **k):
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(uploader, "extract_text", _cancel)
+    with pytest.raises(asyncio.CancelledError):
+        await uploader.save_uploaded_file(b"data", "a.txt", user_id="u")
+    assert _upload_files(upload_dir) == set()
+
+
+async def test_a_failed_description_is_not_rerun_on_every_read(upload_dir, monkeypatch):
+    """An extraction notice was not cached, so every GET re-ran the paid image
+    description without billing it (defect audit D17)."""
+    notice = "[Image description failed: provider error]"
+    calls: list[int] = []
+
+    async def _notice(*a, **k):
+        calls.append(1)
+        return notice
+
+    monkeypatch.setattr(uploader, "extract_text", _notice)
+    result = await uploader.save_uploaded_file(b"data", "a.txt", user_id="u")
+    for _ in range(2):
+        assert await uploader.get_file_text(result["file_id"], user_id="u") == notice
+    assert len(calls) == 1
+
+
 async def test_stored_bytes_counts_the_text_sidecar(upload_dir):
     result = await uploader.save_uploaded_file(b"some text", "a.txt", user_id="u")
     fid = result["file_id"]

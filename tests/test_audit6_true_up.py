@@ -276,3 +276,26 @@ async def test_a_failing_replay_keeps_the_entry(service, user_id, monkeypatch):
 
     assert await UnsettledRunReplayService(store, service).replay() == {"replayed": 0, "failed": 1}
     assert store.runs == [run]
+
+
+async def test_a_malformed_entry_is_dropped_and_the_rest_still_listed(monkeypatch):
+    """One unreadable member aborted every replay pass, and 50 of them blocked
+    every newer entry (defect audit D22)."""
+    import json
+    from dataclasses import asdict
+
+    from reasoner.infrastructure.valkey import unsettled_runs
+
+    good = UnsettledRun("u1", "ref-1", 0.1, 10, "p", "timeout", 1.0)
+    members = ["not json", json.dumps({"user_id": "u2"}), json.dumps(asdict(good))]
+
+    class _Client:
+        async def zrange(self, key, start, stop):
+            return list(members)
+
+        async def zrem(self, key, member):
+            members.remove(member)
+
+    monkeypatch.setattr(unsettled_runs, "get_valkey_pool", lambda: _Client())
+    assert await unsettled_runs.ValkeyUnsettledRunStore().list_pending(50) == [good]
+    assert members == [json.dumps(asdict(good))]
