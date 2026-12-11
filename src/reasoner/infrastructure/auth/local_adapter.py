@@ -65,6 +65,9 @@ class LocalAuthAdapter(AuthPort):
         }
         return jwt.encode(payload, self._secret, algorithm=self._algorithm)
 
+    def answers_locally(self, token: str) -> bool:
+        return True  # verified in-process against the shared secret
+
     async def authenticate(self, token: str) -> User:
         try:
             payload = jwt.decode(
