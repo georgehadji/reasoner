@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 from rich import box
 from rich.panel import Panel
 from rich.table import Table
@@ -68,10 +70,14 @@ def _render_jury(state: PipelineState) -> None:
 
         for vr in state.verification_results:
             color = _label_color(vr.verdict)
+            # A verdict ClaimLabel lacks (REFUTED) is stored as UNKNOWN with
+            # "[REFUTED]" leading the evidence; this table has no evidence column.
+            tag = re.match(r"\[([A-Z_ ]+)\]", vr.evidence or "")
+            label = tag.group(1) if tag and vr.verdict.value == "UNKNOWN" else vr.verdict.value
             verif_table.add_row(
                 vr.claim[:40] + ("…" if len(vr.claim) > 40 else ""),
                 vr.source_generator,
-                f"[{color}]{vr.verdict.value}[/{color}]",
+                f"[{color}]{label}[/{color}]",
                 "—" if vr.confidence is None else f"{vr.confidence:.0%}",
             )
         console.print(verif_table)

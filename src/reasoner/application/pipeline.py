@@ -438,6 +438,11 @@ class ReasonerPipeline:
             await self._phase_cross_language_translate_out(state)
 
         # ── Publish Pipeline Completed Event ──
+        # Not for a run the runner stopped: the command handler publishes that
+        # one as PIPELINE_FAILED, and announcing it completed as well told
+        # subscribers (Langfuse) the same run both succeeded and failed.
+        if getattr(state, "_run_fatal", False):
+            return state
         # phase_tokens entries are {"input": N, "output": M} — no "total" key
         # (see LLMExecutor._accumulate_tokens and subagents/base), so summing
         # "total" reported 0 for every run that ever completed.

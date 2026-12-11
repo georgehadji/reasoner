@@ -41,6 +41,11 @@ def _ser_5(state: PipelineState) -> dict:
                 # flow. Without this line the bibliography disappears from the
                 # payload of every phase after the humanize pass has run.
                 "sources_cited": writing.get("sources_cited", []),
+                # The article's answer card is one of those phases, so it needs
+                # what the Final Assembly branch below sends as well.
+                "title": writing.get("title", ""),
+                "claim_traceability": writing.get("claim_traceability", []),
+                "metrics": writing.get("metrics", {}),
             },
             "tokens": state.phase_tokens.get("Phase 5.5: Humanize", {"input": 0, "output": 0}),
         }

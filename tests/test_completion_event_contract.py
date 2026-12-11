@@ -281,6 +281,39 @@ class TestPipelineRunCompletionEvent:
         assert seen, "ReasonerPipeline.run published no PIPELINE_COMPLETED event"
         assert seen[-1].total_tokens.get("total") == expected
 
+    @pytest.mark.asyncio
+    @pytest.mark.timeout(120)
+    async def test_a_fatal_run_publishes_no_completed_event(
+        self, mock_router_call, mock_subagents_off
+    ):
+        """The command handler publishes a fatal run as PIPELINE_FAILED; run()
+        announcing it completed too told subscribers it both passed and failed."""
+        from reasoner.application.event_bus.bus import EventBus
+        from reasoner.application.flows.runner import WorkflowRunner
+        from reasoner.pipeline import ReasonerPipeline
+
+        seen: list[Any] = []
+        real_publish = EventBus.publish
+
+        async def _spy(self, event):
+            seen.append(event.event_type)
+            return await real_publish(self, event)
+
+        async def _fatal(self, strategy, state, *args, **kwargs):
+            state.errors.append("Phase 1 failed")
+            state._run_fatal = True
+
+        with patch.object(EventBus, "publish", _spy), patch.object(WorkflowRunner, "run", _fatal):
+            _, router = PresetService().build_router(_PRESET)
+            pipeline = ReasonerPipeline(
+                router=router, preset_name=_PRESET, top_k=2,
+                parallel_perspectives=True, verbose=False, source_type="general",
+            )
+            state = await pipeline.run(_PROBLEM)
+
+        assert state._run_fatal is True
+        assert EventType.PIPELINE_COMPLETED not in seen
+
 
 class TestWorkflowRunnerWiring:
     """D2 — the WorkflowRunner on the non-SSE path.

@@ -177,7 +177,10 @@ class RunStream:
         # whole pipeline and the TypeScript SDK reads every one of them.
         done_payload = {
             "type": "done",
-            "errors": redacted_errors(state.errors),
+            # Phase warnings ride with the errors: the client shows this list.
+            "errors": redacted_errors(
+                list(state.errors) + list(getattr(state, "phase_warnings", []) or [])
+            ),
             # Failures the run survived by falling back (P5). Distinct from
             # errors: nothing here stopped a phase, but the answer was produced
             # with less than the full machinery.
@@ -292,7 +295,9 @@ class SseRunObserver:
 
         Phases write warnings and Prism research steps there, a different list
         from the emitter's, and nothing else reads it. A warning also goes to
-        state.errors, which the done frame lists and the client shows.
+        state.phase_warnings, which the done frame lists with the errors. Not
+        to state.errors: that list sets the history status and a phase's
+        degraded mark, and its last entry is a fatal run's reason.
         """
         events = list(getattr(state, "pending_events", None) or [])
         if not events:
@@ -300,8 +305,11 @@ class SseRunObserver:
         state.pending_events.clear()
         for ev in events:
             message = ev.get("message")
-            if ev.get("type") == "phase_warning" and message and message not in state.errors:
-                state.errors.append(message)
+            if (
+                ev.get("type") == "phase_warning" and message
+                and message not in state.phase_warnings
+            ):
+                state.phase_warnings.append(message)
             await self.sse_emit(ev)
 
     # ── PhaseObserver ────────────────────────────────────────────────

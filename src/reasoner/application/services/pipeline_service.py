@@ -121,8 +121,10 @@ class PipelineSerializationService:
         data = serialize(asdict(state))
         # --save-state writes this to disk; keys echoed in exception text must not.
         core = data.get("core")
-        if isinstance(core, dict) and "errors" in core:
-            core["errors"] = redacted_errors(core["errors"])
+        if isinstance(core, dict):
+            for key in ("errors", "phase_warnings"):
+                if key in core:
+                    core[key] = redacted_errors(core[key])
         return data
 
     @staticmethod
