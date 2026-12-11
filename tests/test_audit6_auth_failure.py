@@ -38,6 +38,9 @@ def _creds() -> HTTPAuthorizationCredentials:
         (HTTPException(status_code=401, detail="Invalid or revoked API key"), "rejected"),
         (AuthenticationError("bad token", status_code=401), "rejected"),
         (RuntimeError("db down"), "unavailable"),
+        # _ensure_user_in_db's fail-closed 503 is a DB blip, not a bad credential:
+        # it was labelled "rejected" and a valid session got 401 (defect audit D8).
+        (HTTPException(status_code=503, detail="Account status unavailable"), "unavailable"),
     ],
 )
 async def test_optional_user_records_why_it_returned_none(monkeypatch, error, expected):
@@ -45,6 +48,19 @@ async def test_optional_user_records_why_it_returned_none(monkeypatch, error, ex
     request = _request()
     assert await dependencies.get_optional_user(request, _creds()) is None
     assert request.state.auth_failure == expected
+
+
+@pytest.mark.asyncio
+async def test_provisioning_is_skipped_without_a_database_outside_production(monkeypatch):
+    """Same rule as account_is_deleted: no DSN outside production made every JWT
+    request 503 on an unreachable pool (defect audit D12)."""
+    monkeypatch.setattr(settings, "DATABASE_URL", "")
+    monkeypatch.setattr(settings, "ENVIRONMENT", "development")
+    pool = AsyncMock(side_effect=OSError("no postgres"))
+    monkeypatch.setattr(dependencies, "_get_provision_pool", pool)
+    user = User(id=uuid4(), email="u@example.com")
+    await dependencies._ensure_user_in_db(user)
+    pool.assert_not_called()
 
 
 @pytest.mark.asyncio

@@ -242,7 +242,11 @@ class BillingService:
             return
 
         if event_type in ("charge.refunded", "charge.dispute.created"):
-            await self._claw_back(event_type, sub, repo, event_at, payload or {})
+            # Serialized per user: two partial refunds in flight both read the
+            # earlier claw-backs as 0 and each debit their own cumulative figure.
+            lock = getattr(repo, "user_lock", None)
+            async with lock(str(sub.user_id)) if lock else nullcontext():
+                await self._claw_back(event_type, sub, repo, event_at, payload or {})
             return
 
         if event_type == "invoice.payment_failed":

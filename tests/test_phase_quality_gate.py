@@ -208,6 +208,44 @@ async def _execute(mod_calls) -> tuple[list[dict], object]:
 
 
 @pytest.mark.asyncio
+async def test_cancel_before_the_phases_still_tears_the_run_down(harness, monkeypatch):
+    """add(), the history read, the first emit and both helper tasks sat before
+    the try, so a disconnect there skipped _teardown: run_owner stayed set and
+    the cancel relay polled Redis forever (defect audit D5)."""
+    import reasoner.api.execution.pipeline as mod
+
+    torn: list[str] = []
+    real_teardown = mod._teardown
+
+    async def _spy(ctx, run_id):
+        torn.append(run_id)
+        await real_teardown(ctx, run_id)
+
+    async def _cancelled(self):
+        raise asyncio.CancelledError
+
+    removed: list[str] = []
+    real_remove = mod._run_store.remove
+
+    async def _remove(run_id):
+        removed.append(run_id)
+        await real_remove(run_id)
+
+    monkeypatch.setattr(mod, "_teardown", _spy)
+    monkeypatch.setattr(mod._run_store, "remove", _remove)
+    monkeypatch.setattr(mod.RunStream, "continue_history", _cancelled)
+    with pytest.raises(asyncio.CancelledError):
+        await _execute(None)
+    assert len(torn) == 1
+    assert removed == torn  # the run left the store
+    relays = [
+        t for t in asyncio.all_tasks()
+        if "_relay_remote_cancel" in repr(t.get_coro()) and not t.done()
+    ]
+    assert relays == []  # no cancel relay left polling
+
+
+@pytest.mark.asyncio
 async def test_execute_run_returns_the_state_it_built(harness):
     """The streaming path's return value, which nothing asserted until now.
 

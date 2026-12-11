@@ -215,6 +215,17 @@ class RunStream:
             phases_completed=len(state.phase_durations) if state else 0,
         )
 
+    async def answered(self) -> None:
+        """Close the pipeline when HyperGate answered without running one.
+
+        Only a resumed pipeline has stored events here (started() runs after
+        preflight), and without a terminal event it kept its old `running`
+        status, so it still read as resumable. A fresh run has no aggregate,
+        and a lone terminal event would mint an empty one.
+        """
+        if self.event_version > 1:
+            await self.persist(EventType.PIPELINE_COMPLETED)
+
     async def disconnected(self, state: PipelineState | None) -> None:
         """The stream was cancelled mid-run (client gone, or the absolute timeout).
 

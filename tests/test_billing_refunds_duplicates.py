@@ -216,6 +216,49 @@ async def test_replayed_refund_event_moves_nothing_twice(credits):
     assert len(credits.charges) == 1
 
 
+@pytest.mark.asyncio
+async def test_concurrent_partial_refunds_claw_back_only_the_refund_total():
+    """Two partial-refund events in flight both read no earlier claw-back and
+    each debited their own cumulative figure: 15 dollars for a 10 dollar refund
+    (defect audit D2). The per-user lock makes the second read the first."""
+    import asyncio
+    from contextlib import asynccontextmanager
+
+    class _SlowCredits(_Credits):
+        async def list_ledger(self, user_id, limit=50, offset=0):
+            await asyncio.sleep(0)
+            return await super().list_ledger(user_id, limit, offset)
+
+        async def charge_usd(self, user_id, cost_usd, reference_id, **kw):
+            await asyncio.sleep(0)
+            await super().charge_usd(user_id, cost_usd, reference_id, **kw)
+
+    class _LockingRepo(_Repo):
+        locks: dict = {}
+
+        @asynccontextmanager
+        async def user_lock(self, uid):
+            async with self.locks.setdefault(uid, asyncio.Lock()):
+                yield
+
+    credits = _SlowCredits()
+    bs.set_credit_service_provider(lambda: credits)
+    try:
+        sub = _sub("s")
+        svc = BillingService(_Port())
+        repo = _LockingRepo()
+        await asyncio.gather(*(
+            svc._apply_webhook(
+                "charge.refunded", sub, repo, None,
+                {"id": "ch_c", "amount_refunded": cents, "currency": "usd"},
+            )
+            for cents in (500, 1000)
+        ))
+        assert sum(c[1] for c in credits.charges) == 10.0
+    finally:
+        bs.set_credit_service_provider(None)
+
+
 async def test_refunded_total_is_found_past_the_first_ledger_page():
     """A first partial refund buried under 200+ newer rows still counts."""
     rows = [SimpleNamespace(reference_id=f"run:{i}") for i in range(250)]
