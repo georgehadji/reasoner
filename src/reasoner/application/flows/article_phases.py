@@ -174,27 +174,63 @@ async def run_article_adversarial_verify_phase(state: PipelineState, services: W
         except Exception:
             pass  # fall through to default prompt
 
+    prompt = phases.article_verify_prompt(state, use_sonar=use_sonar)
     raw, _ = await services.call_llm(
         role="writing_factcheck",
         system_prompt=verify_system,
-        user_prompt=phases.article_verify_prompt(state, use_sonar=use_sonar),
+        user_prompt=prompt,
         state=state
     )
-    data = extract_json(raw)
+    try:
+        data = extract_json(raw)
+    except Exception:
+        services.log("WRITING", "Fact-check failed JSON extraction, retrying...", state)
+        raw, _ = await services.call_llm(
+            role="writing_factcheck",
+            system_prompt=verify_system,
+            user_prompt=(
+                f"Previous attempt failed JSON parsing. Please re-generate the JSON for: {prompt}"
+            ),
+            state=state,
+        )
+        try:
+            data = extract_json(raw)
+        except Exception as exc:
+            # Spec §16: a fact-check parse error is logged, not fatal.
+            services.log("WRITING", f"Fact-check parse error: {exc}", state)
+            state.errors.append(f"Article fact-check: parse error: {exc}")
+            data = {}
     state.writing_state["verification"] = data
-    state.writing_state["claim_ledger"] = data.get("claim_ledger", [])
+    ledger = [c for c in coerce_list(data.get("claim_ledger")) if isinstance(c, dict)]
+    state.writing_state["claim_ledger"] = ledger
     metrics = data.get("metrics")
     if not isinstance(metrics, dict):
         metrics = {}
     state.writing_state["metrics"] = metrics
 
-    # A missing or null ratio is unverified, not perfect support.
-    ratio = metrics.get("claim_support_ratio")
-    if not isinstance(ratio, (int, float)) or isinstance(ratio, bool):
-        ratio = 0.0
+    if ledger:
+        # Spec §7/§12: supported / total, counted from the ledger rather than
+        # taken from the model's own arithmetic.
+        supported = sum(
+            1 for c in ledger
+            if str(c.get("status", "")).strip().lower() in ("verified", "supported")
+        )
+        ratio = supported / len(ledger)
+        metrics["claim_support_ratio"] = round(ratio, 3)
+    else:
+        # A missing or null ratio is unverified, not perfect support.
+        ratio = metrics.get("claim_support_ratio")
+        if not isinstance(ratio, (int, float)) or isinstance(ratio, bool):
+            ratio = 0.0
     if ratio < ARTICLE_MIN_CLAIM_SUPPORT_RATIO:
         services.log("WRITING", "Low claim support ratio. Identifying gaps.", state)
         state.writing_state["gaps_noted"] = data.get("gaps", [])
+        state.writing_state["insufficient_evidence"] = True
+        # state.errors is what reaches the client (phase_complete "degraded").
+        state.errors.append(
+            f"Article fact-check: claim support ratio {ratio:.2f} is below "
+            f"{ARTICLE_MIN_CLAIM_SUPPORT_RATIO}; marked insufficient_evidence"
+        )
 
 # ── Argument Map / Outline ────────────────────────────────────────────────────
 

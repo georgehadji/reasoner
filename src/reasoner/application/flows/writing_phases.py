@@ -7,6 +7,7 @@ import re
 
 import reasoner.phases as phases
 from reasoner.application.flows.base import WorkflowServices
+from reasoner.core.exceptions import is_run_fatal
 from reasoner.domain.core_types import SolutionCandidate
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.models import PerspectiveType
@@ -165,7 +166,75 @@ async def run_writing_draft_phase(state: PipelineState, services: WorkflowServic
         state,
     )
 
+def _factcheck_fails(ws: dict) -> bool:
+    """True when the latest fact-check's own verdict is a rewrite or a high hallucination risk.
+
+    Not any single UNVERIFIED claim: fact-checkers list some on nearly every
+    draft, so that would pay for a rewrite and flag a failure on most runs.
+    """
+    if str(ws.get("needs_rewrite", "")).strip().lower() == "true":
+        return True
+    return str(ws.get("hallucination_risk", "")).strip().lower() == "high"
+
+
+async def _rewrite_flagged_claims(state: PipelineState, services: WorkflowServices) -> bool:
+    """One rewrite that cites or removes the flagged claims. False if nothing usable came back."""
+    try:
+        raw, _ = await services.call_llm(
+            role="writing_draft",
+            system_prompt=phases.WRITING_FACTCHECK_REWRITE_SYSTEM,
+            user_prompt=phases.writing_factcheck_rewrite_prompt(state),
+            state=state,
+        )
+        article = str(extract_json(raw).get("article", "") or "").strip()
+    except Exception as exc:
+        if is_run_fatal(exc):
+            raise
+        services.log("WRITING", f"Fact-check rewrite failed: {exc}", state)
+        state.errors.append(f"Writing fact-check rewrite: {exc}")
+        return False
+    if not article:
+        services.log("WRITING", "Fact-check rewrite returned no article; keeping the draft.", state)
+        return False
+    state.writing_state["article"] = article
+    return True
+
+
 async def run_writing_factcheck_phase(state: PipelineState, services: WorkflowServices) -> None:
+    """Fact-check the draft; if it fails, rewrite once and fact-check once more.
+
+    The draft and assemble prompts ask the model not to hallucinate, but nothing
+    acted on the fact-check verdict. Both reports are kept in factcheck_reports;
+    the top-level keys describe the latest one.
+    """
+    ws = state.writing_state
+    reports = [await _run_factcheck_pass(state, services)]
+    if _factcheck_fails(ws):
+        services.log("WRITING", "Fact-check flagged unverified claims; rewriting once...", state)
+        if await _rewrite_flagged_claims(state, services):
+            try:
+                reports.append(await _run_factcheck_pass(state, services))
+            except Exception as exc:
+                if is_run_fatal(exc):
+                    raise
+                ws["factcheck_parsed"] = False
+                services.log("WRITING", f"Fact-check re-run failed: {exc}", state)
+                state.errors.append(f"Writing fact-check re-run: {exc}")
+    ws["factcheck_reports"] = reports
+    # Still failing after the one rewrite, or the last check produced no
+    # verdict: the run goes on, but says so. An unparsed check is not a pass.
+    ws["verification_failed"] = not ws.get("factcheck_parsed", False) or _factcheck_fails(ws)
+    if ws["verification_failed"]:
+        msg = (
+            "Writing fact-check: article failed verification "
+            f"(risk={ws.get('hallucination_risk', 'unknown')}, "
+            f"checks={len(reports)}, last check parsed={ws.get('factcheck_parsed', False)})"
+        )
+        services.log("WRITING", msg, state)
+        state.errors.append(msg)
+
+
+async def _run_factcheck_pass(state: PipelineState, services: WorkflowServices) -> dict:
     services.log("WRITING", "Fact-checking article against sources...", state)
     raw, _ = await services.call_llm(
         role="writing_factcheck",
@@ -179,6 +248,7 @@ async def run_writing_factcheck_phase(state: PipelineState, services: WorkflowSe
         services.log("WRITING", f"Fact-check parse error: {exc}", state)
         state.errors.append(f"Writing fact-check: parse error: {exc}")
         data = {}
+    state.writing_state["factcheck_parsed"] = bool(data)
 
     state.writing_state["factcheck_reviews"] = data.get("paragraph_reviews", [])
     state.writing_state["overall_confidence"] = data.get("overall_confidence", 0.0)
@@ -192,6 +262,7 @@ async def run_writing_factcheck_phase(state: PipelineState, services: WorkflowSe
         f"needs_rewrite={state.writing_state.get('needs_rewrite', False)}",
         state,
     )
+    return data
 
 async def run_writing_assemble_phase(state: PipelineState, services: WorkflowServices) -> None:
     services.log("WRITING", "Assembling final article with fact-check feedback...", state)

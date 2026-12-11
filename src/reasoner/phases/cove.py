@@ -50,55 +50,31 @@ def cove_verify_prompt(state: PipelineState) -> str:
     )
 
 COVE_ANSWER_SYSTEM = (
-    "You are an independent researcher. Answer the verification questions based on your own "
-    "knowledge. Do not refer to the draft answer. Be explicit about whether evidence supports "
-    "or contradicts each claim. " + JSON_ONLY_FOOTER
+    "You are an independent researcher. Answer the verification question from your own "
+    "knowledge. You are not shown the answer being checked, so do not guess at it. " + JSON_ONLY_FOOTER
 )
 
-def cove_answer_prompt(state: PipelineState) -> str:
-    questions = state.cove_state.get("verification_questions", [])
-    questions_json = json.dumps(questions, indent=2) if questions else "[]"
+def cove_answer_prompt(state: PipelineState, question: str) -> str:
+    """One verification question, without the draft or the claim it tests.
+
+    Factored CoVE (Dhuliawala et al. 2023): an answer that can see the
+    draft tends to repeat it, so the claim text stays out of this prompt.
+    """
     return (
         f'{get_language_instruction(state)}\n\n'
         f'Original Problem: {_wrap_user_input(state.problem)}\n\n'
-        f'Answer these verification questions INDEPENDENTLY, using your own knowledge. '
-        f'Do not refer to any draft answer. For each question, explicitly state whether '
-        f'the evidence supports, contradicts, or is insufficient to evaluate the target claim.\n\n'
-        f'Questions:\n{questions_json}\n\n'
-        f'Output JSON: {{"answers": [{{'
-        f'"question": "<question text>", '
-        f'"answer": "<your independent answer>", '
-        f'"verdict": "<supports|contradicts|insufficient>", '
+        f'Answer this verification question independently, using your own knowledge.\n\n'
+        f'Question: {_wrap_external_content(question)}\n\n'
+        f'Output JSON: {{"answer": "<your independent answer>", '
         f'"confidence": 0.8, '
-        f'"reasoning": "<why>"'
-        f'}}]}}'
+        f'"reasoning": "<why>"}}'
     )
-
-# Factor+Revise Cross-Check (CoVE paper, Sec 3.4)
-COVE_CROSSCHECK_SYSTEM = (
-    "You are an inconsistency detector. Compare verification answers against "
-    "original claims and report mismatches. " + JSON_ONLY_FOOTER
-)
-
-
-# Few-Shot Demonstrations (CoVE paper, Sec 3.4)
-COVE_FEW_SHOT = (
-    "Example 1:\n"
-    "Draft: The Mexican-American War was from 1846 to 1848.\n"
-    "Verification Q: When did the Mexican-American war start?\n"
-    "Verified Answer: 1846. Therefore the draft is consistent.\n"
-    "Result: Consistent. No change needed.\n\n"
-    "Example 2:\n"
-    "Draft: Hillary Clinton was born in NY, New York.\n"
-    "Verification Q: Where was Hillary Clinton born?\n"
-    "Verified Answer: Chicago, Illinois. Therefore the draft is WRONG.\n"
-    "Result: INCONSISTENCY detected. Draft must be corrected.\n"
-)
-
 
 COVE_REVISE_SYSTEM = (
     "You are a careful editor. Given a draft answer and independent verification results, "
-    "revise the entire answer to correct errors. When cross-check inconsistencies are present, you MUST correct them. Add caveats where evidence is uncertain. " + JSON_ONLY_FOOTER
+    "revise the entire answer to correct errors. Each result pairs a draft claim with an "
+    "answer given without seeing the draft: where the answer contradicts the claim, you MUST "
+    "correct the claim. Add caveats where evidence is uncertain. " + JSON_ONLY_FOOTER
 )
 
 def cove_revise_prompt(state: PipelineState) -> str:
@@ -110,8 +86,9 @@ def cove_revise_prompt(state: PipelineState) -> str:
         f'Original Problem: {_wrap_user_input(state.problem)}\n\n'
         f'Draft Answer:\n{_wrap_external_content(draft)}\n\n'
         f'Independent Verification Results:\n{_wrap_external_content(answers_json)}\n\n'
-        f'Revise the draft answer based on the verification results. '
-        f'Correct any contradicted claims, add caveats for insufficient evidence, '
+        f'Revise the draft answer based on the verification results. Cross-check each '
+        f'result: compare its answer with its target_claim. Correct any contradicted claims, '
+        f'add caveats for insufficient evidence, '
         f'and strengthen supported claims. Document what changed and why.\n\n'
         f'Output JSON: {{"revised_answer": "<revised full answer>", '
         f'"changes_made": ["<change description>"], '

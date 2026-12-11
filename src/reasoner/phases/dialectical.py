@@ -25,12 +25,12 @@ def dialectical_thesis_prompt(state: PipelineState) -> str:
 DIALECTICAL_ANTITHESIS_SYSTEM = "You are an analytical assistant. Expose the internal contradictions of a thesis. Negate its commitments rigorously. Output ONLY valid JSON."
 
 def dialectical_antithesis_prompt(state: PipelineState) -> str:
-    thesis = state.dialectical_state.get("thesis", "")
+    thesis = str(state.dialectical_state.get("thesis", ""))
     commitments = state.dialectical_state.get("key_commitments", [])
     return (
         f'{get_language_instruction(state)}\n\n'
         f'Problem: {_wrap_user_input(state.problem)}\n\n'
-        f'Thesis: {thesis}\n\n'
+        f'Thesis: {_wrap_external_content(thesis)}\n\n'
         f'Key Commitments: {_wrap_external_content(json.dumps(commitments, indent=2))}\n\n'
         f'Expose the internal contradictions of this thesis. '
         f'Negate each commitment. Show why this position is untenable.\n\n'
@@ -42,12 +42,13 @@ def dialectical_antithesis_prompt(state: PipelineState) -> str:
 DIALECTICAL_CONTRADICTIONS_SYSTEM = "You are an analytical assistant. Classify which contradictions are truly irreconcilable and which can be transcended at a higher level. Output ONLY valid JSON."
 
 def dialectical_contradictions_prompt(state: PipelineState) -> str:
-    thesis = state.dialectical_state.get("thesis", "")
-    antithesis = state.dialectical_state.get("antithesis", "")
+    thesis = str(state.dialectical_state.get("thesis", ""))
+    antithesis = str(state.dialectical_state.get("antithesis", ""))
     contradictions = state.dialectical_state.get("contradictions_exposed", [])
     return (
         f'{get_language_instruction(state)}\n\n'
-        f'Thesis: {thesis}\n\nAntithesis: {antithesis}\n\n'
+        f'Thesis: {_wrap_external_content(thesis)}\n\n'
+        f'Antithesis: {_wrap_external_content(antithesis)}\n\n'
         f'Contradictions: {_wrap_external_content(json.dumps(contradictions, indent=2))}\n\n'
         f'Classify each contradiction: irreconcilable (cannot coexist) vs '
         f'compatible (can resolve at higher conceptual level). '
@@ -64,8 +65,8 @@ def dialectical_aufhebung_prompt(state: PipelineState) -> str:
     return (
         f'{get_language_instruction(state)}\n\n'
         f'Problem: {_wrap_user_input(state.problem)}\n\n'
-        f'Thesis: {d.get("thesis", "")}\n'
-        f'Antithesis: {d.get("antithesis", "")}\n'
+        f'Thesis: {_wrap_external_content(str(d.get("thesis", "")))}\n'
+        f'Antithesis: {_wrap_external_content(str(d.get("antithesis", "")))}\n'
         f'Compatible contradictions: '
         f'{_wrap_external_content(json.dumps(d.get("compatible", []), indent=2))}\n'
         f'Synthesis candidates: '

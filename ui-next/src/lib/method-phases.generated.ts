@@ -49,7 +49,7 @@ export const METHOD_PHASES: Record<string, MethodPhase[]> = {
   "cove": [
     { id: 2, name: "Draft Answer" },
     { id: 3, name: "Verification" },
-    { id: 4, name: "Revised Answer" },
+    { id: 4, name: "Verification Answers" },
     { id: 5, name: "Final Revision" },
     { id: 6, name: "Synthesis" },
   ],
@@ -73,6 +73,7 @@ export const METHOD_PHASES: Record<string, MethodPhase[]> = {
     { id: 3, name: "Aggregation" },
     { id: 4, name: "Round 2 Estimates" },
     { id: 5, name: "Convergence Analysis" },
+    { id: 5.2, name: "Round 3 Estimates" },
     { id: 5.5, name: "Dissent Capture" },
     { id: 6, name: "Synthesis" },
   ],

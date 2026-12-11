@@ -260,17 +260,14 @@ def coding_tests_prompt(state: PipelineState) -> str:
 
 
 # ── Phase 5: Final Assembly ────────────────────────────────────────────────────
+# Assemble sees file names and sizes, never the code, so it must not write code:
+# the generated files are delivered as they are (coding_phases.run_coding_assemble_phase).
 CODING_ASSEMBLE_SYSTEM = (
-    "You are a principal engineer doing the final integration pass. "
-    "You have the generated files, the adversarial review, and the tests. "
-    "Your job: apply the critical and high fixes from the review, "
-    "ensure all files are mutually consistent (imports match exports, "
-    "types are compatible across module boundaries), "
-    "and produce the definitive production-ready version of each file. "
-    "Do not re-generate files that had no issues — return them verbatim. "
-    "Output a structured delivery with a clear README section."
-    + _CODE_QUALITY_CONTRACT
-    + "\n\n"
+    "You are a principal engineer writing the delivery notes for generated code. "
+    "You have the file list, the adversarial review, and the test file list, but not "
+    "the file contents. Do not write or rewrite any code. "
+    "Write a clear README (setup instructions, file map, usage) and list the known "
+    "limitations. The review's issues were NOT applied to the code: never claim they were fixed. "
     + JSON_ONLY_FOOTER
 )
 
@@ -288,7 +285,7 @@ def coding_assemble_prompt(state: PipelineState) -> str:
 
     fixes_needed = ""
     if critical or high:
-        fixes_needed = "\nFixes required (apply these):\n"
+        fixes_needed = "\nOpen review issues (not applied to the code):\n"
         for issue in critical:
             fixes_needed += f"  CRITICAL [{issue.get('file','?')}]: {issue.get('fix', issue.get('issue',''))}\n"
         for issue in high:
@@ -309,15 +306,7 @@ def coding_assemble_prompt(state: PipelineState) -> str:
         f"Test files:\n{test_files_list or '  (none)'}\n\n"
         "Return JSON:\n"
         "{\n"
-        '  "files": [\n'
-        '    {\n'
-        '      "path": "<file path>",\n'
-        '      "content": "<final file source>",\n'
-        '      "changed": <true if fixes were applied, false if unchanged>\n'
-        "    }\n"
-        "  ],\n"
         '  "readme": "<markdown string: setup instructions, file map, usage examples>",\n'
-        '  "fixes_applied": ["<description of each fix applied>", ...],\n'
         '  "known_limitations": ["<any remaining caveat>", ...]\n'
         "}"
     )

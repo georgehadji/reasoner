@@ -20,11 +20,15 @@ from reasoner.core.settings import settings
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.parsing import ParseError, extract_json
 from reasoner.phases import prism_research_system
+from reasoner.phases._shared import _wrap_external_content
 
 logger = logging.getLogger(__name__)
 
 ResearchMode = Literal["speed", "balanced", "quality"]
 _MODE_MAX_ITERS: dict[ResearchMode, int] = {"speed": 2, "balanced": 6, "quality": 25}
+# Per-source snippet length in the planner prompt, which lists every source
+# gathered so far and grows each iteration.
+_PLANNER_SNIPPET_CHARS = 200
 
 
 @dataclass
@@ -120,7 +124,7 @@ async def run_prism_standalone(
 
         logger.info("[PRISM] iter=%d action=%s reason=%s", i, action, reasoning[:80])
 
-        if action == "done" or i == max_iterations:
+        if action == "done":
             break
 
         action_fn = actions.get(action)
@@ -238,7 +242,9 @@ async def run_prism_research_phase(
             "urls": urls,
         })
 
-        if action == "done" or i == max_iterations:
+        # The last plan's action runs too; stopping here on i == max_iterations
+        # paid for a plan call and threw it away.
+        if action == "done":
             services.log("RESEARCH", "Research loop complete.", state)
             break
 
@@ -318,10 +324,14 @@ def _build_iteration_prompt(
     max_iterations: int,
     file_ids: list[str],
 ) -> str:
-    sources_str = json.dumps(
-        [{"title": c.title, "url": c.url, "type": c.source_type} for c in citations],
+    # Snippets let the planner judge what the sources say, not only their
+    # titles; web-authored, so the whole list is wrapped.
+    sources_str = _wrap_external_content(json.dumps(
+        [{"title": c.title, "url": c.url, "type": c.source_type,
+          "snippet": c.snippet[:_PLANNER_SNIPPET_CHARS]} for c in citations],
         indent=2,
-    ) if citations else "No sources gathered yet."
+        ensure_ascii=False,
+    )) if citations else "No sources gathered yet."
     file_hint = "\nUploaded files are available for searching." if file_ids else ""
     return (
         f"Problem: {problem}\n"

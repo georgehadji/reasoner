@@ -77,11 +77,13 @@ async def test_cove_verify_populates_questions(pipeline, state):
 
 @pytest.mark.asyncio
 async def test_cove_answer_populates_answers(pipeline, state):
+    # One call per question; the answer keeps its claim beside it for Revise.
+    state.cove_state["verification_questions"] = [{"question": "Q1", "target_claim": "C1"}]
     pipeline._call_llm_cached = AsyncMock(return_value=(
-        json.dumps({"answers": ["A1"]}), {}
+        json.dumps({"answer": "A1"}), {}
     ))
     await run_cove_answer_phase(state, _svc(pipeline))
-    assert state.cove_state["verification_answers"] == ["A1"]
+    assert state.cove_state["verification_answers"][0]["answer"] == "A1"
 
 
 @pytest.mark.asyncio
@@ -178,10 +180,11 @@ async def test_pot_interpret_populates_answer(pipeline, state):
 @pytest.mark.asyncio
 async def test_sd_select_populates_modules(pipeline, state):
     pipeline._call_llm_cached = AsyncMock(return_value=(
-        json.dumps({"selected_modules": ["M1"], "composition_strategy": "seq"}), {}
+        json.dumps({"selected_modules": ["decompose"], "composition_strategy": "seq"}), {}
     ))
     await run_sd_select_phase(state, _svc(pipeline))
-    assert state.self_discover_state["selected_modules"] == ["M1"]
+    # Names are checked against the paper's inventory; unknown ones are dropped.
+    assert [m["module"] for m in state.self_discover_state["selected_modules"]] == ["decompose"]
 
 
 @pytest.mark.asyncio

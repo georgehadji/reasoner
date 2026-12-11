@@ -6,6 +6,7 @@ from reasoner.domain.pipeline_state import PipelineState
 from reasoner.phases._shared import (
     _wrap_external_content,
     _wrap_user_input,
+    build_web_sources_block,
     get_language_instruction,
 )
 
@@ -14,14 +15,17 @@ DEBATE_OPENING_SYSTEM = ("You are an expert debater. You MUST produce a valid JS
                            "Any output that is not a strictly valid JSON object is a fatal error.")
 
 def debate_opening_prompt(state: PipelineState, side: str, stance: str) -> str:
-    return f'{get_language_instruction(state)}\n\nProblem: {_wrap_user_input(state.problem)}\n\nYou are Side {side}. Your assigned stance is: {stance}.\nPresent your opening statement defending this specific stance.\n\nOutput JSON: {{"side": "{side}", "stance": "{stance}", "content": "<your statement>", "key_claims": ["<claim 1>"]}}'
+    # The evidence search phase fills web_discovery_results; without this block
+    # the debaters never saw it.
+    sources = build_web_sources_block(state, heading="Evidence")
+    return f'{get_language_instruction(state)}\n\nProblem: {_wrap_user_input(state.problem)}{sources}\n\nYou are Side {side}. Your assigned stance is: {stance}.\nPresent your opening statement defending this specific stance.\n\nOutput JSON: {{"side": "{side}", "stance": "{stance}", "content": "<your statement>", "key_claims": ["<claim 1>"]}}'
 
 DEBATE_REBUTTAL_SYSTEM = ("You are an expert debater. You MUST produce a valid JSON object ONLY. "
                           "Do not include any introductory text, concluding remarks, or conversational markdown. "
                           "Any output that is not a strictly valid JSON object is a fatal error.")
 
 def debate_rebuttal_prompt(state: PipelineState, side: str, opponent_statement: str) -> str:
-    return f'{get_language_instruction(state)}\n\nYour opponent\'s statement:\n{opponent_statement}\n\nYou are Side {side}. Present your rebuttal.\n\nOutput JSON: {{"side": "{side}", "rebuttal_content": "<your rebuttal>", "target_flaws": ["<flaw 1>"]}}'
+    return f'{get_language_instruction(state)}\n\nProblem: {_wrap_user_input(state.problem)}\n\nYour opponent\'s statement:\n{_wrap_external_content(opponent_statement)}\n\nYou are Side {side}. Present your rebuttal.\n\nOutput JSON: {{"side": "{side}", "rebuttal_content": "<your rebuttal>", "target_flaws": ["<flaw 1>"]}}'
 
 DEBATE_JUDGE_SYSTEM = (
     "You are a neutral debate judge. You MUST produce a valid JSON object ONLY. "

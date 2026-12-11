@@ -2,13 +2,35 @@ from __future__ import annotations
 
 import json
 
+from typing import Any
+
 from reasoner.core.constants import JSON_ONLY_FOOTER
+from reasoner.core.parsing import safe_float
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.phases._shared import (
     _wrap_external_content,
     _wrap_user_input,
+    build_web_sources_block,
     get_language_instruction,
 )
+
+# The domain-search prompt asks for high|medium|low; a number is read as itself.
+_RELEVANCE_RANK = {"high": 3.0, "medium": 2.0, "low": 1.0}
+
+
+def _best_source_domain(domains: Any) -> dict:
+    """The source domain with the highest relevance_score; the earlier one wins a tie."""
+    candidates = [d for d in (domains if isinstance(domains, list) else []) if isinstance(d, dict)]
+    if not candidates:
+        return {}
+
+    def rank(d: dict) -> float:
+        score = d.get("relevance_score")
+        if isinstance(score, str) and score.strip().lower() in _RELEVANCE_RANK:
+            return _RELEVANCE_RANK[score.strip().lower()]
+        return safe_float(score, 0.0, 0.0, float("inf"))
+
+    return max(candidates, key=rank)  # max() keeps the first of equal ranks
 
 ANALOGICAL_ABSTRACTION_SYSTEM = (
     "You are a structural abstraction expert trained in Gentner's structure-mapping theory. "
@@ -44,13 +66,19 @@ ANALOGICAL_DOMAIN_SEARCH_SYSTEM = (
 
 def analogical_domain_search_prompt(state: PipelineState) -> str:
     a = state.analogical_state
+    web_context = build_web_sources_block(
+        state,
+        heading="Real cross-domain analogs found on the web",
+        trailer="Prefer source domains these sources document, where they fit the structure.",
+    )
     return (
         f'{get_language_instruction(state)}\n\n'
         f'Problem: {_wrap_user_input(state.problem)}\n\n'
-        f'Abstract structure: {a.get("abstract_structure", "")}\n'
-        f'Structural type: {a.get("structural_type", "")}\n'
+        f'Abstract structure: {_wrap_external_content(str(a.get("abstract_structure", "")))}\n'
+        f'Structural type: {_wrap_external_content(str(a.get("structural_type", "")))}\n'
         f'Core dynamics: '
-        f'{_wrap_external_content(json.dumps(a.get("core_dynamics", []), indent=2))}\n\n'
+        f'{_wrap_external_content(json.dumps(a.get("core_dynamics", []), indent=2))}\n'
+        f'{web_context}\n'
         f'Search for domains (biology, physics, engineering, military, economics, computer science, history, social systems) '
         f'where an isomorphic problem — same abstract structure — has been solved. '
         f'Rank by structural relevance, not surface similarity.\n\n'
@@ -72,12 +100,11 @@ ANALOGICAL_MAPPING_SYSTEM = (
 
 def analogical_mapping_prompt(state: PipelineState) -> str:
     a = state.analogical_state
-    domains = a.get("source_domains", [])
-    best_domain = domains[0] if domains else {}
+    best_domain = _best_source_domain(a.get("source_domains", []))
     return (
         f'{get_language_instruction(state)}\n\n'
         f'Target problem: {_wrap_user_input(state.problem)}\n\n'
-        f'Abstract structure: {a.get("abstract_structure", "")}\n'
+        f'Abstract structure: {_wrap_external_content(str(a.get("abstract_structure", "")))}\n'
         f'Constraints: {_wrap_external_content(json.dumps(a.get("constraints", []), indent=2))}\n'
         f'Objectives: {_wrap_external_content(json.dumps(a.get("objectives", []), indent=2))}\n\n'
         f'Best source domain: {_wrap_external_content(json.dumps(best_domain, indent=2))}\n\n'
@@ -104,12 +131,12 @@ ANALOGICAL_TRANSFER_SYSTEM = (
 
 def analogical_transfer_prompt(state: PipelineState) -> str:
     a = state.analogical_state
-    domains = a.get("source_domains", [])
-    best_domain = domains[0] if domains else {}
+    best_domain = _best_source_domain(a.get("source_domains", []))
+    source = f'{best_domain.get("domain", "")} — {best_domain.get("key_mechanism", "")}'
     return (
         f'{get_language_instruction(state)}\n\n'
         f'Target problem: {_wrap_user_input(state.problem)}\n\n'
-        f'Source domain: {best_domain.get("domain", "")} — {best_domain.get("key_mechanism", "")}\n\n'
+        f'Source domain: {_wrap_external_content(source)}\n\n'
         f'Analogy mappings:\n'
         f'{_wrap_external_content(json.dumps(a.get("analogy_mappings", []), indent=2))}\n\n'
         f'Unmapped elements: '
