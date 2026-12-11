@@ -202,3 +202,42 @@ class TestBridgeReconnect:
             await WebSocketManager()._bridge_loop()
 
         assert sleeps == [1.0, 2.0, 4.0, 8.0, 16.0, 30.0, 30.0]
+
+    async def test_delivered_message_resets_the_backoff(self, monkeypatch):
+        """A connection that delivered a message retries fast after its next drop."""
+        import valkey.asyncio as aioredis
+
+        from reasoner.infrastructure.websocket import manager as manager_mod
+
+        connections = 0
+
+        def _pubsub():
+            nonlocal connections
+            connections += 1
+            delivers = connections == 3
+            ps = AsyncMock()
+
+            async def _listen():
+                if delivers:
+                    yield {"type": "message", "data": "{}"}  # dropped as bad, still a delivery
+
+            ps.listen = _listen
+            return ps
+
+        client = AsyncMock()
+        client.pubsub = _pubsub
+        sleeps: list[float] = []
+
+        async def _sleep(seconds):
+            sleeps.append(seconds)
+            if len(sleeps) >= 4:
+                raise asyncio.CancelledError
+
+        monkeypatch.setenv("VALKEY_URL", "redis://example:6379/0")
+        monkeypatch.setattr(aioredis, "from_url", lambda url, **kw: client)
+        monkeypatch.setattr(manager_mod.asyncio, "sleep", _sleep)
+
+        with pytest.raises(asyncio.CancelledError):
+            await WebSocketManager()._bridge_loop()
+
+        assert sleeps == [1.0, 2.0, 1.0, 2.0]
