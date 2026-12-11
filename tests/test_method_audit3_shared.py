@@ -77,7 +77,7 @@ async def test_translate_out_covers_the_blueprint_keys_synthesis_writes():
 
 
 @pytest.mark.asyncio
-async def test_phase_warnings_reach_the_stream_and_the_done_errors():
+async def test_phase_warnings_reach_the_stream_but_not_state_errors():
     from reasoner.api.execution.sse_observer import SseRunObserver
 
     frames: list[dict] = []
@@ -97,11 +97,15 @@ async def test_phase_warnings_reach_the_stream_and_the_done_errors():
     state.pending_events.append({"type": "research_step_emitted", "queries": ["q"]})
     step = SimpleNamespace(num=3, name="Critique", serializer=lambda s: None)
 
+    state.errors.append("Critique failed")  # the runner's message, written first
     await observer.on_phase_complete(step, state, 1.0, None)
 
     assert [f["type"] for f in frames] == ["phase_warning", "research_step_emitted"]
     assert state.pending_events == []
-    assert "scorer failed" in state.errors
+    # errors sets the history status and a phase's degraded mark, and its last
+    # entry is a fatal run's reason: a warning belongs in none of those.
+    assert state.phase_warnings == ["scorer failed"]
+    assert state.errors == ["Critique failed"]
 
 
 @pytest.mark.asyncio
@@ -119,7 +123,9 @@ async def test_a_fatal_cli_run_is_published_as_failed():
         async def publish(self, event):
             published.append(event.event_type)
 
-    handler = RunPipelineCommandHandler(llm_router=MagicMock(), event_store=None)
+    store = MagicMock()
+    store.save_events = AsyncMock()
+    handler = RunPipelineCommandHandler(llm_router=MagicMock(), event_store=store)
     handler.event_bus = _Bus()
     with patch(
         "reasoner.application.services.pipeline_service.PipelineService.create_pipeline",
@@ -129,6 +135,10 @@ async def test_a_fatal_cli_run_is_published_as_failed():
 
     assert EventType.PIPELINE_FAILED in published
     assert EventType.PIPELINE_COMPLETED not in published
+    # Off the SSE path the handler is the only writer: the start event and the
+    # terminal one are both stored, so the run does not look unfinished.
+    saved = [e.event_type for call in store.save_events.await_args_list for e in call.args[0]]
+    assert saved == [EventType.PIPELINE_STARTED, EventType.PIPELINE_FAILED]
 
 
 def test_web_runs_carry_the_tier_augmentation_methods():
@@ -190,3 +200,108 @@ def test_ic_best_answer_skips_unreviewed_rounds():
         _round(2, "UNREVIEWED B", 5.0, True),
     ]
     assert _get_best_answer(state) == "REVIEWED A"
+
+
+# ── Review of PR 327 ───────────────────────────────────────────────────
+
+
+def test_done_frame_lists_phase_warnings_with_the_errors():
+    import inspect
+
+    from reasoner.api.execution.sse_observer import RunStream
+
+    assert "phase_warnings" in inspect.getsource(RunStream.done)
+
+
+def test_article_answer_card_keeps_metrics_and_traceability():
+    from reasoner.application.services.serializers_synthesis import _ser_5
+
+    state = PipelineState(problem="q")
+    state.writing_state.update({
+        "humanized_article": "Body.", "final_article": "Body.", "title": "T",
+        "metrics": {"word_count": 1}, "claim_traceability": [{"claim": "c"}],
+    })
+    ws = _ser_5(state)["writing_state"]
+    assert ws["metrics"] == {"word_count": 1}
+    assert ws["claim_traceability"] == [{"claim": "c"}]
+    assert ws["title"] == "T"
+
+
+@pytest.mark.asyncio
+async def test_empty_copy_edit_keeps_the_edited_draft():
+    from reasoner.application.flows.article_phases import run_article_style_copy_edit_phase
+
+    services = MagicMock()
+    services.call_llm = AsyncMock(return_value=("   ", {"model": "m"}))
+    state = PipelineState(problem="q")
+    state.writing_state["final_article"] = "The edited draft."
+    await run_article_style_copy_edit_phase(state, services)
+
+    assert state.writing_state["final_article"] == "The edited draft."
+    assert state.writing_state["humanized_article"] == "The edited draft."
+    assert any("empty reply" in e for e in state.errors)
+
+
+@pytest.mark.asyncio
+async def test_coding_spec_maps_or_drops_file_entries_without_a_path():
+    import json as _json
+
+    from reasoner.application.flows.coding_phases import run_coding_spec_phase
+
+    spec = {"files": [
+        "a.py", {"file": "b.py", "purpose": "x"}, {"name": "c.py"}, {"purpose": "no path"}, "",
+    ]}
+    services = MagicMock()
+    services.call_llm = AsyncMock(return_value=(_json.dumps(spec), {"model": "m"}))
+    state = PipelineState(problem="q")
+    await run_coding_spec_phase(state, services)
+
+    files = state.coding_state["files_to_generate"]
+    assert [f["path"] for f in files] == ["a.py", "b.py", "c.py"]
+    assert files[1]["purpose"] == "x"
+
+
+@pytest.mark.asyncio
+async def test_jury_unscored_critic_gets_the_mean_weight():
+    from reasoner.application.flows.jury_phases import run_jury_weighted_ranking_phase
+    from reasoner.domain.core_types import CriticScore, MetaEvaluation
+
+    def _critic(cid, g1, g2):
+        return CriticScore(
+            critic_id=cid, critic_model="m", ranking=[], dissenting_note="",
+            candidate_scores={"g1": SimpleNamespace(total=g1), "g2": SimpleNamespace(total=g2)},
+        )
+
+    state = PipelineState(problem="q")
+    state.critic_scores = [_critic("critic_1", 6.0, 5.0), _critic("critic_2", 2.0, 8.0)]
+    state.meta_evaluation = MetaEvaluation(
+        critic_reliability={"critic_1": 9, "critic_2": {"note": "ok"}},
+        bias_analysis={}, agreement_rate=None, most_reliable_critic="",
+        least_reliable_critic="", meta_insight="",
+    )
+    await run_jury_weighted_ranking_phase(state, SimpleNamespace(log=lambda *a, **k: None))
+
+    # Weighted 9 and 9 (the mean), g2 leads 6.5 to 4. The old 1.0 fallback
+    # muted critic_2, so critic_1's narrow preference for g1 won.
+    assert state.jury_weighted_ranking == ["g2", "g1"]
+
+
+def test_cli_jury_table_shows_a_refuted_tag():
+    import importlib
+
+    from rich.console import Console
+
+    from reasoner.domain.core_types import ClaimLabel, VerificationResult
+
+    # The package re-exports the function under the module's name.
+    render = importlib.import_module("reasoner.application.services.renderers._render_jury")
+
+    state = PipelineState(problem="q")
+    state.verification_results = [VerificationResult(
+        claim="The moon is cheese", source_generator="g1", verdict=ClaimLabel.UNKNOWN,
+        evidence="[REFUTED] It is rock.", confidence=None,
+    )]
+    out = Console(record=True, width=200)
+    with patch.object(render, "console", out):
+        render._render_jury(state)
+    assert "REFUTED" in out.export_text()

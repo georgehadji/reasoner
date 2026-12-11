@@ -247,17 +247,27 @@ async def run_jury_weighted_ranking_phase(state: PipelineState, services: Workfl
     # critics below an equal one scored by more (audit 8, WS2-7).
     weighted: dict[str, float] = {}
     total_weight: dict[str, float] = {}
-    for cs in state.critic_scores:
-        rel = reliability.get(cs.critic_id)
+
+    def _reliability(critic_id: str) -> float | None:
+        rel = reliability.get(critic_id)
         # Models answer {"critic_1": {"score": 9.5}}, as _render_jury.py reads.
         if isinstance(rel, dict):
             rel = rel.get("score", rel.get("reliability", rel.get("value")))
-        weight = safe_float(rel, None)
+        return safe_float(rel, None)
+
+    weights = {cs.critic_id: _reliability(cs.critic_id) for cs in state.critic_scores}
+    known = [w for w in weights.values() if w is not None]
+    # The mean of the scored critics, not 1.0: on the 0-10 scale 1.0 all but
+    # muted a critic the meta-evaluation left unscored.
+    fallback = sum(known) / len(known) if known else 1.0
+    for cs in state.critic_scores:
+        weight = weights[cs.critic_id]
         if weight is None:
             logger.warning(
-                "Jury: no usable reliability for %s (%r); weighting it 1.0", cs.critic_id, rel
+                "Jury: no usable reliability for %s; weighting it %.2f (the mean)",
+                cs.critic_id, fallback,
             )
-            weight = 1.0
+            weight = fallback
         for gen_id, dims in cs.candidate_scores.items():
             # .total applies confidence_vs_accuracy_penalty; the raw sum ignored it.
             score = dims.total

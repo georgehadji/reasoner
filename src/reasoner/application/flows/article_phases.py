@@ -369,7 +369,12 @@ async def run_article_style_copy_edit_phase(state: PipelineState, services: Work
     # Prompt instruction alone left the bibliography describing the intention
     # rather than the article. The writing flow has always done this
     # deterministically; the article flow was the one that did not.
-    final_article, removed_urls = enforce_citations(raw or "", _allowed_citation_urls(state))
+    if not (raw and raw.strip()):
+        # An empty reply would replace the edited article with nothing.
+        services.log("WRITING", "Copy edit returned nothing; keeping the edited draft.", state)
+        state.errors.append("Article copy edit: empty reply; kept the edited draft")
+        raw = state.writing_state.get("final_article", "") or ""
+    final_article, removed_urls = enforce_citations(raw, _allowed_citation_urls(state))
     for url in removed_urls:
         services.log("WRITING", f"Citation integrity warning: {url} not retrieved", state)
     extracted_links = _extract_markdown_source_links(final_article)
