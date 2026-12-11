@@ -569,6 +569,7 @@ class PipelineExecutionService:
                     await stream.cancelled(None, _STOPPED)
                     return RunOutcome("cancelled", reason=_STOPPED)
                 if stopped_because == _ANSWERED:
+                    await stream.answered()
                     return RunOutcome("answered", reason=_ANSWERED)
                 return RunOutcome("rejected", reason=stopped_because)
 
