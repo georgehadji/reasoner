@@ -381,7 +381,8 @@ class PostgresSubscriptionRepository:
             ") s JOIN usage_quotas q ON q.user_id = s.user_id "
             "WHERE s.status = 'past_due' "
             "AND (s.past_due_since IS NULL OR s.past_due_since < $1) "
-            "AND q.tier <> 'free'",
+            # Bounds one pass's per-user work; the next pass takes the rest.
+            "AND q.tier <> 'free' LIMIT 500",
             cutoff,
         )
         return [str(r["user_id"]) for r in rows]
