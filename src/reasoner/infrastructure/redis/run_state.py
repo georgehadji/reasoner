@@ -40,6 +40,8 @@ ACTIVE_TTL_SECONDS = int(PIPELINE_ABSOLUTE_TIMEOUT_SECONDS) + 300
 # 600s pipeline timeout; remove() deletes it as soon as the run ends.
 OWNER_PREFIX = "run_owner:"
 OWNER_TTL_SECONDS = 3600
+# A forced release (see _redis_op) gives up after this long.
+_FORCED_OP_TIMEOUT_SECONDS = 0.5
 
 # Owner-checked claim release (9.2): delete only if the key still holds this
 # holder's token. A stale release from an earlier run must not free a later
@@ -124,11 +126,16 @@ class RunStateManager:
         'never awaited' warnings when the circuit breaker rejects early.
         ``force`` makes one attempt even during the cooldown: for idempotent
         releases, which otherwise vanish when a run ends inside that window.
+        The attempt is capped short, so an outage cannot hold every run's
+        teardown for the client's 2s socket timeouts.
         """
         if not force and not self._should_try_redis():
             raise _RedisUnavailable("Redis cooldown active")
         try:
-            result = await coro_factory()
+            if force:
+                result = await asyncio.wait_for(coro_factory(), _FORCED_OP_TIMEOUT_SECONDS)
+            else:
+                result = await coro_factory()
             if not self._redis_ok:
                 self._redis_ok = True
                 logger.info("Redis run-state recovered")

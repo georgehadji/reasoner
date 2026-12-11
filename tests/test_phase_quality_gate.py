@@ -224,11 +224,25 @@ async def test_cancel_before_the_phases_still_tears_the_run_down(harness, monkey
     async def _cancelled(self):
         raise asyncio.CancelledError
 
+    removed: list[str] = []
+    real_remove = mod._run_store.remove
+
+    async def _remove(run_id):
+        removed.append(run_id)
+        await real_remove(run_id)
+
     monkeypatch.setattr(mod, "_teardown", _spy)
+    monkeypatch.setattr(mod._run_store, "remove", _remove)
     monkeypatch.setattr(mod.RunStream, "continue_history", _cancelled)
     with pytest.raises(asyncio.CancelledError):
         await _execute(None)
-    assert len(torn) == 1  # _teardown removes the run from the store
+    assert len(torn) == 1
+    assert removed == torn  # the run left the store
+    relays = [
+        t for t in asyncio.all_tasks()
+        if "_relay_remote_cancel" in repr(t.get_coro()) and not t.done()
+    ]
+    assert relays == []  # no cancel relay left polling
 
 
 @pytest.mark.asyncio

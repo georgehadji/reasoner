@@ -130,6 +130,27 @@ async def test_live_run_cannot_be_deleted_or_resumed():
 
 
 @pytest.mark.asyncio
+async def test_unknown_run_state_refuses_in_production_only(monkeypatch):
+    """With Redis unable to answer, lookup() reads a run on another worker as
+    not active. Production answers 503 rather than let a delete through."""
+    from unittest.mock import AsyncMock
+
+    from fastapi import HTTPException
+
+    from reasoner.api.routes import pipelines
+
+    monkeypatch.setattr(pipelines._run_store, "lookup", AsyncMock(return_value=(False, None)))
+    monkeypatch.setattr(pipelines._run_store, "is_authoritative", AsyncMock(return_value=False))
+    monkeypatch.setattr(pipelines.settings, "ENVIRONMENT", "production")
+    with pytest.raises(HTTPException) as exc:
+        await pipelines._refuse_if_running("p1")
+    assert exc.value.status_code == 503
+
+    monkeypatch.setattr(pipelines.settings, "ENVIRONMENT", "development")
+    await pipelines._refuse_if_running("p1")  # no Redis in dev is normal
+
+
+@pytest.mark.asyncio
 async def test_finished_run_can_be_deleted():
     from unittest.mock import AsyncMock, MagicMock
 
