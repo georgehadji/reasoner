@@ -12,6 +12,7 @@ from reasoner.application.flows.debate_phases import (
     run_debate_opening_phase,
     run_debate_rebuttal_phase,
 )
+from reasoner.application.flows.search_phases import vet_results
 from reasoner.application.flows.synthesis_phase import run_synthesis_phase
 from reasoner.application.services.serializers import _ser_2, _ser_3, _ser_4, _ser_synthesis
 from reasoner.domain.pipeline_state import PipelineState
@@ -54,6 +55,11 @@ async def run_debate_evidence_search_phase(state: PipelineState, services: Workf
         state.web_discovery_results = flattened[:10]
         if flattened:
             services.log("DEBATE", f"Found {len(flattened)} relevant sources.", state)
+            # Vetted as in multi_perspective: debaters and the synthesis citation list read these.
+            await vet_results(state, state.web_discovery_results, services)
+            for r in state.vetted_context:
+                r.setdefault("summary", r.get("snippet", ""))
+            state.web_discovery_results = list(state.vetted_context)
     except Exception as e:
         services.log("DEBATE", f"Evidence search failed: {e}", state)
 

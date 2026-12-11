@@ -107,7 +107,10 @@ async def run_scientific_test_phase(state: PipelineState, services: WorkflowServ
             continue
         hyp_id = hyp.get("id", "")
         tests = [t for t in test_results if isinstance(t, dict) and t.get("hypothesis_id") == hyp_id]
-        supported = sum(1 for t in tests if isinstance(t, dict) and t.get("result") == "SUPPORTED")
+        supported = sum(
+            1 for t in tests
+            if isinstance(t, dict) and str(t.get("result", "")).strip().upper() == "SUPPORTED"
+        )
         # No test is no evidence, not evidence against (FLOW-4).
         hyp["posterior_probability"] = round(supported / len(tests), 2) if tests else None
     state.scientific_state["hypotheses"] = hypotheses

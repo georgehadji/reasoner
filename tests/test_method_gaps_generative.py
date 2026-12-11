@@ -175,6 +175,26 @@ async def test_assemble_keeps_generated_files_and_reports_review_issues_open():
     assert state.final_solution.open_questions == cs["known_limitations"]
 
 
+async def test_tests_see_the_code_and_are_delivered_with_it():
+    from reasoner.application.flows.coding_phases import (
+        run_coding_assemble_phase,
+        run_coding_tests_phase,
+    )
+
+    state = _state()
+    state.coding_state["generated_files"] = [{"path": "app.py", "content": "def add(a, b):\n    return a + b\n"}]
+    tests_reply = json.dumps({"test_files": [
+        {"path": "test_app.py", "content": "from app import add\n", "covers": ["add"]},
+        {"path": "broken.py", "content": ["not", "text"]},
+    ]})
+    services = _Services(lambda role, _: tests_reply if role == "coding_tests" else '{"readme": "# App"}')
+    await run_coding_tests_phase(state, services)
+    assert "return a + b" in services.calls[0][1]
+
+    await run_coding_assemble_phase(state, services)
+    assert [f["path"] for f in state.coding_state["final_files"]] == ["app.py", "test_app.py"]
+
+
 # ── 4. Coding: no contract execution path ──────────────────────────────
 
 

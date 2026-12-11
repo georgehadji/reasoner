@@ -296,6 +296,17 @@ async def _relay_remote_cancel(run_id: str, cancel_event: Any) -> None:
     cancel_event.set()
 
 
+async def _fuse_then_run(pipeline: Any, runner: Any, strategy: Any, state: PipelineState) -> None:
+    # The article route and a resumed run arrive with a decomposition already.
+    if not getattr(state, "decomposition", None):
+        try:
+            await pipeline._phase_fusion(state)
+        except Exception:
+            # Classification only adds context; the phases run without it.
+            logger.warning("Fusion failed; running the phases without it", exc_info=True)
+    await runner.run(strategy, state)
+
+
 async def _run_phases(
     pipeline: Any,
     state: PipelineState,
@@ -313,8 +324,10 @@ async def _run_phases(
     the phases for this driver as it does for the CLI.
 
     The phase loop is shared; the run-level steps around it are not.
-    ReasonerPipeline.run adds translation, fusion and post-synthesis
-    verification (all billed) and this driver does not. Unbilled steps live in
+    ReasonerPipeline.run adds translation and post-synthesis verification
+    (both billed) and this driver does not. Fusion runs here too: without it
+    every web run reasoned with "Respond in English.", no task type, and empty
+    Jury guidelines and Delphi sub-problems. Unbilled steps live in
     application/services/run_steps.py so both drivers apply them.
     """
     from reasoner.application.flows.factory import WorkflowFactory
@@ -330,7 +343,7 @@ async def _run_phases(
     # Cancellation is a driver concern, so it stays out of the runner: a watcher
     # cancels the run task, which propagates into whichever phase coroutine is
     # in flight.
-    run_task = asyncio.ensure_future(runner.run(strategy, state))
+    run_task = asyncio.ensure_future(_fuse_then_run(pipeline, runner, strategy, state))
     # execute_run relays remote Stops into the event.
     cancel_watch = asyncio.ensure_future(cancel_event.wait())
     try:

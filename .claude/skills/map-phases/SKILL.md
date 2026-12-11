@@ -43,7 +43,7 @@ folders:
 | `self_refine.py` | Self-Refine prompts: draft, strict self-evaluation (flaws first, then 0-10), revision, synthesis told the score is self-reported. |
 | `brainstorming.py` | Verbalized Sampling divergence: generate k ideas with probabilities, cluster, develop, synthesize. |
 | `coding.py` (15KB) | Spec, generate, review; `_CODE_QUALITY_CONTRACT`, `strip_reasoning_from_code`. |
-| `writing.py` (26KB) | Creative/long-form writing with CoVe-style draft/verify/answer/revise and hallucination guards. |
+| `writing.py` (26KB) | Cited article: outline, draft with citations, model fact-check with one rewrite, link check. |
 | `article.py` (27KB) | Article pipeline: retrieval plan, Sonar retrieval, draft, verify, revise. |
 | `direct.py` | HyperGate DIRECT/WEB_SEARCH path: `DirectProfile`, analytical vs creative system prompts, `select_direct_profile`, `build_direct_prompt`. |
 

@@ -136,6 +136,8 @@ class IterativeCritiqueFlow(WorkflowStrategy):
                         "IC", f"Debate stopped at round {round_num}: critic unavailable", state
                     )
                 else:
-                    state.adversarial_converged = True
-                    services.log("IC", f"Debate converged at round {round_num}", state)
+                    # Max rounds, plateau and stalemate end the debate without agreement.
+                    state.adversarial_converged = reason == "critic_accepted"
+                    outcome = "converged" if state.adversarial_converged else f"stopped ({reason})"
+                    services.log("IC", f"Debate {outcome} at round {round_num}", state)
                 break

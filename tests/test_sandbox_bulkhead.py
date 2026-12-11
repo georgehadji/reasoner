@@ -89,7 +89,9 @@ def test_the_container_has_its_own_clock_and_a_worker_label():
         limits=ExecutionLimits(timeout_ms=2_500), seccomp_profile=None,
     )
     image_at = argv.index("img")
-    assert argv[image_at + 1 : image_at + 5] == ["timeout", "-s", "KILL", "3"]
+    # The sandbox image's ENTRYPOINT is python3; timeout must replace it.
+    assert argv[image_at - 2 : image_at] == ["--entrypoint", "timeout"]
+    assert argv[image_at + 1 : image_at + 4] == ["-s", "KILL", "3"]
     assert f"reasoner.sandbox.worker={docker_runner.WORKER_ID}" in argv
     assert "--stop-timeout" in argv
 
