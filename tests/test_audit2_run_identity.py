@@ -204,7 +204,11 @@ async def test_a_deleted_account_is_refused_even_on_a_worker_that_cached_it():
 
     user = _user()
     pool = _Pool(deleted=set())
-    with patch.object(deps, "_get_provision_pool", AsyncMock(return_value=pool)):
+    with (
+        patch.object(deps, "_get_provision_pool", AsyncMock(return_value=pool)),
+        # With no DSN outside production, provisioning is skipped entirely.
+        patch.object(deps.settings, "DATABASE_URL", "postgresql://test/db"),
+    ):
         await deps._ensure_user_in_db(user)  # this worker now caches the id
         pool.deleted.add(str(user.id))
         deps.forget_provisioned_user(user.id)  # what account deletion does here
@@ -221,6 +225,7 @@ async def test_the_provisioning_cache_expires(monkeypatch):
     pool = _Pool(deleted=set())
     clock = [1000.0]
     monkeypatch.setattr(deps, "_monotonic", lambda: clock[0])
+    monkeypatch.setattr(deps.settings, "DATABASE_URL", "postgresql://test/db")
     with patch.object(deps, "_get_provision_pool", AsyncMock(return_value=pool)):
         await deps._ensure_user_in_db(user)
         pool.deleted.add(str(user.id))  # deleted through another worker

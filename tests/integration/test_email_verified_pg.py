@@ -38,6 +38,8 @@ async def test_the_row_follows_the_provider_flag_both_ways(monkeypatch):
                 return pool
 
             monkeypatch.setattr(deps, "_get_provision_pool", _pool)
+            # With no DSN outside production, provisioning is skipped entirely.
+            monkeypatch.setattr(deps.settings, "DATABASE_URL", dsn)
             user = User(id=uuid4(), email=f"{uuid4().hex}@t.local", email_verified=False)
             seen = []
             for flag in (False, True, False):
