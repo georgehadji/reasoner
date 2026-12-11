@@ -5,8 +5,8 @@
  * every method listed here has all four of those presets
  * (tests/unit/test_ui_method_presets.py fails if one is missing).
  *
- * Not listed: image-gen (the composer's Image toggle) and subagent (an
- * internal delegation method, not something to ask a question with).
+ * Images are not a method: the composer's Image toggle calls
+ * POST /api/generate-image.
  */
 export const METHOD_OPTIONS = [
   { slug: 'multi-perspective', label: 'Multi-Perspective' },
@@ -31,7 +31,6 @@ export const METHOD_OPTIONS = [
   { slug: 'writing', label: 'Writing' },
   { slug: 'article', label: 'Article' },
   { slug: 'coding', label: 'Coding' },
-  { slug: 'cross-language', label: 'Cross-Language' },
 ] as const;
 
 export type MethodSlug = (typeof METHOD_OPTIONS)[number]['slug'];
@@ -47,7 +46,7 @@ export type MethodSlug = (typeof METHOD_OPTIONS)[number]['slug'];
 export const METHOD_ORDER_BY_COST: Record<'budget' | 'premium', readonly MethodSlug[]> = {
   budget: [
     'sot', 'pot', 'pre-mortem', 'socratic', 'dialectical', 'analogical', 'cove', 'tot',
-    'self-discover', 'cross-language', 'delphi', 'self-refine', 'jury', 'scientific',
+    'self-discover', 'delphi', 'self-refine', 'jury', 'scientific',
     'brainstorming', 'bayesian', 'debate', 'iterative-critique', 'multi-perspective',
     'coding', 'writing', 'research', 'article',
   ],
@@ -55,7 +54,7 @@ export const METHOD_ORDER_BY_COST: Record<'budget' | 'premium', readonly MethodS
     'sot', 'pot', 'scientific', 'analogical', 'self-refine', 'pre-mortem', 'cove', 'tot',
     'self-discover', 'socratic', 'dialectical', 'bayesian', 'delphi', 'research',
     'brainstorming', 'debate', 'iterative-critique', 'jury', 'multi-perspective', 'coding',
-    'writing', 'cross-language', 'article',
+    'writing', 'article',
   ],
 };
 

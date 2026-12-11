@@ -26,7 +26,6 @@ API_CALL_SITE_KWARGS = {
     "domain",
     "enhance_prompt",
     "complexity",
-    "batch_critique_jury",
     "initial_state",
     "user_id",
 }

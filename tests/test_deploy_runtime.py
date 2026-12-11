@@ -183,6 +183,41 @@ def test_compose_wiring_found_by_the_drill():
     assert "process.env.HOSTNAME = '127.0.0.1'" in _read("ui-next/https-server.js")
 
 
+# ── Code execution: the container sandbox is switched on from .env ──────────
+
+
+def test_deployments_run_the_container_sandbox():
+    services = _compose("docker-compose.yml")["services"]
+    env = _env_defaults(services["backend"])
+    # Off unless .env says true: an older .env without the line must keep
+    # booting rather than fail the SANDBOX_WORKER_TOKEN check after an upgrade.
+    assert env["EXEC_SANDBOX_ENABLED"] == "false"
+    assert env["EXEC_SANDBOX_MODE"] == "container"
+    # The worker starts with the stack on x86 deployments.
+    for svc in ("sandbox-worker", "docker-socket-proxy"):
+        assert "profiles" not in services[svc], svc
+    assert env["SANDBOX_WORKER_URL"] == "http://sandbox-worker:8901"
+    # Both ends read the token from .env, never a literal.
+    base = _compose("docker-compose.yml")["services"]
+    for svc in ("backend", "sandbox-worker"):
+        token = next(e for e in base[svc]["environment"] if e.startswith("SANDBOX_WORKER_TOKEN="))
+        assert token.startswith("SANDBOX_WORKER_TOKEN=${SANDBOX_WORKER_TOKEN"), (svc, token)
+
+
+def test_env_example_turns_the_sandbox_on():
+    lines = _read(".env.example").splitlines()
+    assert [line for line in lines if line.startswith("EXEC_SANDBOX_ENABLED=")] == [
+        "EXEC_SANDBOX_ENABLED=true"
+    ]
+
+
+def test_oracle_starts_the_sandbox_only_with_its_profile():
+    # arm64 images for the proxy and the worker are unchecked.
+    services = _compose("docker-compose.oracle.yml")["services"]
+    for svc in ("sandbox-worker", "docker-socket-proxy"):
+        assert services[svc]["profiles"] == ["sandbox"], svc
+
+
 # ── WS8-9: DEPLOY.md names every service ────────────────────────────────────
 
 
@@ -343,6 +378,42 @@ def test_production_requires_langfuse_and_encryption_keys(monkeypatch):
     problems = " ".join(production_settings_problems(s, {}))
     for name in ("LANGFUSE_SECRET_KEY", "ENCRYPTION_KEY", "BLIND_INDEX_KEY"):
         assert name in problems
+
+
+def _sandboxed_production(monkeypatch, **overrides):
+    s = _valid_production(monkeypatch)
+    values = {
+        "EXEC_SANDBOX_ENABLED": True,
+        "EXEC_SANDBOX_MODE": "container",
+        "SANDBOX_WORKER_URL": "http://sandbox-worker:8901",
+        "SANDBOX_WORKER_TOKEN": "t" * 64,
+        **overrides,
+    }
+    for key, value in values.items():
+        monkeypatch.setattr(s, key, value)
+    return s
+
+
+def test_production_with_the_container_sandbox_passes(monkeypatch):
+    from reasoner.core.settings import validate_production_settings
+
+    validate_production_settings(_sandboxed_production(monkeypatch), env=_PROD_ENV)
+
+
+@pytest.mark.parametrize(
+    ("overrides", "named"),
+    [
+        ({"SANDBOX_WORKER_TOKEN": ""}, "SANDBOX_WORKER_TOKEN"),
+        ({"SANDBOX_WORKER_URL": ""}, "SANDBOX_WORKER_URL"),
+        ({"EXEC_SANDBOX_MODE": "subprocess"}, "EXEC_SANDBOX_MODE"),
+    ],
+)
+def test_production_sandbox_refuses_to_boot_half_configured(monkeypatch, overrides, named):
+    from reasoner.core.settings import validate_production_settings
+
+    with pytest.raises(RuntimeError) as exc:
+        validate_production_settings(_sandboxed_production(monkeypatch, **overrides), env=_PROD_ENV)
+    assert named in str(exc.value)
 
 
 def test_development_skips_the_production_check(monkeypatch):

@@ -5,7 +5,14 @@ from __future__ import annotations
 import re
 from typing import Annotated, Any
 
-from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from reasoner.core.constants import (
     DEFAULT_PRESET,
@@ -27,7 +34,7 @@ from reasoner.core.constants import (
 from reasoner.core.constants_limits import MAX_DATA_URL_CHARS
 from reasoner.core.model_policy import WESTERN_BLOCS
 from reasoner.core.settings import settings
-from reasoner.domain.preset_core import is_western_preset, western_variant
+from reasoner.domain.preset_core import is_western_preset, retired_message, western_variant
 from reasoner.domain.stakes import KNOWN_COUNTRIES
 from reasoner.presets import is_valid_preset_name, resolve_preset_name
 
@@ -51,6 +58,13 @@ def _western_preset(preset: str, western_only: bool, named_models: list[str]) ->
         bad = sorted(m for m in named_models if port.bloc_of(m) not in WESTERN_BLOCS)
         if bad:
             raise ValueError(f"A Western-only run cannot use non-US/EU models: {bad}")
+    return preset
+
+
+def _refuse_retired(preset: str) -> str:
+    """Refuse a preset of a removed method with the reason and what to use instead."""
+    if message := retired_message(preset):
+        raise ValueError(f"Invalid preset {message}")
     return preset
 
 # An upload id (uploader.py: uuid4 prefix). The format check keeps a path such
@@ -258,6 +272,7 @@ class RunRequest(BaseModel):
     def validate_preset(cls, v: str) -> str:
         if _AUTO_PRESET.match(v):
             return v
+        _refuse_retired(v)
         if not is_valid_preset_name(v):
             raise ValueError(f"Invalid preset: {v}")
         return resolve_preset_name(v)
@@ -284,7 +299,7 @@ class RunRequest(BaseModel):
 
 class FollowupRequest(BaseModel):
     question: str
-    preset: str = DEFAULT_PRESET
+    preset: Annotated[str, AfterValidator(_refuse_retired)] = DEFAULT_PRESET
     top_k: int = DEFAULT_TOP_K
     sequential: bool = DEFAULT_SEQUENTIAL
     enhance_prompt: bool = False

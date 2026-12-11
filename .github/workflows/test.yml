@@ -144,7 +144,8 @@ jobs:
           # 1902: the duplicate-subscription check rewrite shortened an over-long line (-1).
           # 1898: the method-audit fixes deleted Debate's dead sub_problems branch (-4).
           # 1890: the method-gaps fixes removed dead branches and unused code paths (-8).
-          python scripts/ruff_ratchet.py --max 1890
+          # 1846: removing the Cross-Language, Subagent, Image-Gen methods and the Jury batch critique (-44).
+          python scripts/ruff_ratchet.py --max 1846
 
       - name: Security scan (bandit)
         run: |

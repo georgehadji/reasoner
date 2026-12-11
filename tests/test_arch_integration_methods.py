@@ -49,7 +49,6 @@ _PROBLEMS: dict[str, str] = {
     "writing": "Write a short informative article about the history and health benefits of meditation.",
     "coding": "Write a Python function that finds the longest palindromic substring in a given string. Include tests.",
     "brainstorming": "Generate 10 creative business ideas for reducing plastic waste in oceans. Be specific and innovative.",
-    "cross_language": "¿Cuáles son las ventajas y desventajas de la energía nuclear comparada con la energía solar?",
 }
 
 # ── Method → Preset mapping ──────────────────────────────────────────
@@ -74,7 +73,6 @@ _METHOD_PRESETS: list[tuple[str, str]] = [
     ("writing", "writing-budget"),
     ("coding", "coding-budget"),
     ("brainstorming", "brainstorming-budget"),
-    ("cross_language", "cross-language-budget"),
 ]
 
 

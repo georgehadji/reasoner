@@ -8,6 +8,7 @@ has explicitly opted in via ``EXEC_SANDBOX_ENABLED``.
 from __future__ import annotations
 
 import asyncio
+import os
 
 import pytest
 
@@ -15,7 +16,10 @@ from reasoner.application.flows.services import PipelineWorkflowServices
 from reasoner.core.settings import settings
 from reasoner.infrastructure.execution.container_sandbox import ContainerExecutionSandbox
 from reasoner.infrastructure.execution.noop_executor import NoopExecutor
-from reasoner.infrastructure.execution.subprocess_executor import SubprocessExecutor
+from reasoner.infrastructure.execution.subprocess_executor import (
+    SubprocessExecutor,
+    secret_env_names,
+)
 
 
 class _FakePipeline:
@@ -54,6 +58,9 @@ def test_sandbox_enabled_subprocess_mode_wires_subprocess_executor(
 ) -> None:
     monkeypatch.setattr(settings, "EXEC_SANDBOX_ENABLED", True)
     monkeypatch.setattr(settings, "EXEC_SANDBOX_MODE", "subprocess")
+    # conftest sets dummy keys; subprocess mode only runs on a host without any.
+    for name in secret_env_names(os.environ):
+        monkeypatch.delenv(name)
     services = _make_services()
     assert isinstance(services.code_executor, SubprocessExecutor)
 

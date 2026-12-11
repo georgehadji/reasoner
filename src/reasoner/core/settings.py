@@ -93,13 +93,9 @@ class Settings:
     ADMIN_USER_IDS: str = os.getenv("ADMIN_USER_IDS", "")
 
     # ── Phase Subagent Feature Flags ──
+    # Only these two sub-agent sets exist (subagents/enhancement, subagents/synthesis).
     USE_SUBAGENT_ENHANCEMENT: bool = os.getenv("USE_SUBAGENT_ENHANCEMENT", "false").lower() == "true"
-    USE_SUBAGENT_DECOMPOSITION: bool = (
-        os.getenv("USE_SUBAGENT_DECOMPOSITION", "false").lower() == "true"
-    )
-    USE_SUBAGENT_CRITIQUE: bool = os.getenv("USE_SUBAGENT_CRITIQUE", "false").lower() == "true"
     USE_SUBAGENT_SYNTHESIS: bool = os.getenv("USE_SUBAGENT_SYNTHESIS", "false").lower() == "true"
-    USE_SUBAGENT_SEARCH: bool = os.getenv("USE_SUBAGENT_SEARCH", "false").lower() == "true"
 
     # ── Environment / Deployment ──
     ENVIRONMENT: str = _environment()
@@ -500,7 +496,8 @@ class Settings:
     PROMPT_CACHE_TTL: str = os.getenv("PROMPT_CACHE_TTL", "1h")
 
     # ── Code Execution Sandbox (#1) ──
-    # Host-side execution is disabled by default.
+    # Off in code, so local dev and tests need no worker. docker-compose.yml
+    # turns it on for deployments (container mode, through sandbox-worker).
     EXEC_SANDBOX_ENABLED: bool = os.getenv("EXEC_SANDBOX_ENABLED", "false").lower() in ("1", "true", "yes")
     # "container": ContainerExecutionSandbox — the approved isolated boundary
     #   (per-job Docker container run by the separate sandbox-worker service).
@@ -512,6 +509,12 @@ class Settings:
     # the public internet — see docker-compose.yml's `sandbox-worker`).
     SANDBOX_WORKER_URL: str = os.getenv("SANDBOX_WORKER_URL", "http://sandbox-worker:8901")
     SANDBOX_WORKER_TOKEN: str = os.getenv("SANDBOX_WORKER_TOKEN", "")
+    # Subprocess mode refuses to run while secret-looking variables are set
+    # (application/flows/services.py): its code can reach the network and the
+    # host's files. True runs it anyway; only on a machine with nothing to leak.
+    EXEC_SUBPROCESS_UNSAFE_EXPOSE_SECRETS: bool = os.getenv(
+        "EXEC_SUBPROCESS_UNSAFE_EXPOSE_SECRETS", "false"
+    ).lower() in ("1", "true", "yes")
 
     # ── Anonymous Trial Spend Cap (Phase 2 metering) ──
     # Anonymous runs (ALLOW_ANONYMOUS_RUNS=true, no account) skip the
@@ -675,6 +678,11 @@ def production_settings_problems(s: Settings, env: Mapping[str, str]) -> list[st
             problems.append(
                 "SANDBOX_WORKER_TOKEN must be set when EXEC_SANDBOX_ENABLED=true: an "
                 "unauthenticated sandbox worker cannot be trusted."
+            )
+        if not s.SANDBOX_WORKER_URL:
+            problems.append(
+                "SANDBOX_WORKER_URL must be set when EXEC_SANDBOX_ENABLED=true "
+                "(http://sandbox-worker:8901 in docker-compose.yml)."
             )
     if s.ANONYMOUS_TIER.strip().lower() != "free":
         problems.append(

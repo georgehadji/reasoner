@@ -150,7 +150,7 @@ Reasoner ships one Budget and one Premium preset per methodology, plus a few spe
 | **Multi-Perspective** | `multi-perspective-budget` | `multi-perspective-premium` | Parallel constructive / destructive / systemic / minimalist analysis | General complex reasoning |
 | **Debate** | `debate-budget` | `debate-premium` | Two generators argue opposing sides; a third independent model adjudicates | Binary decisions |
 | **Jury** | `jury-budget` | `jury-premium` | Large expert panel (4–6 models) scored by an autonomous judge | High-stakes strategic decisions |
-| **Research** | `research-budget` | `research-premium` | Iterative web queries, context vetting, Sonar fact-checking | Evidence-heavy, real-world search |
+| **Research** | `research-budget` | `research-premium` | Up to 3 rounds of model-planned web queries, then a cited answer and Sonar fact-checking. A longer Prism loop exists behind `PRISM_RESEARCHER_ENABLED` and is off by default | Evidence-heavy, real-world search |
 | **Scientific** | `scientific-budget` | `scientific-premium` | Hypothesis generation, falsification checks, empirical scoring | Technical and scientific questions |
 | **Socratic** | `socratic-budget` | `socratic-premium` | Recursive question-and-answer loops exposing bias | Uncovering hidden assumptions |
 | **Pre-Mortem** | `pre-mortem-budget` | `pre-mortem-premium` | Prospective failure analysis (Gary Klein) with safety back-testing | Project planning, risk assessment |
@@ -167,15 +167,14 @@ Reasoner ships one Budget and one Premium preset per methodology, plus a few spe
 | **Writing** | `writing-budget` | `writing-premium` | Long-form generation with hallucination guards | Professional documentation |
 | **Article** | `article-budget` | `article-premium` | Augmented pre-research (debate/jury/socratic) before drafting | Publication-grade articles |
 | **Brainstorming** | `brainstorming-budget` | `brainstorming-premium` | Verbalized sampling with clustering | Divergent ideation |
-| **Coding** | `coding-budget` | `coding-premium` | Spec → parallel generation → adversarial review → tests | Production code and coverage |
+| **Coding** | `coding-budget` | `coding-premium` | Spec → parallel generation → adversarial review → generated tests. Generates the code and tests but runs neither | Drafting a project to review and test yourself |
 | **Iterative Critique** | `iterative-critique-budget` | `iterative-critique-premium` | Generator–critic loops with convergence guards | Polishing creative/technical copy |
-| **Cross-Language** | `cross-language-budget` | `cross-language-premium` | Cross-lingual probe reasoning to detect language-driven divergence | Sensitive geopolitical/historical topics |
 
 ### Special & Experimental Presets
 
 - **`multi-perspective-ultra-budget`** — Ultra-light models (Ministral-3B, Gemini Flash Lite) in a streamlined 5-phase pipeline; sub-cent runs.
-- **`subagent-budget` / `subagent-premium`** — Routes every pipeline sub-task (classification, scoring, synthesis, ...) to specialized models.
-- **`image-gen-budget` / `image-gen-premium`** — Orchestrates text-to-image and image-to-image workflows.
+
+A question that is not in English works with every method: it is translated for the reasoning and the answer is translated back (Writing, Brainstorming and Article work in the original language). Images come from `POST /api/generate-image` (presets `image-gen-budget` / `image-gen-premium`), not from a reasoning preset; the reasoning endpoint refuses `image-gen-*` with a 422 that says so.
 
 ---
 

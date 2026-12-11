@@ -2,7 +2,9 @@
 
 Runs Python code in an isolated tempdir with:
   - Resource limits (CPU/wall timeout, memory cap)
-  - No network access (no sockets, no host FS)
+  - A scrubbed environment (PATH and HOME only). No network or filesystem
+    block: the AST guard is bypassable, so the wiring refuses this executor
+    on a host holding secrets (see secret_env_names)
   - AST safety guard (import allowlist, blocked patterns)
   - Output byte cap
 
@@ -22,9 +24,11 @@ import asyncio
 import logging
 import os
 import platform
+import re
 import sys
 import tempfile
 import time
+from collections.abc import Mapping
 from pathlib import Path
 
 from reasoner.core.code_safety import CodeSafetyError, check_code_safety
@@ -41,6 +45,32 @@ from reasoner.core.ports.code_executor import (
 logger = logging.getLogger(__name__)
 
 _IS_WINDOWS = platform.system() == "Windows"
+
+# Variable names that look like credentials: an underscore-separated part that
+# ends in one of these words (OPENAI_API_KEY, GH_TOKEN, OPENAIAPIKEY), so
+# TOKENIZERS_PARALLELISM or KEYCLOAK_URL do not count. Still broad: a false
+# match only means subprocess mode refuses to run, a miss means a leak.
+_SECRET_NAME = re.compile(
+    r"(?:^|_)[A-Z0-9]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|PRIVATE|DSN|WEBHOOK)S?(?:_|$)"
+    r"|DATABASE_URL"
+)
+
+
+def secret_env_names(environ: Mapping[str, str]) -> list[str]:
+    """Names of the non-empty, secret-looking variables in ``environ``.
+
+    The child below gets a scrubbed environment, but that is not enough: the
+    AST guard can be bypassed (e.g. ``inspect.importlib``), and the child can
+    then read the parent's ``/proc/<pid>/environ`` or ``.env`` and open a
+    socket. So the wiring refuses this executor while any of these are set.
+
+    This looks at the environment only. Secret files the user can read stay
+    readable (``~/.ssh``, ``~/.aws/credentials``, a ``.env`` that was not
+    loaded), so an empty result does not make the host safe to run it on.
+    """
+    return sorted(
+        name for name, value in environ.items() if value and _SECRET_NAME.search(name.upper())
+    )
 
 
 class SubprocessExecutor:
@@ -100,7 +130,8 @@ class SubprocessExecutor:
                 str(script_path),
             ]
 
-            # 4. Environment — completely isolated, no network
+            # 4. Environment: PATH and HOME only, so no inherited secrets. This does
+            #    not block the network.
             env = {
                 "PATH": os.environ.get("PATH", ""),
                 "HOME": tmpdir.as_posix(),

@@ -221,6 +221,7 @@ async def resume_pipeline_stream(
     from reasoner.api.serializers import _event
     from reasoner.api.streaming import run_stream
     from reasoner.application.commands import ResumePipelineCommand
+    from reasoner.domain.preset_core import retired_to_multi_perspective
 
     _, handler_registry = components.get_architecture_components()
     command = ResumePipelineCommand(
@@ -238,7 +239,10 @@ async def resume_pipeline_stream(
         raise HTTPException(status_code=500, detail="Internal server error") from e
 
     problem = result.get("problem", "")
-    preset = result.get("preset", "auto-budget")
+    # A run saved on a removed method (cross-language-*, subagent-*, image-gen-*)
+    # ran multi-perspective, so it resumes on that preset rather than failing
+    # RunRequest's check that refuses those ids on a new run.
+    preset = retired_to_multi_perspective(result.get("preset", "auto-budget"))
 
     if not problem:
         return {"error": "Recovered problem is empty", "can_resume": False}
