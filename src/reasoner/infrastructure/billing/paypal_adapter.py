@@ -152,7 +152,7 @@ class PayPalBillingAdapter(BillingPort):
 
         status = PAYPAL_EVENT_STATUS.get(event_type)
         if event_type.startswith("PAYMENT.SALE."):
-            resource = {"id": resource.get("billing_agreement_id")}
+            resource = {"id": await self._billing_agreement_of(resource)}
         if status is not None:
             return self._paypal_sub_to_domain(resource, status=status)
 
@@ -162,6 +162,29 @@ class PayPalBillingAdapter(BillingPort):
             tier=SubscriptionTier.FREE,
             status=SubscriptionStatus.CANCELLED,
         )
+
+    async def _billing_agreement_of(self, resource: dict) -> str | None:
+        """The subscription id a PAYMENT.SALE.* event belongs to.
+
+        A Sale (COMPLETED) carries billing_agreement_id. A Refund (REFUNDED,
+        REVERSED) carries only sale_id, so the sale is fetched for it: reading the
+        field off the refund found nothing, and every refund dead-lettered with its
+        credits never clawed back (defect audit D18). A failed fetch raises, so the
+        event is retried rather than dropped.
+        """
+        if agreement := resource.get("billing_agreement_id"):
+            return str(agreement)
+        sale_id = resource.get("sale_id")
+        if not sale_id:
+            return None
+        token = await self._get_access_token()
+        async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=10.0)) as client:
+            resp = await client.get(
+                f"{self.base_url}/v1/payments/sale/{sale_id}", headers=self._headers(token)
+            )
+            resp.raise_for_status()
+            agreement = resp.json().get("billing_agreement_id")
+        return str(agreement) if agreement else None
 
     def _plan_id_for_tier(self, tier: SubscriptionTier) -> str:
         if tier == SubscriptionTier.FREE:

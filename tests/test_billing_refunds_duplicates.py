@@ -210,6 +210,63 @@ async def test_paypal_refund_claws_back_by_refund_id(credits):
     assert credits.charges == [("user-9", 12.5, "refund:RF-1")]
 
 
+def _sale_lookup(monkeypatch, sale: dict, seen: list):
+    """A PayPal adapter whose GET /v1/payments/sale/<id> answers ``sale``."""
+    import httpx
+
+    from reasoner.infrastructure.billing import paypal_adapter
+
+    def handler(request):
+        seen.append(request.url.path)
+        return httpx.Response(200, json=sale)
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(
+        paypal_adapter.httpx, "AsyncClient",
+        lambda **kw: real(transport=httpx.MockTransport(handler), **kw),
+    )
+    adapter = PayPalBillingAdapter.__new__(PayPalBillingAdapter)
+    adapter.base_url = "https://api-m.sandbox.paypal.com"
+
+    async def _token():
+        return "t"
+
+    adapter._get_access_token = _token
+    return adapter
+
+
+@pytest.mark.asyncio
+async def test_paypal_refund_finds_its_subscription_through_the_sale(credits, monkeypatch):
+    """PayPal's Refund resource has sale_id but no billing_agreement_id (payments v1
+    schema), so reading it off the refund found no subscription and every refund
+    dead-lettered (defect audit D18). The fixture above invented the field."""
+    seen: list = []
+    adapter = _sale_lookup(monkeypatch, {"id": "SALE-1", "billing_agreement_id": "I-1"}, seen)
+    event = {
+        "event_type": "PAYMENT.SALE.REFUNDED",
+        "resource": {"id": "RF-3", "sale_id": "SALE-1", "parent_payment": "PAY-1",
+                     "state": "completed", "amount": {"total": "12.50", "currency": "USD"}},
+    }
+    sub = await adapter.sync_subscription(event)
+    assert sub.paypal_subscription_id == "I-1"
+    assert seen == ["/v1/payments/sale/SALE-1"]
+
+    await BillingService(_Port())._apply_webhook(
+        "PAYMENT.SALE.REFUNDED", sub, _Repo(paypal_user="user-9"), None, event["resource"]
+    )
+    assert credits.charges == [("user-9", 12.5, "refund:RF-3")]
+
+
+@pytest.mark.asyncio
+async def test_a_sale_event_with_its_agreement_needs_no_lookup(monkeypatch):
+    seen: list = []
+    adapter = _sale_lookup(monkeypatch, {}, seen)
+    event = {"event_type": "PAYMENT.SALE.COMPLETED",
+             "resource": {"id": "SALE-2", "billing_agreement_id": "I-2"}}
+    assert (await adapter.sync_subscription(event)).paypal_subscription_id == "I-2"
+    assert seen == []
+
+
 @pytest.mark.asyncio
 async def test_paypal_refund_with_unknown_owner_is_unresolved(credits):
     sub = SimpleNamespace(paypal_subscription_id="I-x")
