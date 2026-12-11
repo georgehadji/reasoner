@@ -4,17 +4,23 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 import uuid
 from typing import Any
 
 import reasoner.phases as phases
-from reasoner.application.flows.base import WorkflowServices, require_survivors
+from reasoner.application.flows.base import (
+    WorkflowServices,
+    next_round_fits,
+    require_survivors,
+)
 from reasoner.application.flows.synthesis_phase import run_synthesis_phase
 from reasoner.core.constants_limits import (
     MAX_SOT_SUBPROBLEMS,
     MAX_TOT_BACKTRACKS,
     MAX_TOT_DEPTH,
     TOT_BACKTRACK_BELOW,
+    get_phase_timeout,
 )
 from reasoner.core.degrade import degraded
 from reasoner.core.exceptions import PhaseError
@@ -29,6 +35,9 @@ logger = logging.getLogger(__name__)
 # at once, and at most MAX_COVE_QUESTIONS questions per run.
 COVE_ANSWER_CONCURRENCY = 4
 MAX_COVE_QUESTIONS = 20
+# Share of the "Evaluate" timeout the ToT search may use before it stops.
+TOT_TIME_BUDGET_FRACTION = 0.9
+_clock = time.monotonic
 
 # --- CoVE (Chain-of-Verification) ---
 
@@ -356,7 +365,19 @@ async def run_tot_evaluate_phase(state: PipelineState, services: WorkflowService
     backtracks: list[dict] = []
     state.tot_state["current_path"], state.tot_state["backtracks"] = path, backtracks
     untried: list[list[tuple[str, float | None]]] = []  # per path level, best first
+    # The phase timeout cancels the search, and Backtrack then presented the
+    # partial path as the one the search chose. So the search stops before a
+    # level that would not fit, and the flag stays set unless it ends by itself
+    # (a cancel included). A level is a generate and an evaluate call: until one
+    # has run, it is estimated at twice the opening evaluate.
+    state.tot_state["search_incomplete"] = True
+    started = _clock()
     ranked = await _tot_evaluate(state, services, candidates)
+    budget = get_phase_timeout("Evaluate") * TOT_TIME_BUDGET_FRACTION
+    estimate = 2 * (_clock() - started)
+    durations: list[float] = []
+    if not ranked:
+        state.tot_state["search_incomplete"] = False
     while ranked:  # empty: no candidate chosen, expanding further would loop
         (choice, score), untried_here = ranked[0], ranked[1:]
         path.append(choice)
@@ -375,13 +396,22 @@ async def run_tot_evaluate_phase(state: PipelineState, services: WorkflowService
                 continue
         dp = _next_decision_point(state)
         if dp is None:
+            state.tot_state["search_incomplete"] = False
             break
+        if not next_round_fits(durations or [estimate], _clock() - started, budget):
+            services.log("ToT", "Stopping the search: the next level would not fit the "
+                                "phase limit.", state)
+            break
+        level_started = _clock()
         candidates = await _tot_generate(state, services, dp)
         if not candidates:
             dp_id = dp.get("id", "?") if isinstance(dp, dict) else "?"
             state.errors.append(f"ToT: no candidates for decision point {dp_id}; stopping.")
             break
         ranked = await _tot_evaluate(state, services, candidates)
+        durations.append(_clock() - level_started)
+        if not ranked:
+            state.tot_state["search_incomplete"] = False
 
 async def run_tot_backtrack_phase(state: PipelineState, services: WorkflowServices) -> None:
     services.log("ToT", "Backtracking / finalizing path...", state)
@@ -413,6 +443,9 @@ async def run_tot_backtrack_phase(state: PipelineState, services: WorkflowServic
     explanation = str(data.get("explanation", "") or "")
     state.tot_state["path_explanation"] = explanation
     content = f"Tree-of-Thoughts searched path: {' → '.join(path)}"
+    if state.tot_state.get("search_incomplete"):
+        content += ("\n\nThe search was cut short (time limit or a failed level): "
+                    "later decision points were not searched, so this path is partial.")
     state.candidates.append(SolutionCandidate(
         perspective=PerspectiveType.CONSTRUCTIVE,
         content=f"{content}\n\n{explanation}" if explanation else content,

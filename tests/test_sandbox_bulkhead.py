@@ -83,6 +83,32 @@ async def test_a_job_past_its_timeout_is_killed(fake_docker, monkeypatch):
     assert result.timed_out and len(fake_docker.killed) == 1
 
 
+@pytest.mark.asyncio
+async def test_the_in_container_clock_firing_is_a_timeout(fake_docker):
+    """`timeout -s KILL` exits 137, not 124: read as a plain failure, PoT said
+    "Execution failed" and could spend a repair call on code that only ran long."""
+    fake_docker("import sys, time\ntime.sleep(1.2)\nsys.exit(137)\n")
+
+    result = await docker_runner.run_in_container(
+        "", language="python", stdin="", limits=ExecutionLimits(timeout_ms=1_000)
+    )
+
+    assert result.timed_out and not result.success and result.exit_code == 137
+    assert "timed out" in result.stderr
+
+
+@pytest.mark.asyncio
+async def test_an_early_137_is_not_a_timeout(fake_docker):
+    """An OOM kill also exits 137, but well before the time limit."""
+    fake_docker("import sys\nsys.exit(137)\n")
+
+    result = await docker_runner.run_in_container(
+        "", language="python", stdin="", limits=ExecutionLimits(timeout_ms=20_000)
+    )
+
+    assert not result.timed_out and result.exit_code == 137
+
+
 def test_the_container_has_its_own_clock_and_a_worker_label():
     argv = docker_runner._build_docker_argv(
         "job-1", "img", ["python3", "-c", "1"],

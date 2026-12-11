@@ -109,7 +109,8 @@
         "sequential": "boolean",
         "smart_search": "boolean",
         "top_k": "integer",
-        "web_search": "boolean"
+        "web_search": "boolean",
+        "western_only": "boolean"
       }
     },
     "RunRequest": {
@@ -123,8 +124,10 @@
         "domain": "null|string",
         "enhance_prompt": "boolean",
         "expert": "boolean",
+        "facts": "null|object",
         "file_ids": "array<string>",
         "force_pipeline": "boolean",
+        "jurisdiction": "null|string",
         "no_cache": "boolean",
         "preset": "string",
         "problem": "string",
@@ -133,7 +136,8 @@
         "smart_search": "boolean",
         "source_type": "string",
         "top_k": "integer",
-        "web_search": "boolean"
+        "web_search": "boolean",
+        "western_only": "boolean"
       }
     }
   }

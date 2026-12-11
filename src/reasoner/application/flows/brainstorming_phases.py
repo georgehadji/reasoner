@@ -6,6 +6,7 @@ import logging
 
 from reasoner.application.flows.base import WorkflowServices
 from reasoner.application.flows.synthesis_phase import finalize_solution
+from reasoner.application.services.run_steps import record_answerability
 from reasoner.core.exceptions import PhaseError
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.parsing import extract_json, safe_float
@@ -172,4 +173,7 @@ async def run_brainstorm_synthesis_phase(state: PipelineState, services: Workflo
             if not getattr(solution.meta_audit, key) and isinstance(data.get(key), str):
                 setattr(solution.meta_audit, key, data[key])
     state.final_solution = solution
+    # As run_synthesis_phase does: the web path never reaches ReasonerPipeline.run,
+    # so without this a high-stakes run's synthesis frame carries reliability {}.
+    record_answerability(state)
     services.log(_LOG_TAG, "Brainstorming synthesis complete.", state)

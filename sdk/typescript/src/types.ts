@@ -111,6 +111,15 @@ export interface RunParams {
   attachments?: AttachmentRef[];
   /** Ids of previously uploaded files. */
   file_ids?: string[];
+  /** Run on the preset's Western-only twin (US/EU models only). */
+  western_only?: boolean;
+  /**
+   * Answers to the gate's missing-fact questions on a high-stakes run, keyed by
+   * question. They are added to the problem as facts the user stated.
+   */
+  facts?: Record<string, string>;
+  /** Country the question applies to: an ISO code or "EU". Beats a country named in the text. */
+  jurisdiction?: string;
   /**
    * Idempotency key. Generated per call when omitted.
    *
@@ -142,6 +151,8 @@ export interface FollowupParams {
   attachments?: AttachmentRef[];
   file_ids?: string[];
   client_run_id?: string;
+  /** Run on the preset's Western-only twin (US/EU models only). */
+  western_only?: boolean;
 }
 
 /** Response of `POST /api/gate` — HyperGate's decision, without executing it. */

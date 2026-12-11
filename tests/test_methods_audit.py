@@ -1,3 +1,4 @@
+import os
 import sys
 from pathlib import Path
 
@@ -11,8 +12,16 @@ from reasoner.pipeline import ReasonerPipeline
 
 # Real-pipeline audit: every case runs pipeline.run() against live providers and
 # writes test_audit_results.log. Requires a funded OPENROUTER_API_KEY + network,
-# so it belongs to the integration lane, not the unit suite.
-pytestmark = pytest.mark.integration
+# so it belongs to the integration lane, not the unit suite. `slow` as well,
+# or the live lane (-m "slow and integration") never selects it.
+pytestmark = [
+    pytest.mark.slow,
+    pytest.mark.integration,
+    pytest.mark.skipif(
+        not os.environ.get("OPENROUTER_API_KEY"),
+        reason="OPENROUTER_API_KEY not set",
+    ),
+]
 
 TEST_CASES = [
     ("multi-perspective-budget", "Should I bootstrap or raise VC for my AI startup?"),
