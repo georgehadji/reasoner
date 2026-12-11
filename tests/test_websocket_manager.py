@@ -58,6 +58,39 @@ class TestConnectionCleanup:
         assert "conn-y" not in manager._connection_locks
 
     @pytest.mark.asyncio
+    async def test_a_hung_close_does_not_hold_up_the_send(self):
+        """The close runs in the background: a broadcast loop must not wait on it."""
+        manager = WebSocketManager()
+        ws = FakeWebSocket()
+        never = asyncio.Event()
+
+        async def _hang(**k):
+            await never.wait()
+
+        ws.close = AsyncMock(side_effect=_hang)
+        await manager.connect(ws, "conn-h")
+        ws.send_text = AsyncMock(side_effect=TimeoutError())
+        await asyncio.wait_for(
+            manager.send_to_connection("conn-h", WebSocketMessage(type="ping", data={})), 1
+        )
+        await _settle()
+        ws.close.assert_called_once()
+        never.set()
+        await _settle()
+
+    @pytest.mark.asyncio
+    async def test_a_gone_client_is_not_closed_again(self):
+        manager = WebSocketManager()
+        ws = FakeWebSocket()
+        ws.close = AsyncMock()
+        await manager.connect(ws, "conn-g")
+        ws.send_text = AsyncMock(side_effect=RuntimeError("client disconnected"))
+        await manager.send_to_connection("conn-g", WebSocketMessage(type="ping", data={}))
+        await _settle()
+        ws.close.assert_not_called()
+        assert manager.get_connection_count() == 0
+
+    @pytest.mark.asyncio
     async def test_a_send_after_disconnect_leaves_no_lock(self):
         manager = WebSocketManager()
         ws = FakeWebSocket()
