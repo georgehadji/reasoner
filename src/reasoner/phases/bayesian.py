@@ -6,6 +6,7 @@ from reasoner.domain.pipeline_state import PipelineState
 from reasoner.phases._shared import (
     _wrap_external_content,
     _wrap_user_input,
+    build_web_sources_block,
     get_language_instruction,
 )
 
@@ -17,10 +18,16 @@ def bayesian_prior_prompt(state: PipelineState) -> str:
         sub_problems = [step.get("action", "") for step in decomp.get("causal_chain", [])]
     else:
         sub_problems = [sp.description for sp in (decomp.sub_problems if decomp else [])]
+    web_context = build_web_sources_block(
+        state,
+        heading="Real-world base rates and data",
+        trailer="Ground your priors in these base rates where they apply.",
+    )
     return (
         f'{get_language_instruction(state)}\n\n'
         f'Problem: {_wrap_user_input(state.problem)}\n\n'
         f'Sub-problems:\n{_wrap_external_content(json.dumps(sub_problems, indent=2))}\n\n'
+        f'{web_context}'
         f'Identify 2-4 competing hypotheses that could explain or solve this problem. '
         f'Assign prior probability P(H) to each (must sum to approximately 1.0). '
         f'Explain your reasoning for each prior.\n\n'
@@ -43,17 +50,24 @@ def bayesian_likelihood_prompt(state: PipelineState) -> str:
         f'"reasoning": "<why>"}}]}}'
     )
 
-BAYESIAN_POSTERIOR_SYSTEM = "You are an analytical assistant. Apply Bayes' theorem to compute posterior probabilities. Show your reasoning. Output ONLY valid JSON."
+BAYESIAN_POSTERIOR_SYSTEM = "You are an analytical assistant. Interpret posterior probabilities that were computed from stated priors and likelihoods. Do not recompute them. Output ONLY valid JSON."
 
 def bayesian_posterior_prompt(state: PipelineState) -> str:
     hypotheses = state.bayesian_state.get("hypotheses_with_priors", [])
     likelihoods = state.bayesian_state.get("evidence_likelihoods", [])
+    computed = state.bayesian_state.get("computed_posteriors", [])
     return (
         f'{get_language_instruction(state)}\n\n'
         f'Priors:\n{_wrap_external_content(json.dumps(hypotheses, indent=2))}\n\n'
         f'Likelihoods:\n{_wrap_external_content(json.dumps(likelihoods, indent=2))}\n\n'
-        f'Apply Bayes rule P(H|E) ∝ P(E|H) × P(H) to compute posterior for each hypothesis '
-        f'after observing all evidence. Normalize so posteriors sum to 1.0.\n\n'
+        f'Posteriors computed in code with Bayes rule, P(H|E) = P(E|H)P(H) / '
+        f'(P(E|H)P(H) + P(E|not-H)(1-P(H))), applied once per observation and '
+        f'normalised across hypotheses when every one could be computed '
+        f'(null means it could not be computed):\n'
+        f'{_wrap_external_content(json.dumps(computed, indent=2))}\n\n'
+        f'Explain how the evidence moved each hypothesis from its prior to this posterior. '
+        f'Copy each computed posterior into posterior_probability unchanged. Only where '
+        f'the computed posterior is null, give your own estimate.\n\n'
         f'Output JSON: {{"posteriors": [{{"hypothesis_id": "H1", "posterior_probability": 0.75, '
         f'"explanation": "<how evidence updated belief>"}}], '
         f'"most_probable": "H1"}}'

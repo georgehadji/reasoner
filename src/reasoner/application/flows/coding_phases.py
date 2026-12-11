@@ -135,12 +135,6 @@ async def run_coding_spec_phase(state: PipelineState, services: WorkflowServices
     state.coding_state["language"] = data.get("language", "")
     state.coding_state["framework"] = data.get("framework", "")
 
-    # Parse plan contract from decomposition output (code-as-harness #5)
-    contract_data = data.get("contract", {})
-    if contract_data:
-        from reasoner.core.parsing import parse_plan_contract
-        state.coding_state["contract"] = parse_plan_contract(contract_data)
-
     files = data.get("files", [])
     if not files:
         # Spec parse failed or returned no files. Synthesize a single default
@@ -208,28 +202,6 @@ async def run_coding_generate_phase(state: PipelineState, services: WorkflowServ
 
     state.coding_state["generated_files"] = generated
 
-    # ── Contract validation (code-as-harness #5) ──
-    # If the spec produced a plan contract with validation_commands,
-    # run them through the code executor and feed results to evidence bundles.
-    contract = state.coding_state.get("contract")
-    if contract and contract.validation_commands and getattr(services, "code_executor", None):
-        services.log("CODING", f"Validating contract — {len(contract.validation_commands)} commands", state)
-        try:
-            from reasoner.application.services.evidence_service import attach_execution_evidence
-            # Concatenate validation commands as a single script for execution
-            validation_script = "\n".join(contract.validation_commands)
-            result = await services.code_executor.execute(validation_script)
-            state.coding_state["contract_validation_result"] = result.__dict__
-            if hasattr(state, 'final_solution') and state.final_solution:
-                state.final_solution.evidence = attach_execution_evidence(
-                    state.final_solution.evidence,
-                    f"contract_validate:exit={result.exit_code}",
-                )
-            if not result.success:
-                services.log("CODING", f"Contract validation failed: {result.summary}", state)
-        except Exception as exc:
-            services.log("CODING", f"Contract validation error: {exc}", state)
-
 async def run_coding_review_phase(state: PipelineState, services: WorkflowServices) -> None:
     services.log("CODING", "Running adversarial security and quality review...", state)
     if not state.coding_state.get("generated_files"):
@@ -271,13 +243,22 @@ async def run_coding_assemble_phase(state: PipelineState, services: WorkflowServ
         # Assemble is an enhancement pass; when the consolidated prompt is too large
         # or the LLM times out, fall back to the already-generated files directly.
         services.log("CODING", f"assemble LLM call failed ({exc}); using generated files as-is", state)
-    # If assemble fails to return structured files, fall back to the files already
-    # produced by the generate phase so the final output is never empty.
-    final_files = data.get("files") or state.coding_state.get("generated_files", [])
-    state.coding_state["final_files"] = final_files
+    # The generated files are delivered as they are. Assemble is shown only
+    # their names and sizes, so any "files" in its reply would be code written
+    # blind; it is ignored, and review issues stay open, listed below.
+    state.coding_state["final_files"] = state.coding_state.get("generated_files", [])
     state.coding_state["readme"] = data.get("readme", "")
-    state.coding_state["fixes_applied"] = data.get("fixes_applied", [])
-    state.coding_state["known_limitations"] = data.get("known_limitations", [])
+    state.coding_state["fixes_applied"] = []
+    review = state.coding_state.get("review") or {}
+    open_issues = [
+        f"Unfixed {level} review issue [{i.get('file', '?')}]: {i.get('issue', '')}"
+        for level, key in (("critical", "critical_issues"), ("high", "high_issues"))
+        for i in (review.get(key) or []) if isinstance(i, dict)
+    ]
+    limitations = data.get("known_limitations") or []
+    state.coding_state["known_limitations"] = (
+        list(limitations) if isinstance(limitations, list) else [str(limitations)]
+    ) + open_issues
 
     readme = state.coding_state.get("readme", "")
     # Add a compact file index to candidates — NOT full file content.
@@ -298,7 +279,7 @@ async def run_coding_assemble_phase(state: PipelineState, services: WorkflowServ
         SolutionCandidate(
             perspective=PerspectiveType.CONSTRUCTIVE,
             content=full_output,
-            key_insights=data.get("fixes_applied", []),
+            key_insights=[],
             model_used="",
         )
     )
@@ -308,9 +289,9 @@ async def run_coding_assemble_phase(state: PipelineState, services: WorkflowServ
     from reasoner.domain.core_types import FinalSolution, MetaCognitiveAudit
     state.final_solution = FinalSolution(
         core_solution=full_output,
-        critical_insights=data.get("fixes_applied", []),
+        critical_insights=[],
         action_blueprint=[],
-        open_questions=data.get("known_limitations", []),
+        open_questions=state.coding_state["known_limitations"],
         claim_labels={},
         meta_audit=MetaCognitiveAudit(
             most_dangerous_assumption="",

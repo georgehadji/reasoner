@@ -511,16 +511,23 @@ def article_final_audit_prompt(state: PipelineState) -> str:
         if argument_map else ""
     )
 
-    # Include reconciled claim ledger so the audit reads facts, not re-derives them
+    # The ledger was built on the first draft; the developmental, style and copy
+    # edits (and the audit retry) ran after it. It is reference only: the audit
+    # scores the final text, so a claim the edits removed earns nothing and a
+    # claim they added has no verdict.
     ledger_block = ""
     if claim_ledger:
         total = len(claim_ledger)
         supported = sum(1 for c in claim_ledger if c.get("status") in ("verified", "supported"))
         ledger_block = (
-            f"\nClaim Ledger ({total} total, {supported} supported):\n"
+            f"\nClaim Ledger from an EARLIER DRAFT ({total} total, {supported} supported):\n"
             f"{_json_block(claim_ledger[:20], 2000)}\n\n"
-            f"Use this ledger to inform claim_support and citation_accuracy scores — "
-            f"do NOT re-derive claim support impressionistically.\n"
+            f"The article has been edited since this ledger was built. Use it as reference "
+            f"only: score claim_support and citation_accuracy on the Final Article above. "
+            f"A ledger claim no longer in the final text does not count; a claim in the "
+            f"final text with no ledger entry and no inline citation counts as unsupported. "
+            f"Where a claim matches a ledger entry, use its status — do NOT re-derive claim "
+            f"support impressionistically.\n"
         )
 
     return (

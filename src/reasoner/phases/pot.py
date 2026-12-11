@@ -27,24 +27,19 @@ def pot_generate_prompt(state: PipelineState) -> str:
         f'"expected_output_type": "<number|list|dict|boolean>"}}'
     )
 
-POT_EXECUTE_SYSTEM = (
-    "You are a code execution engine. Simulate or describe the execution of the given Python code. "
-    "If actual execution is unavailable, trace through the code logically and produce the output. "
-    + JSON_ONLY_FOOTER
-)
-
-def pot_execute_prompt(state: PipelineState) -> str:
-    code = state.pot_state.get("code", "")
+def pot_repair_prompt(state: PipelineState, code: str, stderr: str) -> str:
+    """The failed program and its error, for one repair attempt."""
     return (
         f'{get_language_instruction(state)}\n\n'
-        f'Execute the following Python code and return the exact output. '
-        f'If the code has errors, return the error message. '
-        f'Trace through the execution step by step if needed.\n\n'
-        f'Code:\n```python\n{code}\n```\n\n'
-        f'Output JSON: {{"output": "<execution output>", '
-        f'"success": true, '
-        f'"error": "<error message if any>", '
-        f'"intermediate_steps": ["<step result>"]}}'
+        f'Problem: {_wrap_user_input(state.problem)}\n\n'
+        f'This Python code failed when executed.\n\n'
+        f'Code:\n{_wrap_external_content(code)}\n\n'
+        f'Error output:\n{_wrap_external_content(stderr)}\n\n'
+        f'Fix the code so it runs and solves the problem. The same rules apply: '
+        f'self-contained, Python standard library only, print the final result.\n\n'
+        f'Output JSON: {{"code": "<python code as string>", '
+        f'"explanation": "<what was wrong and how it was fixed>", '
+        f'"expected_output_type": "<number|list|dict|boolean>"}}'
     )
 
 POT_INTERPRET_SYSTEM = (
