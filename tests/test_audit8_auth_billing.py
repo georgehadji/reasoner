@@ -185,10 +185,14 @@ async def test_redelivery_of_the_same_checkout_still_upserts():
 
 
 class _Conn:
-    def __init__(self):
+    def __init__(self, live):
         self.executed = []
+        self._live = live
 
-    async def fetchrow(self, *_a):
+    async def fetchrow(self, sql, *_a):
+        # The live-subscription read runs on the connection, under the quota lock.
+        if "FROM subscriptions" in sql:
+            return self._live
         return {"tier": "pro", "used_queries": 3}
 
     async def execute(self, sql, *args):
@@ -213,13 +217,13 @@ class _Conn:
     ],
 )
 async def test_late_cancel_does_not_downgrade_a_user_with_a_live_plan(monkeypatch, live, expected):
-    conn = _Conn()
+    conn = _Conn(live)
 
     @asynccontextmanager
     async def acquire(timeout=None):
         yield conn
 
-    pool = SimpleNamespace(fetchrow=AsyncMock(return_value=live), acquire=acquire)
+    pool = SimpleNamespace(acquire=acquire)
     monkeypatch.setattr(
         "reasoner.infrastructure.persistence.subscription_repo.get_shared_pool",
         AsyncMock(return_value=pool),

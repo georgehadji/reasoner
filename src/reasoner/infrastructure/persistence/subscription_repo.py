@@ -234,8 +234,10 @@ class PostgresSubscriptionRepository:
         )
         return str(user_id) if user_id else None
 
-    async def sync_quota_for_subscription(self, sub: Subscription) -> None:
+    async def sync_quota_for_subscription(self, sub: Subscription) -> SubscriptionTier:
         """Sync quota limits for a subscription without resetting used_queries on update.
+
+        Returns the tier written to the quota row.
 
         Critical Enhancement 4.2: used_queries is NOT reset on every webhook.
         It is never reset here; a tier change only moves the limits.
@@ -249,31 +251,6 @@ class PostgresSubscriptionRepository:
             SubscriptionTier.PRO: 500,
             SubscriptionTier.ENTERPRISE: -1,
         }
-        # One quota row per user: it follows the user's latest live subscription,
-        # not the event's. A late cancel of an old subscription must not write
-        # FREE over a plan the user still pays for.
-        # A past-due row keeps its tier only inside PAST_DUE_GRACE, the same rule
-        # the spend limit applies (domain.saas.entitled_tier).
-        live = await pool.fetchrow(
-            "SELECT tier, status, past_due_since FROM subscriptions WHERE user_id = $1 "
-            "AND status IN ('active', 'trialing', 'past_due') "
-            "ORDER BY created_at DESC LIMIT 1",
-            str(sub.user_id),
-        )
-        tier = SubscriptionTier.FREE
-        if live is not None:
-            tier = entitled_tier(
-                replace(
-                    sub,
-                    tier=SubscriptionTier(live["tier"]),
-                    status=SubscriptionStatus(live["status"]),
-                    past_due_since=live["past_due_since"],
-                ),
-                datetime.now(UTC),
-            )
-        sub = replace(sub, tier=tier)
-        new_max = tier_limits[sub.tier]
-
         async with pool.acquire(timeout=10.0) as conn:
             async with conn.transaction():
                 # Lock the row (or nonexistent row) to serialize concurrent updates
@@ -281,6 +258,32 @@ class PostgresSubscriptionRepository:
                     "SELECT tier, used_queries FROM usage_quotas WHERE user_id = $1 FOR UPDATE",
                     str(sub.user_id),
                 )
+                # One quota row per user: it follows the user's latest live subscription,
+                # not the event's. A late cancel of an old subscription must not write
+                # FREE over a plan the user still pays for.
+                # A past-due row keeps its tier only inside PAST_DUE_GRACE, the same rule
+                # the spend limit applies (domain.saas.entitled_tier).
+                # Read under the quota lock: read before it, a sync that computed
+                # FREE could write over a payment that recovered in between.
+                live = await conn.fetchrow(
+                    "SELECT tier, status, past_due_since FROM subscriptions WHERE user_id = $1 "
+                    "AND status IN ('active', 'trialing', 'past_due') "
+                    "ORDER BY created_at DESC LIMIT 1",
+                    str(sub.user_id),
+                )
+                tier = SubscriptionTier.FREE
+                if live is not None:
+                    tier = entitled_tier(
+                        replace(
+                            sub,
+                            tier=SubscriptionTier(live["tier"]),
+                            status=SubscriptionStatus(live["status"]),
+                            past_due_since=live["past_due_since"],
+                        ),
+                        datetime.now(UTC),
+                    )
+                sub = replace(sub, tier=tier)
+                new_max = tier_limits[sub.tier]
 
                 if row is None:
                     # New user — create quota row
@@ -312,6 +315,7 @@ class PostgresSubscriptionRepository:
                             "Quota tier changed for user %s: %s -> %s",
                             sub.user_id, row["tier"], sub.tier.value
                         )
+        return sub.tier
 
     async def set_subscription_status(
         self, stripe_sub_id: str, status: str, event_at: datetime | None = None
@@ -381,8 +385,9 @@ class PostgresSubscriptionRepository:
             ") s JOIN usage_quotas q ON q.user_id = s.user_id "
             "WHERE s.status = 'past_due' "
             "AND (s.past_due_since IS NULL OR s.past_due_since < $1) "
-            # Bounds one pass's per-user work; the next pass takes the rest.
-            "AND q.tier <> 'free' LIMIT 500",
+            # Bounds one pass's per-user work; the next pass takes the rest. Random
+            # order, so users whose resync keeps failing cannot fill every batch.
+            "AND q.tier <> 'free' ORDER BY random() LIMIT 500",
             cutoff,
         )
         return [str(r["user_id"]) for r in rows]
