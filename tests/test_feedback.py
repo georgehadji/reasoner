@@ -159,6 +159,16 @@ class TestFeedbackStore:
 class TestFeedbackEndpoint:
     """Integration tests for the FastAPI feedback endpoints."""
 
+    @pytest.fixture(autouse=True)
+    def _fresh_store(self, tmp_path, monkeypatch):
+        # The route's store is a SQLite file inside the package. A row left by an
+        # earlier local run made a repeat (conversation, message) a no-op and, once
+        # older than the stats window, counted nothing: a pass in CI's fresh
+        # checkout and a failure on any machine that had run the suite before.
+        from reasoner.api.routes import feedback
+
+        monkeypatch.setattr(feedback, "_feedback_store", FeedbackStore(db_path=tmp_path / "fb.db"))
+
     def test_submit_feedback(self):
         """POST /api/feedback should accept valid feedback."""
         response = client.post("/api/feedback", json={
