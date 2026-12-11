@@ -86,6 +86,8 @@ async def test_email_clash_fails_the_request_with_409(monkeypatch):
         execute=AsyncMock(side_effect=asyncpg.UniqueViolationError("users_email_key")),
     )
     monkeypatch.setattr(deps, "_get_provision_pool", AsyncMock(return_value=pool))
+    # With no DSN outside production, provisioning is skipped entirely.
+    monkeypatch.setattr(deps.settings, "DATABASE_URL", "postgresql://test/db")
     deps._provisioned_user_ids.clear()
     user = User(id=uuid4(), email="taken@example.com")
     with pytest.raises(HTTPException) as exc:
@@ -234,6 +236,46 @@ async def test_late_cancel_does_not_downgrade_a_user_with_a_live_plan(monkeypatc
     )
     await PostgresSubscriptionRepository("dsn").sync_quota_for_subscription(cancelled_old)
     assert conn.executed[-1][1] == expected
+
+
+@pytest.mark.asyncio
+async def test_first_quota_row_is_an_upsert(monkeypatch):
+    """No quota row means nothing was locked, so a concurrent auto-create could
+    insert first and the bare INSERT raised UniqueViolationError, failing the
+    webhook (defect audit D9)."""
+
+    class _NoRowConn(_Conn):
+        sql: list[str] = []
+
+        async def fetchrow(self, sql, *_a):
+            if "FROM subscriptions" in sql:
+                return self._live
+            return None
+
+        async def execute(self, sql, *args):
+            self.sql.append(sql)
+            await super().execute(sql, *args)
+
+    conn = _NoRowConn({"tier": "pro", "status": "active", "past_due_since": None})
+
+    @asynccontextmanager
+    async def acquire(timeout=None):
+        yield conn
+
+    monkeypatch.setattr(
+        "reasoner.infrastructure.persistence.subscription_repo.get_shared_pool",
+        AsyncMock(return_value=SimpleNamespace(acquire=acquire)),
+    )
+    sub = Subscription(
+        id=uuid4(), user_id=uuid4(), tier=SubscriptionTier.PRO,
+        status=SubscriptionStatus.ACTIVE, stripe_subscription_id="sub_new",
+    )
+    assert await PostgresSubscriptionRepository("dsn").sync_quota_for_subscription(sub) == (
+        SubscriptionTier.PRO
+    )
+    insert = conn.sql[-1]
+    assert "INSERT INTO usage_quotas" in insert and "ON CONFLICT (user_id) DO UPDATE" in insert
+    assert "used_queries" not in insert.split("DO UPDATE", 1)[1]  # usage is kept
 
 
 @pytest.mark.parametrize(

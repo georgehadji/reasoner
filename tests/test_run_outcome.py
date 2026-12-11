@@ -93,6 +93,19 @@ async def test_rejected_run_names_its_cause_instead_of_attribute_error() -> None
     assert aggregate is not None
 
 
+async def test_direct_answer_is_published_as_completed_not_failed() -> None:
+    """Every DIRECT or WEB_SEARCH answer came back as "rejected" and went out
+    as PIPELINE_FAILED, so failure metrics counted delivered answers (defect
+    audit D6)."""
+    bus, frames, _ = await _handle(
+        RunOutcome("answered", state=None, reason="answered without a pipeline")
+    )
+
+    assert EventType.PIPELINE_COMPLETED in bus.types
+    assert EventType.PIPELINE_FAILED not in bus.types
+    assert [f for f in frames if f.get("code") == "INTERNAL_ERROR"] == []
+
+
 async def test_failed_run_does_not_raise_or_double_report() -> None:
     bus, frames, _ = await _handle(
         RunOutcome("failed", state=PipelineState(problem="p"), reason="provider exploded")

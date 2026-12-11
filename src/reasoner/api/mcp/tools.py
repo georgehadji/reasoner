@@ -297,9 +297,13 @@ def register_tools(mcp) -> None:
         pipeline. reasoner_estimate and reasoner_presets stay open because
         they spend nothing.
         """
+        from reasoner.api.schemas import RunRequest
         from reasoner.application.services.gate_service import decide_route
         from reasoner.application.services.spend_limit_service import resolve_user_tier
 
+        # Same length cap and prompt sanitizers as POST /api/gate, checked before
+        # any allowance is spent; the raw text otherwise reached HyperGate's prompts.
+        req = RunRequest(problem=problem, preset=preset)
         user = await resolve_caller(ctx)
         # Five LLM calls per new problem with no limit made this an open spend
         # tap for any key holder. Same per-user bucket as the HTTP routes (BIL-7).
@@ -309,7 +313,7 @@ def register_tools(mcp) -> None:
 
         if not await within_gate_allowance(str(user.id)):
             raise ValueError("Daily free routing-preview allowance used; retry after UTC midnight")
-        return await decide_route(problem, preset)
+        return await decide_route(req.problem, req.preset)
 
     @mcp.tool(
         annotations=ToolAnnotations(title="Estimate cost", readOnlyHint=True),

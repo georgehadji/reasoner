@@ -286,11 +286,15 @@ class PostgresSubscriptionRepository:
                 new_max = tier_limits[sub.tier]
 
                 if row is None:
-                    # New user — create quota row
+                    # New user — create quota row. No row means nothing was locked, so
+                    # a concurrent auto-create (quota_repo_postgres) can insert first;
+                    # update its limits and keep its usage instead of failing.
                     await conn.execute(
                         """
                         INSERT INTO usage_quotas (user_id, tier, max_queries, used_queries)
                         VALUES ($1, $2, $3, 0)
+                        ON CONFLICT (user_id) DO UPDATE
+                        SET tier = EXCLUDED.tier, max_queries = EXCLUDED.max_queries
                         """,
                         str(sub.user_id),
                         sub.tier.value,

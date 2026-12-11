@@ -106,6 +106,34 @@ async def test_usage_survives_losing_the_hash_index(upload_dir, tmp_path, monkey
     assert second.status_code == 413
 
 
+async def test_body_that_cannot_fit_is_refused_before_it_is_read(upload_dir, tmp_path, monkeypatch):
+    """A failed whole-body reservation only refused a user already at quota, so
+    a near-quota user's large body was spooled to disk by request.form() before
+    the per-file refusal (defect audit D13)."""
+    from starlette.requests import Request
+
+    from reasoner.api.routes import uploads
+
+    repo = SqliteUploadUsageRepository(tmp_path / "usage.db")
+    app, _ = _upload_app(monkeypatch, repo)
+    monkeypatch.setattr(uploads, "UPLOAD_USER_QUOTA_BYTES", 2000)
+    parsed: list[bool] = []
+    real_form = Request.form
+
+    def _spy(self, *a, **k):
+        parsed.append(True)
+        return real_form(self, *a, **k)
+
+    monkeypatch.setattr(Request, "form", _spy)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://t") as client:
+        resp = await client.post(
+            "/api/upload", files={"file": ("big.txt", b"z" * (2 * 1024 * 1024))}
+        )
+    assert resp.status_code == 413
+    assert parsed == []
+
+
 async def test_failed_upload_releases_its_reservation(upload_dir, tmp_path, monkeypatch):
     from reasoner.api.routes import uploads
 

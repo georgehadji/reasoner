@@ -92,6 +92,10 @@ async def _ensure_user_in_db(user: User, *, resume_deletion: bool = False) -> No
     seen = _provisioned_user_ids.get(user.id)
     if seen is not None and _monotonic() - seen < PROVISION_CACHE_TTL_SECONDS:
         return
+    # Same rule as account_is_deleted: with no database outside production there
+    # is no account table to check or provision, and every JWT request got a 503.
+    if not _persistence_is_configured() and settings.ENVIRONMENT != "production":
+        return
     import asyncpg
 
     # Fail closed: an unanswered lookup must not let a deleted account through.
@@ -331,8 +335,12 @@ async def get_optional_user(
         request.state.user = user
         request.state.auth_method = _auth_method(credentials.credentials)
         return user
-    except (HTTPException, AuthenticationError):
-        request.state.auth_failure = "rejected"
+    except (HTTPException, AuthenticationError) as exc:
+        # A 503 from the account check is a database blip, not a bad credential:
+        # answering 401 would tell a valid session to sign out.
+        request.state.auth_failure = (
+            "unavailable" if getattr(exc, "status_code", 401) >= 500 else "rejected"
+        )
         return None
     except Exception:
         logger.warning("Optional authentication unavailable", exc_info=True)
