@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import logging
+import time
 
 import reasoner.phases as phases
-from reasoner.application.flows.base import WorkflowServices
+from reasoner.application.flows.base import WorkflowServices, next_round_fits
+from reasoner.core.constants_limits import get_phase_timeout
 from reasoner.core.degrade import degraded
 from reasoner.core.exceptions import is_run_fatal
 from reasoner.domain.pipeline_state import PipelineState
@@ -16,6 +18,10 @@ logger = logging.getLogger(__name__)
 
 # Socratic elenchus: follow-up question/answer rounds after the first answers.
 SOCRATIC_MAX_FOLLOWUP_ROUNDS = 2
+# Share of the "Dialectic Answers" timeout the follow-up rounds may use, as
+# IC_TIME_BUDGET_FRACTION and SR_TIME_BUDGET_FRACTION do for their loops.
+SOCRATIC_TIME_BUDGET_FRACTION = 0.9
+_clock = time.monotonic
 
 # --- Scientific ---
 
@@ -147,6 +153,7 @@ async def run_socratic_answer_phase(state: PipelineState, services: WorkflowServ
         return
     ss["questions"] = questions
     services.log("SOCRATIC", "Attempting Dialectic answers...", state)
+    started = _clock()
     raw, _ = await services.call_llm(
         role="constructive",
         system_prompt=phases.SOCRATIC_ANSWER_SYSTEM,
@@ -157,8 +164,22 @@ async def run_socratic_answer_phase(state: PipelineState, services: WorkflowServ
     ss["answers"] = coerce_list(data.get("answers"))
     ss["rounds_completed"] = 1
     ss["elenchus_stop_reason"] = "max_rounds"
+    # The phase timeout cancels the whole phase and leaves the stop reason
+    # wrong, so stop before a round that would not fit. A follow-up round is
+    # two calls: until one has run, it is estimated at twice the opening call.
+    budget = get_phase_timeout("Dialectic Answers") * SOCRATIC_TIME_BUDGET_FRACTION
+    estimate = 2 * (_clock() - started)
+    durations: list[float] = []
     try:
         for rnd in range(2, 2 + SOCRATIC_MAX_FOLLOWUP_ROUNDS):
+            if not next_round_fits(durations or [estimate], _clock() - started, budget):
+                ss["elenchus_stop_reason"] = "time_budget"
+                services.log(
+                    "SOCRATIC", f"Stopped before round {rnd}: it would not fit the phase limit",
+                    state,
+                )
+                break
+            round_started = _clock()
             services.log("SOCRATIC", f"Cross-examining the answers (round {rnd})...", state)
             raw, _ = await services.call_llm(
                 role="destructive",
@@ -187,6 +208,7 @@ async def run_socratic_answer_phase(state: PipelineState, services: WorkflowServ
             ss["questions"] = ss["questions"] + follow_ups
             ss["answers"] = ss["answers"] + replies
             ss["rounds_completed"] = rnd
+            durations.append(_clock() - round_started)
     except Exception as exc:
         # The first round's answers stand; a failed follow-up only shortens the
         # elenchus. A run-fatal error (credits, auth) fails every later call too.

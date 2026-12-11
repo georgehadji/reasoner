@@ -158,12 +158,16 @@ async def run_in_container(
                 policy_version=POLICY_VERSION,
             )
 
+        # The in-container clock usually fires first, and `timeout -s KILL`
+        # exits 137 then, not 124. An OOM kill is 137 too, but before the limit.
+        timed_out = proc.returncode == 137 and elapsed >= limits.timeout_ms
         return ExecutionResult(
             success=proc.returncode == 0,
             stdout=stdout_str,
-            stderr=stderr_str,
+            stderr=stderr_str or (f"Execution timed out after {timeout_sec}s" if timed_out else ""),
             exit_code=proc.returncode if proc.returncode is not None else -1,
-            duration_ms=elapsed,
+            timed_out=timed_out,
+            duration_ms=min(elapsed, limits.timeout_ms) if timed_out else elapsed,
             policy_version=POLICY_VERSION,
         )
     except FileNotFoundError:

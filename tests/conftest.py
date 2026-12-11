@@ -84,6 +84,30 @@ def _note_required_skip(report) -> None:
             _REQUIRED_SKIPS.append(f"{flag}: {report.nodeid}")
 
 
+def pytest_collection_modifyitems(config, items):
+    """Skip the live-provider tests unless a real OpenRouter key was exported.
+
+    The placeholder key set above (and CI's own) passes every
+    skipif(not os.environ.get("OPENROUTER_API_KEY")) guard, so an unfiltered
+    `pytest tests/` sent the live tests' requests with it. Those are the
+    integration tests whose skipif names OPENROUTER_API_KEY. The offline tests in
+    test_openrouter.py carry the same guard but no integration mark: they only
+    build providers, and need the placeholder to do it. Placeholder markers as
+    in tests/test_methods.py::_is_usable_api_key.
+    """
+    key = os.environ.get("OPENROUTER_API_KEY", "").lower()
+    markers = ("dummy", "placeholder", "not-for-production", "ci-test", "test-")
+    if key and not any(marker in key for marker in markers):
+        return
+    skip = pytest.mark.skip(reason="no real OPENROUTER_API_KEY (only a placeholder)")
+    for item in items:
+        if item.get_closest_marker("integration") and any(
+            "OPENROUTER_API_KEY" in str(m.kwargs.get("reason", ""))
+            for m in item.iter_markers("skipif")
+        ):
+            item.add_marker(skip)
+
+
 def pytest_collectreport(report):
     _note_required_skip(report)
 

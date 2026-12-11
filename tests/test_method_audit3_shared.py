@@ -305,3 +305,57 @@ def test_cli_jury_table_shows_a_refuted_tag():
     with patch.object(render, "console", out):
         render._render_jury(state)
     assert "REFUTED" in out.export_text()
+
+
+# ── Not-checked items of PR 327 ────────────────────────────────────────
+
+
+def _synthesis_runs():
+    """Each method that sets the final answer itself, as (module, runner)."""
+    from reasoner.application.flows import (
+        brainstorming_phases,
+        iterative_critique_phases,
+        self_refine,
+    )
+    from reasoner.application.flows.iterative_critique_phases import AdversarialRound
+    from reasoner.domain.core_types import CriticDimensionScore
+
+    async def _sr(state, services):
+        state.self_refine_state["rounds"] = [
+            {"round": 1, "answer": "a1", "flaws": [], "score": 9.0, "degraded": False}
+        ]
+        await self_refine.SelfRefineFlow()._run_synthesis(state, services)
+
+    async def _ic(state, services):
+        state.adversarial_rounds = [AdversarialRound(
+            round_number=1, answer="a1", critic_model="c",
+            critic_score=CriticDimensionScore(8, 8, 8, 8),
+            flaws_identified=[], verdict="ACCEPT",
+        )]
+        await iterative_critique_phases.run_synthesis_phase(state, services)
+
+    async def _vs(state, services):
+        state.brainstorming_state["developments"] = [{"title": "idea"}]
+        await brainstorming_phases.run_brainstorm_synthesis_phase(state, services)
+
+    return [(self_refine, _sr), (iterative_critique_phases, _ic), (brainstorming_phases, _vs)]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("index", range(3), ids=["self_refine", "iterative_critique", "brainstorm"])
+async def test_direct_synthesis_records_answerability(index):
+    """The web path never reaches ReasonerPipeline.run, so these three methods
+    must record answerability themselves, after the final answer is set."""
+    import json as _json
+
+    module, run = _synthesis_runs()[index]
+    seen: list = []
+    services = MagicMock()
+    services.call_llm = AsyncMock(return_value=(
+        _json.dumps({"core_solution": "Answer.", "critical_insights": ["i"]}), {"model": "m"}
+    ))
+    state = PipelineState(problem="q")
+    with patch.object(module, "record_answerability", lambda s: seen.append(s.final_solution)):
+        await run(state, services)
+
+    assert seen and seen[-1] is state.final_solution is not None

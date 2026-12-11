@@ -54,4 +54,11 @@ def tot_backtrack_prompt(state: PipelineState) -> str:
     evaluations = _wrap_external_content(
         json.dumps(state.tot_state.get("evaluations", []), ensure_ascii=False)
     )
-    return f'{get_language_instruction(state)}\n\n{_tot_context(state)}\n\nEvaluations: {evaluations}\n\nThe path so far is the final path the search chose; do not change it. Explain, using the evaluations, why it answers the problem.\n\nOutput JSON: {{"decision": "terminate|continue", "explanation": "...", "confidence": 0.95}}'
+    if state.tot_state.get("search_incomplete"):
+        task = ("The search was cut short before every decision point was searched, so the "
+                "path so far is partial; do not change it. Explain, using the evaluations, "
+                "how far it answers the problem and which decisions it leaves open.")
+    else:
+        task = ("The path so far is the final path the search chose; do not change it. "
+                "Explain, using the evaluations, why it answers the problem.")
+    return f'{get_language_instruction(state)}\n\n{_tot_context(state)}\n\nEvaluations: {evaluations}\n\n{task}\n\nOutput JSON: {{"decision": "terminate|continue", "explanation": "...", "confidence": 0.95}}'
