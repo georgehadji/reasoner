@@ -178,6 +178,10 @@ async def run_delphi_round3_phase(state: PipelineState, services: WorkflowServic
     if state.delphi_state.get("converged", False):
         services.log("DELPHI", "Panel converged — no further round.", state)
         return
+    if not state.delphi_state.get("round_2_estimates"):
+        # No round-2 answers to revise; a re-check would pay for an empty list.
+        services.log("DELPHI", "No round 2 estimates — no further round.", state)
+        return
     services.log("DELPHI", f"Round {DELPHI_MAX_ROUNDS}: not converged, revising again...", state)
     await _run_revision_round(state, services, DELPHI_MAX_ROUNDS)
     await run_delphi_convergence_phase(state, services)

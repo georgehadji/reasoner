@@ -238,3 +238,45 @@ async def test_adapter_carries_critique_and_ledger_between_phases():
     assert "GAP-MARKER" in dev_prompt
     assert "LEDGER-MARKER" in audit_prompt
     assert state.writing_state["claim_ledger"][0]["claim"] == "LEDGER-MARKER claim"
+
+
+# ── PR 324 review: verdict, trigger and fatal errors ───────────────────
+
+
+async def test_writing_unparsed_recheck_is_not_a_pass():
+    from reasoner.application.flows.writing_phases import run_writing_factcheck_phase
+
+    fc_replies = iter([_FAILING_FC, "not json at all"])
+    services = _Services(lambda role, _: next(fc_replies) if role == "writing_factcheck"
+                         else json.dumps({"article": "Cats are mammals."}))
+    state = _writing_state()
+    await run_writing_factcheck_phase(state, services)
+
+    assert state.writing_state["factcheck_parsed"] is False
+    assert state.writing_state["verification_failed"] is True
+
+
+async def test_writing_minor_unverified_claim_does_not_trigger_a_rewrite():
+    from reasoner.application.flows.writing_phases import run_writing_factcheck_phase
+
+    minor = json.dumps({
+        "paragraph_reviews": [{"paragraph_num": 1, "unverified_claims": ["a small aside"]}],
+        "hallucination_risk": "low", "needs_rewrite": False,
+    })
+    services = _Services(lambda *_: minor)
+    state = _writing_state()
+    await run_writing_factcheck_phase(state, services)
+
+    assert _roles(services) == ["writing_factcheck"]
+    assert state.writing_state["verification_failed"] is False
+    assert state.errors == []
+
+
+async def test_writing_rewrite_reraises_run_fatal_errors():
+    from reasoner.application.flows.writing_phases import run_writing_factcheck_phase
+    from reasoner.core.exceptions import ProviderCreditsExhaustedError
+
+    services = _Services(lambda role, _: _FAILING_FC if role == "writing_factcheck"
+                         else ProviderCreditsExhaustedError("out of credit"))
+    with pytest.raises(ProviderCreditsExhaustedError):
+        await run_writing_factcheck_phase(_writing_state(), services)

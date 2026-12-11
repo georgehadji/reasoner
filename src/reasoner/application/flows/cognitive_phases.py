@@ -529,7 +529,9 @@ def _sd_known_modules(selected: Any) -> tuple[list[dict], list[str]]:
     for item in coerce_list(selected):
         entry = dict(item) if isinstance(item, dict) else {"module": item}
         raw_name = str(entry.get("module", ""))
-        name = raw_name.strip().lower().replace(" ", "_").replace("-", "_")
+        # The inventory is shown as "- name: text"; a reply may copy the whole line.
+        bare = raw_name.strip().lstrip("-").split(":", 1)[0]
+        name = bare.strip().lower().replace(" ", "_").replace("-", "_")
         if name in phases.SD_REASONING_MODULES:
             description = phases.SD_REASONING_MODULES[name]
             known.append({**entry, "module": name, "description": description})
