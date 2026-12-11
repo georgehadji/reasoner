@@ -21,6 +21,7 @@ if TYPE_CHECKING:
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from reasoner.api.client_ip import get_client_ip
 from reasoner.api.service_providers import (  # noqa: F401  (moved from here; re-exported)
     get_event_bus,
     get_event_store,
@@ -42,6 +43,7 @@ from reasoner.domain.api_keys import key_allows, looks_like_api_key
 from reasoner.domain.auth import AuthenticationError
 from reasoner.domain.saas import SubscriptionTier, User
 from reasoner.infrastructure.auth import get_auth_adapter
+from reasoner.infrastructure.rate_limiter import RateLimitConfig, RateLimiter
 
 logger = logging.getLogger(__name__)
 
@@ -243,7 +245,31 @@ async def _resolve_api_key(token: str) -> User:
     )
 
 
-async def _resolve_auth_token(token: str) -> User:
+# A token the auth provider must check costs a blocking call on a small thread pool,
+# and the per-address limit in check_rate_limit runs only after authentication, so
+# forged tokens rotated from one address queued a call each (defect audit D20).
+# Only provider round trips count: a cached token never touches this bucket.
+_token_check_limiter = RateLimiter(
+    RateLimitConfig(requests_per_minute=30, requests_per_hour=600, burst_size=20)
+)
+
+
+async def _throttle_token_check(adapter: AuthPort, token: str, request: Request | None) -> None:
+    answers_locally = getattr(adapter, "answers_locally", None)
+    if request is None or answers_locally is None or answers_locally(token):
+        return
+    client_ip = get_client_ip(request)
+    allowed, info = await _token_check_limiter.is_allowed(f"tokencheck:ip:{client_ip}")
+    if not allowed:
+        retry_after = str(int(info.get("retry_after") or 60))
+        raise HTTPException(
+            status_code=429,
+            detail="Too many sign-in attempts from this address",
+            headers={"Retry-After": retry_after},
+        )
+
+
+async def _resolve_auth_token(token: str, request: Request | None = None) -> User:
     """
     Unified token resolution.
 
@@ -251,12 +277,15 @@ async def _resolve_auth_token(token: str) -> User:
     1. If token is a Reasoner API key (rsn_*) → route to ApiKeyService
     2. Else if token looks like JWT → route to AuthPort (Supabase/Local)
     3. Else → reject
+
+    ``request`` throttles provider round trips per client address; without it, none.
     """
     if looks_like_api_key(token):
         return await _resolve_api_key(token)
 
     if _looks_like_jwt(token):
         adapter: AuthPort = get_auth_adapter()
+        await _throttle_token_check(adapter, token, request)
         user = await adapter.authenticate(token)
         # Interactive login only: an API key never resolves here, so no key can
         # carry admin (SEC-6).
@@ -296,7 +325,7 @@ async def get_current_user(
 
     is_api_key = looks_like_api_key(credentials.credentials)
     try:
-        user = await _resolve_auth_token(credentials.credentials)
+        user = await _resolve_auth_token(credentials.credentials, request)
         # API keys resolve from an existing users row, so re-provisioning would
         # only risk overwriting the real profile with key-derived placeholders.
         if not is_api_key:
@@ -329,7 +358,7 @@ async def get_optional_user(
         return resolved
     is_api_key = looks_like_api_key(credentials.credentials)
     try:
-        user = await _resolve_auth_token(credentials.credentials)
+        user = await _resolve_auth_token(credentials.credentials, request)
         if not is_api_key:
             await _ensure_user_in_db(user)
         request.state.user = user
