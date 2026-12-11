@@ -16,19 +16,8 @@ logger = logging.getLogger(__name__)
 async def run_debate_opening_phase(state: PipelineState, services: WorkflowServices) -> None:
     services.log("DEBATE", "Round 1: Opening Statements", state)
 
-    # Extract stances from decomposition if available to create a meaningful debate
     stance_a = "In favor of the primary premise or proposing a proactive solution."
     stance_b = "Opposed to the primary premise or proposing a cautious/alternative approach."
-
-    if state.decomposition:
-         sub_problems = state.decomposition.get("sub_problems", []) if isinstance(state.decomposition, dict) else getattr(state.decomposition, "sub_problems", [])
-         if sub_problems:
-             # Use the first sub-problem to anchor the debate if nothing else is available
-             stance_a = f"Propose a solution prioritizing: {sub_problems[0].description if hasattr(sub_problems[0], 'description') else sub_problems[0].get('description', '')}"
-             if len(sub_problems) > 1:
-                 stance_b = f"Propose an alternative solution prioritizing: {sub_problems[1].description if hasattr(sub_problems[1], 'description') else sub_problems[1].get('description', '')}"
-             else:
-                 stance_b = "Argue against the proactive solution, prioritizing caution and risk mitigation."
 
     async def _get_opening(side: str, stance: str):
         raw, _ = await services.call_llm(
