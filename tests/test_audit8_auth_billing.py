@@ -298,3 +298,13 @@ def test_old_env_var_still_enables_anonymous_runs(env, expected):
         env={**base, **env}, capture_output=True, text=True, check=True,
     )
     assert out.stdout.strip() == expected
+
+
+@pytest.mark.parametrize("raw", ["production", "Production", " PRODUCTION\n"])
+def test_environment_spelling_cannot_turn_off_production_guards(monkeypatch, raw):
+    """Every guard compares against "production": a capital letter or a trailing
+    space turned all of them off (defect audit D21)."""
+    from reasoner.core import settings as settings_module
+
+    monkeypatch.setenv("ENVIRONMENT", raw)
+    assert settings_module._environment() == "production"
