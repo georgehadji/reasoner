@@ -249,9 +249,10 @@ class PayPalBillingAdapter(BillingPort):
 
     async def refund_latest_charge(self, paypal_subscription_id: str) -> None:
         # shortcut: PayPal refunds need a sale id from the subscription's
-        # transactions list. Only Stripe checkouts get the duplicate check that
-        # calls this, so it is a logged no-op until PayPal grows one.
-        logger.warning(
+        # transactions list, an API contract not yet checked against the sandbox.
+        # The duplicate check cancels the subscription, which stops further
+        # charges; this logs the first charge for a manual refund.
+        logger.error(
             "PayPal refund of %s not implemented; refund it in the PayPal dashboard",
             paypal_subscription_id,
         )

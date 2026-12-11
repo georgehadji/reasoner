@@ -36,6 +36,9 @@ class _Repo:
         self.last_at: datetime | None = None
         self.quota_syncs = 0
 
+    async def get_subscription_by_user(self, user_id):
+        return None  # no other subscription: the duplicate check passes
+
     def _apply(self, status: str, at: datetime | None) -> bool:
         if at and self.last_at and at < self.last_at:
             return False

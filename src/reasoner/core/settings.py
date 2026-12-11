@@ -57,6 +57,15 @@ except ImportError:
     pass
 
 
+def _environment() -> str:
+    """ENVIRONMENT, trimmed and lowercased.
+
+    Every production guard compares against "production", so a raw
+    ``Production`` or a trailing space turned all of them off.
+    """
+    return os.getenv("ENVIRONMENT", "development").strip().lower()
+
+
 class Settings:
     """Application settings derived from environment variables."""
 
@@ -93,7 +102,7 @@ class Settings:
     USE_SUBAGENT_SEARCH: bool = os.getenv("USE_SUBAGENT_SEARCH", "false").lower() == "true"
 
     # ── Environment / Deployment ──
-    ENVIRONMENT: str = os.getenv("ENVIRONMENT", "development")
+    ENVIRONMENT: str = _environment()
     UVICORN_WORKERS: int = int(os.getenv("UVICORN_WORKERS", "1"))
     # Root log level and format, applied once by the api app factory.
     LOG_LEVEL: str = os.getenv("LOG_LEVEL", "INFO")
@@ -191,7 +200,7 @@ class Settings:
     # Default to sqlite for dev, postgres for production if URL provided
     EVENT_STORE_BACKEND: str = os.getenv(
         "EVENT_STORE_BACKEND",
-        "postgres" if os.getenv("DATABASE_URL") and os.getenv("ENVIRONMENT") == "production" else "sqlite"
+        "postgres" if os.getenv("DATABASE_URL") and _environment() == "production" else "sqlite"
     )
 
     # ── Auth / Supabase ──
