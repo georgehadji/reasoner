@@ -62,6 +62,7 @@ from reasoner.core.constants import (
     DIRECT_ANSWER_TEMPERATURE,
 )
 from reasoner.core.settings import settings  # triggers dotenv load
+from reasoner.domain.preset_core import retired_message
 from reasoner.infrastructure.llm.registry import list_models
 from reasoner.presets import (
     PRESETS,
@@ -323,7 +324,6 @@ async def _main(args: argparse.Namespace) -> None:
             metadata={
                 "initial_state": initial_state,
                 "enhance_prompt": args.enhance_prompt,
-                "batch_critique_jury": final_preset.batch_critique_jury if final_preset else False,
                 "augmentation_methods": preflight.augmentation_methods,
             }
         )
@@ -374,6 +374,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     def _preset_arg(value: str) -> str:
         if not value:  # Allow empty string to pass through (will use default)
             return value
+        if message := retired_message(value):
+            raise argparse.ArgumentTypeError(message)
         if not is_valid_preset_name(value):
             raise argparse.ArgumentTypeError(
                 f"Unknown preset {value!r}. Choices: {', '.join(preset_choices)}"

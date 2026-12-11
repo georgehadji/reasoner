@@ -139,7 +139,7 @@ An adversarial structure: opening arguments, rebuttals, then an independent judg
 An expert panel of generator, critic, and verifier roles voting on a verdict. Stronger than Debate when the question has a right answer that is hard to reach rather than two legitimate sides.
 
 ### Research
-Web-grounded iterative retrieval. Searches, reads, identifies gaps, searches again, and synthesises with citations. The only method that reliably handles "as of today".
+Web-grounded iterative retrieval. In up to three rounds a model plans web searches from what it has found so far, runs them, and keeps the new sources; the answer is then written from those sources with citations. The only method that reliably handles "as of today". A longer Prism research loop exists behind the \`PRISM_RESEARCHER_ENABLED\` setting and is off by default.
 
 ### Scientific
 Generates hypotheses and then actively tries to falsify them. Use when a confident-sounding wrong answer would be expensive.
@@ -184,7 +184,7 @@ Long-form composition with retrieval, claim extraction, adversarial verification
 Divergent generation, clustering, then development of the most promising clusters.
 
 ### Coding
-Code-focused structured reasoning with explicit attention to failure modes and edge cases.
+Generates a project: a spec, the code files, a security review, and a test suite. It does not run the code or the tests; check them yourself before you rely on them.
 
 ### Iterative Critique
 Two models from different labs take turns: one answers, the other lists its flaws, and the first revises against each one. The loop stops when the critic accepts, when scores stop improving, or at the round limit.
@@ -195,14 +195,11 @@ One model drafts, scores its own answer against a strict rubric, and revises unt
 ### Article
 A researched long-form article: a source search, an outline, a draft, a fact-check against the sources, a critique and a revision.
 
-### Sub-agent
-Multi-perspective in which the critique is split across specialist sub-agents, each checking for one thing: bias, counter-arguments, evidence and logic.
+### Questions not in English
+Every method accepts them. Most translate the question to English for the reasoning and translate the answer back; Writing, Brainstorming and Article work in your language throughout.
 
-### Cross-language
-Multi-perspective with routing chosen for translation, for questions asked in a language other than English.
-
-### Image generation
-Produces images rather than a written answer.
+### Images
+Images are not a reasoning method. Use [Image generation](/docs/image-generation) (\`POST /api/generate-image\`).
 
 ## Why models come from different labs
 
@@ -424,7 +421,7 @@ Setting \`ARTICLE_USE_ADAPTERS=1\` swaps in an 11-phase variant that adds **Gap 
     slug: 'code-generation',
     title: 'Code generation',
     description:
-      'The coding pipeline: library research, spec, parallel file generation, CVE-informed security review, test generation, and assembly into a runnable project.',
+      'The coding pipeline: library research, spec, parallel file generation, CVE-informed security review, test generation, and assembly into a project. The code and tests are generated, not run.',
     section: 'Generation',
     minutes: 6,
     keywords: ['code', 'coding', 'code generation', 'security review', 'tests', 'cve', 'spec'],
@@ -461,11 +458,9 @@ Three guardrails apply to every generated file:
 
 If the spec produces no files at all, a single-file fallback spec is synthesised so the request still returns working code.
 
-## Contract validation
+## Nothing is executed
 
-When the spec emits a plan contract with validation commands and a code executor is available, those commands are actually run and the exit code is attached to the result as execution evidence.
-
-This is the difference between "the model believes this compiles" and "this compiled". Where the environment supports it, take the evidence over the belief.
+The pipeline generates code and tests but runs neither. The result is what the models believe compiles and passes, not evidence that it does: run the test suite yourself before you rely on the code.
 
 ## Why there is no synthesis phase
 

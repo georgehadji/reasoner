@@ -298,11 +298,6 @@ _ROLE_FAMILY: dict[str, str] = {
     "article_pre_mortem": "critique",
     "coding_review": "critique",
     "tot_evaluate": "critique",
-    "subagent_critique_bias": "critique",
-    "subagent_critique_counter": "critique",
-    "subagent_critique_evidence": "critique",
-    "subagent_critique_logic": "critique",
-    "panel_critic": "critique",
     # Verification
     "post_synthesis_verify": "verify",
     "cove_verify": "verify",
@@ -323,7 +318,6 @@ _ROLE_FAMILY: dict[str, str] = {
     "article_cove_revise": "assemble",
     "cove_revise": "assemble",
     # Structure
-    "subagent_decomposition": "structure",
     "article_decompose": "structure",
     "tot_decompose": "structure",
     "tot_backtrack": "structure",
@@ -352,16 +346,13 @@ _ROLE_FAMILY: dict[str, str] = {
     "article_claim_extract": "route",
     "prompt_enhancement": "route",
     "subagent_enhancement": "route",
-    "subagent_search_query": "route",
     # Research
     "deep_read": "research",
-    "subagent_search_eval": "research",
     # Catch-all provider
     "primary": "general",
 }
 
 _FAMILY_PREFIXES: tuple[tuple[str, str], ...] = (
-    ("subagent_critique_", "critique"),
     ("stress_test", "critique"),
     ("brainstorm_", "generate"),
     ("coding_", "code"),
@@ -386,7 +377,6 @@ land on ``write`` rather than the generic default.
 # ── Roles ACR must not touch ──────────────────────────────────────────────────
 
 ACR_EXCLUDED_ROLES: frozenset[str] = frozenset({
-    "image_generate",
     # HyperGate sub-agent roles (W4). Their models are chosen by measurement,
     # not by catalogue score: every candidate was run against all five sub-agent
     # system prompts and kept only if the reply parsed. Utility scoring would
@@ -406,10 +396,6 @@ ACR_EXCLUDED_ROLES: frozenset[str] = frozenset({
     "hypergate_tiebreak",
 })
 """Roles selected by machinery other than text-model utility scoring.
-
-``image_generate`` is resolved by ``hypergate.sub_agents.image_model_selector``
-against ``image_model_catalogue``; ranking it on reasoning/writing scores would
-pick a text model for an image call.
 
 The ``hypergate_*`` roles are resolved by
 ``application/services/gate_service.build_hypergate_router`` from a table of

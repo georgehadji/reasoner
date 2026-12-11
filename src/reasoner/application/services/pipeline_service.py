@@ -25,7 +25,6 @@ class PipelineService:
         domain: str | None = None,
         enhance_prompt: bool = False,
         complexity: str | None = None,
-        batch_critique_jury: bool = False,
         initial_state: PipelineState | None = None,
         augmentation_methods: list[str] | None = None,
         user_id: str | None = None,
@@ -42,7 +41,6 @@ class PipelineService:
             domain=domain,
             enhance_prompt=enhance_prompt,
             complexity=complexity,
-            batch_critique_jury=batch_critique_jury,
             augmentation_methods=augmentation_methods,
             user_id=user_id,
         )

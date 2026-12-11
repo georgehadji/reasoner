@@ -208,7 +208,6 @@ def _build_run(
         domain=req.domain,
         enhance_prompt=req.enhance_prompt,
         complexity=getattr(req, "complexity", None),
-        batch_critique_jury=getattr(req, "batch_critique_jury", False),
         initial_state=initial_state,
         user_id=user_id,
     )

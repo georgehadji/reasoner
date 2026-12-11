@@ -25,7 +25,7 @@ Internet
 | `postgres` | — | 5432 | PostgreSQL database |
 | `valkey` | — | 6379 | Valkey (Redis-compatible): rate limits, spend counters, run claims |
 | `docker-socket-proxy` | — | 2375 | Restricted Docker API for the code sandbox |
-| `sandbox-worker` | — | — | Runs model-written code in throwaway containers when `EXEC_SANDBOX_ENABLED=true` |
+| `sandbox-worker` | — | — | Runs model-written code (Program-of-Thoughts) in throwaway containers; on by default, see Step 2c |
 
 `docker-compose.observability.yml` adds two more, published on the host's
 loopback only:
@@ -49,12 +49,13 @@ by API section, not by request body, so anything that can call it can also
 create a container with `Privileged: true` or a bind mount of `/`. That is
 root on the host. Port 2375 is not published, but every service sits on the
 default Compose network and can reach it; only `sandbox-worker` is meant to
-call it, and the sandbox stays off unless `EXEC_SANDBOX_ENABLED=true`. So this
+call it. So this
 is a hardening gap rather than an open hole: a leaked `SANDBOX_WORKER_TOKEN` or a bug in the worker's
 `docker_runner.py` would not be stopped by the proxy. The mitigation is to run
 the job containers on rootless Docker or under gVisor (`runsc`) on the sandbox
-host; this repository does not set either up. Leave the sandbox disabled on a
-host you are not prepared to treat that way. `sandbox-worker` has a Compose
+host; this repository does not set either up. The sandbox is on in
+`docker-compose.yml`; on a host you are not prepared to treat that way, set
+`EXEC_SANDBOX_ENABLED=false` in `.env` (Step 2c). `sandbox-worker` has a Compose
 healthcheck on its `/health`, which answers 503 until Docker responds and the
 sandbox image is built.
 
@@ -99,7 +100,7 @@ any is missing or too short, exits with one error that lists all of them
 | `ANONYMOUS_TIER` | `free` (the default) |
 | `STRIPE_WEBHOOK_SECRET` | When `STRIPE_SECRET_KEY` is set |
 | `PAYPAL_WEBHOOK_ID` | When `PAYPAL_CLIENT_ID` is set |
-| `SANDBOX_WORKER_TOKEN` | When `EXEC_SANDBOX_ENABLED=true`; `EXEC_SANDBOX_MODE` must then be `container` |
+| `SANDBOX_WORKER_TOKEN`, `SANDBOX_WORKER_URL` | When `EXEC_SANDBOX_ENABLED=true`, which `docker-compose.yml` sets (Step 2c); `EXEC_SANDBOX_MODE` must then be `container` |
 | `RATE_LIMITER_MODE`, `CIRCUIT_BREAKER_MODE` | Not `memory` when `UVICORN_WORKERS` is above 1 |
 
 Compose itself needs `POSTGRES_PASSWORD`. The Alembic migration that runs
@@ -290,6 +291,45 @@ them.
 
 ---
 
+## Step 2c — Code execution sandbox
+
+`docker-compose.yml` runs the backend with `EXEC_SANDBOX_ENABLED=true` and
+`EXEC_SANDBOX_MODE=container`: Program-of-Thoughts code runs in a throwaway
+container (`--network none`) started by `sandbox-worker`, never on the backend
+host. Before the first `docker compose up`, and after a change to the sandbox
+image:
+
+1. Generate the shared token and put it in `.env` (the backend and
+   `sandbox-worker` both read it from there):
+
+   ```bash
+   echo "SANDBOX_WORKER_TOKEN=$(openssl rand -hex 32)" >> .env
+   ```
+
+   Without it the backend refuses to boot (`SANDBOX_WORKER_TOKEN must be set
+   when EXEC_SANDBOX_ENABLED=true`), and the worker answers 503 to every job.
+2. Remove any `EXEC_SANDBOX_ENABLED=false` line from `.env`. Older copies of
+   `.env.example` had one, and a value in `.env` overrides compose's `true`.
+3. Build the per-job image on the Docker host. `docker-socket-proxy` blocks
+   builds, so the worker cannot do it:
+
+   ```bash
+   docker build -t reasoner-sandbox-python:latest \
+     -f src/reasoner/infrastructure/execution/sandbox_worker/sandbox_image/Dockerfile \
+     src/reasoner/infrastructure/execution/sandbox_worker/sandbox_image
+   ```
+
+4. After Step 3, check it (Step 4 has the command). Until the image exists,
+   `sandbox-worker` stays unhealthy and every PoT run reports the code as
+   blocked (`sandbox_unhealthy`), not executed.
+
+To run without code execution, set `EXEC_SANDBOX_ENABLED=false` in `.env`;
+PoT then reports execution as disabled. `EXEC_SANDBOX_MODE=subprocess` is never
+allowed in production: it runs model-written code on the backend host, where
+the code can reach the network and the host's secrets.
+
+---
+
 ## Step 3 — Deploy
 
 ```bash
@@ -320,6 +360,11 @@ docker compose ps
 # Check logs for errors
 docker compose logs backend --tail 50
 docker compose logs frontend --tail 50
+
+# Code sandbox (Step 2c): sandbox-worker must be healthy, and a job from the
+# backend must print 42. Prints the status code and output, not the token.
+docker compose ps sandbox-worker
+docker compose exec -T backend python -c "import os, httpx; r = httpx.post('http://sandbox-worker:8901/execute', json={'code': 'print(6*7)'}, headers={'Authorization': 'Bearer ' + os.environ['SANDBOX_WORKER_TOKEN']}, timeout=60); print(r.status_code, r.json().get('stdout'))"
 ```
 
 ---

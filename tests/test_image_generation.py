@@ -14,7 +14,6 @@ from reasoner.core.constants_limits import (
     IMAGE_GEN_IMAGE_COUNT,
     IMAGE_GEN_PRESETS,
 )
-from reasoner.domain.preset_registry import PRESETS, get_preset
 from reasoner.infrastructure.llm.image_generation import (
     ImageGenerationError,
     _get_modalities,
@@ -605,22 +604,6 @@ class TestGenerateImages:
         # many images; premium was a 2-model pair before the 4-model rework.
         assert len(result["images"]) == IMAGE_GEN_IMAGE_COUNT
         assert mock_gen.call_count == IMAGE_GEN_IMAGE_COUNT  # all primaries in parallel
-
-
-class TestImageGenPresets:
-    # Two drifts fixed here. PRESETS maps id -> raw config dict, so the typed
-    # attribute reads need get_preset(). And primary_id on an image-gen preset
-    # is the *reasoning* model that enhances the prompt -- the image model
-    # lives under routing["image_generate"], which is what these tests meant.
-    def test_budget_preset_exists(self):
-        assert "image-gen-budget" in PRESETS
-        p = get_preset("image-gen-budget")
-        assert p.routing["image_generate"] == "gemini-3.1-flash-lite-image"
-
-    def test_premium_preset_exists(self):
-        assert "image-gen-premium" in PRESETS
-        p = get_preset("image-gen-premium")
-        assert p.routing["image_generate"] == "gemini-pro-image"
 
 
 class TestGenerationDeadline:

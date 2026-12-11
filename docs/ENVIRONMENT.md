@@ -119,6 +119,7 @@ Verbalized Sampling stage flags are set in code (`VSFeatureFlags`, `core/vs_cons
 | `EVENT_STORE_DB_PATH` | — (in-package default) | `core/settings.py` | SQLite events.db path — event store + pipeline ownership records. Point this at a mounted volume in production; the installed package dir is replaced on every redeploy |
 | `EXEC_SANDBOX_ENABLED` | `false` | `core/settings.py` | Enable the code-execution sandbox (Program-of-Thoughts). |
 | `EXEC_SANDBOX_MODE` | `container` | `core/settings.py` | `container` (worker service) or `subprocess` (dev only; production refuses it). |
+| `EXEC_SUBPROCESS_UNSAFE_EXPOSE_SECRETS` | `false` | `core/settings.py` | Let `subprocess` mode run while the host environment holds secret-looking variables (API keys, tokens). Model-written code can read them; leave false. |
 | `FEEDBACK_DB_PATH` | — (in-package default) | `core/settings.py` | SQLite feedback.db path. Same rationale as `EVENT_STORE_DB_PATH` |
 | `GOOGLE_API_KEY` | — | `infrastructure/llm/providers/direct.py` | Google Gemini access |
 | `HISTORY_STORAGE_DIR` | — (in-package `history/`) | `core/settings.py` | Run-history directory (one subdirectory per owner). Keep it off the directory that holds the `*.db` files |
@@ -228,10 +229,7 @@ Verbalized Sampling stage flags are set in code (`VSFeatureFlags`, `core/vs_cons
 | `UPLOAD_MAX_FILES` | `10` | `core/settings.py` | Maximum files per upload request. |
 | `UPLOAD_REQUIRE_MIME_VALIDATION` | `true` | `core/settings.py` | Reject uploads whose content does not match the declared MIME type. |
 | `UPLOAD_STORAGE_DIR` | — (in-package default) | `core/settings.py` | Upload storage directory. Point this at a mounted volume in production; the installed package dir is replaced on every redeploy |
-| `USE_SUBAGENT_CRITIQUE` | `false` | `core/settings.py` | Run the critique phase through intra-phase sub-agents. |
-| `USE_SUBAGENT_DECOMPOSITION` | `false` | `core/settings.py` | Run decomposition through sub-agents. |
 | `USE_SUBAGENT_ENHANCEMENT` | `false` | `core/settings.py` | Run enhancement through sub-agents. |
-| `USE_SUBAGENT_SEARCH` | `false` | `core/settings.py` | Run search through sub-agents. |
 | `USE_SUBAGENT_SYNTHESIS` | `false` | `core/settings.py` | Run synthesis through sub-agents. |
 | `UVICORN_HOST` | `127.0.0.1` | `core/settings.py` | Uvicorn bind host |
 | `UVICORN_WORKERS` | `1` | `core/settings.py` | Uvicorn worker processes. |

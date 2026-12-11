@@ -223,7 +223,6 @@ class RunPipelineCommandHandler:
                     # was actually provided.
                     initial_state=initial_state if initial_state is not None else metadata.get("initial_state"),
                     enhance_prompt=metadata.get("enhance_prompt", False),
-                    batch_critique_jury=metadata.get("batch_critique_jury", False),
                     augmentation_methods=metadata.get("augmentation_methods"),
                 )
                 outcome = RunOutcome("completed", await pipeline.run(problem=command.problem))

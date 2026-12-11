@@ -182,9 +182,7 @@ async def run_with_context(
             if req.method == "jury":
                 steps = [
                     lambda: run_jury_generate_phase(state, services),
-                    lambda: run_jury_critique_phase(
-                        state, services, batch_critique=pipeline.batch_critique_jury
-                    ),
+                    lambda: run_jury_critique_phase(state, services),
                     lambda: run_jury_verify_and_meta_eval_phase(state, services),
                 ]
             else:
