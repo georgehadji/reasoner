@@ -187,4 +187,5 @@ async def test_analogical_records_a_missing_analogy():
     await dp.run_analogical_mapping_phase(state, services)
     await dp.run_analogical_transfer_phase(state, services)
     assert services.calls == []
-    assert any("no source domain" in e for e in state.errors)
+    assert any(d.startswith("analogical.no_source_domain") for d in state.degradations)
+    assert not any("no source domain" in e for e in state.errors)

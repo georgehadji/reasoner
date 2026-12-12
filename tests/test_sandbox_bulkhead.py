@@ -100,14 +100,26 @@ async def test_the_in_container_clock_firing_is_a_timeout(fake_docker):
 
 @pytest.mark.asyncio
 async def test_exit_124_is_a_timeout(fake_docker):
-    """`timeout` exits 124 when TERM ended the job in time."""
+    """`timeout` exits 124 when TERM ended the job at the limit."""
+    fake_docker("import sys, time\ntime.sleep(1.2)\nsys.exit(124)\n")
+
+    result = await docker_runner.run_in_container(
+        "", language="python", stdin="", limits=ExecutionLimits(timeout_ms=1_000)
+    )
+
+    assert result.timed_out and not result.success
+
+
+@pytest.mark.asyncio
+async def test_an_early_124_from_user_code_is_not_a_timeout(fake_docker):
+    """User code may exit 124 itself; `timeout` only does so at the limit."""
     fake_docker("import sys\nsys.exit(124)\n")
 
     result = await docker_runner.run_in_container(
         "", language="python", stdin="", limits=ExecutionLimits(timeout_ms=20_000)
     )
 
-    assert result.timed_out and not result.success
+    assert not result.timed_out and result.exit_code == 124
 
 
 @pytest.mark.asyncio

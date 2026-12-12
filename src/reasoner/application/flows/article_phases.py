@@ -12,6 +12,7 @@ from reasoner.application.flows.writing_phases import _extract_markdown_source_l
 from reasoner.core.constants import (
     ARTICLE_MIN_CLAIM_SUPPORT_RATIO,
 )
+from reasoner.core.degrade import degraded
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.infrastructure.search.discovery import get_search_client_for_method
 from reasoner.parsing import coerce_list, extract_json
@@ -372,7 +373,10 @@ async def run_article_style_copy_edit_phase(state: PipelineState, services: Work
     if not (raw and raw.strip()):
         # An empty reply would replace the edited article with nothing.
         services.log("WRITING", "Copy edit returned nothing; keeping the edited draft.", state)
-        state.errors.append("Article copy edit: empty reply; kept the edited draft")
+        degraded(
+            "article.copy_edit", None, exc=ValueError("empty copy-edit reply"),
+            state=state, detail="kept the edited draft",
+        )
         raw = state.writing_state.get("final_article", "") or ""
     final_article, removed_urls = enforce_citations(raw, _allowed_citation_urls(state))
     for url in removed_urls:

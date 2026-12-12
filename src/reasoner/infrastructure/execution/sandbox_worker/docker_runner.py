@@ -161,11 +161,10 @@ async def run_in_container(
             )
 
         # The in-container clock usually fires first: `timeout` exits 124, or
-        # 137 when the job ignored TERM and needed the KILL. An OOM kill is 137
-        # too; it counts as a timeout only once the limit has passed.
-        timed_out = proc.returncode == 124 or (
-            proc.returncode == 137 and elapsed >= limits.timeout_ms
-        )
+        # 137 when the job ignored TERM and needed the KILL. Either code counts
+        # only once the limit has passed: an OOM kill is 137 too, and user code
+        # can exit 124 on its own.
+        timed_out = proc.returncode in (124, 137) and elapsed >= limits.timeout_ms
         return ExecutionResult(
             success=proc.returncode == 0,
             stdout=stdout_str,

@@ -1,6 +1,6 @@
 """Method audit 3, shared machinery: one test per finding.
 
-Behaviour under test: the CLI language pivot sees the question's language,
+Behaviour under test: a fresh CLI run does not pivot (as the web driver),
 translate-out covers the blueprint keys finalize_solution writes, phase
 warnings in state.pending_events reach the SSE stream, a fatal run is not
 reported as completed, the web driver carries the tier's augmentation methods,
@@ -23,15 +23,14 @@ class _StopError(Exception):
 
 
 @pytest.mark.asyncio
-async def test_a_fresh_greek_run_pivots_to_english():
+async def test_a_fresh_greek_run_does_not_pivot_like_the_web_driver():
     from reasoner.application.pipeline import ReasonerPipeline
     from reasoner.core.settings import settings
 
-    seen: dict[str, str] = {}
+    pivoted: list[str] = []
 
     async def _translate_in(_self, st):
-        seen["language"] = st.language
-        raise _StopError
+        pivoted.append(st.language)
 
     pipeline = ReasonerPipeline(
         router=MagicMock(), top_k=3, verbose=False, preset_name="auto-budget",
@@ -40,11 +39,12 @@ async def test_a_fresh_greek_run_pivots_to_english():
     with (
         patch.object(settings, "LANGUAGE_PIVOT_ENABLED", True),
         patch.object(ReasonerPipeline, "_phase_cross_language_translate_in", _translate_in),
+        patch.object(ReasonerPipeline, "_phase_fusion", side_effect=_StopError),
         pytest.raises(_StopError),
     ):
         await pipeline.run("Πρέπει να αλλάξω δουλειά φέτος;")
 
-    assert seen["language"] == "Greek"
+    assert pivoted == []
 
 
 @pytest.mark.asyncio
@@ -239,7 +239,8 @@ async def test_empty_copy_edit_keeps_the_edited_draft():
 
     assert state.writing_state["final_article"] == "The edited draft."
     assert state.writing_state["humanized_article"] == "The edited draft."
-    assert any("empty reply" in e for e in state.errors)
+    assert any(d.startswith("article.copy_edit") for d in state.degradations)
+    assert not any("copy edit" in e.lower() for e in state.errors)
 
 
 @pytest.mark.asyncio
