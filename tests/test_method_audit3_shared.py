@@ -1,6 +1,7 @@
 """Method audit 3, shared machinery: one test per finding.
 
-Behaviour under test: a fresh CLI run does not pivot (as the web driver),
+Behaviour under test: a fresh run pivots a non-English question to English,
+the web observer translates the answer before the Synthesis frame,
 translate-out covers the blueprint keys finalize_solution writes, phase
 warnings in state.pending_events reach the SSE stream, a fatal run is not
 reported as completed, the web driver carries the tier's augmentation methods,
@@ -23,7 +24,7 @@ class _StopError(Exception):
 
 
 @pytest.mark.asyncio
-async def test_a_fresh_greek_run_does_not_pivot_like_the_web_driver():
+async def test_a_fresh_greek_run_pivots_to_english():
     from reasoner.application.pipeline import ReasonerPipeline
     from reasoner.core.settings import settings
 
@@ -44,7 +45,57 @@ async def test_a_fresh_greek_run_does_not_pivot_like_the_web_driver():
     ):
         await pipeline.run("Πρέπει να αλλάξω δουλειά φέτος;")
 
-    assert pivoted == []
+    assert pivoted == ["Greek"]
+
+
+@pytest.mark.asyncio
+async def test_a_native_method_does_not_pivot():
+    from reasoner.application.pipeline import ReasonerPipeline
+    from reasoner.core.settings import settings
+
+    pipeline = ReasonerPipeline(router=MagicMock(), top_k=3, verbose=False)
+    state = PipelineState(problem="Πρέπει να αλλάξω δουλειά φέτος;")
+    with (
+        patch.object(settings, "LANGUAGE_PIVOT_ENABLED", True),
+        patch.object(ReasonerPipeline, "_phase_cross_language_translate_in") as translate_in,
+    ):
+        await pipeline._phase_pivot_in(state, "writing")
+    translate_in.assert_not_called()
+    assert state.language == "Greek"
+
+
+@pytest.mark.asyncio
+async def test_the_web_observer_translates_before_the_synthesis_frame():
+    from reasoner.api.execution.sse_observer import SseRunObserver
+
+    order: list[str] = []
+
+    async def _translate_out(st):
+        order.append("translate")
+
+    def _serialize(st):
+        order.append("serialize")
+        return None
+
+    stream = SimpleNamespace(emit=AsyncMock(), both=AsyncMock())
+    emitter = MagicMock()
+    emitter.pop_pending_events.return_value = []
+    observer = SseRunObserver(
+        stream, router=MagicMock(), emitter=emitter, preset_name="p",
+        before_synthesis_frame=_translate_out,
+    )
+    observer._persist = AsyncMock()
+    observer._observe_duration = lambda *a, **k: None
+    observer._stream_synthesis_sentences = AsyncMock()
+
+    state = PipelineState(problem="q")
+    await observer.on_phase_complete(
+        SimpleNamespace(num=3, name="Critique", serializer=_serialize), state, 1.0, None
+    )
+    await observer.on_phase_complete(
+        SimpleNamespace(num=5, name="Synthesis", serializer=_serialize), state, 1.0, None
+    )
+    assert order == ["serialize", "translate", "serialize"]
 
 
 @pytest.mark.asyncio
