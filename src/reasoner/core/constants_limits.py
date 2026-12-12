@@ -524,7 +524,6 @@ PHASE_TIMEOUTS: dict[str, float] = {
     # each, in sequence; 60s cut the second round off mid-call.
     "Dialectic Answers": 180.0,
     "Generation Pool": 90.0,
-    "VS Idea Generation": 180.0,
     "Critic Pool": 90.0,
     "Verification & Meta": 90.0,
     "Deep Research": 120.0,

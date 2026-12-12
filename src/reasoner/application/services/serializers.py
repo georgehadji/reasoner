@@ -254,7 +254,11 @@ def _ser_3(state: PipelineState) -> dict:
             q for q in socratic.get("questions") or []
             if isinstance(q, dict) and q.get("round", 1) != 1
         ]
-        socratic_out = {"answers": socratic["answers"]}
+        socratic_out = {
+            "answers": socratic["answers"],
+            "rounds_completed": socratic.get("rounds_completed"),
+            "elenchus_stop_reason": socratic.get("elenchus_stop_reason"),
+        }
         if follow_ups:
             socratic_out["questions"] = follow_ups
         return {
@@ -539,6 +543,7 @@ def _ser_4(state: PipelineState) -> dict:
                 "evaluations": tot["evaluations"],
                 "best_candidate": tot.get("best_candidate", ""),
                 "current_path": tot.get("current_path", []),
+                "search_incomplete": bool(tot.get("search_incomplete")),
             },
             "tokens": state.phase_tokens.get("Phase 4: Evaluate", {"input": 0, "output": 0}),
         }

@@ -81,7 +81,9 @@ def _build_docker_argv(
     # which the host-side wait_for cannot promise.
     seconds = max(1, -(-limits.timeout_ms // 1000))
     # The image's ENTRYPOINT is python3, so timeout must replace it, not follow it.
-    cmd += ["--entrypoint", "timeout", image, "-s", "KILL", str(seconds), *argv]
+    # TERM first, so a timeout exits 124 and is not confused with an OOM kill
+    # (137); KILL follows a second later for code that ignores TERM.
+    cmd += ["--entrypoint", "timeout", image, "-k", "1", str(seconds), *argv]
     return cmd
 
 
@@ -158,9 +160,12 @@ async def run_in_container(
                 policy_version=POLICY_VERSION,
             )
 
-        # The in-container clock usually fires first, and `timeout -s KILL`
-        # exits 137 then, not 124. An OOM kill is 137 too, but before the limit.
-        timed_out = proc.returncode == 137 and elapsed >= limits.timeout_ms
+        # The in-container clock usually fires first: `timeout` exits 124, or
+        # 137 when the job ignored TERM and needed the KILL. An OOM kill is 137
+        # too; it counts as a timeout only once the limit has passed.
+        timed_out = proc.returncode == 124 or (
+            proc.returncode == 137 and elapsed >= limits.timeout_ms
+        )
         return ExecutionResult(
             success=proc.returncode == 0,
             stdout=stdout_str,
