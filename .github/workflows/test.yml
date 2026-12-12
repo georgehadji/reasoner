@@ -145,7 +145,10 @@ jobs:
           # 1898: the method-audit fixes deleted Debate's dead sub_problems branch (-4).
           # 1890: the method-gaps fixes removed dead branches and unused code paths (-8).
           # 1846: removing the Cross-Language, Subagent, Image-Gen methods and the Jury batch critique (-44).
-          python scripts/ruff_ratchet.py --max 1846
+          # 1843: method audit 3 wrapped three long lines it touched (-3).
+          # 1842: its review fixes removed one more (-1).
+          # 1841: the second review's fixes removed one more (-1).
+          python scripts/ruff_ratchet.py --max 1841
 
       - name: Security scan (bandit)
         run: |

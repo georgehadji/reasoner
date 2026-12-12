@@ -241,7 +241,7 @@ class VerificationResult:
     source_generator: str
     verdict: ClaimLabel       # VERIFIED / HYPOTHESIS / UNKNOWN
     evidence: str
-    confidence: float         # 0.0-1.0
+    confidence: float | None  # 0.0-1.0; None when the verifier gave none
 
 
 @dataclass
@@ -249,7 +249,7 @@ class MetaEvaluation:
     """Meta-evaluation of the critics themselves (judge-the-judges)."""
     critic_reliability: dict[str, float]  # critic_id → reliability 0-10
     bias_analysis: dict[str, str]         # critic_id → bias description
-    agreement_rate: float                  # 0.0-1.0
+    agreement_rate: float | None           # 0.0-1.0; None when not given
     most_reliable_critic: str
     least_reliable_critic: str
     meta_insight: str

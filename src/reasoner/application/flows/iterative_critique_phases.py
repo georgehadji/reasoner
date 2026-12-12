@@ -21,6 +21,7 @@ from typing import Any
 import reasoner.phases.iterative_critique as ic_phases
 from reasoner.application.flows.base import WorkflowServices
 from reasoner.application.flows.synthesis_phase import finalize_solution
+from reasoner.application.services.run_steps import record_answerability
 from reasoner.core.constants import (
     IC_MAX_CONSECUTIVE_DEGRADED,
     JEV_CRITIC_TIMEOUT_SECONDS,
@@ -482,3 +483,6 @@ async def run_synthesis_phase(state: PipelineState, services: WorkflowServices) 
             f"The debate ended without the critic's acceptance ({reason}); the answer is unsettled."
         )
     state.final_solution = solution
+    # As run_synthesis_phase does: the web path never reaches ReasonerPipeline.run,
+    # so without this a high-stakes run's synthesis frame carries reliability {}.
+    record_answerability(state)

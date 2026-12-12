@@ -175,9 +175,10 @@ export function buildMarkdownFromPhase(
         const id = typeof h.id === 'string' ? h.id : `H${i + 1}`;
         const statement = typeof h.statement === 'string' ? h.statement : typeof h.hypothesis === 'string' ? h.hypothesis : '';
         const falsifiability = typeof h.falsifiability === 'string' ? h.falsifiability : '';
-        const posterior = typeof h.posterior_probability === 'number' ? `${Math.round(h.posterior_probability * 100)}%` : '';
+        // Share of predicted tests that support it (WEAKENED counts half), not a posterior.
+        const support = typeof h.support_score === 'number' ? `${Math.round(h.support_score * 100)}%` : '';
         append(`${i + 1}. **${id}** — ${statement}`);
-        if (posterior) append(` *(posterior: ${posterior})*`);
+        if (support) append(` *(test support: ${support})*`);
         append('\n');
         if (falsifiability) append(`   *Falsifiability:* ${falsifiability}\n`);
       });
@@ -772,35 +773,37 @@ export function buildMarkdownFromPhase(
   // ── Delphi state ──
   if (d.delphi_state && typeof d.delphi_state === 'object') {
     const del = d.delphi_state as Record<string, unknown>;
-    if (Array.isArray(del.round1_estimates) && del.round1_estimates.length) {
-      append('**Round 1 Estimates**\n');
-      (del.round1_estimates as Array<Record<string, any>>).forEach((e) => {
-        const expert = typeof e.expert === 'string' ? e.expert : typeof e.expert_id === 'string' ? e.expert_id : '';
-        const estimate = typeof e.estimate === 'string' ? e.estimate : typeof e.value === 'string' ? e.value : '';
+    // Keys as delphi_phases.py writes them; round 1 answers estimate_*, revisions revised_*.
+    const appendRound = (n: number) => {
+      const rows = del[`round_${n}_estimates`];
+      if (!Array.isArray(rows) || !rows.length) return;
+      append(`**Round ${n} Estimates**\n`);
+      (rows as Array<Record<string, any>>).forEach((e) => {
+        const expert = typeof e.expert_id === 'string' ? e.expert_id : '';
+        const estimate = e.estimate_label ?? e.estimate_value ?? e.revised_label ?? e.revised_estimate ?? '';
         append(`- **${expert || 'Expert'}**: ${estimate}\n`);
       });
       append('\n');
-    }
-    if (del.aggregated && typeof del.aggregated === 'object') {
+    };
+    appendRound(1);
+    if (del.aggregated_stats && typeof del.aggregated_stats === 'object') {
       append('**Aggregated**\n');
-      append(JSON.stringify(del.aggregated, null, 2) + '\n\n');
+      append(JSON.stringify(del.aggregated_stats, null, 2) + '\n\n');
     }
-    if (Array.isArray(del.round2_estimates) && del.round2_estimates.length) {
-      append('**Round 2 Estimates**\n');
-      (del.round2_estimates as Array<Record<string, any>>).forEach((e) => {
-        const expert = typeof e.expert === 'string' ? e.expert : typeof e.expert_id === 'string' ? e.expert_id : '';
-        const estimate = typeof e.estimate === 'string' ? e.estimate : typeof e.value === 'string' ? e.value : '';
-        append(`- **${expert || 'Expert'}**: ${estimate}\n`);
-      });
-      append('\n');
+    appendRound(2);
+    appendRound(3);
+    if (del.consensus && typeof del.consensus === 'object') {
+      append(`**Convergence** (${del.converged ? 'converged' : 'not converged'})\n`);
+      append(JSON.stringify(del.consensus, null, 2) + '\n\n');
     }
-    if (del.convergence && typeof del.convergence === 'object') {
-      append('**Convergence**\n');
-      append(JSON.stringify(del.convergence, null, 2) + '\n\n');
-    }
-    if (typeof del.dissent_report === 'string' && del.dissent_report.trim()) {
+    if (del.dissent && typeof del.dissent === 'object') {
+      const dis = del.dissent as Record<string, any>;
       append('**Dissent Report**\n');
-      append(del.dissent_report + '\n\n');
+      if (typeof dis.minority_report === 'string') append(dis.minority_report + '\n\n');
+      if (Array.isArray(dis.what_consensus_misses)) {
+        dis.what_consensus_misses.forEach((m: unknown) => append(`- ${m}\n`));
+        append('\n');
+      }
     }
   }
   if (Array.isArray(d.debate_rounds) && d.debate_rounds.length) {
@@ -1131,7 +1134,9 @@ export function buildMarkdownFromPhase(
   if (Array.isArray(d.verification_results) && d.verification_results.length) {
     append('**Verification**\n');
     (d.verification_results as Array<Record<string, string>>).forEach((v) => {
-      append(`- **${v.verdict || '?' }**: ${v.claim || ''}\n`);
+      // A REFUTED verdict is stored as UNKNOWN with "[REFUTED]" leading the evidence.
+      const tag = v.verdict === 'UNKNOWN' && /^\[[A-Z_ ]+\]/.test(v.evidence || '') ? ` ${v.evidence}` : '';
+      append(`- **${v.verdict || '?' }**: ${v.claim || ''}${tag}\n`);
     });
     append('\n');
   }

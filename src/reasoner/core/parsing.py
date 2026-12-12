@@ -9,7 +9,7 @@ import json
 import logging
 import math
 import re
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, overload
 
 logger = logging.getLogger(__name__)
 
@@ -656,7 +656,17 @@ def strip_json_fences(text: str) -> str:
     return text.strip()
 
 
-def safe_float(value: Any, default: float = 0.0, min_val: float = 0.0, max_val: float = 10.0) -> float:
+@overload
+def safe_float(
+    value: Any, default: None, min_val: float = ..., max_val: float = ...
+) -> float | None: ...
+@overload
+def safe_float(
+    value: Any, default: float = ..., min_val: float = ..., max_val: float = ...
+) -> float: ...
+def safe_float(
+    value: Any, default: float | None = 0.0, min_val: float = 0.0, max_val: float = 10.0
+) -> float | None:
     """Safely coerce a value to float within bounds.
 
     Non-finite input returns *default*, not a bound. Every comparison against

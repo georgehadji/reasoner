@@ -7,6 +7,11 @@ import re
 
 import reasoner.phases as phases
 from reasoner.application.flows.base import WorkflowServices
+from reasoner.application.flows.synthesis_phase import (
+    _allowed_citation_urls,
+    _norm_url,
+    enforce_citations,
+)
 from reasoner.core.exceptions import is_run_fatal
 from reasoner.domain.core_types import SolutionCandidate
 from reasoner.domain.pipeline_state import PipelineState
@@ -279,13 +284,22 @@ async def run_writing_assemble_phase(state: PipelineState, services: WorkflowSer
         state.errors.append(f"Writing assemble: parse error: {exc}")
         data = {}
 
-    final_article = data.get("final_article", "")
+    # The UI serves this article above the synthesis, so it gets the same link check.
+    allowed_urls = _allowed_citation_urls(state)
+    final_article, removed_urls = enforce_citations(
+        data.get("final_article") or "", allowed_urls
+    )
+    for url in removed_urls:
+        services.log("WRITING", f"Citation integrity warning: {url} not retrieved", state)
     extracted_links = _extract_markdown_source_links(final_article)
     if extracted_links and "## Sources" not in final_article:
         final_article = final_article.rstrip() + "\n\n## Sources\n" + "\n".join(
             f"- [{link['title'] or link['url']}]({link['url']})" for link in extracted_links
         )
-    normalized_sources = _normalize_sources_cited(data.get("sources_cited", []), extracted_links)
+    normalized_sources = [
+        s for s in _normalize_sources_cited(data.get("sources_cited", []), extracted_links)
+        if _norm_url(s["url"]) in allowed_urls
+    ]
     state.writing_state["final_article"] = final_article
     state.writing_state["final_abstract"] = data.get("abstract", "")
     state.writing_state["final_changes"] = data.get("changes_made", [])

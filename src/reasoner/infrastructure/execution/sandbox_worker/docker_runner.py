@@ -81,7 +81,9 @@ def _build_docker_argv(
     # which the host-side wait_for cannot promise.
     seconds = max(1, -(-limits.timeout_ms // 1000))
     # The image's ENTRYPOINT is python3, so timeout must replace it, not follow it.
-    cmd += ["--entrypoint", "timeout", image, "-s", "KILL", str(seconds), *argv]
+    # TERM first, so a timeout exits 124 and is not confused with an OOM kill
+    # (137); KILL follows a second later for code that ignores TERM.
+    cmd += ["--entrypoint", "timeout", image, "-k", "1", str(seconds), *argv]
     return cmd
 
 
@@ -158,12 +160,18 @@ async def run_in_container(
                 policy_version=POLICY_VERSION,
             )
 
+        # The in-container clock usually fires first: `timeout` exits 124, or
+        # 137 when the job ignored TERM and needed the KILL. Either code counts
+        # only once the limit has passed: an OOM kill is 137 too, and user code
+        # can exit 124 on its own.
+        timed_out = proc.returncode in (124, 137) and elapsed >= limits.timeout_ms
         return ExecutionResult(
             success=proc.returncode == 0,
             stdout=stdout_str,
-            stderr=stderr_str,
+            stderr=stderr_str or (f"Execution timed out after {timeout_sec}s" if timed_out else ""),
             exit_code=proc.returncode if proc.returncode is not None else -1,
-            duration_ms=elapsed,
+            timed_out=timed_out,
+            duration_ms=min(elapsed, limits.timeout_ms) if timed_out else elapsed,
             policy_version=POLICY_VERSION,
         )
     except FileNotFoundError:

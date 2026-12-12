@@ -350,6 +350,9 @@ async def _main(args: argparse.Namespace) -> None:
             save(state, args.save_state)
             print(f"\n[OK] State saved -> {args.save_state}")
 
+        if getattr(state, "_run_fatal", False):
+            sys.exit(1)
+
     finally:
         # ── Cleanup ──
         from reasoner.scraper import close_scraper_client

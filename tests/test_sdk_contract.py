@@ -169,21 +169,17 @@ def build_openapi_digest(openapi: dict[str, Any]) -> dict[str, Any]:
 def openapi_digest() -> dict[str, Any]:
     """Build the digest from the live app.
 
-    Importing ``reasoner.api`` costs roughly five minutes and a lot of memory,
-    which is why every test using this fixture is marked ``slow``: under
-    ``-n auto`` each xdist worker would otherwise pay that import separately,
-    which is enough to exhaust memory. They also carry an explicit
-    ``timeout(900)`` because pyproject sets a 120s per-test default that this
-    setup would otherwise blow through. The SSE tests below deliberately avoid
-    the app import and stay in the fast lane.
+    These tests were marked ``slow`` when importing ``reasoner.api`` took about
+    five minutes. It now takes about two seconds and 19 fast-lane files import
+    the app already, while ``slow`` kept them out of every CI lane but the SDK
+    release: RunRequest gained three fields the snapshot never saw. So they run
+    in the fast lane now.
     """
     from reasoner.api import app
 
     return build_openapi_digest(app.openapi())
 
 
-@pytest.mark.slow
-@pytest.mark.timeout(900)
 @pytest.mark.unit
 def test_sdk_http_surface_matches_the_committed_snapshot(openapi_digest: dict[str, Any]) -> None:
     if _UPDATE:
@@ -211,8 +207,6 @@ def test_sdk_http_surface_matches_the_committed_snapshot(openapi_digest: dict[st
     )
 
 
-@pytest.mark.slow
-@pytest.mark.timeout(900)
 @pytest.mark.unit
 def test_run_request_still_accepts_the_fields_the_sdk_sends(
     openapi_digest: dict[str, Any],
@@ -244,8 +238,6 @@ def test_run_request_still_accepts_the_fields_the_sdk_sends(
     )
 
 
-@pytest.mark.slow
-@pytest.mark.timeout(900)
 @pytest.mark.unit
 def test_run_request_forbids_extra_fields_so_typos_fail_loudly(
     openapi_digest: dict[str, Any],

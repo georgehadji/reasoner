@@ -225,7 +225,16 @@ class RunPipelineCommandHandler:
                     enhance_prompt=metadata.get("enhance_prompt", False),
                     augmentation_methods=metadata.get("augmentation_methods"),
                 )
-                outcome = RunOutcome("completed", await pipeline.run(problem=command.problem))
+                state = await pipeline.run(problem=command.problem)
+                if getattr(state, "_run_fatal", False):
+                    # The runner stopped on a critical phase; the web driver
+                    # raises on this flag, and here it was recorded as completed.
+                    outcome = RunOutcome(
+                        "failed", state,
+                        state.errors[-1] if state.errors else "run stopped on a fatal phase error",
+                    )
+                else:
+                    outcome = RunOutcome("completed", state)
 
             match outcome.status:
                 case "completed":
@@ -261,7 +270,9 @@ class RunPipelineCommandHandler:
                     # The stream already carried the cause to the client and
                     # RunStream stored its own terminal event; this tells the
                     # bus the run is over without calling it a success.
-                    await self._publish_unfinished(aggregate, command, outcome)
+                    await self._publish_unfinished(
+                        aggregate, command, outcome, persist=not sse_emit
+                    )
 
         except Exception as e:
             from reasoner.core.logging_utils import get_correlation_id, redact_sensitive
@@ -304,7 +315,11 @@ class RunPipelineCommandHandler:
         return aggregate
 
     async def _publish_unfinished(
-        self, aggregate: PipelineAggregate, command: RunPipelineCommand, outcome: RunOutcome
+        self,
+        aggregate: PipelineAggregate,
+        command: RunPipelineCommand,
+        outcome: RunOutcome,
+        persist: bool = False,
     ) -> None:
         from reasoner.core.logging_utils import redact_sensitive
 
@@ -330,6 +345,10 @@ class RunPipelineCommandHandler:
                 phases_completed=phases_completed,
             )
         aggregate.record_event(event)
+        # Off the SSE path no RunStream stores the terminal event; the start
+        # event was saved here, so the end is saved here too.
+        if persist and self.event_store:
+            await self.event_store.save_events([event])
         await self.event_bus.publish(event)
 
 

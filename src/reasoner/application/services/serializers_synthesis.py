@@ -41,6 +41,11 @@ def _ser_5(state: PipelineState) -> dict:
                 # flow. Without this line the bibliography disappears from the
                 # payload of every phase after the humanize pass has run.
                 "sources_cited": writing.get("sources_cited", []),
+                # The article's answer card is one of those phases, so it needs
+                # what the Final Assembly branch below sends as well.
+                "title": writing.get("title", ""),
+                "claim_traceability": writing.get("claim_traceability", []),
+                "metrics": writing.get("metrics", {}),
             },
             "tokens": state.phase_tokens.get("Phase 5.5: Humanize", {"input": 0, "output": 0}),
         }
@@ -133,12 +138,10 @@ def _ser_5(state: PipelineState) -> dict:
         }
 
     delphi = _get_v(state, 'delphi_state', {})
-    if delphi and (delphi.get("convergence") or delphi.get("dissent_report")):
-        result = {}
-        if delphi.get("convergence"):
-            result["delphi_state"] = {"convergence": delphi["convergence"]}
-        if delphi.get("dissent_report"):
-            result.setdefault("delphi_state", {})["dissent_report"] = delphi["dissent_report"]
+    if delphi and (delphi.get("consensus") or delphi.get("dissent")):
+        # Phases 5, 5.2 (round 3) and 5.5 (dissent) all serialize through here.
+        keys = ("consensus", "converged", "round_3_estimates", "dissent")
+        result = {"delphi_state": {k: delphi[k] for k in keys if k in delphi}}
         result["tokens"] = state.phase_tokens.get("Phase 5: Convergence", {"input": 0, "output": 0})
         return result
 
