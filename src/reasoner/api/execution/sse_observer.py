@@ -274,11 +274,21 @@ class RunStream:
 class SseRunObserver:
     """The per-phase half of a run's frames, as a PhaseObserver."""
 
-    def __init__(self, stream: RunStream, router: Any, emitter: Any, preset_name: str) -> None:
+    def __init__(
+        self,
+        stream: RunStream,
+        router: Any,
+        emitter: Any,
+        preset_name: str,
+        before_synthesis_frame: Callable[[PipelineState], Awaitable[None]] | None = None,
+    ) -> None:
         self.stream = stream
         self.router = router
         self.emitter = emitter
         self.preset_name = preset_name
+        # Runs once Synthesis finishes and before its frame is built (the
+        # language pivot's translate-out).
+        self.before_synthesis_frame = before_synthesis_frame
         # state.errors is cumulative across the run. Remember the mark at each
         # phase start so phase_complete reports only what *this* phase appended.
         self._errors_before = 0
@@ -413,6 +423,8 @@ class SseRunObserver:
         await self._drain_state_events(state)
 
         if step.name == "Synthesis":
+            if self.before_synthesis_frame is not None:
+                await self.before_synthesis_frame(state)
             await self._stream_synthesis_sentences(state)
 
         data = step.serializer(state)

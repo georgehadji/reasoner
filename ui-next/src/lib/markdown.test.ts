@@ -400,3 +400,31 @@ describe('buildMarkdownFromPhase — coding final assembly', () => {
     expect(md).toContain('- Assumes sorted input');
   });
 });
+
+
+describe('buildMarkdownFromPhase — how a search or elenchus ended', () => {
+  it('says why the Socratic cross-examination stopped', () => {
+    const md = buildMarkdownFromPhase(0, 3, 'Dialectic Answers', {
+      socratic_state: { answers: [], rounds_completed: 2, elenchus_stop_reason: 'time_budget' },
+    });
+    expect(md).toContain('2 rounds, stopped early: the next round would not fit the time limit');
+  });
+
+  it('ignores an unknown stop reason', () => {
+    const md = buildMarkdownFromPhase(0, 3, 'Dialectic Answers', {
+      socratic_state: { answers: [], rounds_completed: 1, elenchus_stop_reason: 'other' },
+    });
+    expect(md).not.toContain('Cross-examination');
+  });
+
+  it('marks a ToT path the search cut short', () => {
+    const cut = buildMarkdownFromPhase(0, 4, 'Evaluate', {
+      tot_state: { current_path: ['a'], search_incomplete: true },
+    });
+    const whole = buildMarkdownFromPhase(0, 4, 'Evaluate', {
+      tot_state: { current_path: ['a'], search_incomplete: false },
+    });
+    expect(cut).toContain('this path is partial');
+    expect(whole).not.toContain('this path is partial');
+  });
+});

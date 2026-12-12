@@ -196,7 +196,7 @@ One model drafts, scores its own answer against a strict rubric, and revises unt
 A researched long-form article: a source search, an outline, a draft, a fact-check against the sources, a critique and a revision.
 
 ### Questions not in English
-Every method accepts them and answers in your language.
+Every method accepts them. Most translate the question to English for the reasoning and translate the answer back; Writing, Brainstorming and Article work in your language throughout.
 
 ### Images
 Images are not a reasoning method. Use [Image generation](/docs/image-generation) (\`POST /api/generate-image\`).

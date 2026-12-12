@@ -53,7 +53,8 @@ async def test_cancelling_the_driver_cancels_the_run(monkeypatch):
     monkeypatch.setattr(WorkflowFactory, "get_strategy", lambda self, method: object())
 
     driver = asyncio.create_task(execution._run_phases(
-        SimpleNamespace(), SimpleNamespace(method="orchestrated"), None, "r1",
+        SimpleNamespace(_phase_pivot_in=lambda *a, **k: asyncio.sleep(0)),
+        SimpleNamespace(method="orchestrated"), None, "r1",
         None, None, asyncio.Event(),
     ))
     await asyncio.sleep(0.05)

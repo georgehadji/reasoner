@@ -19,8 +19,13 @@ class _Pipeline:
     def __init__(self, fail: bool = False) -> None:
         self.fused = 0
         self.fail = fail
+        self.steps: list[str] = []
+
+    async def _phase_pivot_in(self, state: PipelineState, method: str) -> None:
+        self.steps.append(f"pivot:{method}")
 
     async def _phase_fusion(self, state: PipelineState) -> None:
+        self.steps.append("fusion")
         self.fused += 1
         if self.fail:
             raise RuntimeError("provider down")
@@ -38,7 +43,9 @@ def _runner(seen: list):
 @pytest.mark.asyncio
 async def test_fusion_runs_before_the_phases():
     pipeline, seen = _Pipeline(), []
-    await execution._fuse_then_run(pipeline, _runner(seen), object(), PipelineState(problem="q"))
+    await execution._fuse_then_run(
+        pipeline, _runner(seen), object(), PipelineState(problem="q"), "debate"
+    )
     assert pipeline.fused == 1
     assert seen[0][0] == "Greek"
     assert seen[0][1]["jury_guidelines"] == ["cite sources"]
@@ -50,12 +57,24 @@ async def test_a_decomposed_state_is_not_fused_again():
     state = PipelineState(problem="q")
     state.decomposition = {"causal_chain": [], "assumptions": [], "failure_modes": [],
                            "critical_sources": []}
-    await execution._fuse_then_run(pipeline, _runner(seen), object(), state)
+    await execution._fuse_then_run(pipeline, _runner(seen), object(), state, "debate")
     assert pipeline.fused == 0 and len(seen) == 1
 
 
 @pytest.mark.asyncio
 async def test_a_failed_fusion_still_runs_the_phases():
     pipeline, seen = _Pipeline(fail=True), []
-    await execution._fuse_then_run(pipeline, _runner(seen), object(), PipelineState(problem="q"))
+    await execution._fuse_then_run(
+        pipeline, _runner(seen), object(), PipelineState(problem="q"), "debate"
+    )
     assert pipeline.fused == 1 and len(seen) == 1
+
+
+@pytest.mark.asyncio
+async def test_the_language_pivot_runs_before_fusion():
+    """As in ReasonerPipeline.run: the question is translated before fusion reads it."""
+    pipeline, seen = _Pipeline(), []
+    await execution._fuse_then_run(
+        pipeline, _runner(seen), object(), PipelineState(problem="q"), "debate"
+    )
+    assert pipeline.steps == ["pivot:debate", "fusion"]
