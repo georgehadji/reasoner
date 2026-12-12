@@ -641,8 +641,9 @@ async def run_analogical_domain_search_phase(state: PipelineState, services: Wor
 async def run_analogical_mapping_phase(state: PipelineState, services: WorkflowServices) -> None:
     if not state.analogical_state.get("source_domains"):
         services.log("ANALOGICAL", "No source domain found — skipping mapping.", state)
-        state.add_error(
-            "Analogical: no source domain found, so no analogy was mapped or transferred."
+        degraded(
+            "analogical.no_source_domain", None, exc=ValueError("no source domain found"),
+            state=state, detail="no analogy was mapped or transferred",
         )
         return
     services.log("ANALOGICAL", "Mapping source domain elements to target problem...", state)

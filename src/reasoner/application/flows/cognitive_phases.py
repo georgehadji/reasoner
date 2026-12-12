@@ -410,8 +410,8 @@ async def run_tot_evaluate_phase(state: PipelineState, services: WorkflowService
             break
         ranked = await _tot_evaluate(state, services, candidates)
         durations.append(_clock() - level_started)
-        if not ranked:
-            state.tot_state["search_incomplete"] = False
+        # An empty ranking here ends the loop with decision points unsearched,
+        # so search_incomplete stays True.
 
 async def run_tot_backtrack_phase(state: PipelineState, services: WorkflowServices) -> None:
     services.log("ToT", "Backtracking / finalizing path...", state)

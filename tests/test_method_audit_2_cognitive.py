@@ -104,6 +104,29 @@ async def test_tot_search_that_ends_by_itself_is_complete(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_tot_search_with_an_empty_later_level_is_incomplete(monkeypatch):
+    """Level 2's evaluate ranks nothing: decision points 2-4 are unsearched."""
+    now = [0.0]
+    monkeypatch.setattr(cp, "_clock", lambda: now[0])
+    state = PipelineState(problem="q")
+    calls = {"evaluate": 0}
+
+    def reply(role, _prompt):
+        if role == "tot_generate":
+            return json.dumps({"candidates": ["c"]})
+        calls["evaluate"] += 1
+        rows = [{"candidate": "c", "score": 9}] if calls["evaluate"] == 1 else []
+        return json.dumps({"evaluations": rows})
+
+    state.tot_state["decision_points"] = [{"id": f"dp{i}"} for i in range(1, 5)]
+    state.tot_state["current_candidates"] = ["c"]
+    await cp.run_tot_evaluate_phase(state, _Services(reply))
+
+    assert state.tot_state["current_path"] == ["c"]
+    assert state.tot_state["search_incomplete"] is True
+
+
+@pytest.mark.asyncio
 async def test_sot_raises_when_every_point_fails_and_assemble_refuses_nothing():
     state = PipelineState(problem="q")
     state.sot_state["sub_problems"] = [{"id": "sp1"}, {"id": "sp2"}]
