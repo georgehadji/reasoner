@@ -163,7 +163,9 @@ async def run_socratic_answer_phase(state: PipelineState, services: WorkflowServ
     data = extract_json(raw)
     ss["answers"] = coerce_list(data.get("answers"))
     ss["rounds_completed"] = 1
-    ss["elenchus_stop_reason"] = "max_rounds"
+    # Stays "interrupted" if the phase timeout cancels a round; the loop's else
+    # sets "max_rounds" only when every round ran.
+    ss["elenchus_stop_reason"] = "interrupted"
     # The phase timeout cancels the whole phase and leaves the stop reason
     # wrong, so stop before a round that would not fit. A follow-up round is
     # two calls: until one has run, it is estimated at twice the opening call.
@@ -209,6 +211,8 @@ async def run_socratic_answer_phase(state: PipelineState, services: WorkflowServ
             ss["answers"] = ss["answers"] + replies
             ss["rounds_completed"] = rnd
             durations.append(_clock() - round_started)
+        else:
+            ss["elenchus_stop_reason"] = "max_rounds"
     except Exception as exc:
         # The first round's answers stand; a failed follow-up only shortens the
         # elenchus. A run-fatal error (credits, auth) fails every later call too.

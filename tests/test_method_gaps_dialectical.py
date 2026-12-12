@@ -244,6 +244,24 @@ async def test_socratic_stops_before_a_round_that_would_not_fit(monkeypatch):
     assert ss["elenchus_stop_reason"] == "time_budget"
 
 
+async def test_socratic_cancelled_mid_round_is_not_reported_as_max_rounds():
+    """The phase timeout cancels the phase inside a round; the stop reason must
+    not claim every round ran."""
+    import asyncio
+
+    class _Cancelled(_Services):
+        async def call_llm(self, *, role, **kwargs):
+            if role == "destructive":
+                raise asyncio.CancelledError
+            return await super().call_llm(role=role, **kwargs)
+
+    state = _state()
+    state.socratic_state["questions"] = [{"id": "Q1", "text": "q"}]
+    with pytest.raises(asyncio.CancelledError):
+        await dp.run_socratic_answer_phase(state, _Cancelled(_socratic_reply(["a2"])))
+    assert state.socratic_state["elenchus_stop_reason"] == "interrupted"
+
+
 async def test_socratic_failed_follow_up_keeps_the_first_answers():
     state = _state()
     state.socratic_state["questions"] = [{"id": "Q1", "text": "q"}]

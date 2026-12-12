@@ -85,8 +85,9 @@ async def test_a_job_past_its_timeout_is_killed(fake_docker, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_the_in_container_clock_firing_is_a_timeout(fake_docker):
-    """`timeout -s KILL` exits 137, not 124: read as a plain failure, PoT said
-    "Execution failed" and could spend a repair call on code that only ran long."""
+    """A job that ignores TERM is KILLed and exits 137, not 124: read as a plain
+    failure, PoT said "Execution failed" and could spend a repair call on code
+    that only ran long."""
     fake_docker("import sys, time\ntime.sleep(1.2)\nsys.exit(137)\n")
 
     result = await docker_runner.run_in_container(
@@ -95,6 +96,18 @@ async def test_the_in_container_clock_firing_is_a_timeout(fake_docker):
 
     assert result.timed_out and not result.success and result.exit_code == 137
     assert "timed out" in result.stderr
+
+
+@pytest.mark.asyncio
+async def test_exit_124_is_a_timeout(fake_docker):
+    """`timeout` exits 124 when TERM ended the job in time."""
+    fake_docker("import sys\nsys.exit(124)\n")
+
+    result = await docker_runner.run_in_container(
+        "", language="python", stdin="", limits=ExecutionLimits(timeout_ms=20_000)
+    )
+
+    assert result.timed_out and not result.success
 
 
 @pytest.mark.asyncio
@@ -117,7 +130,7 @@ def test_the_container_has_its_own_clock_and_a_worker_label():
     image_at = argv.index("img")
     # The sandbox image's ENTRYPOINT is python3; timeout must replace it.
     assert argv[image_at - 2 : image_at] == ["--entrypoint", "timeout"]
-    assert argv[image_at + 1 : image_at + 4] == ["-s", "KILL", "3"]
+    assert argv[image_at + 1 : image_at + 4] == ["-k", "1", "3"]
     assert f"reasoner.sandbox.worker={docker_runner.WORKER_ID}" in argv
     assert "--stop-timeout" in argv
 
