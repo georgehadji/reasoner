@@ -80,10 +80,10 @@ JURY_VERIFIER_SYSTEM = "You are an analytical assistant. Verify these claims. Ou
 def jury_verifier_prompt(state: PipelineState) -> str:
     all_claims = [{"claim": claim, "source": gc.generator_id} for gc in state.generation_candidates for claim in gc.key_claims]
     sources = build_web_sources_block(state, heading="Evidence")
-    return f'{get_language_instruction(state)}\n\nProblem: {_wrap_user_input(state.problem)}\n\nVerify these claims:\n{_wrap_external_content(json.dumps(all_claims, indent=2))}{sources}\n\nOutput JSON: {{"verifications": [{{"claim": "...", "verdict": "VERIFIED|...", "evidence": "..."}}]}}'
+    return f'{get_language_instruction(state)}\n\nProblem: {_wrap_user_input(state.problem)}\n\nVerify these claims:\n{_wrap_external_content(json.dumps(all_claims, indent=2))}{sources}\n\nVerdict is exactly one of: VERIFIED (the evidence supports it), HYPOTHESIS (plausible but unconfirmed), REFUTED (the evidence contradicts it), UNKNOWN (cannot be judged). Confidence is your confidence in that verdict, 0.0-1.0.\n\nOutput JSON: {{"verifications": [{{"claim": "<the claim>", "source_generator": "<its source>", "verdict": "VERIFIED|HYPOTHESIS|REFUTED|UNKNOWN", "evidence": "...", "confidence": <0.0-1.0>}}]}}'
 
 JURY_META_EVAL_SYSTEM = "You are an analytical assistant. Assess reliability and bias. Output ONLY valid JSON."
 
 def jury_meta_eval_prompt(state: PipelineState) -> str:
     from dataclasses import asdict
-    return f'{get_language_instruction(state)}\n\nEvaluate the critics based on their scores:\n{_wrap_external_content(json.dumps([asdict(cs) for cs in state.critic_scores], indent=2))}\n\nAssess critic reliability, bias, and agreement rate.\n\nOutput JSON: {{"critic_reliability": {{...}}, "meta_insight": "..."}}'
+    return f'{get_language_instruction(state)}\n\nEvaluate the critics based on their scores:\n{_wrap_external_content(json.dumps([asdict(cs) for cs in state.critic_scores], indent=2))}\n\nAssess critic reliability, bias, and agreement rate.\n\nOutput JSON, with every critic_id as a key and each reliability a plain number, not an object: {{"critic_reliability": {{"critic_1": <0-10 number>, ...}}, "bias_analysis": {{"critic_1": "<bias description>", ...}}, "agreement_rate": <0.0-1.0>, "most_reliable_critic": "<critic_id>", "least_reliable_critic": "<critic_id>", "meta_insight": "..."}}'

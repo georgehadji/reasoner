@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 from rich import box
 from rich.panel import Panel
 from rich.table import Table
@@ -68,11 +70,15 @@ def _render_jury(state: PipelineState) -> None:
 
         for vr in state.verification_results:
             color = _label_color(vr.verdict)
+            # A verdict ClaimLabel lacks (REFUTED) is stored as UNKNOWN with
+            # "[REFUTED]" leading the evidence; this table has no evidence column.
+            tag = re.match(r"\[([A-Z_ ]+)\]", vr.evidence or "")
+            label = tag.group(1) if tag and vr.verdict.value == "UNKNOWN" else vr.verdict.value
             verif_table.add_row(
                 vr.claim[:40] + ("…" if len(vr.claim) > 40 else ""),
                 vr.source_generator,
-                f"[{color}]{vr.verdict.value}[/{color}]",
-                f"{vr.confidence:.0%}",
+                f"[{color}]{label}[/{color}]",
+                "—" if vr.confidence is None else f"{vr.confidence:.0%}",
             )
         console.print(verif_table)
 
@@ -90,7 +96,8 @@ def _render_jury(state: PipelineState) -> None:
                 meta_text.append(f"  {cid}: {float(rel_val):.1f}/10\n", style="white")
             except (TypeError, ValueError):
                 meta_text.append(f"  {cid}: {rel_val}\n", style="white")
-        meta_text.append(f"\nAgreement Rate: {_get_attr(meta, 'agreement_rate', 0):.0%}\n", style="cyan")
+        rate = _get_attr(meta, 'agreement_rate', None)
+        meta_text.append(f"\nAgreement Rate: {'—' if rate is None else format(rate, '.0%')}\n", style="cyan")
         meta_text.append(f"Most Reliable: {_get_attr(meta, 'most_reliable_critic', '')}\n", style="green")
         meta_text.append(f"Least Reliable: {_get_attr(meta, 'least_reliable_critic', '')}\n", style="red")
         if _get_attr(meta, 'meta_insight', ''):

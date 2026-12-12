@@ -317,6 +317,9 @@ class ReasonerPipeline:
         self._log("ORCHESTRATOR", f"Routing to '{method}' method pipeline.", state)
 
         # ── Optional: Cross-Language Translate In ──
+        # Fusion sets state.language after this check, so a fresh run never
+        # pivots: it reasons in the question's language, as the web driver
+        # (which never calls run()) does. Only a resumed state can pivot.
         from reasoner.core.constants_limits import NATIVE_LANGUAGE_METHODS
         from reasoner.core.settings import settings as _settings
         _pivot_eligible = (
@@ -433,6 +436,11 @@ class ReasonerPipeline:
             await self._phase_cross_language_translate_out(state)
 
         # ── Publish Pipeline Completed Event ──
+        # Not for a run the runner stopped: the command handler publishes that
+        # one as PIPELINE_FAILED, and announcing it completed as well told
+        # subscribers (Langfuse) the same run both succeeded and failed.
+        if getattr(state, "_run_fatal", False):
+            return state
         # phase_tokens entries are {"input": N, "output": M} — no "total" key
         # (see LLMExecutor._accumulate_tokens and subagents/base), so summing
         # "total" reported 0 for every run that ever completed.
@@ -675,7 +683,7 @@ class ReasonerPipeline:
             for step in (fs.action_blueprint or []):
                 if isinstance(step, dict):
                     translated_step = dict(step)
-                    for key in ("step", "action", "rationale", "expected_outcome"):
+                    for key in ("step", "action", "time_horizon", "go_criteria", "fallback"):
                         if key in translated_step and isinstance(translated_step[key], str):
                             translated_step[key] = await _t(translated_step[key])
                     translated_blueprint.append(translated_step)

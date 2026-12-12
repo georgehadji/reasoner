@@ -520,9 +520,10 @@ PHASE_TIMEOUTS: dict[str, float] = {
     "Hypotheses": 60.0,
     "Falsification Tests": 60.0,
     "Maieutic Questions": 60.0,
-    "Dialectic Answers": 60.0,
+    # Socratic — an answer call plus up to two follow-up rounds of two calls
+    # each, in sequence; 60s cut the second round off mid-call.
+    "Dialectic Answers": 180.0,
     "Generation Pool": 90.0,
-    "VS Idea Generation": 180.0,
     "Critic Pool": 90.0,
     "Verification & Meta": 90.0,
     "Deep Research": 120.0,
@@ -567,6 +568,9 @@ PHASE_TIMEOUTS: dict[str, float] = {
     "Adversarial Debate": 180.0,
     # Self-Refine — up to SR_MAX_ROUNDS draft/score/revise rounds, two calls each
     "Self-Refine Loop": 240.0,
+    # ToT — the whole search (a generate and an evaluate call per level, up to
+    # MAX_TOT_DEPTH levels plus backtracks) runs inside this one phase.
+    "Evaluate": 240.0,
     "Deep Development": 180.0,
     "default": 90.0,
 }

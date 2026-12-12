@@ -230,6 +230,9 @@ def unresolved_flaws(state: PipelineState) -> list[str]:
 def _get_best_answer(state: PipelineState) -> str:
     if not state.adversarial_rounds:
         return ""
-    best = max(state.adversarial_rounds,
-               key=lambda r: r.critic_score.total if r.critic_score else 0.0)
+    # A degraded round carries placeholder scores of 5; no critic reviewed it.
+    reviewed = [r for r in state.adversarial_rounds if not getattr(r, "degraded", False)]
+    if not reviewed:
+        return state.adversarial_rounds[-1].answer or state.adversarial_rounds[-1].revised_answer
+    best = max(reviewed, key=lambda r: r.critic_score.total if r.critic_score else 0.0)
     return best.answer or best.revised_answer

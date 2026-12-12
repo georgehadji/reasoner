@@ -66,6 +66,8 @@ class HeadlessResult:
     state: PipelineState | None = None
     auto_selected_method: str | None = None
     effective_preset_name: str | None = None
+    # Set when the run stopped on a critical phase failure (state is partial).
+    error: str | None = None
 
 
 def _build_argv(
@@ -246,6 +248,10 @@ async def _ask(
         state=state,
         auto_selected_method=preflight.auto_selected_method,
         effective_preset_name=effective_preset_name,
+        error=(
+            (state.errors[-1] if state.errors else "run stopped on a fatal phase error")
+            if getattr(state, "_run_fatal", False) else None
+        ),
     )
 
 

@@ -223,6 +223,45 @@ async def test_socratic_elenchus_is_bounded_and_a_rerun_starts_from_phase_two():
     assert [a["answer"] for a in ss["answers"]] == ["first"]
 
 
+async def test_socratic_stops_before_a_round_that_would_not_fit(monkeypatch):
+    """The phase timeout cancels the whole phase and left the stop reason at
+    "max_rounds"; the elenchus now stops before a round it cannot finish."""
+    now = [0.0]
+    monkeypatch.setattr(dp, "_clock", lambda: now[0])
+
+    class _Slow(_Services):
+        async def call_llm(self, **kwargs):
+            now[0] += 50.0  # every call takes 50s; a round is two
+            return await super().call_llm(**kwargs)
+
+    state = _state()
+    state.socratic_state["questions"] = [{"id": "Q1", "text": "q"}]
+    await dp.run_socratic_answer_phase(state, _Slow(_socratic_reply(["a2", "a3", "a4"])))
+
+    ss = state.socratic_state
+    # Budget 180s x 0.9 = 162s. Round 2 fits (50 + 100), round 3 does not.
+    assert ss["rounds_completed"] == 2
+    assert ss["elenchus_stop_reason"] == "time_budget"
+
+
+async def test_socratic_cancelled_mid_round_is_not_reported_as_max_rounds():
+    """The phase timeout cancels the phase inside a round; the stop reason must
+    not claim every round ran."""
+    import asyncio
+
+    class _Cancelled(_Services):
+        async def call_llm(self, *, role, **kwargs):
+            if role == "destructive":
+                raise asyncio.CancelledError
+            return await super().call_llm(role=role, **kwargs)
+
+    state = _state()
+    state.socratic_state["questions"] = [{"id": "Q1", "text": "q"}]
+    with pytest.raises(asyncio.CancelledError):
+        await dp.run_socratic_answer_phase(state, _Cancelled(_socratic_reply(["a2"])))
+    assert state.socratic_state["elenchus_stop_reason"] == "interrupted"
+
+
 async def test_socratic_failed_follow_up_keeps_the_first_answers():
     state = _state()
     state.socratic_state["questions"] = [{"id": "Q1", "text": "q"}]

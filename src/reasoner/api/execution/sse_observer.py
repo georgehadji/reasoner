@@ -177,7 +177,10 @@ class RunStream:
         # whole pipeline and the TypeScript SDK reads every one of them.
         done_payload = {
             "type": "done",
-            "errors": redacted_errors(state.errors),
+            # Phase warnings ride with the errors: the client shows this list.
+            "errors": redacted_errors(
+                list(state.errors) + list(getattr(state, "phase_warnings", []) or [])
+            ),
             # Failures the run survived by falling back (P5). Distinct from
             # errors: nothing here stopped a phase, but the answer was produced
             # with less than the full machinery.
@@ -287,6 +290,28 @@ class SseRunObserver:
     async def _both(self, payload: dict) -> None:
         await self.stream.both(payload)
 
+    async def _drain_state_events(self, state: PipelineState) -> None:
+        """Send the events phases queue on state.pending_events.
+
+        Phases write warnings and Prism research steps there, a different list
+        from the emitter's, and nothing else reads it. A warning also goes to
+        state.phase_warnings, which the done frame lists with the errors. Not
+        to state.errors: that list sets the history status and a phase's
+        degraded mark, and its last entry is a fatal run's reason.
+        """
+        events = list(getattr(state, "pending_events", None) or [])
+        if not events:
+            return
+        state.pending_events.clear()
+        for ev in events:
+            message = ev.get("message")
+            if (
+                ev.get("type") == "phase_warning" and message
+                and message not in state.phase_warnings
+            ):
+                state.phase_warnings.append(message)
+            await self.sse_emit(ev)
+
     # ── PhaseObserver ────────────────────────────────────────────────
 
     async def on_phase_start(self, step: PhaseStep, state: PipelineState) -> None:
@@ -371,6 +396,7 @@ class SseRunObserver:
             "error_code": error_code,
         })
 
+        await self._drain_state_events(state)
         await self._persist(EventType.PHASE_FAILED, phase_name=step.name, error=client_message)
         self.emitter.emit("PHASE_FAILED", phase_name=step.name, error=client_message)
 
@@ -384,6 +410,7 @@ class SseRunObserver:
 
         for ev in self.emitter.pop_pending_events():
             await self.sse_emit(ev)
+        await self._drain_state_events(state)
 
         if step.name == "Synthesis":
             await self._stream_synthesis_sentences(state)

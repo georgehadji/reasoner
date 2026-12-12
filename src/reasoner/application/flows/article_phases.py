@@ -7,10 +7,12 @@ import logging
 
 import reasoner.phases as phases
 from reasoner.application.flows.base import WorkflowServices
+from reasoner.application.flows.synthesis_phase import _allowed_citation_urls, enforce_citations
 from reasoner.application.flows.writing_phases import _extract_markdown_source_links
 from reasoner.core.constants import (
     ARTICLE_MIN_CLAIM_SUPPORT_RATIO,
 )
+from reasoner.core.degrade import degraded
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.infrastructure.search.discovery import get_search_client_for_method
 from reasoner.parsing import coerce_list, extract_json
@@ -368,7 +370,17 @@ async def run_article_style_copy_edit_phase(state: PipelineState, services: Work
     # Prompt instruction alone left the bibliography describing the intention
     # rather than the article. The writing flow has always done this
     # deterministically; the article flow was the one that did not.
-    final_article = raw
+    if not (raw and raw.strip()):
+        # An empty reply would replace the edited article with nothing.
+        services.log("WRITING", "Copy edit returned nothing; keeping the edited draft.", state)
+        degraded(
+            "article.copy_edit", None, exc=ValueError("empty copy-edit reply"),
+            state=state, detail="kept the edited draft",
+        )
+        raw = state.writing_state.get("final_article", "") or ""
+    final_article, removed_urls = enforce_citations(raw, _allowed_citation_urls(state))
+    for url in removed_urls:
+        services.log("WRITING", f"Citation integrity warning: {url} not retrieved", state)
     extracted_links = _extract_markdown_source_links(final_article)
     if extracted_links and "## Sources" not in final_article:
         final_article = final_article.rstrip() + "\n\n## Sources\n" + "\n".join(
@@ -378,9 +390,9 @@ async def run_article_style_copy_edit_phase(state: PipelineState, services: Work
     state.writing_state["sources_cited"] = extracted_links
     # Written last and equal to final_article on purpose: _ser_synthesis maps
     # humanized_article onto the published article, so setting it mid-phase
-    # would ship the pre-copy-edit text.
-    if tells:
-        state.writing_state["humanized_article"] = final_article
+    # would ship the pre-copy-edit text. Set on every pass, not only when tells
+    # were found: a retry with no tells kept serving the first, failed version.
+    state.writing_state["humanized_article"] = final_article
     services.log(
         "WRITING",
         f"Style + copy edit complete: {len(extracted_links)} sources cited.",

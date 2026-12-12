@@ -59,6 +59,73 @@ async def test_tot_evaluate_retry_starts_a_fresh_path():
     assert state.tot_state["backtracks"] == []
 
 
+def _tot_search(state, now, step):
+    """A ToT state with four levels, and services whose every call takes *step* s."""
+    state.tot_state["decision_points"] = [{"id": f"dp{i}"} for i in range(1, 5)]
+    state.tot_state["current_candidates"] = ["c"]
+
+    def reply(role, _prompt):
+        now[0] += step
+        if role == "tot_generate":
+            return json.dumps({"candidates": ["c"]})
+        return json.dumps({"evaluations": [{"candidate": "c", "score": 9}]})
+
+    return _Services(reply)
+
+
+@pytest.mark.asyncio
+async def test_tot_search_stops_before_a_level_that_would_not_fit(monkeypatch):
+    """The phase timeout cancelled the search and Backtrack presented the partial
+    path as the one the search chose; now it stops in time and says so."""
+    now = [0.0]
+    monkeypatch.setattr(cp, "_clock", lambda: now[0])
+    state = PipelineState(problem="q")
+    await cp.run_tot_evaluate_phase(state, _tot_search(state, now, 60.0))
+
+    # Budget 240s x 0.9 = 216s: the opening evaluate (60) plus level 2 (120)
+    # fit, level 3 would not.
+    assert state.tot_state["current_path"] == ["c", "c"]
+    assert state.tot_state["search_incomplete"] is True
+
+    await cp.run_tot_backtrack_phase(state, _Services(lambda *_: json.dumps({"explanation": "e"})))
+    assert "cut short" in state.candidates[-1].content
+
+
+@pytest.mark.asyncio
+async def test_tot_search_that_ends_by_itself_is_complete(monkeypatch):
+    now = [0.0]
+    monkeypatch.setattr(cp, "_clock", lambda: now[0])
+    state = PipelineState(problem="q")
+    await cp.run_tot_evaluate_phase(state, _tot_search(state, now, 1.0))
+
+    assert state.tot_state["current_path"] == ["c"] * 4
+    assert state.tot_state["search_incomplete"] is False
+    assert "cut short" not in cp.phases.tot_backtrack_prompt(state)
+
+
+@pytest.mark.asyncio
+async def test_tot_search_with_an_empty_later_level_is_incomplete(monkeypatch):
+    """Level 2's evaluate ranks nothing: decision points 2-4 are unsearched."""
+    now = [0.0]
+    monkeypatch.setattr(cp, "_clock", lambda: now[0])
+    state = PipelineState(problem="q")
+    calls = {"evaluate": 0}
+
+    def reply(role, _prompt):
+        if role == "tot_generate":
+            return json.dumps({"candidates": ["c"]})
+        calls["evaluate"] += 1
+        rows = [{"candidate": "c", "score": 9}] if calls["evaluate"] == 1 else []
+        return json.dumps({"evaluations": rows})
+
+    state.tot_state["decision_points"] = [{"id": f"dp{i}"} for i in range(1, 5)]
+    state.tot_state["current_candidates"] = ["c"]
+    await cp.run_tot_evaluate_phase(state, _Services(reply))
+
+    assert state.tot_state["current_path"] == ["c"]
+    assert state.tot_state["search_incomplete"] is True
+
+
 @pytest.mark.asyncio
 async def test_sot_raises_when_every_point_fails_and_assemble_refuses_nothing():
     state = PipelineState(problem="q")

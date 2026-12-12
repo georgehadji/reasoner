@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import logging
+import time
 
 import reasoner.phases as phases
-from reasoner.application.flows.base import WorkflowServices
+from reasoner.application.flows.base import WorkflowServices, next_round_fits
+from reasoner.core.constants_limits import get_phase_timeout
 from reasoner.core.degrade import degraded
 from reasoner.core.exceptions import is_run_fatal
 from reasoner.domain.pipeline_state import PipelineState
@@ -16,6 +18,10 @@ logger = logging.getLogger(__name__)
 
 # Socratic elenchus: follow-up question/answer rounds after the first answers.
 SOCRATIC_MAX_FOLLOWUP_ROUNDS = 2
+# Share of the "Dialectic Answers" timeout the follow-up rounds may use, as
+# IC_TIME_BUDGET_FRACTION and SR_TIME_BUDGET_FRACTION do for their loops.
+SOCRATIC_TIME_BUDGET_FRACTION = 0.9
+_clock = time.monotonic
 
 # --- Scientific ---
 
@@ -99,20 +105,19 @@ async def run_scientific_test_phase(state: PipelineState, services: WorkflowServ
 
     state.scientific_state["test_results"] = coerce_list(data.get("test_results"))
 
-    # Bayesian posterior update
+    # Share of predicted test results that support each hypothesis. Not a
+    # posterior: no prior or likelihood goes in, so it is not called one.
     hypotheses = state.scientific_state.get("hypotheses", [])
     test_results = state.scientific_state.get("test_results", [])
+    weights = {"SUPPORTED": 1.0, "WEAKENED": 0.5}
     for hyp in hypotheses:
         if not isinstance(hyp, dict):
             continue
         hyp_id = hyp.get("id", "")
         tests = [t for t in test_results if isinstance(t, dict) and t.get("hypothesis_id") == hyp_id]
-        supported = sum(
-            1 for t in tests
-            if isinstance(t, dict) and str(t.get("result", "")).strip().upper() == "SUPPORTED"
-        )
+        support = sum(weights.get(str(t.get("result", "")).strip().upper(), 0.0) for t in tests)
         # No test is no evidence, not evidence against (FLOW-4).
-        hyp["posterior_probability"] = round(supported / len(tests), 2) if tests else None
+        hyp["support_score"] = round(support / len(tests), 2) if tests else None
     state.scientific_state["hypotheses"] = hypotheses
 
 # --- Socratic ---
@@ -148,6 +153,7 @@ async def run_socratic_answer_phase(state: PipelineState, services: WorkflowServ
         return
     ss["questions"] = questions
     services.log("SOCRATIC", "Attempting Dialectic answers...", state)
+    started = _clock()
     raw, _ = await services.call_llm(
         role="constructive",
         system_prompt=phases.SOCRATIC_ANSWER_SYSTEM,
@@ -157,9 +163,25 @@ async def run_socratic_answer_phase(state: PipelineState, services: WorkflowServ
     data = extract_json(raw)
     ss["answers"] = coerce_list(data.get("answers"))
     ss["rounds_completed"] = 1
-    ss["elenchus_stop_reason"] = "max_rounds"
+    # Stays "interrupted" if the phase timeout cancels a round; the loop's else
+    # sets "max_rounds" only when every round ran.
+    ss["elenchus_stop_reason"] = "interrupted"
+    # The phase timeout cancels the whole phase and leaves the stop reason
+    # wrong, so stop before a round that would not fit. A follow-up round is
+    # two calls: until one has run, it is estimated at twice the opening call.
+    budget = get_phase_timeout("Dialectic Answers") * SOCRATIC_TIME_BUDGET_FRACTION
+    estimate = 2 * (_clock() - started)
+    durations: list[float] = []
     try:
         for rnd in range(2, 2 + SOCRATIC_MAX_FOLLOWUP_ROUNDS):
+            if not next_round_fits(durations or [estimate], _clock() - started, budget):
+                ss["elenchus_stop_reason"] = "time_budget"
+                services.log(
+                    "SOCRATIC", f"Stopped before round {rnd}: it would not fit the phase limit",
+                    state,
+                )
+                break
+            round_started = _clock()
             services.log("SOCRATIC", f"Cross-examining the answers (round {rnd})...", state)
             raw, _ = await services.call_llm(
                 role="destructive",
@@ -188,6 +210,9 @@ async def run_socratic_answer_phase(state: PipelineState, services: WorkflowServ
             ss["questions"] = ss["questions"] + follow_ups
             ss["answers"] = ss["answers"] + replies
             ss["rounds_completed"] = rnd
+            durations.append(_clock() - round_started)
+        else:
+            ss["elenchus_stop_reason"] = "max_rounds"
     except Exception as exc:
         # The first round's answers stand; a failed follow-up only shortens the
         # elenchus. A run-fatal error (credits, auth) fails every later call too.
@@ -425,7 +450,12 @@ async def run_bayesian_posterior_phase(state: PipelineState, services: WorkflowS
         user_prompt=phases.bayesian_posterior_prompt(state),
         state=state
     )
-    data = extract_json(raw)
+    try:
+        data = extract_json(raw)
+    except ParseError as exc:
+        # The posteriors above are computed, not parsed: an unreadable
+        # explanation reply must not discard them.
+        data = degraded("bayesian.posterior_explanation", {}, exc=exc, state=state)
     model_rows = {
         _hid(p.get("hypothesis_id")): p
         for p in coerce_list(data.get("posteriors")) if isinstance(p, dict)
@@ -603,13 +633,18 @@ async def run_analogical_domain_search_phase(state: PipelineState, services: Wor
     )
     try:
         data = extract_json(raw)
-    except ParseError:
-        data = {}
+    except ParseError as exc:
+        data = degraded("analogical.domain_search", {}, exc=exc, state=state)
     _raw_domains = data.get("source_domains", [])
     state.analogical_state["source_domains"] = _raw_domains if isinstance(_raw_domains, list) else []
 
 async def run_analogical_mapping_phase(state: PipelineState, services: WorkflowServices) -> None:
     if not state.analogical_state.get("source_domains"):
+        services.log("ANALOGICAL", "No source domain found — skipping mapping.", state)
+        degraded(
+            "analogical.no_source_domain", None, exc=ValueError("no source domain found"),
+            state=state, detail="no analogy was mapped or transferred",
+        )
         return
     services.log("ANALOGICAL", "Mapping source domain elements to target problem...", state)
     raw, _ = await services.call_llm(
@@ -620,8 +655,8 @@ async def run_analogical_mapping_phase(state: PipelineState, services: WorkflowS
     )
     try:
         data = extract_json(raw)
-    except ParseError:
-        data = {}
+    except ParseError as exc:
+        data = degraded("analogical.mapping", {}, exc=exc, state=state)
     _raw_mappings = data.get("analogy_mappings", [])
     state.analogical_state["analogy_mappings"] = _raw_mappings if isinstance(_raw_mappings, list) else []
     state.analogical_state["unmapped_elements"] = data.get("unmapped_elements", [])
@@ -629,6 +664,7 @@ async def run_analogical_mapping_phase(state: PipelineState, services: WorkflowS
 
 async def run_analogical_transfer_phase(state: PipelineState, services: WorkflowServices) -> None:
     if not state.analogical_state.get("source_domains"):
+        services.log("ANALOGICAL", "No source domain found — skipping transfer.", state)
         return
     services.log("ANALOGICAL", "Transferring and adapting solution from source domain...", state)
     raw, _ = await services.call_llm(
@@ -639,8 +675,8 @@ async def run_analogical_transfer_phase(state: PipelineState, services: Workflow
     )
     try:
         data = extract_json(raw)
-    except ParseError:
-        data = {}
+    except ParseError as exc:
+        data = degraded("analogical.transfer", {}, exc=exc, state=state)
 
     state.analogical_state["transferred_solution"] = data.get("transferred_solution", "") or ""
     state.analogical_state["transfer_steps"] = data.get("transfer_steps", [])

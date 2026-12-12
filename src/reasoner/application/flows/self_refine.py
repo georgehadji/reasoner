@@ -45,6 +45,7 @@ from reasoner.application.flows.base import (
     next_round_fits,
 )
 from reasoner.application.flows.synthesis_phase import finalize_solution
+from reasoner.application.services.run_steps import record_answerability
 from reasoner.application.services.serializers import _ser_5, _ser_synthesis
 from reasoner.core.constants_limits import (
     SR_MAX_CONSECUTIVE_DEGRADED,
@@ -305,3 +306,6 @@ class SelfRefineFlow(WorkflowStrategy):
         known = {q.strip().lower() for q in solution.open_questions}
         solution.open_questions += [q for q in extra if q.strip().lower() not in known]
         state.final_solution = solution
+        # As run_synthesis_phase does: the web path never reaches ReasonerPipeline.run,
+        # so without this a high-stakes run's synthesis frame carries reliability {}.
+        record_answerability(state)

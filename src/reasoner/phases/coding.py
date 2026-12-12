@@ -134,7 +134,7 @@ def coding_generate_prompt(state: PipelineState, file_spec: dict) -> str:
         f"Architecture: {arch}\n"
         f"{stack_line}\n\n"
         f"File to implement: {file_spec['path']}\n"
-        f"Purpose: {file_spec['purpose']}\n"
+        f"Purpose: {file_spec.get('purpose', '')}\n"
         f"Public interface to expose: {interface}\n"
         f"Imports/dependencies: {deps}\n"
         f"Error strategy: {spec.get('error_strategy', 'raise specific exceptions')}\n\n"
@@ -186,7 +186,10 @@ def coding_review_prompt(state: PipelineState) -> str:
             if r.get('title') or r.get('snippet')
         ]
         if cve_snippets:
-            cve_context = "\nKnown vulnerability references for this stack:\n" + "\n".join(cve_snippets) + "\n"
+            cve_context = (
+                "\nKnown vulnerability references for this stack:\n"
+                + _wrap_external_content("\n".join(cve_snippets)) + "\n"
+            )
 
     return (
         f"Architecture: {spec.get('architecture_summary', 'N/A')}\n"

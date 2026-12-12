@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import statistics
 from typing import Any
 
 import reasoner.phases as phases
@@ -102,8 +103,12 @@ async def run_delphi_aggregation_phase(state: PipelineState, services: WorkflowS
         n = len(values_sorted)
         mid = n // 2
         median = (values_sorted[mid-1] + values_sorted[mid]) / 2 if n % 2 == 0 else float(values_sorted[mid])
-        q1 = values_sorted[n//4] if n > 2 else values_sorted[0]
-        q3 = values_sorted[3*n//4] if n > 2 else values_sorted[-1]
+        # Index picks values_sorted[n//4] missed a low outlier among 4 experts.
+        # Two experts: the full range, as before (interpolation would halve it).
+        q1, _, q3 = (
+            statistics.quantiles(values, n=4, method="inclusive")
+            if n > 2 else (values_sorted[0], None, values_sorted[-1])
+        )
         iqr = q3 - q1
         # Identify outlier (furthest from median)
         outlier_id = None
@@ -197,8 +202,12 @@ async def run_delphi_convergence_phase(state: PipelineState, services: WorkflowS
         n = len(values_sorted)
         mid = n // 2
         median = (values_sorted[mid-1] + values_sorted[mid]) / 2 if n % 2 == 0 else float(values_sorted[mid])
-        q1 = values_sorted[n//4] if n > 2 else values_sorted[0]
-        q3 = values_sorted[3*n//4] if n > 2 else values_sorted[-1]
+        # Index picks values_sorted[n//4] missed a low outlier among 4 experts.
+        # Two experts: the full range, as before (interpolation would halve it).
+        q1, _, q3 = (
+            statistics.quantiles(values, n=4, method="inclusive")
+            if n > 2 else (values_sorted[0], None, values_sorted[-1])
+        )
         iqr = q3 - q1
         # Converged if IQR < 20% of |median| (or median is 0 and IQR is 0)
         converged = (iqr / abs(median) < 0.2) if median != 0 else (iqr == 0)

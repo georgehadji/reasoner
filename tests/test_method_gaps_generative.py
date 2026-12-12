@@ -254,7 +254,8 @@ async def test_legacy_research_runs_a_search_round_for_every_plan_call():
         await research_phases.run_research_web_search_phase(state, services)
 
     assert state.errors == []
-    assert len(services.calls) == 3
+    # Plan calls only: the results are vetted afterwards, one more call.
+    assert len([c for c in services.calls if c[0] == "primary"]) == 3
     assert len(search.queries) == 3
     assert len(state.web_discovery_results) == 3
 
