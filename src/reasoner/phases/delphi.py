@@ -61,6 +61,15 @@ DELPHI_REVISION_SYSTEM = (
     "You may revise toward consensus or defend your original position with reasoning. " + JSON_ONLY_FOOTER
 )
 
+def _first_present(stats: dict, *keys: str) -> object:
+    """The first of *keys* whose value is not None, else ``"unknown"``.
+
+    A qualitative panel's stats carry ``"median": null`` next to the real
+    ``central_theme``; ``dict.get(key, default)`` returned the None and the
+    prompt said "Median: None" (audit 4, finding 19).
+    """
+    return next((stats[k] for k in keys if stats.get(k) is not None), "unknown")
+
 def _anonymous_view(estimate: dict) -> dict:
     """One expert's estimate and reasoning from any round, without the expert id.
 
@@ -81,10 +90,8 @@ def delphi_round2_prompt(state: PipelineState, expert_id: str, round_num: int = 
     previous = state.delphi_state.get(f"round_{round_num - 1}_estimates", [])
     original = next((e for e in previous if e.get("expert_id") == expert_id), {})
     others = [_anonymous_view(e) for e in previous if e.get("expert_id") != expert_id]
-    median = stats.get(
-        "median", stats.get("central_theme", stats.get("consensus_label", "unknown"))
-    )
-    spread = stats.get("iqr", stats.get("spread", stats.get("remaining_disagreement", "unknown")))
+    median = _first_present(stats, "median", "central_theme", "consensus_label")
+    spread = _first_present(stats, "iqr", "spread", "remaining_disagreement")
     return (
         f'{get_language_instruction(state)}\n\n'
         f'Problem: {_wrap_user_input(state.problem)}\n\n'
@@ -132,7 +139,7 @@ def delphi_dissent_prompt(
 ) -> str:
     """*outlier* is the dissenter's latest-round answer; *distance* its gap to the median."""
     consensus = state.delphi_state.get("consensus", {})
-    group = consensus.get("median", consensus.get("consensus_label", "unknown"))
+    group = _first_present(consensus, "median", "consensus_label")
     gap = '' if distance is None else (
         f'Your estimate differs from the group median by: {distance} units.\n'
     )

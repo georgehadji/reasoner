@@ -6,6 +6,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from reasoner.core.parsing import safe_float
+
 if TYPE_CHECKING:
     from reasoner.domain.pipeline_state import PipelineState
 
@@ -291,7 +293,8 @@ def _check_brainstorm_generate(state: PipelineState) -> PhaseQualityResult:
             "VS generation produced no ideas.",
             ["Check brainstorm_generate model routing and prompt."],
         )
-    tail_ideas = [i for i in raw if i.get("probability", 1.0) < 0.15]
+    # "probability": "0.08" or null must not crash the rule (audit 4, finding 17).
+    tail_ideas = [i for i in raw if safe_float(i.get("probability"), 1.0, 0.0, 1.0) < 0.15]
     if not tail_ideas:
         return PhaseQualityResult(
             passed=True,

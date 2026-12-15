@@ -8,6 +8,7 @@ from typing import Any
 
 import reasoner.phases as phases
 from reasoner.application.flows.base import WorkflowServices, require_survivors
+from reasoner.core.exceptions import PhaseError
 from reasoner.domain.core_types import (
     CriticDimensionScore,
     CriticScore,
@@ -17,7 +18,7 @@ from reasoner.domain.core_types import (
 )
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.models import ClaimLabel
-from reasoner.parsing import coerce_list, extract_json, safe_float
+from reasoner.parsing import ParseError, coerce_list, extract_json, safe_float
 
 logger = logging.getLogger(__name__)
 
@@ -49,10 +50,10 @@ def _create_generation_candidate(data: dict[str, Any] | str | list[Any], generat
     return GenerationCandidate(
         generator_id=generator_id,
         model_used=model_used,
-        solution=str(data.get("solution", "")),
+        solution=str(data.get("solution") or ""),
         confidence=safe_float(data.get("confidence"), 0.0, 0.0, 1.0),
         key_claims=[str(c) for c in coerce_list(data.get("key_claims"))],
-        approach_summary=str(data.get("approach_summary", ""))
+        approach_summary=str(data.get("approach_summary") or "")
     )
 
 # Routing roles, read by tests/unit/test_flow_roles_are_routed.py: every jury
@@ -73,7 +74,12 @@ async def run_jury_generate_phase(state: PipelineState, services: WorkflowServic
             user_prompt=phases.jury_generator_prompt(state, gen_id),
             state=state
         )
-        data = extract_json(raw)
+        # A prose reply raises ParseError; the rescue call below must run for it
+        # as it does for an empty one (audit 4, finding 7).
+        try:
+            data = extract_json(raw)
+        except ParseError:
+            data = {}
 
         # Rescue loop: If data is empty or malformed (empty dict after extraction), try one more time
         if not data:
@@ -87,7 +93,13 @@ async def run_jury_generate_phase(state: PipelineState, services: WorkflowServic
             data = extract_json(raw)
 
         # call_llm returns its metadata dict, not a model name (FLOW-11).
-        return _create_generation_candidate(data, gen_id, str((meta or {}).get("model", "")))
+        candidate = _create_generation_candidate(data, gen_id, str((meta or {}).get("model", "")))
+        if not candidate.solution.strip():
+            raise PhaseError(
+                f"Jury generator '{gen_id}' returned no solution.",
+                phase=2, phase_name="Generation Pool",
+            )
+        return candidate
 
     tasks = [_get_generator(role) for role in gen_roles]
     results = await asyncio.gather(*tasks, return_exceptions=True)

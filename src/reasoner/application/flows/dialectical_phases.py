@@ -9,7 +9,7 @@ import reasoner.phases as phases
 from reasoner.application.flows.base import WorkflowServices, next_round_fits
 from reasoner.core.constants_limits import get_phase_timeout
 from reasoner.core.degrade import degraded
-from reasoner.core.exceptions import is_run_fatal
+from reasoner.core.exceptions import PhaseError, is_run_fatal
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.infrastructure.search.discovery import get_search_client_for_method
 from reasoner.parsing import ParseError, coerce_list, extract_json, safe_float
@@ -22,6 +22,16 @@ SOCRATIC_MAX_FOLLOWUP_ROUNDS = 2
 # IC_TIME_BUDGET_FRACTION and SR_TIME_BUDGET_FRACTION do for their loops.
 SOCRATIC_TIME_BUDGET_FRACTION = 0.9
 _clock = time.monotonic
+
+def _require_output(value: object, phase_name: str, what: str) -> None:
+    """Fail a critical first phase whose reply held nothing usable (audit 4, finding 7).
+
+    ``extract_json("")`` is ``{}``, so an empty reply parsed cleanly and the run went
+    on to pay for every later phase with no input.
+    """
+    if not value:
+        raise PhaseError(f"{phase_name}: the reply held no {what}.", phase=2, phase_name=phase_name)
+
 
 # --- Scientific ---
 
@@ -42,7 +52,7 @@ async def run_scientific_literature_search_phase(state: PipelineState, services:
         )
 
         plan = extract_json(raw_plan)
-        queries = plan.get("queries", [])[:3]
+        queries = coerce_list(plan.get("queries"))[:3]
 
         import asyncio as _asyncio
         async def _search(q):
@@ -78,6 +88,7 @@ async def run_scientific_hypothesize_phase(state: PipelineState, services: Workf
     )
     data = extract_json(raw)
     state.scientific_state["hypotheses"] = coerce_list(data.get("hypotheses"))
+    _require_output(state.scientific_state["hypotheses"], "Hypothesize", "hypotheses")
 
 async def run_scientific_test_phase(state: PipelineState, services: WorkflowServices) -> None:
     if not state.scientific_state.get("hypotheses"):
@@ -132,6 +143,7 @@ async def run_socratic_question_phase(state: PipelineState, services: WorkflowSe
     )
     data = extract_json(raw)
     state.socratic_state["questions"] = coerce_list(data.get("questions"))
+    _require_output(state.socratic_state["questions"], "Questioning", "questions")
 
 async def run_socratic_answer_phase(state: PipelineState, services: WorkflowServices) -> None:
     """Answer the questions, then cross-examine the answers (elenchus).
@@ -238,7 +250,7 @@ async def run_pre_mortem_case_study_phase(state: PipelineState, services: Workfl
             state=state
         )
         plan = extract_json(raw_plan)
-        queries = plan.get("queries", [])[:3]
+        queries = coerce_list(plan.get("queries"))[:3]
 
         import asyncio as _asyncio
         async def _search(q):
@@ -280,6 +292,8 @@ async def run_pre_mortem_failure_phase(state: PipelineState, services: WorkflowS
     )
     data = extract_json(raw)
     state.pre_mortem_state["failure_narrative"] = data
+    narrative = str(data.get("what_happened") or "").strip()
+    _require_output(narrative, "Failure Narrative", "failure narrative")
 
 async def run_pre_mortem_backtrack_phase(state: PipelineState, services: WorkflowServices) -> None:
     services.log("PRE-MORTEM", "Identifying root cause pivot point...", state)
@@ -334,7 +348,7 @@ async def run_bayesian_prior_search_phase(state: PipelineState, services: Workfl
             state=state
         )
         plan = extract_json(raw_plan)
-        queries = plan.get("queries", [])[:3]
+        queries = coerce_list(plan.get("queries"))[:3]
         import asyncio as _asyncio
         async def _search(q):
             try: return await client.search(q, num_results=5)
@@ -365,7 +379,8 @@ async def run_bayesian_priors_phase(state: PipelineState, services: WorkflowServ
         state=state
     )
     data = extract_json(raw)
-    state.bayesian_state["hypotheses_with_priors"] = data.get("hypotheses", [])
+    state.bayesian_state["hypotheses_with_priors"] = coerce_list(data.get("hypotheses"))
+    _require_output(state.bayesian_state["hypotheses_with_priors"], "Priors", "priors")
 
 async def run_bayesian_likelihood_phase(state: PipelineState, services: WorkflowServices) -> None:
     services.log("BAYESIAN", "Assessing likelihoods...", state)
@@ -518,7 +533,8 @@ async def run_dialectical_thesis_phase(state: PipelineState, services: WorkflowS
         state=state
     )
     data = extract_json(raw)
-    state.dialectical_state["thesis"] = data.get("thesis", "")
+    state.dialectical_state["thesis"] = str(data.get("thesis") or "")
+    _require_output(state.dialectical_state["thesis"].strip(), "Thesis", "thesis")
     state.dialectical_state["key_commitments"] = data.get("key_commitments", [])
     state.dialectical_state["thesis_assumptions"] = data.get("assumptions", [])
 
@@ -579,7 +595,7 @@ async def run_analogical_web_search_phase(state: PipelineState, services: Workfl
             state=state
         )
         plan = extract_json(raw_plan)
-        queries = plan.get("queries", [])[:3]
+        queries = coerce_list(plan.get("queries"))[:3]
         import asyncio as _asyncio
         async def _search(q):
             try: return await client.search(q, num_results=5)
@@ -616,7 +632,9 @@ async def run_analogical_abstraction_phase(state: PipelineState, services: Workf
         # Graceful degradation: pull the abstract_structure string directly from raw text
         m = _re.search(r'"abstract_structure"\s*:\s*"((?:[^"\\]|\\.)*)"', raw, _re.DOTALL)
         data = {"abstract_structure": m.group(1) if m else raw[:500]}
-    state.analogical_state["abstract_structure"] = data.get("abstract_structure", "") or ""
+    state.analogical_state["abstract_structure"] = str(data.get("abstract_structure") or "")
+    abstraction = state.analogical_state["abstract_structure"].strip()
+    _require_output(abstraction, "Abstraction", "abstraction")
     state.analogical_state["constraints"] = data.get("constraints", [])
     state.analogical_state["objectives"] = data.get("objectives", [])
     state.analogical_state["actors"] = data.get("actors", [])

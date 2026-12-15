@@ -65,7 +65,7 @@ async def run_multi_perspective_research_phase(state: PipelineState, services: W
             state=state
         )
         plan = extract_json(raw_plan)
-        queries = plan.get("queries", [])[:3]
+        queries = coerce_list(plan.get("queries"))[:3]
 
         async def _search(q):
             try: return await client.search(q, num_results=5)
