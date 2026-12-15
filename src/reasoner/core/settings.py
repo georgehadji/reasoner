@@ -222,6 +222,11 @@ class Settings:
             os.getenv("REDIS_MAX_CONNECTIONS", "100"),
         )
     )
+    # tests/conftest.py sets it low: the default test lane runs without Valkey,
+    # and Windows waits out the whole timeout on every refused connection.
+    VALKEY_CONNECT_TIMEOUT_SECONDS: float = float(
+        os.getenv("VALKEY_CONNECT_TIMEOUT_SECONDS", "2.0")
+    )
 
     # ── CORS ──
     CORS_ORIGINS: str = os.getenv(
@@ -664,6 +669,10 @@ def production_settings_problems(s: Settings, env: Mapping[str, str]) -> list[st
     WS8-5). DEPLOY.md lists the same variables under "Required at boot".
     """
     problems: list[str] = []
+    if s.VALKEY_CONNECT_TIMEOUT_SECONDS <= 0:
+        problems.append(
+            "VALKEY_CONNECT_TIMEOUT_SECONDS must be above 0: at 0 every Valkey connection fails."
+        )
     # A denylist/AST guard cannot safely contain LLM-generated code on the API
     # host. The isolated container sandbox is the only executor production may
     # use; application/flows/services.py:_init_executor still health-checks the

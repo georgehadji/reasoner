@@ -233,6 +233,7 @@ Verbalized Sampling stage flags are set in code (`VSFeatureFlags`, `core/vs_cons
 | `USE_SUBAGENT_SYNTHESIS` | `false` | `core/settings.py` | Run synthesis through sub-agents. |
 | `UVICORN_HOST` | `127.0.0.1` | `core/settings.py` | Uvicorn bind host |
 | `UVICORN_WORKERS` | `1` | `core/settings.py` | Uvicorn worker processes. |
+| `VALKEY_CONNECT_TIMEOUT_SECONDS` | `2.0` | `core/settings.py` | Valkey connect timeout (seconds). The test suite sets it low: its default lane runs without Valkey. |
 | `VALKEY_MAX_CONNECTIONS` | (computed in code) | `core/settings.py`, `infrastructure/valkey/client.py` | Valkey pool size. Defaults to `REDIS_MAX_CONNECTIONS`. |
 | `VALKEY_URL` | (computed in code) | `application/services/health_service.py`, `core/settings.py` +3 | Valkey URL. Defaults to `REDIS_URL`. |
 | `WATERMARK_EGRESS_LAYER_A` | `true` | `core/settings.py` | Apply watermark layer A to output. |

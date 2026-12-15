@@ -125,11 +125,14 @@ def test_flags_on_builds_a_store_backed_learner(monkeypatch, tmp_path, _port_res
 
 def test_default_settings_keep_learning_off():
     """Defaults, read in a clean process so no test's env leaks in."""
-    import os
     import subprocess
     import sys
 
-    env = {k: v for k, v in os.environ.items() if not k.startswith("ACR_")}
+    from tests.utils.subprocess_env import subprocess_env
+
+    # subprocess_env puts src on PYTHONPATH: locally pytest gets it from pytest.ini,
+    # which a child process does not read, so it could not import reasoner.
+    env = {k: v for k, v in subprocess_env().items() if not k.startswith("ACR_")}
     out = subprocess.run(
         [sys.executable, "-c",
          "from reasoner.core.settings import settings as s;"

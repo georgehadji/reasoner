@@ -2,7 +2,9 @@
 
 Runs only when REASONER_TEST_PG_DSN points at a disposable server, for example the local
 `reasoner-pg-test` container:
-    REASONER_TEST_PG_DSN=postgresql://postgres:test@localhost:55499/reasoner_test
+    REASONER_TEST_PG_DSN=postgresql://postgres:test@127.0.0.1:55499/reasoner_test
+(127.0.0.1, not localhost: on Windows localhost tries ::1 first, and where Docker's
+IPv6 port forward does not answer, each connection waits 21s before falling back.)
 Every scenario uses its own throwaway database. The export side (user_credits,
 auth_audit_log, api_keys) is in tests/integration/test_user_data_pg.py.
 """
