@@ -154,7 +154,9 @@ async def run_coding_spec_phase(state: PipelineState, services: WorkflowServices
         # Spec parse failed or returned no files. Synthesize a single default
         # file spec so the generate phase can still produce code from the request.
         services.log("CODING", "spec produced no files; using single-file fallback spec", state)
-        files = [{"path": "solution.py", "purpose": state.problem[:300]}]
+        # The generate prompt carries the whole request in its user-input
+        # fence; a copy here would repeat it inside the spec's external fence.
+        files = [{"path": "solution.py", "purpose": "Implement the request above in full."}]
     state.coding_state["files_to_generate"] = files
 
 async def run_coding_generate_phase(state: PipelineState, services: WorkflowServices) -> None:
