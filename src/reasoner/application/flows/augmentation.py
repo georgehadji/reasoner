@@ -20,6 +20,7 @@ from collections import OrderedDict
 from typing import Any
 
 from reasoner.domain.pipeline_state import PipelineState
+from reasoner.phases._shared import _wrap_user_input
 
 logger = logging.getLogger(__name__)
 
@@ -186,7 +187,7 @@ async def confirm_depth(problem: str, call_llm, log, state: PipelineState) -> bo
         raw, _meta = await call_llm(
             role="primary",
             system_prompt=_DEPTH_CONFIRM_SYSTEM,
-            user_prompt=problem,
+            user_prompt=_wrap_user_input(problem),
             state=state,
             phase_key="augment_depth_confirm",
             max_tokens=8,
@@ -266,7 +267,7 @@ async def run_augmentation(
             raw, _meta = await call_llm(
                 role=role,
                 system_prompt=system,
-                user_prompt=state.problem,
+                user_prompt=_wrap_user_input(state.problem),
                 state=state,
                 phase_key=f"augment_{method}",
                 max_tokens=2048,

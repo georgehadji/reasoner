@@ -16,6 +16,7 @@ import json
 
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.phases._shared import (
+    _followup_context,
     _wrap_external_content,
     _wrap_user_input,
     get_language_instruction,
@@ -58,7 +59,9 @@ SYNTHESIS_SYSTEM = (
 
 def generator_prompt(state: PipelineState) -> str:
     return (
-        f'{get_language_instruction(state)}\n\n'
+        f'{get_language_instruction(state)}\n'
+        # Earlier turns of the conversation (audit 4, S3); "" on a first turn.
+        f'{_followup_context(state)}\n'
         f'Problem: {_wrap_user_input(state.problem)}\n\n'
         f'Decomposition:\n{_wrap_external_content(json.dumps(state.decomposition, indent=2))}\n\n'
         f'Produce a complete, well-reasoned answer.\n\n'
@@ -109,7 +112,8 @@ def synthesis_prompt(state: PipelineState, sr: dict, best: dict) -> str:
         f'open_questions.\n\n'
     )
     return (
-        f'{get_language_instruction(state)}\n\n'
+        f'{get_language_instruction(state)}\n'
+        f'{_followup_context(state)}\n'
         f'Problem: {_wrap_user_input(state.problem)}\n\n'
         f'Self-scoring trail ({len(trail)} rounds, target reached: {reached}):\n'
         f'{_wrap_external_content(json.dumps(trail, indent=2))}\n\n'
