@@ -62,12 +62,19 @@ async def run_language_probe_phase(state: PipelineState, services: WorkflowServi
     probe_state.pivot_active = False
     probe_state.final_solution = None
 
+    spent_before = probe_state.total_cost_usd
     try:
         from reasoner.application.flows.synthesis_phase import run_synthesis_phase
         await run_synthesis_phase(probe_state, services)
     except Exception as exc:
         services.log("LANG-PROBE", f"Probe synthesis failed: {exc}; skipping.", state)
         return
+    finally:
+        # The copy was billed; the run's total and cap must show it (method audit 4, D10).
+        state.total_cost_usd += probe_state.total_cost_usd - spent_before
+        if getattr(probe_state, "_spend_cap_exceeded", False):
+            state._spend_cap_exceeded = True
+            state.spend_cap_hit = probe_state.spend_cap_hit
 
     probe_solution = probe_state.final_solution
     if probe_solution is None:

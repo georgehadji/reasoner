@@ -2,6 +2,7 @@
 import asyncio
 import contextlib
 import hashlib
+import json
 import logging
 import time
 import uuid
@@ -96,22 +97,24 @@ async def _answer_without_a_pipeline(
     run_id: str,
     cancel_event: Any,
     stream: RunStream,
-) -> bool:
-    """HyperGate said DIRECT or WEB_SEARCH. True when the answer was streamed here."""
+) -> str | None:
+    """HyperGate said DIRECT or WEB_SEARCH: stream the answer here.
+
+    None when a pipeline must run; otherwise how the stream ended, read off
+    its last frame: "answered", "cancelled" or "failed" (a `done` frame with
+    errors). The driver maps that to the run's outcome (method audit 4, D6).
+    """
     from reasoner.core.settings import settings as _settings
 
     if preflight.action == "direct":
-        async for chunk in _stream_direct_answer(
+        chunks = _stream_direct_answer(
             preflight.router, req.problem, run_id, cancel_event,
             conversation_history=preflight.conversation_history,
             previous_synthesis=preflight.previous_synthesis,
             turn_number=preflight.turn_number,
             preset_name=preflight.effective_preset_name,
-        ):
-            await stream.emit(chunk)
-        return True
-
-    if preflight.action == "web_search":
+        )
+    elif preflight.action == "web_search":
         if _settings.OPENROUTER_WEB_SEARCH_ENABLED:
             chunks = _stream_direct_answer(
                 preflight.router, req.problem, run_id, cancel_event,
@@ -120,11 +123,20 @@ async def _answer_without_a_pipeline(
             )
         else:
             chunks = _stream_web_search_results(req.problem, run_id, cancel_event=cancel_event)
-        async for chunk in chunks:
-            await stream.emit(chunk)
-        return True
+    else:
+        return None
 
-    return False
+    last = ""
+    async for chunk in chunks:
+        await stream.emit(chunk)
+        last = chunk
+    # Both generators build every frame with json.dumps behind "data: ".
+    frame = json.loads(last.removeprefix("data: ")) if last.startswith("data: ") else {}
+    if frame.get("type") == "cancelled":
+        return "cancelled"
+    if frame.get("type") != "done" or frame.get("errors"):
+        return "failed"
+    return "answered"
 
 
 def _seed_state(
@@ -281,6 +293,7 @@ def _build_runner(
 _CANCEL_POLL_SECONDS = 2.0
 _STOPPED = "stopped by user"
 _ANSWERED = "answered without a pipeline"
+_DIRECT_FAILED = "the direct answer failed"
 
 
 async def _cancel_requested(run_id: str, cancel_event: Any) -> None:
@@ -310,14 +323,7 @@ class _TranslatedQuestionBlockedError(Exception):
     """The question passed the front door; its English translation did not."""
 
 
-async def _fuse_then_run(
-    pipeline: Any, runner: Any, strategy: Any, state: PipelineState, method: str
-) -> None:
-    # As in ReasonerPipeline.run: a non-English question is reasoned in English.
-    try:
-        await pipeline._phase_pivot_in(state, method)
-    except ValueError as exc:  # only the injection check raises here (SEC-12)
-        raise _TranslatedQuestionBlockedError(str(exc)) from exc
+async def _fuse_then_run(pipeline: Any, runner: Any, strategy: Any, state: PipelineState) -> None:
     # The article route and a resumed run arrive with a decomposition already.
     if not getattr(state, "decomposition", None):
         try:
@@ -336,6 +342,7 @@ async def _run_phases(
     stream: RunStream,
     emitter: Any,
     cancel_event: Any,
+    method: str,
 ) -> bool:
     """Hand the run to WorkflowRunner. False when the caller cancelled it.
 
@@ -347,14 +354,14 @@ async def _run_phases(
     The phase loop is shared; the run-level steps around it are not.
     ReasonerPipeline.run adds post-synthesis verification and the
     cross-lingual probe (both billed) and this driver does not. Translation
-    runs on both: in before fusion, out before the Synthesis frame. Fusion runs here too: without it
+    runs on both: in before enhancement (execute_run), out before the Synthesis
+    frame. Fusion runs here too: without it
     every web run reasoned with "Respond in English.", no task type, and empty
     Jury guidelines and Delphi sub-problems. Unbilled steps live in
     application/services/run_steps.py so both drivers apply them.
     """
     from reasoner.application.flows.factory import WorkflowFactory
 
-    method = state.method or pipeline._get_method_from_preset()
     strategy = WorkflowFactory().get_strategy(method)
     if strategy is None:
         logger.error(f"No strategy found for method: {method}")
@@ -365,7 +372,7 @@ async def _run_phases(
     # Cancellation is a driver concern, so it stays out of the runner: a watcher
     # cancels the run task, which propagates into whichever phase coroutine is
     # in flight.
-    run_task = asyncio.ensure_future(_fuse_then_run(pipeline, runner, strategy, state, method))
+    run_task = asyncio.ensure_future(_fuse_then_run(pipeline, runner, strategy, state))
     # execute_run relays remote Stops into the event.
     cancel_watch = asyncio.ensure_future(cancel_event.wait())
     try:
@@ -472,9 +479,6 @@ async def _settle_preflight(
             },
         })
 
-    if await _answer_without_a_pipeline(preflight, req, run_id, cancel_event, stream):
-        return None, _ANSWERED
-
     # Refuse a run the caller's plan cannot pay for. Checked against the preset
     # preflight actually resolved, not the one requested -- auto presets only
     # settle on a tier here.
@@ -495,6 +499,15 @@ async def _settle_preflight(
         )
         await stream.rejected(rejection)
         return None, f"refused by plan limit ({rejection.cap_type})"
+
+    # After the plan check: a direct answer is billed too (method audit 4, D10).
+    ended = await _answer_without_a_pipeline(preflight, req, run_id, cancel_event, stream)
+    if ended == "answered":
+        return None, _ANSWERED
+    if ended == "cancelled":
+        return None, _STOPPED
+    if ended == "failed":
+        return None, _DIRECT_FAILED
 
     return preflight, None
 
@@ -605,6 +618,9 @@ class PipelineExecutionService:
                 if stopped_because == _ANSWERED:
                     await stream.answered()
                     return RunOutcome("answered", reason=_ANSWERED)
+                if stopped_because == _DIRECT_FAILED:
+                    # The stream already carried the error in its `done` frame.
+                    return RunOutcome("failed", reason=_DIRECT_FAILED)
                 return RunOutcome("rejected", reason=stopped_because)
 
             pipeline, state, emitter, method = _build_run(
@@ -617,13 +633,21 @@ class PipelineExecutionService:
             drain_fallback_events(state, preflight.router)
             track_run_spend(lambda: run_state.total_cost_usd or 0.0)
             await _announce_start(req, preflight, method, emitter, user_id, stream)
+            # The one place this driver writes the run's method (method audit 4, D3).
+            state.method = state.method or pipeline._get_method_from_preset()
+            # ReasonerPipeline.run's order: pivot (+ sensitivity), enhance,
+            # attach. Attached text never reaches the translator (D1).
+            try:
+                await pipeline._phase_pivot_in(state, state.method)
+            except ValueError as exc:  # only the injection check raises here (SEC-12)
+                raise _TranslatedQuestionBlockedError(str(exc)) from exc
             await _enhance_prompt(req, pipeline, state, stream)
             if state.attachments:
                 await pipeline._attach_files(state)  # this driver never calls run() (WS12-3)
 
             run_start = time.monotonic()
             if not await _run_phases(
-                pipeline, state, req, run_id, stream, emitter, cancel_event
+                pipeline, state, req, run_id, stream, emitter, cancel_event, state.method
             ):
                 await stream.cancelled(state, "stopped by user")
                 return RunOutcome("cancelled", state, "stopped by user")

@@ -21,9 +21,6 @@ class _Pipeline:
         self.fail = fail
         self.steps: list[str] = []
 
-    async def _phase_pivot_in(self, state: PipelineState, method: str) -> None:
-        self.steps.append(f"pivot:{method}")
-
     async def _phase_fusion(self, state: PipelineState) -> None:
         self.steps.append("fusion")
         self.fused += 1
@@ -44,7 +41,7 @@ def _runner(seen: list):
 async def test_fusion_runs_before_the_phases():
     pipeline, seen = _Pipeline(), []
     await execution._fuse_then_run(
-        pipeline, _runner(seen), object(), PipelineState(problem="q"), "debate"
+        pipeline, _runner(seen), object(), PipelineState(problem="q")
     )
     assert pipeline.fused == 1
     assert seen[0][0] == "Greek"
@@ -57,7 +54,7 @@ async def test_a_decomposed_state_is_not_fused_again():
     state = PipelineState(problem="q")
     state.decomposition = {"causal_chain": [], "assumptions": [], "failure_modes": [],
                            "critical_sources": []}
-    await execution._fuse_then_run(pipeline, _runner(seen), object(), state, "debate")
+    await execution._fuse_then_run(pipeline, _runner(seen), object(), state)
     assert pipeline.fused == 0 and len(seen) == 1
 
 
@@ -65,34 +62,9 @@ async def test_a_decomposed_state_is_not_fused_again():
 async def test_a_failed_fusion_still_runs_the_phases():
     pipeline, seen = _Pipeline(fail=True), []
     await execution._fuse_then_run(
-        pipeline, _runner(seen), object(), PipelineState(problem="q"), "debate"
+        pipeline, _runner(seen), object(), PipelineState(problem="q")
     )
     assert pipeline.fused == 1 and len(seen) == 1
-
-
-@pytest.mark.asyncio
-async def test_the_language_pivot_runs_before_fusion():
-    """As in ReasonerPipeline.run: the question is translated before fusion reads it."""
-    pipeline, seen = _Pipeline(), []
-    await execution._fuse_then_run(
-        pipeline, _runner(seen), object(), PipelineState(problem="q"), "debate"
-    )
-    assert pipeline.steps == ["pivot:debate", "fusion"]
-
-
-@pytest.mark.asyncio
-async def test_a_blocked_translation_is_not_a_failure():
-    """The injection check refusing the translated question is a block (SEC-12)."""
-    class _Blocked(_Pipeline):
-        async def _phase_pivot_in(self, state, method):
-            raise ValueError("Input blocked: potential prompt injection detected")
-
-    pipeline, seen = _Blocked(), []
-    with pytest.raises(execution._TranslatedQuestionBlockedError):
-        await execution._fuse_then_run(
-            pipeline, _runner(seen), object(), PipelineState(problem="q"), "debate"
-        )
-    assert pipeline.fused == 0 and seen == []
 
 
 @pytest.mark.asyncio

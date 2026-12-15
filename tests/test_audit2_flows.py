@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -194,7 +194,7 @@ async def test_failed_translate_out_leaves_the_solution_untouched():
         core_solution="original", critical_insights=["insight"], action_blueprint=[],
         open_questions=[], claim_labels={}, meta_audit=None,
     )
-    fake_self = SimpleNamespace(router=None, _log=lambda *a, **k: None)
+    fake_self = SimpleNamespace(router=None, _log=lambda *a, **k: None, _add_cost=AsyncMock())
     with patch(
         "reasoner.infrastructure.translation.get_composite_translator",
         return_value=_Translator(),
