@@ -20,7 +20,7 @@ from reasoner.core.settings import settings
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.parsing import ParseError, extract_json
 from reasoner.phases import prism_research_system
-from reasoner.phases._shared import _wrap_external_content
+from reasoner.phases._shared import _wrap_external_content, _wrap_user_input
 
 logger = logging.getLogger(__name__)
 
@@ -334,7 +334,7 @@ def _build_iteration_prompt(
     )) if citations else "No sources gathered yet."
     file_hint = "\nUploaded files are available for searching." if file_ids else ""
     return (
-        f"Problem: {problem}\n"
+        f"Problem:\n{_wrap_user_input(problem)}\n"
         f"Iteration: {iteration} of {max_iterations}\n"
         f"Sources gathered so far: {len(citations)}\n"
         f"Current sources:\n{sources_str}\n"
