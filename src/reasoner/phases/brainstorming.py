@@ -14,6 +14,7 @@ import json
 
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.phases._shared import (
+    _wrap_external_content,
     _wrap_user_input,
     build_web_sources_block,
     get_language_instruction,
@@ -83,7 +84,8 @@ def vs_generation_prompt(
             for i in previous_ideas
         )
         prev_section = (
-            f"\n\nPreviously generated ideas (do NOT repeat; generate genuinely new ones):\n{titles}"
+            "\n\nPreviously generated ideas (do NOT repeat; generate genuinely new ones):\n"
+            + _wrap_external_content(titles)
         )
 
     cot_prefix = (
@@ -133,7 +135,7 @@ def vs_cluster_prompt(state: PipelineState, all_ideas: list[dict]) -> str:
     return (
         f"{lang}\n\n"
         f"Problem: {_wrap_user_input(state.problem)}\n\n"
-        f"Raw idea pool ({n} ideas):\n{ideas_json}\n\n"
+        f"Raw idea pool ({n} ideas):\n{_wrap_external_content(ideas_json)}\n\n"
         f"Deduplicate, cluster into 3-5 themes, and score each idea. "
         f"Mark the best idea(s) per cluster with keep=true.\n\n"
         f"Return JSON: {json_schema}"
@@ -153,8 +155,8 @@ def vs_synthesis_prompt(state: PipelineState, developments: list[dict], clusters
     return (
         f"{lang}\n\n"
         f"Problem: {_wrap_user_input(state.problem)}\n\n"
-        f"{themes_str}"
-        f"Developed ideas ({len(developments)} total):\n{devs_json}\n\n"
+        f"Developed ideas ({len(developments)} total):\n"
+        f"{_wrap_external_content(themes_str + devs_json)}\n\n"
         f"Synthesize these developments into a final integrated recommendation. "
         f"Identify the strongest idea(s), extract 3-5 non-obvious cross-idea insights, "
         f"and produce a concrete action blueprint (2-4 steps with time horizons).\n\n"
@@ -177,7 +179,8 @@ def vs_develop_prompt(state: PipelineState, top_ideas: list[dict]) -> str:
     return (
         f"{lang}\n\n"
         f"Problem: {_wrap_user_input(state.problem)}\n\n"
-        f"Develop each of these {len(top_ideas)} selected ideas in detail:\n{ideas_json}\n\n"
+        f"Develop each of these {len(top_ideas)} selected ideas in detail:\n"
+        f"{_wrap_external_content(ideas_json)}\n\n"
         f'Return JSON: {{"developments": ['
         f'{{"id": "...", "title": "...", "use_case": "...", '
         f'"steps": ["Step 1: ...", "Step 2: ..."], '

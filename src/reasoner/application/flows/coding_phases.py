@@ -8,7 +8,7 @@ from typing import Any
 
 import reasoner.phases as phases
 from reasoner.application.flows.base import WorkflowServices, require_survivors
-from reasoner.core.constants_limits import MAX_CODING_FILES
+from reasoner.core.constants_limits import MAX_CODING_FILES, TRUNCATION
 from reasoner.domain.core_types import SolutionCandidate
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.infrastructure.search.discovery import get_search_client_for_method
@@ -154,7 +154,7 @@ async def run_coding_spec_phase(state: PipelineState, services: WorkflowServices
         # Spec parse failed or returned no files. Synthesize a single default
         # file spec so the generate phase can still produce code from the request.
         services.log("CODING", "spec produced no files; using single-file fallback spec", state)
-        files = [{"path": "solution.py", "purpose": state.problem[:300]}]
+        files = [{"path": "solution.py", "purpose": state.problem[:TRUNCATION.LARGE_CONTENT]}]
     state.coding_state["files_to_generate"] = files
 
 async def run_coding_generate_phase(state: PipelineState, services: WorkflowServices) -> None:

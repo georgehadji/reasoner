@@ -16,6 +16,7 @@ from typing import Any
 
 from reasoner.application.flows.base import WorkflowServices
 from reasoner.domain.pipeline_state import PipelineState
+from reasoner.phases._shared import _wrap_external_content
 
 logger = logging.getLogger(__name__)
 
@@ -78,8 +79,9 @@ async def run_language_probe_phase(state: PipelineState, services: WorkflowServi
 
     # ── B3: Divergence detection via LLM judge ────────────────────────
     judge_prompt = (
-        f"Assessment A (English reasoning):\n{english_text[:3000]}\n\n"
-        f"Assessment B ({state.output_language} reasoning):\n{probe_text[:3000]}"
+        f"Assessment A (English reasoning):\n{_wrap_external_content(english_text[:3000])}\n\n"
+        f"Assessment B ({state.output_language} reasoning):\n"
+        f"{_wrap_external_content(probe_text[:3000])}"
     )
     diverged = False
     reason = ""

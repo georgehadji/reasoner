@@ -174,7 +174,8 @@ def test_coding_review_wraps_cve_snippets():
     state = _state()
     state.coding_state["cve_search_results"] = [{"title": "CVE-1", "snippet": "CVE-SNIPPET"}]
     prompt = coding_review_prompt(state)
-    assert "CVE-SNIPPET" in _wrapped(prompt)
+    # The spec is fenced too now (audit 4, S2), so the CVE block is not the first fence.
+    assert "CVE-SNIPPET" in _wrapped(prompt.partition("Known vulnerability")[2])
 
 
 # ── 5. Brainstorming uses the shared finishing step ────────────────────

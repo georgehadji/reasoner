@@ -51,9 +51,8 @@ def article_retrieval_plan_prompt(state: PipelineState) -> str:
     pre_research = state.writing_state.get("pre_research_summary", "")
     if pre_research:
         base += (
-            f"\n\n=== PRE-RESEARCH INSIGHTS (from automated debate/critique/multi-perspective analysis) ===\n"
-            f"{pre_research}\n"
-            f"=== END PRE-RESEARCH ===\n\n"
+            f"\n\nPre-research insights (from automated debate/critique/multi-perspective analysis):\n"
+            f"{_wrap_external_content(pre_research)}\n\n"
             f"Use these insights to refine your search queries — target specific claims, "
             f"counterarguments, and perspectives identified above."
         )
@@ -131,7 +130,7 @@ def article_draft_prompt(state: PipelineState) -> str:
     return (
         f"{get_language_instruction(state)}\n\n"
         f"{argument_block}"
-        f"Assignment: {_wrap_user_input(state.problem[:TRUNCATION.PROMPT])}\n\n"
+        f"Assignment: {_wrap_user_input(state.problem[:TRUNCATION.LARGE_CONTENT])}\n\n"
         f"Sources (use these as your evidence base):\n"
         f"{_wrap_external_content(sources_text)}"
         f"{pre_research_block}\n"
@@ -263,7 +262,7 @@ def article_outline_prompt(state: PipelineState) -> str:
 
     return (
         f"{get_language_instruction(state)}\n\n"
-        f"Topic: {_wrap_user_input(state.problem[:TRUNCATION.PROMPT])}\n\n"
+        f"Topic: {_wrap_user_input(state.problem[:TRUNCATION.LARGE_CONTENT])}\n\n"
         f"Available Sources:\n{_wrap_external_content(sources_text)}"
         f"{pre_research_block}\n"
         f"Construct an argument blueprint. Incorporate the pre-research insights where "
