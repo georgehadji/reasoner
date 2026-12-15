@@ -66,7 +66,9 @@ async def test_debate_judge_winner_and_rationale_reach_synthesis():
     from reasoner.phases._context import to_context_dict
 
     state = _state()
-    state.debate_rounds = [{"round": 1, "type": "opening", "statements": [{"side": "A"}]}]
+    state.debate_rounds = [{"round": 1, "type": "opening", "statements": [
+        {"side": "A", "content": "for"}, {"side": "B", "content": "against"},
+    ]}]
     reply = json.dumps({"scores": [], "winner": "B", "verdict_rationale": "B-HAD-DATA"})
     services = _Services(lambda *_: reply)
 

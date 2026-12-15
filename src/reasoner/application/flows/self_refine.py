@@ -195,7 +195,13 @@ class SelfRefineFlow(WorkflowStrategy):
         if raw is None:
             return None, [], None, model
         flaws_in = (data or {}).get("flaws")
-        flaws = [f for f in flaws_in if isinstance(f, dict)] if isinstance(flaws_in, list) else []
+        # A plain-string flaw is a flaw, not noise (audit 4, S10). As in Iterative
+        # Critique it carries no severity, so it does not cap the score.
+        flaws = [
+            f if isinstance(f, dict) else {"flaw": str(f).strip()}
+            for f in (flaws_in if isinstance(flaws_in, list) else [])
+            if isinstance(f, dict) or str(f).strip()
+        ]
         return effective_score(raw, flaws), flaws, raw, model
 
     async def _run_round(self, services: WorkflowServices, state: PipelineState,

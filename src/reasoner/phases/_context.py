@@ -151,7 +151,7 @@ def to_context_dict(
         "candidates": [
             {
                 "perspective": _get_value(_get_attr(c, "perspective")),
-                "content": _get_attr(c, "content", "")[:content_limit],
+                "content": str(_get_attr(c, "content", "") or "")[:content_limit],
                 "key_insights": (_get_attr(c, "key_insights", [])[:TRUNCATION.KEY_INSIGHTS]
                                  if use_neuro else _get_attr(c, "key_insights", [])),
             }

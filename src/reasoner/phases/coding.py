@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from reasoner.core.parsing import coerce_list
 from reasoner.phases._shared import (
     JSON_ONLY_FOOTER,
     TRUNCATION,
@@ -119,8 +120,10 @@ def coding_generate_prompt(state: PipelineState, file_spec: dict) -> str:
     if framework:
         stack_line += f" | Framework: {framework}"
 
-    deps = ", ".join(file_spec.get("dependencies", [])) or "none"
-    interface = ", ".join(file_spec.get("public_interface", [])) or "as needed"
+    deps = ", ".join(str(d) for d in coerce_list(file_spec.get("dependencies"))) or "none"
+    interface = ", ".join(
+        str(i) for i in coerce_list(file_spec.get("public_interface"))
+    ) or "as needed"
 
     # Include library search context if available
     lib_context = ""
@@ -170,7 +173,7 @@ def coding_review_prompt(state: PipelineState) -> str:
     for f in files:
         path = f.get("path", "unknown")
         content_preview = f.get("content", "")[:800]
-        decisions = "; ".join(f.get("key_decisions", []))
+        decisions = "; ".join(str(d) for d in coerce_list(f.get("key_decisions")))
         files_summary += (
             f"\n--- {path} ---\n"
             f"{content_preview}\n"

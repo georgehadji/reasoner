@@ -74,9 +74,17 @@ async def run_delphi_round1_phase(state: PipelineState, services: WorkflowServic
             data = extract_json(raw)
         except ParseError as e:
             state.errors.append(f"Delphi: Expert {i+1} Round 1 parse error: {e}")
+            failures.append(state.errors[-1])
             continue
         if not isinstance(data, dict):
             state.errors.append(f"Delphi: Expert {i+1} Round 1 returned non-dict, skipping.")
+            continue
+        # extract_json("") is {}: an empty reply must not count as an estimate
+        # (audit 4, finding 7).
+        if data.get("estimate_value") is None and not str(data.get("estimate_label") or "").strip():
+            msg = f"Delphi: Expert {i+1} Round 1 returned no estimate."
+            state.errors.append(msg)
+            failures.append(msg)
             continue
         data["expert_id"] = f"expert_{i+1}"
         estimates.append(data)
@@ -170,6 +178,12 @@ async def _run_revision_round(
         if not isinstance(data, dict):
             state.errors.append(f"Delphi: {eid} Round {round_num} returned non-dict, skipping.")
             continue
+        # An answer in the round-1 shape is still an answer: _value and
+        # _anonymous_view read both shapes.
+        label = str(data.get("revised_label") or data.get("estimate_label") or "").strip()
+        if _value(data) is None and not label:
+            state.errors.append(f"Delphi: {eid} Round {round_num} returned no estimate.")
+            continue
         data["expert_id"] = eid
         revised.append(data)
     state.delphi_state[f"round_{round_num}_estimates"] = revised
@@ -196,7 +210,7 @@ async def run_delphi_convergence_phase(state: PipelineState, services: WorkflowS
     # The latest revision round; round 1 is independent by design, never checked.
     round_num = max(_latest_round(state)[0], 2)
     estimates = state.delphi_state.get(f"round_{round_num}_estimates", [])
-    values = [e.get("revised_estimate") for e in estimates if isinstance(e.get("revised_estimate"), (int, float))]
+    values = [v for e in estimates if isinstance(v := _value(e), (int, float))]
     if len(values) >= 2:
         values_sorted = sorted(values)
         n = len(values_sorted)
