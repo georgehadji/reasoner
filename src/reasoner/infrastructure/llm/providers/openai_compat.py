@@ -98,9 +98,7 @@ class OpenAICompatibleProvider(BaseLLMProvider):
         Also used by the direct fallback lane, so its calls reuse warm
         connections instead of paying a TCP+TLS handshake each.
         """
-        if cls._pool_init_lock is None:
-            cls._pool_init_lock = threading.Lock()
-        with cls._pool_init_lock:
+        with cls._init_lock():
             if cls._shared_pool is None:
                 # Reset closed flag if we're recreating the pool
                 cls._pool_closed = False
@@ -121,6 +119,12 @@ class OpenAICompatibleProvider(BaseLLMProvider):
             return cls._shared_pool
 
     @classmethod
+    def _init_lock(cls) -> threading.Lock:
+        if cls._pool_init_lock is None:
+            cls._pool_init_lock = threading.Lock()
+        return cls._pool_init_lock
+
+    @classmethod
     async def close_shared_pool(cls) -> None:
         """
         Close the shared HTTP connection pool.
@@ -133,15 +137,17 @@ class OpenAICompatibleProvider(BaseLLMProvider):
         async with cls._pool_lock:
             if cls._pool_closed:
                 return  # Already closed
-            if cls._shared_pool is not None:
+            # Detach and mark closed in one step, under the lock shared_pool()
+            # takes: a pool created in between was left marked closed.
+            with cls._init_lock():
+                pool, cls._shared_pool = cls._shared_pool, None
+                cls._pool_closed = True
+            if pool is not None:
                 try:
-                    await cls._shared_pool.aclose()
+                    await pool.aclose()
                     logger.info("Shared HTTP connection pool closed successfully")
                 except Exception as e:
                     logger.error(f"Error closing shared HTTP pool: {e}")
-                finally:
-                    cls._shared_pool = None
-            cls._pool_closed = True
             # Don't reset _pool_lock - keep it for potential future use
 
     def __init__(
