@@ -67,13 +67,18 @@ class DeepLClient:
         if not self.api_key:
             raise RuntimeError("DeepL API key not configured. Set DEEPL_API_KEY in .env")
 
+        from reasoner.core.constants_limits import LANG_NAME_TO_ISO
+
+        # Callers pass language names ("Greek"); DeepL wants ISO codes ("EL")
+        # and rejected "GREEK", so every translate-in fell back to the LLM
+        # (method audit 4, D4).
         url = f"{self.base_url}/translate"
         payload: dict[str, Any] = {
             "text": [text],
-            "target_lang": target_lang.upper(),
+            "target_lang": LANG_NAME_TO_ISO.get(target_lang, target_lang).upper(),
         }
         if source_lang:
-            payload["source_lang"] = source_lang.upper()
+            payload["source_lang"] = LANG_NAME_TO_ISO.get(source_lang, source_lang).upper()
 
         client = await self._get_client()
         resp = await client.post(

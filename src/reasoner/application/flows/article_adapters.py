@@ -61,6 +61,10 @@ class AdapterDeps:
     """
     services: WorkflowServices
     call_llm: Callable = None  # shorthand for services.call_llm
+    # The run's own state. Phases run on it, so their results and LLM costs
+    # land where the run reads them (method audit 4, E1). None only when an
+    # adapter is driven on its own, as in tests.
+    state: PipelineState | None = None
 
     def __post_init__(self):
         if self.call_llm is None:
@@ -295,7 +299,7 @@ async def _run_phase_adapter(
 
     Handles conversion, execution, error wrapping, and result extraction.
     """
-    state = _build_minimal_state(ctx)
+    state = deps.state if deps.state is not None else _build_minimal_state(ctx)
     ws = context_to_writing_state(ctx)
     state.writing_state.update(ws)
     state.writing_state["_current_phase"] = phase_name
@@ -524,9 +528,6 @@ async def adapter_gap_retrieval(
         return Ok(ctx)
 
     logger.info("Retrieving additional sources for %d evidence gaps...", len(gaps))
-
-    # Build gap-targeted search queries
-    gap_queries = [f"evidence about {g[:100]}" for g in gaps[:3]]
 
     # Run the existing retrieve phase with gap-targeted queries
     from reasoner.application.flows.article_phases import run_article_retrieve_sources_phase
