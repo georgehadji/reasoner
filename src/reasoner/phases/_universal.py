@@ -170,12 +170,27 @@ def synthesis_prompt(state: PipelineState) -> str:
         for c in final_context['candidates']:
             c.pop('raw_scores', None)  # strip numeric internals only
 
+    # The method decides, not the preset's name: method=research with another
+    # preset used to get no citation discipline.
+    is_research = state.method == "research" or bool(
+        state.preset_name and "research" in state.preset_name.lower()
+    )
+    # Prism citations (populated by PrismResearcher). A research run keeps one
+    # citation rule, the one below, not also the block's numbered [N] rule.
+    from reasoner.phases._shared import build_synthesis_context
+    prism_context = build_synthesis_context(state, numbered_citations=not is_research)
+
     sources_info = ""
+    # The Prism block lists its own citations; a source is listed once (E3).
+    prism = state.method_state.get("prism") if prism_context else None
+    prism_urls = {c.get("url") for c in (prism or {}).get("citations", [])}
     if state.vetted_context:
         deep_sources = []
         total_chars = 0
         max_chars = TRUNCATION.LARGE_CONTENT
         for r in state.vetted_context[:DEFAULT_SEARCH_RESULTS]:
+            if r.get("url") in prism_urls:
+                continue
             entry = {
                 "title": r.get("title", "Unknown"),
                 "url": r.get("url", ""),
@@ -190,24 +205,18 @@ def synthesis_prompt(state: PipelineState) -> str:
             total_chars += len(entry_text)
             deep_sources.append(entry)
         sources_info = "\nWEB SOURCES (with extracted summaries):\n" + json.dumps(deep_sources, indent=2)
-    elif state.web_discovery_results:
+    # Prism backfills web_discovery_results from its citations; the block
+    # below lists them already, so they are not listed twice (audit 4, E3).
+    elif state.web_discovery_results and not prism_context:
         sources_info = "\nWEB SOURCES (for citations):\n" + json.dumps([
             {"title": r.get("title", "Unknown"), "url": r.get("url", "")}
             for r in state.web_discovery_results[:DEFAULT_SEARCH_RESULTS]
         ], indent=2)
 
-    # Prism citations (populated by PrismResearcher)
-    from reasoner.phases._shared import build_synthesis_context
-    prism_context = build_synthesis_context(state)
     if prism_context:
         sources_info += "\n\n" + prism_context
 
     method_hint = "Synthesize the best possible solution."
-    # The method decides, not the preset's name: method=research with another
-    # preset used to get no citation discipline.
-    is_research = state.method == "research" or bool(
-        state.preset_name and "research" in state.preset_name.lower()
-    )
     if is_research and not sources_info.strip():
         method_hint += (
             "\n\nNO WEB SOURCES: the research step found no sources (search returned "

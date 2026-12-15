@@ -478,8 +478,12 @@ def is_article_request(problem: str) -> bool:
     lower = problem.lower()
     return any(re.search(p, lower) for p in _WRITING_INDICATORS)
 
-def build_synthesis_context(state: PipelineState) -> str:
-    """Build Prism citation block for synthesis prompts."""
+def build_synthesis_context(state: PipelineState, *, numbered_citations: bool = True) -> str:
+    """Build Prism citation block for synthesis prompts.
+
+    *numbered_citations* False leaves out the "[N] inline" rule, for a prompt
+    that states its own citation rule.
+    """
     parts = []
     prism = state.method_state.get("prism")
     citations = prism.get("citations", []) if prism else []
@@ -492,10 +496,11 @@ def build_synthesis_context(state: PipelineState) -> str:
         # where they are collected (prism_research._action_uploads_search).
         for i, c in enumerate(citations, 1):
             parts.append(f"[{i}] {c['title']} — {c['url']}\n    {c['snippet']}")
-        parts.append(
-            "\nWhen making a claim supported by the above sources, "
-            "append [N] inline. Include a ## Sources section at the end."
-        )
+        if numbered_citations:
+            parts.append(
+                "\nWhen making a claim supported by the above sources, "
+                "append [N] inline. Include a ## Sources section at the end."
+            )
     return "\n\n".join(parts)
 
 
