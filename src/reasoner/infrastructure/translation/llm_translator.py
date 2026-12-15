@@ -45,18 +45,37 @@ class LLMTranslator:
             f"Translate the following text{from_clause} into {target_lang}:\n\n"
             f"{_wrap_external_content(text)}"
         )
+        from reasoner.core.constants_limits import PHASE_TOKEN_BUDGETS
+
+        # A flat 4096 cut long answers mid-sentence (method audit 4, D5). The
+        # budget is for the output: Greek and other non-Latin scripts take more
+        # tokens than the English input, so about one token per two input
+        # characters, never below the old 4096, capped at the synthesis budget.
+        max_tokens = min(max(len(text) // 2, 4096), PHASE_TOKEN_BUDGETS["synthesis"])
         translated, meta = await self._router.call(
             role="translation",
             system_prompt=harden_system_prompt(_SYSTEM),
             user_prompt=user_prompt,
-            max_tokens=4096,
+            max_tokens=max_tokens,
             temperature=0.1,
         )
         for marker in _MARKERS:
             translated = translated.replace(marker, "")
         cost = meta.get("cost_usd") if isinstance(meta, dict) else None
+        cost_usd = float(cost) if isinstance(cost, (int, float)) else 0.0
+        if isinstance(meta, dict) and meta.get("finish_reason") == "length":
+            # A cut-off translation is not a translation: hand back the input,
+            # degraded, so the caller keeps it and records a warning.
+            logger.warning("LLM translation truncated at max_tokens=%d", max_tokens)
+            return TranslationResult(
+                text=text,
+                detected_source_language=source_lang or "unknown",
+                degraded=True,
+                degraded_reason=f"llm: translation truncated at max_tokens={max_tokens}",
+                cost_usd=cost_usd,
+            )
         return TranslationResult(
             text=translated.strip(),
             detected_source_language=source_lang or "unknown",
-            cost_usd=float(cost) if isinstance(cost, (int, float)) else 0.0,
+            cost_usd=cost_usd,
         )
