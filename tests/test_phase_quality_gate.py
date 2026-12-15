@@ -118,6 +118,9 @@ def harness(monkeypatch):
                 _get_method_from_preset=lambda: "multi-perspective",
                 router=router,
                 _log=lambda phase, message, state: None,
+                # The language pivot's two steps; the questions here are English.
+                _phase_pivot_in=lambda *a, **k: asyncio.sleep(0),
+                _phase_cross_language_translate_out=lambda *a, **k: asyncio.sleep(0),
             )
 
     class _RunStore:

@@ -317,19 +317,7 @@ class ReasonerPipeline:
         self._log("ORCHESTRATOR", f"Routing to '{method}' method pipeline.", state)
 
         # ── Optional: Cross-Language Translate In ──
-        # Fusion sets state.language after this check, so a fresh run never
-        # pivots: it reasons in the question's language, as the web driver
-        # (which never calls run()) does. Only a resumed state can pivot.
-        from reasoner.core.constants_limits import NATIVE_LANGUAGE_METHODS
-        from reasoner.core.settings import settings as _settings
-        _pivot_eligible = (
-            _settings.LANGUAGE_PIVOT_ENABLED
-            and state.language
-            and state.language != "English"
-            and method not in NATIVE_LANGUAGE_METHODS
-        )
-        if _pivot_eligible:
-            await self._phase_cross_language_translate_in(state)
+        await self._phase_pivot_in(state, method)
 
         # ── B1: Sensitivity classification (regex fast path) ──────────
         if state.output_language != "English":
@@ -582,6 +570,29 @@ class ReasonerPipeline:
         except Exception as e:
             self._log("POST-SYNTHESIS", f"Verification failed: {e}", state)
 
+    async def _phase_pivot_in(self, state: PipelineState, method: str) -> None:
+        """Translate a non-English question to English before fusion.
+
+        Both drivers call this: run() here, and the web driver before its own
+        fusion. Methods in NATIVE_LANGUAGE_METHODS reason in the question's
+        language. The language is detected here because fusion, which also
+        sets it, runs later.
+        """
+        if state.pivot_active:  # a resumed run that already pivoted
+            return
+        from reasoner.core.constants_limits import NATIVE_LANGUAGE_METHODS
+        from reasoner.core.settings import settings as _settings
+        from reasoner.phases._shared import detect_language
+
+        state.language = detect_language(state.problem)
+        if (
+            _settings.LANGUAGE_PIVOT_ENABLED
+            and state.language
+            and state.language != "English"
+            and method not in NATIVE_LANGUAGE_METHODS
+        ):
+            await self._phase_cross_language_translate_in(state)
+
     async def _phase_cross_language_translate_in(self, state: PipelineState) -> None:
         from reasoner.infrastructure.translation import get_composite_translator
         source_lang = state.language
@@ -606,7 +617,7 @@ class ReasonerPipeline:
                 # this branch a failed pivot looked identical to a successful one:
                 # state.problem kept its source-language text, pivot_active was set,
                 # and every downstream phase reasoned in the wrong language with
-                # nothing in state.errors to show for it.
+                # nothing in state.phase_warnings to show for it.
                 raise RuntimeError(result.degraded_reason or "all translators failed")
             translated = result.text or original_problem
             # The translation is still the user's instruction, now in the
@@ -641,7 +652,9 @@ class ReasonerPipeline:
             }
         except Exception as e:
             self._log("CROSS-LANG", f"Translate-in failed ({e}); pivot aborted — reasoning in {source_lang}.", state)
-            state.errors.append(f"translation-in error: {e}")
+            # A warning: the run goes on in the question's language. state.errors
+            # would mark a finished web run as failed in its history.
+            state.phase_warnings.append(f"translation-in error: {e}")
         if blocked is not None:
             raise blocked
 
@@ -717,4 +730,4 @@ class ReasonerPipeline:
                 state.cross_language_state["translated_synthesis"] = fs.core_solution
         except Exception as e:
             self._log("CROSS-LANG", f"Translate-out failed ({e}); output stays in English.", state)
-            state.errors.append(f"translation-out error: {e}")
+            state.phase_warnings.append(f"translation-out error: {e}")
