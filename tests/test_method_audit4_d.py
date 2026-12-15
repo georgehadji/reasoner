@@ -879,3 +879,100 @@ async def test_the_rewrite_is_skipped_when_synthesis_left_no_time(monkeypatch):
     assert state.final_solution.core_solution == "An answer."
     report = state.meta.provenance_report["egress_rewrite"]
     assert report == {"rewritten": False, "rejected_reason": "no time left in the Synthesis step"}
+
+
+def _rewrite_ready(monkeypatch, call_llm):
+    import reasoner.application.flows.egress_rewrite_phase as egress
+    import reasoner.core.ports.model_registry_port as registry
+    from reasoner.domain.core_types import FinalSolution
+
+    monkeypatch.setattr(
+        egress, "resolve_egress_policy",
+        lambda: SimpleNamespace(layer_b_enabled=True, layer_b_strategy="paraphrase"),
+    )
+    monkeypatch.setattr(egress, "select_rewrite_model", lambda origin: "peer-model")
+    monkeypatch.setattr(registry, "get_model_registry_port", lambda: MagicMock())
+    services = MagicMock()
+    services.call_llm = call_llm
+    state = PipelineState(problem="q")
+    state.final_solution = FinalSolution(
+        core_solution="An answer.", critical_insights=[], action_blueprint=[],
+        open_questions=[], claim_labels={}, meta_audit=None,
+    )
+    return egress, services, state
+
+
+@pytest.mark.parametrize("budget_s", [None, 60.0])
+async def test_a_provider_timeout_keeps_the_answer_and_is_not_called_a_budget_timeout(
+    monkeypatch, budget_s
+):
+    egress, services, state = _rewrite_ready(
+        monkeypatch, AsyncMock(side_effect=TimeoutError("read timed out"))
+    )
+
+    await egress.run_egress_rewrite_phase(state, services, budget_s=budget_s)
+
+    assert state.final_solution.core_solution == "An answer."
+    report = state.meta.provenance_report["egress_rewrite"]
+    assert report["rejected_reason"] == "rewrite call failed: read timed out"
+
+
+async def test_a_rewrite_past_its_budget_keeps_the_answer(monkeypatch):
+    async def _slow(**kwargs):
+        await asyncio.sleep(5)
+
+    egress, services, state = _rewrite_ready(monkeypatch, _slow)
+
+    await egress.run_egress_rewrite_phase(state, services, budget_s=0.01)
+
+    assert state.final_solution.core_solution == "An answer."
+    report = state.meta.provenance_report["egress_rewrite"]
+    assert report["rejected_reason"] == "rewrite call timed out after 0s"
+
+
+def _synthesis_with_rewrite(rewrite):
+    from reasoner.application.flows.base import PhaseStep
+    from reasoner.application.flows.runner import _with_egress_rewrite
+    from reasoner.domain.core_types import FinalSolution
+
+    async def _synthesis(state, services):
+        state.final_solution = FinalSolution(
+            core_solution="Original answer.", critical_insights=[], action_blueprint=[],
+            open_questions=[], claim_labels={}, meta_audit=None,
+        )
+
+    step = PhaseStep(5, "Synthesis", _synthesis, lambda s: {}, critical=True)
+    return _with_egress_rewrite(step, rewrite, "Phase 5.5: Egress Rewrite")
+
+
+async def test_the_rewrite_runs_under_its_own_phase_key():
+    # call_llm reads the phase key: it books tokens under it and adds that
+    # phase's quality-retry hint, so the Synthesis hint must not reach the rewrite.
+    seen: list = []
+
+    async def _rewrite(state, services, budget_s=None):
+        seen.append(state._current_phase_key)
+
+    state = PipelineState(problem="q")
+    state._current_phase_key = "Phase 5: Synthesis"
+    state.quality_hints["Synthesis"] = "Be more specific."
+
+    await _synthesis_with_rewrite(_rewrite).fn(state, MagicMock())
+
+    assert seen == ["Phase 5.5: Egress Rewrite"]
+    assert state._current_phase_key == "Phase 5: Synthesis"
+
+
+async def test_a_failing_rewrite_does_not_fail_synthesis():
+    async def _rewrite(state, services, budget_s=None):
+        raise ValueError("unknown strategy")
+
+    state = PipelineState(problem="q")
+    state._current_phase_key = "Phase 5: Synthesis"
+
+    await _synthesis_with_rewrite(_rewrite).fn(state, MagicMock())
+
+    assert state.final_solution.core_solution == "Original answer."
+    assert state._current_phase_key == "Phase 5: Synthesis"
+    report = state.meta.provenance_report["egress_rewrite"]
+    assert report == {"rewritten": False, "rejected_reason": "rewrite failed: unknown strategy"}
