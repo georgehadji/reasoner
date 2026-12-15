@@ -96,6 +96,25 @@ async def test_final_audit_retry_is_skipped_when_it_would_not_fit():
     assert any("retry skipped" in e for e in state.errors)
 
 
+async def test_final_audit_retry_estimate_uses_the_edit_phase_times():
+    """A quick audit does not make the retry quick: the edits it reruns are slower."""
+    from reasoner.application.flows import article_phases
+
+    state = PipelineState(problem="q")
+    state.writing_state["final_article"] = "AUDITED TEXT"
+    state.phase_durations["Phase 5: Developmental Edit"] = 90.0
+    state.phase_durations["Phase 6: Style + Copy Edit"] = 60.0
+    services = _Services(lambda *_: _FAILING_AUDIT)
+    # Audit 0-40 s: 3 x 40 s would fit in 180 s, but 90 + 60 + 40 does not.
+    clock = iter([0.0, 40.0, 40.0])
+
+    with patch.object(article_phases, "_clock", lambda: next(clock)):
+        await article_phases.run_article_final_audit_phase(state, services)
+
+    assert [r for r, _ in services.calls] == ["article_verifier"]
+    assert any("retry skipped" in e for e in state.errors)
+
+
 # ── E3 (S14): Prism research path ─────────────────────────────────────────────
 
 
@@ -127,6 +146,25 @@ async def test_prism_research_synthesis_prompt_has_one_citation_rule_and_one_url
     assert "append [N] inline" not in prompt
     assert prompt.count("CITATION AND REPORT DISCIPLINE") == 1
     assert prompt.count(url) == 1
+
+
+async def test_prism_source_is_listed_once_next_to_vetted_context():
+    from reasoner.phases._universal import synthesis_prompt
+
+    url = "https://example.org/tides-report"
+    state = PipelineState(problem="q", method="research", preset_name="research-budget")
+    state.method_state.set("prism", {"citations": [
+        {"url": url, "title": "Tides report", "snippet": "s", "source_type": "web"},
+    ]})
+    state.vetted_context = [
+        {"url": url, "title": "Tides report", "summary": "s"},
+        {"url": "https://example.org/other", "title": "Other", "summary": "o"},
+    ]
+
+    prompt = synthesis_prompt(state)
+
+    assert prompt.count(url) == 1
+    assert "https://example.org/other" in prompt
 
 
 async def test_prism_planner_prompt_fences_the_problem():

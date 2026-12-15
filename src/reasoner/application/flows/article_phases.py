@@ -466,9 +466,15 @@ async def run_article_final_audit_phase(state: PipelineState, services: Workflow
         return
 
     # The retry runs inside this phase's timeout, which would cancel it and the
-    # audit already done. It is three full-article calls (edit, copy edit,
-    # audit), each estimated as long as the audit just was (method audit 4, E2).
-    if not next_round_fits([3 * audit_seconds], _clock() - started, get_phase_timeout("Final Audit")):
+    # audit already done (method audit 4, E2). It is the two edit passes plus
+    # an audit; each edit is estimated by how long its own phase took this run
+    # (the runner records "Phase N: <name>"), the audit time when it has none.
+    def _took(name: str) -> float:
+        took = [d for k, d in state.phase_durations.items() if k.endswith(f": {name}")]
+        return max(took) if took else audit_seconds
+
+    retry_seconds = _took("Developmental Edit") + _took("Style + Copy Edit") + audit_seconds
+    if not next_round_fits([retry_seconds], _clock() - started, get_phase_timeout("Final Audit")):
         msg = "Article final audit failed; retry skipped: it would not finish inside the phase limit"
         services.log("WRITING", msg, state)
         state.errors.append(msg)
