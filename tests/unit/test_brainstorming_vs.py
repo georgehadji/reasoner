@@ -269,7 +269,8 @@ class TestBrainstormReset:
     def test_reset_vs_idea_generation_clears_state(self):
         state = _State(brainstorming_state={"raw_ideas": [{"title": "A"}], "config": {"rounds": 3}})
         reset_phase_state("VS Idea Generation", state)
-        assert state.brainstorming_state == {}
+        # The generated ideas go; the run's config stays (the web driver sets it once).
+        assert state.brainstorming_state == {"config": {"rounds": 3}}
 
     def test_reset_cluster_and_score_removes_clusters(self):
         state = _State(brainstorming_state={

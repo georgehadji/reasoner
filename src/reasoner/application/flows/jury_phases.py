@@ -8,7 +8,7 @@ from typing import Any
 
 import reasoner.phases as phases
 from reasoner.application.flows.base import WorkflowServices, require_survivors
-from reasoner.core.exceptions import PhaseError
+from reasoner.core.exceptions import PhaseError, is_run_fatal
 from reasoner.domain.core_types import (
     CriticDimensionScore,
     CriticScore,
@@ -227,33 +227,51 @@ async def run_jury_verify_and_meta_eval_phase(state: PipelineState, services: Wo
                 meta_insight="",
             )
 
+    # The two calls are independent: one failing must not cost the other's
+    # result (method audit 4, finding 20). Only credits/auth stop the run.
     # 1. Verification
-    raw_v, _ = await services.call_llm(
-        role="verifier",
-        system_prompt=phases.JURY_VERIFIER_SYSTEM,
-        user_prompt=phases.jury_verifier_prompt(state),
-        state=state
-    )
-    v_data = extract_json(raw_v)
-    state.verification_results = _parse_verification_results(
-        coerce_list(v_data.get("verifications"))
-    )
+    try:
+        raw_v, _ = await services.call_llm(
+            role="verifier",
+            system_prompt=phases.JURY_VERIFIER_SYSTEM,
+            user_prompt=phases.jury_verifier_prompt(state),
+            state=state
+        )
+        v_data = extract_json(raw_v)
+        state.verification_results = _parse_verification_results(
+            coerce_list(v_data.get("verifications"))
+        )
+    except Exception as exc:
+        if is_run_fatal(exc):
+            raise
+        state.errors.append(f"Jury: verification failed: {exc}")
 
     # 2. Meta Evaluation
-    raw_m, _ = await services.call_llm(
-        role="meta_evaluator",
-        system_prompt=phases.JURY_META_EVAL_SYSTEM,
-        user_prompt=phases.jury_meta_eval_prompt(state),
-        state=state
-    )
-    m_data = extract_json(raw_m)
-    state.meta_evaluation = _parse_meta_evaluation(m_data)
+    try:
+        raw_m, _ = await services.call_llm(
+            role="meta_evaluator",
+            system_prompt=phases.JURY_META_EVAL_SYSTEM,
+            user_prompt=phases.jury_meta_eval_prompt(state),
+            state=state
+        )
+        m_data = extract_json(raw_m)
+        state.meta_evaluation = _parse_meta_evaluation(m_data)
+    except Exception as exc:
+        if is_run_fatal(exc):
+            raise
+        state.errors.append(f"Jury: meta-evaluation failed: {exc}")
 
 async def run_jury_weighted_ranking_phase(state: PipelineState, services: WorkflowServices) -> None:
-    services.log("JURY", "Computing reliability-weighted ranking...", state)
     reliability: dict[str, float] = {}
     if state.meta_evaluation:
         reliability = state.meta_evaluation.critic_reliability or {}
+    # Without a meta-evaluation every critic weighs the same, so say so.
+    services.log(
+        "JURY",
+        "Computing reliability-weighted ranking..." if reliability
+        else "No critic reliability; ranking by unweighted mean...",
+        state,
+    )
 
     # A weighted mean, not a sum: summing ranked a generator scored by fewer
     # critics below an equal one scored by more (audit 8, WS2-7).

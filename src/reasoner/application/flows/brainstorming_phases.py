@@ -7,7 +7,7 @@ import logging
 from reasoner.application.flows.base import WorkflowServices
 from reasoner.application.flows.synthesis_phase import finalize_solution
 from reasoner.application.services.run_steps import record_answerability
-from reasoner.core.exceptions import PhaseError
+from reasoner.core.exceptions import PhaseError, is_run_fatal
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.parsing import extract_json, safe_float
 from reasoner.phases.brainstorming import (
@@ -46,21 +46,28 @@ async def run_brainstorm_generate_phase(state: PipelineState, services: Workflow
             previous_ideas=all_ideas,
             use_cot=use_cot,
         )
-        raw, _ = await services.call_llm(
-            role="brainstorm_generate",
-            system_prompt=VS_GENERATION_SYSTEM.format(threshold=threshold),
-            user_prompt=prompt,
-            state=state,
-        )
         try:
+            raw, _ = await services.call_llm(
+                role="brainstorm_generate",
+                system_prompt=VS_GENERATION_SYSTEM.format(threshold=threshold),
+                user_prompt=prompt,
+                state=state,
+            )
             data = extract_json(raw)
             ideas: list[dict] = data.get("ideas", [])
             all_ideas.extend(ideas)
             services.log(_LOG_TAG, f"Round {rnd}: +{len(ideas)} ideas (total {len(all_ideas)})", state)
         except Exception as exc:
-            services.log(_LOG_TAG, f"Round {rnd} parse error: {exc}", state)
+            # A failed round costs that round only; credits/auth stop the run.
+            if is_run_fatal(exc):
+                raise
+            services.log(_LOG_TAG, f"Round {rnd} failed: {exc}", state)
             state.errors.append(f"VS round {rnd}: {exc}")
 
+    if not all_ideas:
+        raise PhaseError(
+            "VS generation produced no ideas in any round", phase=2, phase_name="VS Idea Generation"
+        )
     state.brainstorming_state["raw_ideas"] = all_ideas
     state.brainstorming_state["raw_idea_count"] = len(all_ideas)
 
