@@ -8,7 +8,7 @@ from typing import Any
 
 import reasoner.phases as phases
 from reasoner.application.flows.base import WorkflowServices, require_survivors
-from reasoner.core.exceptions import PhaseError, is_run_fatal
+from reasoner.core.exceptions import PhaseError, is_retryable, is_run_fatal
 from reasoner.domain.core_types import (
     CriticDimensionScore,
     CriticScore,
@@ -228,7 +228,8 @@ async def run_jury_verify_and_meta_eval_phase(state: PipelineState, services: Wo
             )
 
     # The two calls are independent: one failing must not cost the other's
-    # result (method audit 4, finding 20). Only credits/auth stop the run.
+    # result (method audit 4, finding 20). Credits/auth stop the run, and a
+    # transient error goes back to the runner, which retries the phase.
     # 1. Verification
     try:
         raw_v, _ = await services.call_llm(
@@ -242,7 +243,7 @@ async def run_jury_verify_and_meta_eval_phase(state: PipelineState, services: Wo
             coerce_list(v_data.get("verifications"))
         )
     except Exception as exc:
-        if is_run_fatal(exc):
+        if is_run_fatal(exc) or is_retryable(exc):
             raise
         state.errors.append(f"Jury: verification failed: {exc}")
 
@@ -257,7 +258,7 @@ async def run_jury_verify_and_meta_eval_phase(state: PipelineState, services: Wo
         m_data = extract_json(raw_m)
         state.meta_evaluation = _parse_meta_evaluation(m_data)
     except Exception as exc:
-        if is_run_fatal(exc):
+        if is_run_fatal(exc) or is_retryable(exc):
             raise
         state.errors.append(f"Jury: meta-evaluation failed: {exc}")
 

@@ -7,7 +7,7 @@ import logging
 from reasoner.application.flows.base import WorkflowServices
 from reasoner.application.flows.synthesis_phase import finalize_solution
 from reasoner.application.services.run_steps import record_answerability
-from reasoner.core.exceptions import PhaseError, is_run_fatal
+from reasoner.core.exceptions import EmptyReplyError, PhaseError, is_run_fatal
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.parsing import extract_json, safe_float
 from reasoner.phases.brainstorming import (
@@ -65,7 +65,8 @@ async def run_brainstorm_generate_phase(state: PipelineState, services: Workflow
             state.errors.append(f"VS round {rnd}: {exc}")
 
     if not all_ideas:
-        raise PhaseError(
+        # Retryable: every round failing is often a brief outage or bad replies.
+        raise EmptyReplyError(
             "VS generation produced no ideas in any round", phase=2, phase_name="VS Idea Generation"
         )
     state.brainstorming_state["raw_ideas"] = all_ideas

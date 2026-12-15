@@ -213,11 +213,11 @@ async def run_delphi_convergence_phase(state: PipelineState, services: WorkflowS
     # A panel that lost experts between rounds agrees only because the dissenters
     # dropped out, so it is not a consensus (method audit 4, finding 8).
     panel = len(state.delphi_state.get("round_1_estimates", []))
-    if not estimates or len(estimates) < panel:
-        reason = (
-            f"Delphi: round {round_num} has {len(estimates)} of {panel} estimates; "
-            "no quorum, not converged."
-        )
+    reason = (
+        f"Delphi: round {round_num} has {len(estimates)} of {panel} estimates; "
+        "no quorum, not converged."
+    )
+    if not estimates:
         state.errors.append(reason)
         state.delphi_state["converged"] = False
         state.delphi_state["consensus"] = {"converged": False, "round": round_num, "reason": reason}
@@ -258,6 +258,11 @@ async def run_delphi_convergence_phase(state: PipelineState, services: WorkflowS
         data["round"] = round_num
         state.delphi_state["converged"] = converged
         state.delphi_state["consensus"] = data
+    if len(estimates) < panel:
+        # The stats stay: the next round's prompt and the dissent read them.
+        state.errors.append(reason)
+        state.delphi_state["converged"] = False
+        state.delphi_state["consensus"].update(converged=False, reason=reason)
 
 async def run_delphi_dissent_phase(state: PipelineState, services: WorkflowServices) -> None:
     # The skip used to live in DelphiFlow.execute(), which only the CLI called,
@@ -284,8 +289,10 @@ async def run_delphi_dissent_phase(state: PipelineState, services: WorkflowServi
         oid = state.delphi_state.get("aggregated_stats", {}).get("outlier_expert")
         outlier = next((e for e in latest if e.get("expert_id") == oid), None)
         if outlier is None:
-            # That expert gave no answer in the latest round: nothing to ask about.
-            state.errors.append(f"Delphi: dissent skipped, {oid} has no answer in the last round.")
+            # No outlier named, or it gave no answer in the latest round: nothing
+            # to ask about. A skip, not an error.
+            why = f"{oid} has no answer in the last round" if oid else "no outlier was named"
+            services.log("DELPHI", f"Dissent skipped: {why}.", state)
             return
     role = outlier.get("expert_id") if outlier.get("expert_id") in _EXPERT_ROLES else "expert_1"
     raw, _ = await services.call_llm(

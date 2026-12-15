@@ -30,7 +30,8 @@ class WritingFlow(WorkflowStrategy):
         return [
             PhaseStep(1.5, "Source Retrieval", run_writing_source_retrieval_phase, _ser_2),
             PhaseStep(2, "Outline", run_writing_outline_phase, _ser_2),
-            PhaseStep(3, "Draft", run_writing_draft_phase, _ser_3),
+            # Critical: Fact-Check and assembly have nothing to work on without it.
+            PhaseStep(3, "Draft", run_writing_draft_phase, _ser_3, critical=True),
             PhaseStep(3.5, "Fact-Check", run_writing_factcheck_phase, _ser_3, critical=True),
             PhaseStep(4, "Final Assembly", run_writing_assemble_phase, _ser_5),
             PhaseStep(5, "Synthesis", run_synthesis_phase, _ser_synthesis, critical=True),
