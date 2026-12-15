@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 
 import pytest
 
@@ -63,7 +64,9 @@ def test_coding_prompts_carry_the_whole_request_fenced_once():
 
 @pytest.mark.asyncio
 async def test_coding_fallback_spec_keeps_the_whole_request():
+    """The request reaches generation whole, once, in the user-input fence."""
     from reasoner.application.flows.coding_phases import run_coding_spec_phase
+    from reasoner.phases.coding import coding_generate_prompt
 
     class _Services:
         router = None
@@ -76,7 +79,11 @@ async def test_coding_fallback_spec_keeps_the_whole_request():
 
     state = _state(problem=_LONG)
     await run_coding_spec_phase(state, _Services())
-    assert state.coding_state["files_to_generate"][0]["purpose"].endswith("FINAL-REQUIREMENT-MARKER.")
+    spec = state.coding_state["files_to_generate"][0]
+    prompt = coding_generate_prompt(state, spec)
+
+    assert "FINAL-REQUIREMENT-MARKER" not in spec["purpose"]
+    assert prompt.count("FINAL-REQUIREMENT-MARKER.") == 1
 
 
 def test_article_prompts_carry_the_whole_brief():
@@ -134,7 +141,14 @@ def test_latin_languages_need_exclusive_evidence(text, expected):
     assert detect_language(text) == expected
 
 
-@pytest.mark.parametrize("text", ["Comment ça marche ?", "Como funciona a inflação no Brasil?"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Comment ça marche ?",
+        "Como funciona a inflação no Brasil?",
+        unicodedata.normalize("NFD", "Gdzie jest żółw?"),  # pasted decomposed: z + U+0307
+    ],
+)
 def test_french_and_portuguese_are_not_turkish(text):
     from reasoner.phases._shared import detect_language
 
