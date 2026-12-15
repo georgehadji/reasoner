@@ -9,13 +9,17 @@ from reasoner.llm import OpenAICompatibleProvider
 
 @pytest.fixture(autouse=True)
 def cleanup_after_each_test():
-    """Clean up pool state after each test."""
+    """Start and leave each test with fresh pool state: earlier tests in the
+    same worker (app shutdown, headless) close the process-wide pool."""
+    def _reset():
+        OpenAICompatibleProvider._shared_pool = None
+        OpenAICompatibleProvider._pool_closed = False
+        OpenAICompatibleProvider._pool_lock = None
+        OpenAICompatibleProvider._pool_init_lock = None
+
+    _reset()
     yield
-    # Reset state for next test (synchronous cleanup)
-    OpenAICompatibleProvider._shared_pool = None
-    OpenAICompatibleProvider._pool_closed = False
-    OpenAICompatibleProvider._pool_lock = None
-    OpenAICompatibleProvider._pool_init_lock = None
+    _reset()
 
 
 class TestSharedPoolCleanup:
@@ -184,3 +188,25 @@ class TestSharedPoolRaceFreeInit:
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+
+
+def test_a_pool_created_during_close_is_not_left_marked_closed():
+    """close_shared_pool used to clear the pool and set the closed flag in two
+    steps outside the init lock; a pool created in between stayed marked closed."""
+    import threading
+
+    created = threading.Event()
+
+    class _Pool:
+        async def aclose(self):
+            # Another thread asks for the pool while this close is running.
+            t = threading.Thread(target=lambda: (OpenAICompatibleProvider.shared_pool(), created.set()))
+            t.start()
+            t.join(timeout=5)
+
+    OpenAICompatibleProvider._shared_pool = _Pool()
+    asyncio.run(OpenAICompatibleProvider.close_shared_pool())
+
+    assert created.is_set()
+    assert OpenAICompatibleProvider._shared_pool is not None
+    assert OpenAICompatibleProvider._pool_closed is False
