@@ -16,7 +16,7 @@ from reasoner.core.exceptions import is_run_fatal
 from reasoner.domain.core_types import SolutionCandidate
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.models import PerspectiveType
-from reasoner.parsing import extract_json
+from reasoner.parsing import coerce_list, extract_json
 
 logger = logging.getLogger(__name__)
 
@@ -90,7 +90,7 @@ async def run_writing_source_retrieval_phase(state: PipelineState, services: Wor
 
         # Standard path: JSON queries → external search
         plan = extract_json(raw_plan)
-        queries = plan.get("queries", [])[:5]
+        queries = coerce_list(plan.get("queries"))[:5]
 
         from reasoner.infrastructure.search.discovery import get_search_client_for_method
         from reasoner.presets import get_preset_price_tier
@@ -297,12 +297,12 @@ async def run_writing_assemble_phase(state: PipelineState, services: WorkflowSer
             f"- [{link['title'] or link['url']}]({link['url']})" for link in extracted_links
         )
     normalized_sources = [
-        s for s in _normalize_sources_cited(data.get("sources_cited", []), extracted_links)
+        s for s in _normalize_sources_cited(coerce_list(data.get("sources_cited")), extracted_links)
         if _norm_url(s["url"]) in allowed_urls
     ]
     state.writing_state["final_article"] = final_article
     state.writing_state["final_abstract"] = data.get("abstract", "")
-    state.writing_state["final_changes"] = data.get("changes_made", [])
+    state.writing_state["final_changes"] = coerce_list(data.get("changes_made"))
     state.writing_state["sources_cited"] = normalized_sources or extracted_links
     state.writing_state["confidence_notice"] = data.get("confidence_notice", "")
     state.writing_state["final_word_count"] = data.get("word_count", 0)

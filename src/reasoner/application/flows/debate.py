@@ -17,7 +17,7 @@ from reasoner.application.flows.synthesis_phase import run_synthesis_phase
 from reasoner.application.services.serializers import _ser_2, _ser_3, _ser_4, _ser_synthesis
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.infrastructure.search.discovery import get_search_client_for_method
-from reasoner.parsing import extract_json
+from reasoner.parsing import coerce_list, extract_json
 
 
 async def run_debate_evidence_search_phase(state: PipelineState, services: WorkflowServices) -> None:
@@ -35,7 +35,7 @@ async def run_debate_evidence_search_phase(state: PipelineState, services: Workf
             state=state
         )
         plan = extract_json(raw_plan)
-        queries = plan.get("queries", [])[:3]
+        queries = coerce_list(plan.get("queries"))[:3]
 
         async def _search(q):
             try: return await client.search(q, num_results=5)

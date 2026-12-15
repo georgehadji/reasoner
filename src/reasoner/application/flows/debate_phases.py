@@ -8,6 +8,7 @@ import logging
 import reasoner.phases as phases
 from reasoner.application.flows.base import WorkflowServices, require_survivors
 from reasoner.core.constants import TRUNCATION
+from reasoner.core.exceptions import PhaseError
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.parsing import ParseError, _parse_critique_scores, extract_json
 
@@ -26,7 +27,15 @@ async def run_debate_opening_phase(state: PipelineState, services: WorkflowServi
             user_prompt=phases.debate_opening_prompt(state, side, stance),
             state=state
         )
-        return extract_json(raw)
+        data = extract_json(raw)
+        # extract_json("") is {}: without this an empty reply counted as a
+        # surviving opening (audit 4, finding 7).
+        if not str(data.get("content") or "").strip():
+            raise PhaseError(
+                f"Debate opening '{side}' returned no statement.",
+                phase=2, phase_name="Opening Statements",
+            )
+        return data
 
     results = await asyncio.gather(_get_opening("A", stance_a), _get_opening("B", stance_b), return_exceptions=True)
     statements = []
@@ -107,10 +116,14 @@ async def run_debate_cross_examine_phase(state: PipelineState, services: Workflo
     for rd in state.debate_rounds:
         if rd.get("type") == "rebuttal":
             for rebuttal_entry in rd.get("rebuttals", []):
+                # A null or missing rebuttal is no claim, not a crash (audit 4, S11).
+                text = str(rebuttal_entry.get("rebuttal_content") or "").strip()
+                if not text:
+                    continue
                 if rebuttal_entry.get("side") == "A":
-                    side_a_claims.append(rebuttal_entry.get("rebuttal_content", "")[:TRUNCATION.CONTENT])
+                    side_a_claims.append(text[:TRUNCATION.CONTENT])
                 elif rebuttal_entry.get("side") == "B":
-                    side_b_claims.append(rebuttal_entry.get("rebuttal_content", "")[:TRUNCATION.CONTENT])
+                    side_b_claims.append(text[:TRUNCATION.CONTENT])
     # A side whose opponent produced no rebuttal has nothing to examine: the
     # call would be paid for on an empty claim list.
     tasks = [
@@ -150,6 +163,16 @@ async def run_debate_judge_phase(state: PipelineState, services: WorkflowService
     state.debate_rounds = [r for r in state.debate_rounds if r.get("type") != "judgment"]
     if not state.debate_rounds:
         msg = "Debate judging skipped: no rounds in transcript"
+        services.log("DEBATE", msg, state)
+        state.errors.append(msg)
+        return
+    openings = [
+        s for rd in state.debate_rounds if rd.get("type") == "opening"
+        for s in rd.get("statements", [])
+        if isinstance(s, dict) and str(s.get("content") or "").strip()
+    ]
+    if len(openings) < 2:
+        msg = f"Debate judging skipped: {len(openings)} of 2 opening statements available"
         services.log("DEBATE", msg, state)
         state.errors.append(msg)
         return
