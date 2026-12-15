@@ -53,6 +53,7 @@ def resolve_phases(strategy: WorkflowStrategy, state: PipelineState) -> list[Pha
         from reasoner.application.services.serializers import _ser_egress_rewrite
 
         rewrite_fn: Callable = run_egress_rewrite_phase
+        rewrite_num = phases[-1].num + 0.5
         for i, step in enumerate(phases):
             if step.name == "Synthesis":
                 # The web driver translates and streams the answer when
@@ -61,12 +62,14 @@ def resolve_phases(strategy: WorkflowStrategy, state: PipelineState) -> list[Pha
                 # text (audit 4, S5). Inside Synthesis it runs on the English
                 # text, before anything is sent. The step below then only
                 # reports, so the client's frames are unchanged.
-                phases[i] = _with_egress_rewrite(step, run_egress_rewrite_phase)
+                phases[i] = _with_egress_rewrite(
+                    step, run_egress_rewrite_phase, f"Phase {rewrite_num}: Egress Rewrite"
+                )
                 rewrite_fn = _rewrite_ran_in_synthesis
                 break
         phases.append(
             PhaseStep(
-                phases[-1].num + 0.5,
+                rewrite_num,
                 "Egress Rewrite",
                 rewrite_fn,
                 _ser_egress_rewrite,
@@ -79,7 +82,9 @@ def resolve_phases(strategy: WorkflowStrategy, state: PipelineState) -> list[Pha
 _REWRITE_MARGIN_S = 10.0
 
 
-def _with_egress_rewrite(synthesis: PhaseStep, egress_rewrite: Callable) -> PhaseStep:
+def _with_egress_rewrite(
+    synthesis: PhaseStep, egress_rewrite: Callable, rewrite_phase_key: str
+) -> PhaseStep:
     """The Synthesis step, then the rewrite in what is left of its deadline."""
 
     async def fn(state: PipelineState, services: WorkflowServices, **kwargs: Any) -> None:
@@ -87,7 +92,20 @@ def _with_egress_rewrite(synthesis: PhaseStep, egress_rewrite: Callable) -> Phas
         await synthesis.fn(state, services, **kwargs)
         left = get_phase_timeout(synthesis.name) - (time.monotonic() - started)
         budget = min(left - _REWRITE_MARGIN_S, get_phase_timeout("Egress Rewrite"))
-        await egress_rewrite(state, services, budget_s=budget)
+        # Under its own phase key: call_llm books the tokens there, and does not
+        # add a Synthesis quality-retry hint to the rewrite prompt.
+        synthesis_key = getattr(state, "_current_phase_key", "")
+        state._current_phase_key = rewrite_phase_key
+        try:
+            await egress_rewrite(state, services, budget_s=budget)
+        except Exception as exc:
+            # A rewrite bug must not fail Synthesis and lose its answer.
+            from reasoner.application.flows.egress_rewrite_phase import _record
+
+            services.log("EGRESS_REWRITE", f"Rewrite failed, keeping original: {exc}", state)
+            _record(state, {"rewritten": False, "rejected_reason": f"rewrite failed: {exc}"})
+        finally:
+            state._current_phase_key = synthesis_key
 
     return PhaseStep(synthesis.num, synthesis.name, fn, synthesis.serializer, synthesis.critical)
 
