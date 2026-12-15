@@ -15,13 +15,13 @@
 # installs these two lines) and scripts/ci-local.sh. grimp decides which
 # ignore_imports lines match, so bump both together and re-run lint-imports.
 import-linter==2.17
-grimp==3.20
+grimp==3.21
 
 # Testing
 pytest>=9.2.0,<10.0.0
 pytest-asyncio>=1.5.0,<1.6.0
 pytest-timeout>=2.4.0,<3.0.0
-pytest-xdist>=3.8.0,<4.0.0
+pytest-xdist>=3.9.0,<4.0.0
 # Randomises test order every run. Added because the T1 order-dependence
 # sweep could not run without it: pytest.ini pins --dist loadscope, so a
 # worker-count change reshuffles which modules share a worker but never
@@ -29,7 +29,7 @@ pytest-xdist>=3.8.0,<4.0.0
 # _SHARED_CACHE_PORT leak lived in. A failure here is a real isolation
 # defect; reproduce it with the -p randomly seed printed in the header.
 pytest-randomly>=5.1.0,<6.0.0
-hypothesis>=6.170.26,<7.0.0
+hypothesis>=6.173.2,<7.0.0
 
 # Static analysis
 # Pinned exactly, not ranged: scripts/vulture_ratchet.py compares an exact
