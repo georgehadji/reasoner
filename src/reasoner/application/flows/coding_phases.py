@@ -9,6 +9,7 @@ from typing import Any
 import reasoner.phases as phases
 from reasoner.application.flows.base import WorkflowServices, require_survivors
 from reasoner.core.constants_limits import MAX_CODING_FILES
+from reasoner.core.exceptions import PhaseError
 from reasoner.domain.core_types import SolutionCandidate
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.infrastructure.search.discovery import get_search_client_for_method
@@ -188,7 +189,13 @@ async def run_coding_generate_phase(state: PipelineState, services: WorkflowServ
         if not result.get("content"):
             # On JSON-parse failure the raw model output is preserved under "raw";
             # use it as the file content rather than discarding the generated code.
-            result["content"] = result.get("raw") or f"# Generation failed for {file_spec.get('path', '?')}"
+            # With neither, the file failed: a placeholder here shipped as code
+            # (method audit 4, finding 10); gather() records the raised error.
+            if not result.get("raw"):
+                raise PhaseError(
+                    f"no content for {result['path']}", phase=3, phase_name="Code Generation"
+                )
+            result["content"] = result["raw"]
         # A dict or number "content" crashed the review prompt's slice.
         result["content"] = str(result["content"])
         result["key_decisions"] = [str(x) for x in coerce_list(result.get("key_decisions"))]

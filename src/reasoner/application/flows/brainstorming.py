@@ -67,5 +67,7 @@ class BrainstormingFlow(WorkflowStrategy):
             PhaseStep(2, "VS Idea Generation", run_brainstorm_generate_phase, _ser_2),
             PhaseStep(3, "Cluster & Score", run_brainstorm_cluster_phase, _ser_3, critical=True),
             PhaseStep(4, "Deep Development", run_brainstorm_develop_phase, _ser_4),
-            PhaseStep(5, "Synthesis", run_brainstorm_synthesis_phase, _ser_synthesis),
+            PhaseStep(
+                5, "Synthesis", run_brainstorm_synthesis_phase, _ser_synthesis, critical=True
+            ),
         ]

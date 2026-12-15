@@ -41,5 +41,5 @@ class MultiPerspectiveFlow(WorkflowStrategy):
         if state.complexity != "simple":
             phases.append(PhaseStep(4, "Stress Testing", run_stress_test_phase, _ser_4))
 
-        phases.append(PhaseStep(5, "Synthesis", run_synthesis_phase, _ser_synthesis))
+        phases.append(PhaseStep(5, "Synthesis", run_synthesis_phase, _ser_synthesis, critical=True))
         return phases

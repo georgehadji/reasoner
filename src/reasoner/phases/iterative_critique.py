@@ -237,6 +237,19 @@ def _get_best_answer(state: PipelineState) -> str:
     # A degraded round carries placeholder scores of 5; no critic reviewed it.
     reviewed = [r for r in state.adversarial_rounds if not getattr(r, "degraded", False)]
     if not reviewed:
-        return state.adversarial_rounds[-1].answer or state.adversarial_rounds[-1].revised_answer
-    best = max(reviewed, key=lambda r: r.critic_score.total if r.critic_score else 0.0)
+        # The critic failed every round, so no score can rank them. The latest
+        # answer is still the generator's: a round whose generator failed keeps
+        # the previous answer, and a failed first round raises instead.
+        last = state.adversarial_rounds[-1]
+        latest: str = last.answer or last.revised_answer
+        return latest
+    # The critic accepted the last round: it is the answer, whatever an earlier
+    # round scored. Otherwise the highest total, the latest round on a tie.
+    last = reviewed[-1]
+    if last.verdict == "ACCEPT":
+        return last.answer or last.revised_answer
+    _, best = max(
+        enumerate(reviewed),
+        key=lambda p: (p[1].critic_score.total if p[1].critic_score else 0.0, p[0]),
+    )
     return best.answer or best.revised_answer

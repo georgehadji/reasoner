@@ -420,7 +420,9 @@ _RESET: dict[str, Callable[[PipelineState], None]] = {
     "Final Assembly":        _reset_final_assembly,
     "Humanize":              _pop_writing("humanized_article"),
     # Brainstorming / VS phases
-    "VS Idea Generation":    lambda s: s.brainstorming_state.clear(),
+    # Not clear(): the web driver stores the run's config in this dict.
+    "VS Idea Generation":    lambda s: [s.brainstorming_state.pop("raw_ideas", None),
+                                        s.brainstorming_state.pop("raw_idea_count", None)],
     "Cluster & Score":       lambda s: [s.brainstorming_state.pop("clusters", None),
                                         s.brainstorming_state.pop("top_ideas", None),
                                         s.brainstorming_state.pop("deduplicated_count", None)],
