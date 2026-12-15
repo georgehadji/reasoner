@@ -108,6 +108,16 @@ class PipelineWorkflowServices(WorkflowServices):
         """
         return list(getattr(self._pipeline, "perspectives", None) or [])
 
+    @property
+    def parallel(self) -> bool:
+        """--sequential, read by Phase 2 as `perspectives` is (method audit 4, D8)."""
+        return bool(getattr(self._pipeline, "parallel", True))
+
+    @property
+    def top_k(self) -> int | None:
+        """--top-k, read by Phase 3 when it picks the top candidates (D8)."""
+        return getattr(self._pipeline, "top_k", None)
+
     def log(self, phase: str, message: str, state: PipelineState) -> None:
         self._pipeline._log(phase, message, state)
 

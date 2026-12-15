@@ -229,6 +229,21 @@ class RunStream:
         if self.event_version > 1:
             await self.persist(EventType.PIPELINE_COMPLETED)
 
+    async def direct_failed(self, error: str) -> None:
+        """Close the pipeline when HyperGate's direct answer failed.
+
+        As answered(): the client already has the `done` frame with the error,
+        and only a resumed pipeline needs a terminal event, or it stays
+        `running` and resumable (method audit 4, D6).
+        """
+        if self.event_version > 1:
+            await self.persist(
+                EventType.PIPELINE_FAILED,
+                error=error,
+                phase_at_failure="direct",
+                phases_completed=0,
+            )
+
     async def disconnected(self, state: PipelineState | None) -> None:
         """The stream was cancelled mid-run (client gone, or the absolute timeout).
 

@@ -452,6 +452,7 @@ async def test_web_driver_attaches_uploads_before_the_phases_run(harness, monkey
                 router=MagicMock(),
                 _log=lambda phase, message, state: None,
                 _attach_files=_attach_files,
+                _phase_pivot_in=lambda *a, **k: asyncio.sleep(0),
             )
 
     monkeypatch.setattr(mod, "PipelineService", _PipelineService)

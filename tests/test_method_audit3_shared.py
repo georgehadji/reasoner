@@ -115,7 +115,9 @@ async def test_translate_out_covers_the_blueprint_keys_synthesis_writes():
                            "go_criteria": "ok", "fallback": "stop"}],
         meta_audit=None, sources=[],
     )
-    fake_self = SimpleNamespace(router=MagicMock(), _log=lambda *a, **k: None)
+    fake_self = SimpleNamespace(
+        router=MagicMock(), _log=lambda *a, **k: None, _add_cost=AsyncMock()
+    )
     with patch(
         "reasoner.infrastructure.translation.get_composite_translator",
         return_value=_Translator(),
