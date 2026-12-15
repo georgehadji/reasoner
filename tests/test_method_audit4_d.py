@@ -1,7 +1,7 @@
 """Method audit 4, package D: drivers, translation, privacy, options.
 
-One test (or two) per finding: 3, 12, 13, 14, 15, 16, 18, S4, S12 (D1-D8, D10).
-D9 (S5) was not changed. Providers, translators and the gate are stubbed, so
+One test (or two) per finding: 3, 12, 13, 14, 15, 16, 18, S4, S5, S12
+(D1-D10). Providers, translators and the gate are stubbed, so
 no model, search or network call is made. Plan:
 docs/plans/method-audit-4-remediation-2026-12-15.md.
 """
@@ -773,3 +773,109 @@ async def test_the_plan_check_runs_before_a_direct_answer(monkeypatch):
 
     assert result == (None, "refused by plan limit (monthly)")
     assert streamed == []
+
+
+# ── D9 (S5): the egress rewrite runs before the answer is streamed ──────────
+
+
+def _layer_b_on(monkeypatch, rewrite):
+    import reasoner.application.flows.egress_rewrite_phase as egress
+    import reasoner.application.services.egress_policy as policy
+
+    monkeypatch.setattr(
+        policy, "resolve_egress_policy",
+        lambda *a, **k: SimpleNamespace(layer_b_enabled=True),
+    )
+    monkeypatch.setattr(egress, "run_egress_rewrite_phase", rewrite)
+
+
+def _strategy(*steps):
+    return SimpleNamespace(get_phases=lambda state: list(steps))
+
+
+async def test_the_streamed_answer_is_the_rewritten_answer(monkeypatch):
+    from reasoner.api.execution.sse_observer import SseRunObserver
+    from reasoner.application.flows.base import PhaseStep
+    from reasoner.application.flows.runner import WorkflowRunner, resolve_phases
+    from reasoner.application.services.serializers import _ser_egress_rewrite
+    from reasoner.domain.core_types import FinalSolution
+
+    budgets: list = []
+
+    async def _rewrite(state, services, budget_s=None):
+        budgets.append(budget_s)
+        state.final_solution.core_solution = "Rewritten answer."
+        state.meta.provenance_report = {"egress_rewrite": {"rewritten": True}}
+
+    async def _synthesis(state, services):
+        state.final_solution = FinalSolution(
+            core_solution="Original answer.", critical_insights=[], action_blueprint=[],
+            open_questions=[], claim_labels={}, meta_audit=None,
+        )
+
+    _layer_b_on(monkeypatch, _rewrite)
+    state = PipelineState(problem="q")
+    phases = resolve_phases(
+        _strategy(PhaseStep(5, "Synthesis", _synthesis, lambda s: {}, critical=True)), state
+    )
+    assert [s.name for s in phases] == ["Synthesis", "Egress Rewrite"]
+
+    stream = _Stream()
+    emitter = MagicMock()
+    emitter.pop_pending_events.return_value = []
+    observer = SseRunObserver(stream, router=MagicMock(), emitter=emitter, preset_name="p")
+
+    class _Pass:
+        async def evaluate(self, name, state, attempt=1):
+            return SimpleNamespace(score=9.0, passed=True, reason="ok", suggestions=[])
+
+    runner = WorkflowRunner(MagicMock(), monitor=_Pass(), observer=observer)
+    for step in phases:
+        assert await runner.run_phase(step, state) is True
+
+    streamed = " ".join(f["text"] for f in stream.frames if f.get("type") == "text_chunk")
+    assert streamed == state.final_solution.core_solution == "Rewritten answer."
+    assert len(budgets) == 1 and 0 < budgets[0] <= 120.0  # ran once, inside Synthesis
+    assert _ser_egress_rewrite(state)["rewritten"] is True  # still reported
+
+
+async def test_a_flow_without_synthesis_keeps_the_rewrite_as_its_own_step(monkeypatch):
+    from reasoner.application.flows.base import PhaseStep
+    from reasoner.application.flows.runner import resolve_phases
+
+    async def _rewrite(state, services, budget_s=None):
+        pass
+
+    async def _generate(state, services):
+        pass
+
+    _layer_b_on(monkeypatch, _rewrite)
+    phases = resolve_phases(
+        _strategy(PhaseStep(3, "Generate", _generate, lambda s: {})), PipelineState(problem="q")
+    )
+    assert [s.name for s in phases] == ["Generate", "Egress Rewrite"]
+    assert phases[0].fn is _generate
+    assert phases[1].fn is _rewrite
+
+
+async def test_the_rewrite_is_skipped_when_synthesis_left_no_time(monkeypatch):
+    import reasoner.application.flows.egress_rewrite_phase as egress
+    from reasoner.domain.core_types import FinalSolution
+
+    monkeypatch.setattr(
+        egress, "resolve_egress_policy", lambda: SimpleNamespace(layer_b_enabled=True)
+    )
+    services = MagicMock()
+    services.call_llm = AsyncMock()
+    state = PipelineState(problem="q")
+    state.final_solution = FinalSolution(
+        core_solution="An answer.", critical_insights=[], action_blueprint=[],
+        open_questions=[], claim_labels={}, meta_audit=None,
+    )
+
+    await egress.run_egress_rewrite_phase(state, services, budget_s=-1.0)
+
+    services.call_llm.assert_not_called()
+    assert state.final_solution.core_solution == "An answer."
+    report = state.meta.provenance_report["egress_rewrite"]
+    assert report == {"rewritten": False, "rejected_reason": "no time left in the Synthesis step"}
