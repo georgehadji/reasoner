@@ -23,6 +23,7 @@ Guards (plan §5.5, enforced here rather than trusted to the model):
 
 from __future__ import annotations
 
+import asyncio
 import re
 
 from reasoner.application.flows.base import WorkflowServices
@@ -101,7 +102,10 @@ def _record(state: PipelineState, report: dict) -> None:
     }
 
 
-async def run_egress_rewrite_phase(state: PipelineState, services: WorkflowServices) -> None:
+async def run_egress_rewrite_phase(
+    state: PipelineState, services: WorkflowServices, budget_s: float | None = None
+) -> None:
+    """Rewrite the answer; with budget_s, give up on the call after that many seconds."""
     policy = resolve_egress_policy()
     if not policy.layer_b_enabled:
         return
@@ -115,6 +119,12 @@ async def run_egress_rewrite_phase(state: PipelineState, services: WorkflowServi
     fs = state.final_solution
     original = getattr(fs, "core_solution", "") if fs else ""
     if not fs or not original.strip():
+        return
+
+    if budget_s is not None and budget_s <= 0:
+        reason = "no time left in the Synthesis step"
+        services.log("EGRESS_REWRITE", f"Skipping rewrite: {reason}", state)
+        _record(state, {"rewritten": False, "rejected_reason": reason})
         return
 
     origin_model = state.phase_models.get("synthesis", "")
@@ -145,12 +155,18 @@ async def run_egress_rewrite_phase(state: PipelineState, services: WorkflowServi
     # (audit 4, S2).
     prompt = build_rewrite_prompt(strategy, _wrap_external_content(original))
     try:
-        rewritten, _meta = await services.call_llm(
-            role="egress_rewrite",
-            system_prompt=_REWRITE_SYSTEM_PROMPT,
-            user_prompt=prompt,
-            state=state,
-        )
+        async with asyncio.timeout(budget_s):
+            rewritten, _meta = await services.call_llm(
+                role="egress_rewrite",
+                system_prompt=_REWRITE_SYSTEM_PROMPT,
+                user_prompt=prompt,
+                state=state,
+            )
+    except TimeoutError:
+        reason = f"rewrite call timed out after {budget_s:.0f}s"
+        services.log("EGRESS_REWRITE", f"Rewrite skipped, keeping original: {reason}", state)
+        _record(state, {"rewritten": False, "rejected_reason": reason})
+        return
     except Exception as exc:
         services.log("EGRESS_REWRITE", f"Rewrite call failed, keeping original: {exc}", state)
         _record(state, {"rewritten": False, "rejected_reason": f"rewrite call failed: {exc}"})

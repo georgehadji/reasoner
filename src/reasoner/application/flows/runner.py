@@ -51,15 +51,49 @@ def resolve_phases(strategy: WorkflowStrategy, state: PipelineState) -> list[Pha
     if phases and resolve_egress_policy().layer_b_enabled:
         from reasoner.application.flows.egress_rewrite_phase import run_egress_rewrite_phase
         from reasoner.application.services.serializers import _ser_egress_rewrite
+
+        rewrite_fn: Callable = run_egress_rewrite_phase
+        for i, step in enumerate(phases):
+            if step.name == "Synthesis":
+                # The web driver translates and streams the answer when
+                # Synthesis completes, so a rewrite in a later step changed the
+                # stored answer after the user had read it, and saw translated
+                # text (audit 4, S5). Inside Synthesis it runs on the English
+                # text, before anything is sent. The step below then only
+                # reports, so the client's frames are unchanged.
+                phases[i] = _with_egress_rewrite(step, run_egress_rewrite_phase)
+                rewrite_fn = _rewrite_ran_in_synthesis
+                break
         phases.append(
             PhaseStep(
                 phases[-1].num + 0.5,
                 "Egress Rewrite",
-                run_egress_rewrite_phase,
+                rewrite_fn,
                 _ser_egress_rewrite,
             )
         )
     return phases
+
+
+# Left for the Synthesis step's own deadline after the rewrite.
+_REWRITE_MARGIN_S = 10.0
+
+
+def _with_egress_rewrite(synthesis: PhaseStep, egress_rewrite: Callable) -> PhaseStep:
+    """The Synthesis step, then the rewrite in what is left of its deadline."""
+
+    async def fn(state: PipelineState, services: WorkflowServices, **kwargs: Any) -> None:
+        started = time.monotonic()
+        await synthesis.fn(state, services, **kwargs)
+        left = get_phase_timeout(synthesis.name) - (time.monotonic() - started)
+        budget = min(left - _REWRITE_MARGIN_S, get_phase_timeout("Egress Rewrite"))
+        await egress_rewrite(state, services, budget_s=budget)
+
+    return PhaseStep(synthesis.num, synthesis.name, fn, synthesis.serializer, synthesis.critical)
+
+
+async def _rewrite_ran_in_synthesis(state: PipelineState, services: WorkflowServices) -> None:
+    """The rewrite already ran inside Synthesis; this step only reports it."""
 
 
 class WorkflowRunner:
