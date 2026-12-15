@@ -308,6 +308,11 @@ async def run_perspectives_phase(
             "message": "Only one perspective survived — ranking between candidates is meaningless.",
         })
 
+_UNRANKED_WARNING = (
+    "The scorer returned nothing usable; the candidates passed on to "
+    "synthesis were not independently ranked."
+)
+
 async def run_critique_phase(state: PipelineState, services: WorkflowServices) -> None:
     services.log("PHASE-3", "Running adversarial critique and scoring...", state)
     if not state.candidates:
@@ -330,7 +335,13 @@ async def run_critique_phase(state: PipelineState, services: WorkflowServices) -
         if not scores:
             raise ValueError("scorer returned no usable scores")
         state.scores = scores
+        # A retry that scored well replaces the failed attempt's warning: leaving
+        # it would tell the user a ranked answer was not ranked (audit 4, S8).
         state.ranking_degraded = False
+        state.degradations[:] = [d for d in state.degradations if not d.startswith("mp.critique:")]
+        state.pending_events[:] = [
+            e for e in state.pending_events if e.get("message") != _UNRANKED_WARNING
+        ]
 
         if with_hypotheses:
             hypotheses = _parse_review_hypotheses(data.get("review_hypotheses", []))
@@ -366,13 +377,7 @@ async def run_critique_phase(state: PipelineState, services: WorkflowServices) -
             state=state,
             detail="candidates were not independently scored",
         )
-        state.pending_events.append({
-            "type": "phase_warning",
-            "message": (
-                "The scorer returned nothing usable; the candidates passed on to "
-                "synthesis were not independently ranked."
-            ),
-        })
+        state.pending_events.append({"type": "phase_warning", "message": _UNRANKED_WARNING})
 
 def _stress_perspective(entry: dict, allowed: set[str]) -> str | None:
     """The candidate a stress entry names, "" when it names none, None to drop it.

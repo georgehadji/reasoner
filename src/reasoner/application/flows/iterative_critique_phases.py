@@ -263,8 +263,14 @@ async def run_generator_phase(state: PipelineState, services: WorkflowServices,
             raise ValueError("generator returned no answer text")
     except Exception as exc:
         services.log("IC_ERROR", f"Generator JSON parse failed: {exc}", state)
+        if not previous_answer:
+            # Nothing to keep: a placeholder would be critiqued and shipped.
+            raise PhaseError(
+                f"Generator returned no usable answer in round {round_num}: {exc}",
+                phase=3, phase_name="Adversarial Debate",
+            ) from exc
         return GeneratorOutput(
-            answer=previous_answer or "Error: could not parse generator output",
+            answer=previous_answer,
             model=model,
             degraded=True,
         )

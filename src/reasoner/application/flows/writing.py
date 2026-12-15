@@ -33,5 +33,5 @@ class WritingFlow(WorkflowStrategy):
             PhaseStep(3, "Draft", run_writing_draft_phase, _ser_3),
             PhaseStep(3.5, "Fact-Check", run_writing_factcheck_phase, _ser_3, critical=True),
             PhaseStep(4, "Final Assembly", run_writing_assemble_phase, _ser_5),
-            PhaseStep(5, "Synthesis", run_synthesis_phase, _ser_synthesis),
+            PhaseStep(5, "Synthesis", run_synthesis_phase, _ser_synthesis, critical=True),
         ]

@@ -22,5 +22,5 @@ class ResearchFlow(WorkflowStrategy):
     def get_phases(self, state: PipelineState) -> list[PhaseStep]:
         return [
             PhaseStep(2, "Deep Research", run_research_web_search_phase, _ser_2, critical=True),
-            PhaseStep(5, "Synthesis", run_synthesis_phase, _ser_synthesis),
+            PhaseStep(5, "Synthesis", run_synthesis_phase, _ser_synthesis, critical=True),
         ]

@@ -31,5 +31,5 @@ class DelphiFlow(WorkflowStrategy):
 
         # We always include Dissent in the plan, the phase itself can skip if converged
         phases.append(PhaseStep(5.5, "Dissent Capture", run_delphi_dissent_phase, _ser_5))
-        phases.append(PhaseStep(6, "Synthesis", run_synthesis_phase, _ser_synthesis))
+        phases.append(PhaseStep(6, "Synthesis", run_synthesis_phase, _ser_synthesis, critical=True))
         return phases
