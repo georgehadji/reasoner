@@ -100,10 +100,15 @@ async def run_multi_perspective_research_phase(state: PipelineState, services: W
 async def run_perspectives_phase(
     state: PipelineState,
     services: WorkflowServices,
-    parallel: bool = True,
+    parallel: bool | None = None,
     perspectives: list[Any] = None
 ) -> None:
     services.log("PHASE-2", "Running multi-perspective analysis...", state)
+
+    if parallel is None:
+        # The runner passes no kwargs; --sequential arrives on the services
+        # (method audit 4, D8). getattr for the same reason as below.
+        parallel = getattr(services, "parallel", True)
 
     if perspectives is None:
         from reasoner.core import DEFAULT_PERSPECTIVES
@@ -313,6 +318,9 @@ async def run_critique_phase(state: PipelineState, services: WorkflowServices) -
     if not state.candidates:
         services.log("PHASE-3", "No candidates to critique. Skipping.", state)
         return
+    # --top-k from the run options (method audit 4, D8).
+    top_k = getattr(services, "top_k", None)
+    top_k = top_k if isinstance(top_k, int) and top_k > 0 else MP_TOP_K
 
     # VS critique is a premium-tier opt-in: budget runs stay byte-identical.
     preset_name = getattr(state, "preset_name", None) or getattr(state.meta, "preset_name", None) or ""
@@ -350,14 +358,14 @@ async def run_critique_phase(state: PipelineState, services: WorkflowServices) -
         # Cap candidates to prevent unbounded memory growth (P4)
         if len(state.candidates) > MP_CANDIDATE_CAP:
             state.candidates = state.candidates[:MP_CANDIDATE_CAP]
-        state.top_candidates = state.candidates[:MP_TOP_K]
+        state.top_candidates = state.candidates[:top_k]
         services.log("PHASE-3", f"Top candidates selected: {[c.perspective.value for c in state.top_candidates]}", state)
     except Exception as e:
         services.log("PHASE-3", f"Scoring failed: {e}", state)
         state.errors.append(f"Scoring failed: {e}")
         # No ranking exists: the head of the list is arbitrary, not "best".
         # Record that, so the run's output and synthesis do not claim otherwise.
-        state.top_candidates = state.candidates[:MP_TOP_K]
+        state.top_candidates = state.candidates[:top_k]
         state.ranking_degraded = True
         degraded(
             "mp.critique",
