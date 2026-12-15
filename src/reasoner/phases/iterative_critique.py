@@ -18,6 +18,7 @@ import json
 
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.phases._shared import (
+    _followup_context,
     _wrap_external_content,
     _wrap_user_input,
     get_language_instruction,
@@ -95,7 +96,9 @@ JEV_CRITIC_QUESTIONS: dict[str, dict] = {
 
 def generator_initial_prompt(state: PipelineState) -> str:
     return (
-        f'{get_language_instruction(state)}\n\n'
+        f'{get_language_instruction(state)}\n'
+        # Earlier turns of the conversation (audit 4, S3); "" on a first turn.
+        f'{_followup_context(state)}\n'
         f'Problem: {_wrap_user_input(state.problem)}\n\n'
         f'Decomposition:\n{_wrap_external_content(json.dumps(state.decomposition, indent=2))}\n\n'
         f'Produce a complete, well-reasoned solution.\n\n'
@@ -196,7 +199,8 @@ def synthesis_prompt(state: PipelineState) -> str:
         )
 
     msg = (
-        f'{get_language_instruction(state)}\n\n'
+        f'{get_language_instruction(state)}\n'
+        f'{_followup_context(state)}\n'
         f'Problem: {_wrap_user_input(state.problem)}\n\n'
         f'Debate Trail ({len(state.adversarial_rounds)} rounds, '
         f'converged: {getattr(state, "adversarial_converged", False)}, '
