@@ -15,6 +15,17 @@ class TestDetectLanguage:
     def test_detects_greek(self):
         assert detect_language("Ποια είναι η πρωτεύουσα της Γαλλίας;") == "Greek"
 
+    def test_one_greek_word_is_greek(self):
+        assert detect_language("Καλημέρα") == "Greek"
+
+    def test_a_stray_greek_letter_is_english(self):
+        # One symbol must not send an English question through translation.
+        assert detect_language("Should I take β-blockers before a 10k run?") == "English"
+        assert detect_language("Is Δx over Δt the velocity?") == "English"
+
+    def test_greek_question_with_pasted_code_is_greek(self):
+        assert detect_language("Τι κάνει αυτός ο κώδικας; " + "print(f(3)) " * 40) == "Greek"
+
     def test_detects_russian(self):
         assert detect_language("Какая столица Франции?") == "Russian"
 

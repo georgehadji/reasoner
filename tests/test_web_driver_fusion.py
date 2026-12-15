@@ -78,3 +78,34 @@ async def test_the_language_pivot_runs_before_fusion():
         pipeline, _runner(seen), object(), PipelineState(problem="q"), "debate"
     )
     assert pipeline.steps == ["pivot:debate", "fusion"]
+
+
+@pytest.mark.asyncio
+async def test_a_blocked_translation_is_not_a_failure():
+    """The injection check refusing the translated question is a block (SEC-12)."""
+    class _Blocked(_Pipeline):
+        async def _phase_pivot_in(self, state, method):
+            raise ValueError("Input blocked: potential prompt injection detected")
+
+    pipeline, seen = _Blocked(), []
+    with pytest.raises(execution._TranslatedQuestionBlockedError):
+        await execution._fuse_then_run(
+            pipeline, _runner(seen), object(), PipelineState(problem="q"), "debate"
+        )
+    assert pipeline.fused == 0 and seen == []
+
+
+@pytest.mark.asyncio
+async def test_the_blocked_frame_says_why():
+    from unittest.mock import AsyncMock
+
+    from reasoner.api.execution.sse_observer import RunStream
+
+    stream = RunStream.__new__(RunStream)
+    stream.persist = AsyncMock()
+    stream.both = AsyncMock()
+    await stream.blocked("Input blocked: potential prompt injection detected", None)
+    error, done = (call.args[0] for call in stream.both.await_args_list)
+    assert error["error_code"] == "INVALID_INPUT"
+    assert error["message"].startswith("Input blocked")
+    assert done == {"type": "done", "errors": [error["message"]]}

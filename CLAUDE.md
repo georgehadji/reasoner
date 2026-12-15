@@ -251,7 +251,7 @@ HyperGate → Phase 0: Classification (task type, language)
 
 Every row is a distinct `method` value in `preset_registry.py`. Cross-Language,
 Subagent and Image-Gen were removed on 2026-12-11: the translation pivot runs for
-every method, the sub-agents are global flags, and images come from
+every method outside `NATIVE_LANGUAGE_METHODS`, the sub-agents are global flags, and images come from
 `POST /api/generate-image`. A request naming one of their presets gets a 422 that
 says why (`domain/preset_core.RETIRED_METHODS`); a saved run on one loads and
 resumes as multi-perspective, the flow it ran. The count
