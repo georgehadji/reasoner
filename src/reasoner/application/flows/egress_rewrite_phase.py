@@ -31,6 +31,7 @@ from reasoner.domain.pipeline_state import PipelineState
 from reasoner.domain.watermark import scrub_text
 from reasoner.domain.watermark.divergence import lexical_divergence
 from reasoner.infrastructure.watermark.rewriter import build_rewrite_prompt, select_rewrite_model
+from reasoner.phases._shared import _wrap_external_content
 
 _NUMBER_RE = re.compile(r"\b\d[\d.,]*\b")
 _IDENTIFIER_RE = re.compile(r"`[^`]+`")
@@ -140,7 +141,9 @@ async def run_egress_rewrite_phase(state: PipelineState, services: WorkflowServi
         return
 
     strategy = policy.layer_b_strategy
-    prompt = build_rewrite_prompt(strategy, original)
+    # The answer is model output: fenced, so text in it cannot steer the rewrite
+    # (audit 4, S2).
+    prompt = build_rewrite_prompt(strategy, _wrap_external_content(original))
     try:
         rewritten, _meta = await services.call_llm(
             role="egress_rewrite",
@@ -153,9 +156,18 @@ async def run_egress_rewrite_phase(state: PipelineState, services: WorkflowServi
         _record(state, {"rewritten": False, "rejected_reason": f"rewrite call failed: {exc}"})
         return
 
+    for marker in ("<<<EXTERNAL_CONTENT>>>", "<<<END_EXTERNAL_CONTENT>>>"):
+        rewritten = rewritten.replace(marker, "")
+    rewritten = rewritten.strip()
+
     dropped_urls = _urls(original) - _urls(rewritten)
-    if dropped_urls:
-        reason = f"dropped {len(dropped_urls)} citation(s)"
+    added_urls = _urls(rewritten) - _urls(original)
+    if dropped_urls or added_urls:
+        # A link the original never had is an injected one (audit 4, S2).
+        reason = (
+            f"dropped {len(dropped_urls)} citation(s)" if dropped_urls
+            else f"added {len(added_urls)} link(s) not in the original"
+        )
         services.log("EGRESS_REWRITE", f"Rewrite rejected: {reason}", state)
         _record(state, {"rewritten": False, "rejected_reason": reason})
         return
