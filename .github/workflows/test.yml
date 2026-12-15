@@ -149,7 +149,8 @@ jobs:
           # 1842: its review fixes removed one more (-1).
           # 1841: the second review's fixes removed one more (-1).
           # 1839: method audit 4, package A, wrapped over-long lines it touched (-2).
-          python scripts/ruff_ratchet.py --max 1839
+          # 1838: its review fixes shortened one more (-1).
+          python scripts/ruff_ratchet.py --max 1838
 
       - name: Security scan (bandit)
         run: |
