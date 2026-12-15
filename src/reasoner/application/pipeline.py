@@ -496,7 +496,7 @@ class ReasonerPipeline:
     @timed
     async def _phase_fusion(self, state: PipelineState):
         self._log("PHASE-FUSION", "Classifying task and decomposing problem...", state)
-        from reasoner.phases._shared import detect_language
+        from reasoner.phases._shared import NON_LATIN_LANGUAGES, detect_language
         problem = state.enhanced_problem or state.problem
         lang = detect_language(problem)
 
@@ -513,7 +513,10 @@ class ReasonerPipeline:
             data = {}
         state.task_type = TaskType.coerce(data.get("task_type"))
         detected_lang = data.get("language") or lang
-        if detected_lang == "English" and lang != "English":
+        # The heuristic overrules the model only on a non-Latin script, which it
+        # reads reliably; a Latin-letter guess yields to the model (audit 4,
+        # finding 4).
+        if detected_lang == "English" and lang in NON_LATIN_LANGUAGES:
             detected_lang = lang
         state.language = detected_lang
         state.decomposition = {
