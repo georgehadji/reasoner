@@ -91,6 +91,19 @@ async def test_a_direct_answer_closes_a_resumed_pipeline_only() -> None:
     assert store.saved == [(EventType.PIPELINE_COMPLETED, 4)]
 
 
+async def test_a_failed_direct_answer_closes_a_resumed_pipeline_only() -> None:
+    """Method audit 4, D6: a failed direct answer on a resume left it `running`."""
+    store = _FlakyStore(fail_on=None)
+    with patch(_GET_STORE, return_value=store):
+        await _stream().direct_failed("the direct answer failed")
+        assert store.saved == []
+
+        resumed = _stream()
+        resumed.event_version = 4
+        await resumed.direct_failed("the direct answer failed")
+    assert store.saved == [(EventType.PIPELINE_FAILED, 4)]
+
+
 class _TakenVersionStore:
     """Holds versions 1..head already; a save at a taken version conflicts."""
 

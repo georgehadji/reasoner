@@ -39,7 +39,7 @@ class _Stream:
         return self.calls.setdefault(name, AsyncMock())
 
 
-async def _execute(monkeypatch, pipeline, state, preflight=None, on_phases=None):
+async def _execute(monkeypatch, pipeline, state, preflight=None, on_phases=None, cancel_event=None):
     """Drive PipelineExecutionService.execute_run around a stubbed pipeline."""
     import reasoner.api.execution.pipeline as mod
     from reasoner.application.commands import RunPipelineCommand
@@ -52,7 +52,7 @@ async def _execute(monkeypatch, pipeline, state, preflight=None, on_phases=None)
 
     class _RunStore:
         async def add(self, run_id, user_id=None):
-            return asyncio.Event()
+            return cancel_event or asyncio.Event()
 
         async def remove(self, run_id):
             return None
@@ -214,6 +214,53 @@ async def test_web_driver_blocked_translation_is_a_rejection(monkeypatch):
     stream.calls["blocked"].assert_awaited_once()
 
 
+async def test_a_stop_during_the_web_pivot_cancels_the_run(monkeypatch):
+    """The pivot left the cancel-watched run task in D1; a Stop must still end it."""
+    stop = asyncio.Event()
+    reached: list[str] = []
+
+    async def _slow_pivot(st, method):
+        stop.set()  # the user presses Stop while the translator runs
+        await asyncio.sleep(10)
+        reached.append("translated")
+
+    pipeline = SimpleNamespace(
+        _get_method_from_preset=lambda: "multi_perspective", _phase_pivot_in=_slow_pivot,
+    )
+    outcome, stream = await asyncio.wait_for(
+        _execute(
+            monkeypatch, pipeline, PipelineState(problem="q"),
+            on_phases=lambda st: reached.append("phases"), cancel_event=stop,
+        ),
+        timeout=5,
+    )
+
+    assert outcome.status == "cancelled"
+    assert reached == []
+    assert {"type": "cancelled", "message": "Pipeline stopped by user"} in stream.frames
+    stream.calls["cancelled"].assert_awaited_once()
+
+
+async def test_web_runs_honour_sequential_for_multi_perspective(monkeypatch):
+    """--sequential reached only the CLI: the web forced parallel on the one
+    flow that runs perspectives (D8)."""
+    import reasoner.api.execution.pipeline as mod
+
+    service = MagicMock()
+    monkeypatch.setattr(mod, "PipelineService", lambda: service)
+    monkeypatch.setattr(mod, "_seed_state", lambda *a: (PipelineState(problem="q"), None))
+    req = SimpleNamespace(
+        top_k=2, sequential=True, source_type="general", domain=None, enhance_prompt=False,
+    )
+    preflight = SimpleNamespace(
+        effective_preset_name="multi-perspective-budget", router=MagicMock()
+    )
+
+    mod._build_run(req, preflight, None, None, None, "run-1")
+
+    assert service.create_pipeline.call_args.kwargs["parallel_perspectives"] is False
+
+
 # ── D2 (finding 12): no user id or file ids in prompts ─────────────────────
 
 
@@ -329,10 +376,13 @@ async def test_the_translation_budget_follows_the_input_length():
     router = _Router("ok")
     translator = LLMTranslator(router)
     await translator.translate("short", target_lang="EL")
+    await translator.translate("x" * 6_000, target_lang="EL")
     await translator.translate("x" * 30_000, target_lang="EL")
     await translator.translate("x" * 1_000_000, target_lang="EL")
 
-    assert router.max_tokens == [1024, 10_000, PHASE_TOKEN_BUDGETS["synthesis"]]
+    # Never below the old flat 4096: a 6,000-character English answer needs
+    # more than 2,000 tokens in Greek.
+    assert router.max_tokens == [4096, 4096, 15_000, PHASE_TOKEN_BUDGETS["synthesis"]]
 
 
 async def test_translate_out_keeps_the_english_answer_when_truncated():
@@ -445,6 +495,32 @@ async def test_a_direct_answer_outcome_follows_its_last_frame(monkeypatch, last,
         answered.assert_awaited_once()
     else:
         assert answered is None or not answered.await_count  # no PIPELINE_COMPLETED
+    if status == "failed":
+        # A resumed pipeline must not stay `running` (closed by direct_failed).
+        stream.calls["direct_failed"].assert_awaited_once()
+
+
+async def test_a_frame_after_done_keeps_the_answer(monkeypatch):
+    """The terminal frame decides, not whichever frame happens to come last."""
+    import reasoner.api.execution.pipeline as mod
+
+    async def _direct(*a, **k):
+        yield _frame({"type": "start"})
+        yield _frame({"type": "done", "errors": []})
+        yield _frame({"type": "usage", "tokens": 12})
+        yield ": keep-alive\n\n"
+
+    monkeypatch.setattr(mod, "_stream_direct_answer", _direct)
+    preflight = SimpleNamespace(
+        action="direct", router=MagicMock(), conversation_history=None,
+        previous_synthesis="", turn_number=1, effective_preset_name="auto-budget",
+    )
+
+    ended = await mod._answer_without_a_pipeline(
+        preflight, SimpleNamespace(problem="q"), "run-1", None, _Stream()
+    )
+
+    assert ended == "answered"
 
 
 # ── D7 (S4): the web-search route never answers from model memory ──────────

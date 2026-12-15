@@ -47,9 +47,11 @@ class LLMTranslator:
         )
         from reasoner.core.constants_limits import PHASE_TOKEN_BUDGETS
 
-        # A flat 4096 cut long answers mid-sentence (method audit 4, D5): about
-        # one token per three characters, floor 1024, ceiling the synthesis budget.
-        max_tokens = min(max(len(text) // 3, 1024), PHASE_TOKEN_BUDGETS["synthesis"])
+        # A flat 4096 cut long answers mid-sentence (method audit 4, D5). The
+        # budget is for the output: Greek and other non-Latin scripts take more
+        # tokens than the English input, so about one token per two input
+        # characters, never below the old 4096, capped at the synthesis budget.
+        max_tokens = min(max(len(text) // 2, 4096), PHASE_TOKEN_BUDGETS["synthesis"])
         translated, meta = await self._router.call(
             role="translation",
             system_prompt=harden_system_prompt(_SYSTEM),
