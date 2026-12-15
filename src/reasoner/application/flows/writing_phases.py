@@ -12,7 +12,7 @@ from reasoner.application.flows.synthesis_phase import (
     _norm_url,
     enforce_citations,
 )
-from reasoner.core.exceptions import is_run_fatal
+from reasoner.core.exceptions import EmptyReplyError, is_run_fatal
 from reasoner.domain.core_types import SolutionCandidate
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.models import PerspectiveType
@@ -160,7 +160,11 @@ async def run_writing_draft_phase(state: PipelineState, services: WorkflowServic
         state.errors.append(f"Writing draft: parse error: {exc}")
         data = {}
 
-    state.writing_state["article"] = data.get("article", "")
+    article = data.get("article") if isinstance(data, dict) else ""
+    if not isinstance(article, str) or not article.strip():
+        # Fact-check and assembly would work on nothing (method audit 4, finding 20).
+        raise EmptyReplyError("The draft reply held no article", phase=3, phase_name="Draft")
+    state.writing_state["article"] = article
     state.writing_state["abstract"] = data.get("abstract", "")
     state.writing_state["draft_word_count"] = data.get("word_count", 0)
     state.writing_state["sections_written"] = data.get("sections_written", [])
@@ -286,9 +290,16 @@ async def run_writing_assemble_phase(state: PipelineState, services: WorkflowSer
 
     # The UI serves this article above the synthesis, so it gets the same link check.
     allowed_urls = _allowed_citation_urls(state)
-    final_article, removed_urls = enforce_citations(
-        data.get("final_article") or "", allowed_urls
-    )
+    # A reply that did not parse, or holds no article, keeps the draft: the
+    # fact-check feedback is lost, the finished work is not. Say so.
+    article = data.get("final_article") or data.get("article")
+    if not article:
+        state.errors.append(
+            "Writing assemble: the reply held no final article; the draft is shown "
+            "without the fact-check changes."
+        )
+        article = state.writing_state.get("article", "")
+    final_article, removed_urls = enforce_citations(article, allowed_urls)
     for url in removed_urls:
         services.log("WRITING", f"Citation integrity warning: {url} not retrieved", state)
     extracted_links = _extract_markdown_source_links(final_article)
@@ -301,7 +312,9 @@ async def run_writing_assemble_phase(state: PipelineState, services: WorkflowSer
         if _norm_url(s["url"]) in allowed_urls
     ]
     state.writing_state["final_article"] = final_article
-    state.writing_state["final_abstract"] = data.get("abstract", "")
+    state.writing_state["final_abstract"] = (
+        data.get("abstract") or state.writing_state.get("abstract", "")
+    )
     state.writing_state["final_changes"] = coerce_list(data.get("changes_made"))
     state.writing_state["sources_cited"] = normalized_sources or extracted_links
     state.writing_state["confidence_notice"] = data.get("confidence_notice", "")

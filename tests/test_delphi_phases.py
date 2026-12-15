@@ -47,6 +47,17 @@ def state():
     return PipelineState(problem="Test delphi problem")
 
 
+def _seed_panel(state):
+    """Two experts answered in rounds 1 and 2: the quorum convergence needs."""
+    panel = [
+        {"expert_id": "expert_1", "estimate_label": "yes"},
+        {"expert_id": "expert_2", "estimate_label": "yes"},
+    ]
+    state.delphi_state["round_1_estimates"] = panel
+    state.delphi_state["round_2_estimates"] = panel
+    state.delphi_state["aggregated_stats"] = {"outlier_expert": "expert_2"}
+
+
 @pytest.mark.asyncio
 async def test_delphi_round1_populates_estimates(pipeline, state):
     pipeline._call_llm_cached = AsyncMock(return_value=(
@@ -82,6 +93,7 @@ async def test_delphi_round2_refines(pipeline, state):
 
 @pytest.mark.asyncio
 async def test_delphi_convergence_sets_final(pipeline, state):
+    _seed_panel(state)
     pipeline._call_llm_cached = AsyncMock(return_value=(
         json.dumps({"converged": True, "final_answer": "Answer", "dissenters": []}),
         {}
@@ -105,6 +117,7 @@ async def test_delphi_convergence_sets_final(pipeline, state):
     ],
 )
 async def test_delphi_convergence_reads_the_answer_as_a_real_bool(pipeline, state, returned, converged):
+    _seed_panel(state)
     pipeline._call_llm_cached = AsyncMock(return_value=(json.dumps({"converged": returned}), {}))
     await run_delphi_convergence_phase(state, _svc(pipeline))
     assert state.delphi_state["converged"] is converged
@@ -113,6 +126,7 @@ async def test_delphi_convergence_reads_the_answer_as_a_real_bool(pipeline, stat
 
 @pytest.mark.asyncio
 async def test_delphi_a_string_false_no_longer_skips_dissent(pipeline, state):
+    _seed_panel(state)
     pipeline._call_llm_cached = AsyncMock(return_value=(json.dumps({"converged": "false"}), {}))
     await run_delphi_convergence_phase(state, _svc(pipeline))
 
@@ -134,6 +148,7 @@ def test_delphi_convergence_prompt_asks_for_a_json_boolean(state):
 
 @pytest.mark.asyncio
 async def test_delphi_dissent_records_analysis(pipeline, state):
+    _seed_panel(state)
     pipeline._call_llm_cached = AsyncMock(return_value=(
         json.dumps({"dissent_analysis": "Minor wording differences."}),
         {}

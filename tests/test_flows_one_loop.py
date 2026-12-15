@@ -79,6 +79,9 @@ async def test_delphi_dissent_skips_when_converged():
 async def test_delphi_dissent_runs_when_not_converged():
     state = PipelineState(problem="q")
     state.delphi_state["converged"] = False
+    # The outlier answered in the latest round; one without an answer is skipped.
+    state.delphi_state["aggregated_stats"] = {"outlier_expert": "expert_1"}
+    state.delphi_state["round_1_estimates"] = [{"expert_id": "expert_1", "estimate_label": "x"}]
     services = _Services()
 
     await run_delphi_dissent_phase(state, services)

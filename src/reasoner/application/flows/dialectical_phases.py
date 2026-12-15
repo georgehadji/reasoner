@@ -558,7 +558,20 @@ async def run_dialectical_antithesis_phase(state: PipelineState, services: Workf
     state.dialectical_state["contradictions_exposed"] = data.get("contradictions_exposed", [])
     state.dialectical_state["negated_commitments"] = data.get("negated_commitments", [])
 
+def _no_antithesis(state: PipelineState, phase_label: str) -> bool:
+    """True, with the reason recorded, when there is no antithesis to work on.
+
+    Both later phases are paid calls on the thesis and the antithesis; with the
+    antithesis blank they would analyse an empty opponent (method audit 4, finding 20).
+    """
+    if str(state.dialectical_state.get("antithesis") or "").strip():
+        return False
+    state.errors.append(f"Dialectical: {phase_label} skipped, no antithesis was produced.")
+    return True
+
 async def run_dialectical_contradictions_phase(state: PipelineState, services: WorkflowServices) -> None:
+    if _no_antithesis(state, "contradiction analysis"):
+        return
     services.log("DIALECTICAL", "Analyzing contradictions...", state)
     raw, _ = await services.call_llm(
         role="scoring",
@@ -572,6 +585,8 @@ async def run_dialectical_contradictions_phase(state: PipelineState, services: W
     state.dialectical_state["synthesis_candidates"] = data.get("synthesis_candidates", [])
 
 async def run_dialectical_aufhebung_phase(state: PipelineState, services: WorkflowServices) -> None:
+    if _no_antithesis(state, "Aufhebung"):
+        return
     services.log("DIALECTICAL", "Formulating Aufhebung...", state)
     raw, _ = await services.call_llm(
         role="synthesis",

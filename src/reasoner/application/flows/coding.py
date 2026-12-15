@@ -40,5 +40,5 @@ class CodingFlow(WorkflowStrategy):
             PhaseStep(3.4, "CVE Search", run_coding_cve_search_phase, _ser_3),
             PhaseStep(3.5, "Security Review", run_coding_review_phase, _ser_3, critical=True),
             PhaseStep(4, "Test Generation", run_coding_tests_phase, _ser_4),
-            PhaseStep(5, "Final Assembly", run_coding_assemble_phase, _ser_5),
+            PhaseStep(5, "Final Assembly", run_coding_assemble_phase, _ser_5, critical=True),
         ]

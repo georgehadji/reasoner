@@ -122,6 +122,8 @@ def _make_expert_response():
     return json.dumps({
         "estimate_value": 4, "estimate_label": "four", "confidence": "high",
         "revised_estimate": 4, "revised_label": "four", "position": "maintained",
+        # The Iterative Critique generator reads its answer from the expert role.
+        "answer": "Four.",
     })
 
 
