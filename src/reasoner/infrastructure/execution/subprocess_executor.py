@@ -142,9 +142,12 @@ class SubprocessExecutor:
             if not _IS_WINDOWS:
                 import resource
                 mem_bytes = limits.memory_limit_mb * 1024 * 1024
+                cpu_sec = max(1, -(-limits.timeout_ms // 1000)) + 1
                 def _set_limits():
                     try:
                         resource.setrlimit(resource.RLIMIT_AS, (mem_bytes, mem_bytes))
+                        # CPU cap too: the child outlives a caller that stops waiting.
+                        resource.setrlimit(resource.RLIMIT_CPU, (cpu_sec, cpu_sec))
                     except (OSError, ValueError) as exc:
                         # This is the only memory cap on the untrusted code
                         # about to be exec'd, so losing it silently means the
@@ -187,6 +190,13 @@ class SubprocessExecutor:
                         proc.communicate(input=stdin.encode() if stdin else None),
                         timeout=timeout_sec,
                     )
+                except asyncio.CancelledError:
+                    # The caller stopped waiting; the child must not keep running.
+                    try:
+                        proc.kill()
+                    except ProcessLookupError:
+                        pass
+                    raise
                 except TimeoutError:
                     # Kill the hung process
                     try:
