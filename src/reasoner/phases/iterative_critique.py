@@ -231,11 +231,14 @@ def _get_best_answer(state: PipelineState) -> str:
     if not state.adversarial_rounds:
         return ""
     # A degraded round carries placeholder scores of 5; no critic reviewed it.
-    # With none reviewed there is no answer to present: synthesis fails instead
-    # of showing a placeholder (method audit 4, finding 9).
     reviewed = [r for r in state.adversarial_rounds if not getattr(r, "degraded", False)]
     if not reviewed:
-        return ""
+        # The critic failed every round, so no score can rank them. The latest
+        # answer is still the generator's: a round whose generator failed keeps
+        # the previous answer, and a failed first round raises instead.
+        last = state.adversarial_rounds[-1]
+        latest: str = last.answer or last.revised_answer
+        return latest
     # The critic accepted the last round: it is the answer, whatever an earlier
     # round scored. Otherwise the highest total, the latest round on a tie.
     last = reviewed[-1]

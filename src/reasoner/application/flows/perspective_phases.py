@@ -339,6 +339,7 @@ async def run_critique_phase(state: PipelineState, services: WorkflowServices) -
         # it would tell the user a ranked answer was not ranked (audit 4, S8).
         state.ranking_degraded = False
         state.degradations[:] = [d for d in state.degradations if not d.startswith("mp.critique:")]
+        state.errors[:] = [e for e in state.errors if not e.startswith("Scoring failed: ")]
         state.pending_events[:] = [
             e for e in state.pending_events if e.get("message") != _UNRANKED_WARNING
         ]
