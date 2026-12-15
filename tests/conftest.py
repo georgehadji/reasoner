@@ -34,7 +34,8 @@ os.environ.setdefault("OPENROUTER_API_KEY", "sk-or-test-dummy-openrouter-key-pla
 os.environ.setdefault("RATE_LIMITER_REDIS_FAILURE_MODE", "fail_open")
 # The suite runs with no Valkey, like CI. Linux refuses that connection at once;
 # Windows takes the full 2s connect timeout per attempt, about 4s per endpoint
-# test. A developer with a real local Valkey can export a longer value.
+# test. Testing against a real Valkey? Export a longer value, and on Windows put
+# 127.0.0.1 in VALKEY_URL: localhost tries ::1 first, which can use up 0.05s.
 os.environ.setdefault("VALKEY_CONNECT_TIMEOUT_SECONDS", "0.05")
 # JEV_MODE defaults to "active" in settings, and the placeholder key above
 # looks real -- so without this, any test that starts the app lifespan would
