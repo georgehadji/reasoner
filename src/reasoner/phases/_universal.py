@@ -181,11 +181,16 @@ def synthesis_prompt(state: PipelineState) -> str:
     prism_context = build_synthesis_context(state, numbered_citations=not is_research)
 
     sources_info = ""
+    # The Prism block lists its own citations; a source is listed once (E3).
+    prism = state.method_state.get("prism") if prism_context else None
+    prism_urls = {c.get("url") for c in (prism or {}).get("citations", [])}
     if state.vetted_context:
         deep_sources = []
         total_chars = 0
         max_chars = TRUNCATION.LARGE_CONTENT
         for r in state.vetted_context[:DEFAULT_SEARCH_RESULTS]:
+            if r.get("url") in prism_urls:
+                continue
             entry = {
                 "title": r.get("title", "Unknown"),
                 "url": r.get("url", ""),
