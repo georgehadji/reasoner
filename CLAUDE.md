@@ -316,7 +316,7 @@ Cross-lab diversity prevents echo chambers:
 
 ### Ratchets
 
-Every count below must match exactly: a ratchet fails when the number rises and when it falls without the limit following. The workflows hold the live limits; these are the values after the audit 8 follow-ups (2026-12-03), with Ruff lowered by method audit 4, packages A and B (2026-12-15).
+Every count below must match exactly: a ratchet fails when the number rises and when it falls without the limit following. The workflows hold the live limits; these are the values after the audit 8 follow-ups (2026-12-03), with Ruff lowered by method audit 4, packages A and B, and Silent failures by its section 8 review (2026-12-15).
 
 | Gate | Limit | Where |
 |------|-------|-------|
@@ -324,7 +324,7 @@ Every count below must match exactly: a ratchet fails when the number rises and 
 | Import-linter contract 2 (`application -> infrastructure`) | 45 | same, `--contract 2` |
 | Ruff | 1836 | `test.yml`, `scripts/ruff_ratchet.py` |
 | mypy | 423 | `test.yml`, `scripts/mypy_ratchet.py` |
-| Silent failures | 87 | `test.yml`, `scripts/silent_failure_ratchet.py` |
+| Silent failures | 86 | `test.yml`, `scripts/silent_failure_ratchet.py` |
 | Vulture | 250 | `test.yml`, `scripts/vulture_ratchet.py` |
 | Bandit | 84 | `security.yml`, `scripts/bandit_ratchet.py` |
 | Coverage | 60% fail, 80% warn; packages domain 92, core 85, application 80, api 78, infrastructure 72 | `coverage.yml` |

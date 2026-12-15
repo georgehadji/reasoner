@@ -43,7 +43,7 @@ def compress_candidates(state: PipelineState, enabled: bool | None) -> None:
             state.candidates = compressed
             logger.debug("E3: Compressed %d candidates after fusion", len(compressed))
         except Exception as exc:
-            logger.debug("E3: Context compression skipped: %s", exc)
+            degraded("pipeline.compression", None, exc=exc, state=state)
     else:
         logger.debug("E3: Context compression disabled or no candidates")
 
