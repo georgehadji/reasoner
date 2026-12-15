@@ -103,6 +103,8 @@ def to_context_dict(
         ): v
         for k, v in summary["method_state_data"].items()
         if v and k not in ("debate", "jury")
+        # synthesis_prompt lists the Prism citations itself (audit 4, E3).
+        and not (k == "prism" and phase == "synthesis")
     }
     mstate = summary["method_state_data"]
     if "jury" in mstate:
