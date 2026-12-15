@@ -8,7 +8,9 @@ ran the migrations against a real database.
 
 Each scenario uses its own throwaway database on the server behind
 REASONER_TEST_PG_DSN, for example the local `reasoner-pg-test` container:
-    REASONER_TEST_PG_DSN=postgresql://postgres:test@localhost:55499/reasoner_test
+    REASONER_TEST_PG_DSN=postgresql://postgres:test@127.0.0.1:55499/reasoner_test
+(127.0.0.1, not localhost: on Windows localhost tries ::1 first, and Docker's IPv6
+port forward never answers, so every connection waited 21s before falling back.)
 """
 
 from __future__ import annotations

@@ -8,7 +8,9 @@ Runs only when REASONER_TEST_PG_DSN points at a disposable database, for
 example:
     docker run -d -e POSTGRES_PASSWORD=test -e POSTGRES_DB=reasoner_test \
         -p 55499:5432 postgres:16
-    REASONER_TEST_PG_DSN=postgresql://postgres:test@localhost:55499/reasoner_test
+    REASONER_TEST_PG_DSN=postgresql://postgres:test@127.0.0.1:55499/reasoner_test
+(127.0.0.1, not localhost: on Windows localhost tries ::1 first, and Docker's IPv6
+port forward never answers, so every connection waited 21s before falling back.)
 """
 
 from __future__ import annotations
