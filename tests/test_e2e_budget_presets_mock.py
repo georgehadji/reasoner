@@ -103,6 +103,18 @@ _RICH_JSON = {
     "synthesis_text": "Paris remains central despite regional tensions.",
     "answer": "Paris is the capital of France.",
     "answers": ["Paris is the capital of France."],
+    # Primary fields of the deliberation methods' critical first phases, which
+    # refuse an empty reply (audit 4, finding 7).
+    "content": "Paris is the capital of France.",
+    "rebuttal_content": "Paris is the capital of France.",
+    "solution": "Paris is the capital of France.",
+    "questions": [{"id": "q1", "question": "Why Paris?", "target_claim": "capital"}],
+    "what_happened": "The plan failed because Paris was assumed to be the capital.",
+    "abstract_structure": "A central hub with regional spokes.",
+    "estimate_value": 1,
+    "estimate_label": "Paris",
+    "revised_estimate": 1,
+    "revised_label": "Paris",
     "candidates": [
         {"content": "Paris is the capital of France.", "model": "mock"},
     ],

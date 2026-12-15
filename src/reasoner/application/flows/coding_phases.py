@@ -34,7 +34,7 @@ async def run_coding_library_search_phase(state: PipelineState, services: Workfl
             state=state
         )
         plan = extract_json(raw_plan)
-        queries = plan.get("queries", [])[:3]
+        queries = coerce_list(plan.get("queries"))[:3]
 
         import asyncio as _asyncio
         async def _search(q):
@@ -143,7 +143,13 @@ async def run_coding_spec_phase(state: PipelineState, services: WorkflowServices
         spec = f if isinstance(f, dict) else {"path": str(f)} if f else {}
         path = spec.get("path") or spec.get("file") or spec.get("filename") or spec.get("name")
         if path:
-            files.append({**spec, "path": str(path)})
+            entry = {**spec, "path": str(path)}
+            # "dependencies": null would crash every later prompt that joins them
+            # (audit 4, finding 17); normalise once, where the spec is stored.
+            for key in ("dependencies", "public_interface", "key_decisions"):
+                if key in entry:
+                    entry[key] = [str(x) for x in coerce_list(entry[key])]
+            files.append(entry)
     if not files:
         # Spec parse failed or returned no files. Synthesize a single default
         # file spec so the generate phase can still produce code from the request.
@@ -181,6 +187,9 @@ async def run_coding_generate_phase(state: PipelineState, services: WorkflowServ
             # On JSON-parse failure the raw model output is preserved under "raw";
             # use it as the file content rather than discarding the generated code.
             result["content"] = result.get("raw") or f"# Generation failed for {file_spec.get('path', '?')}"
+        # A dict or number "content" crashed the review prompt's slice.
+        result["content"] = str(result["content"])
+        result["key_decisions"] = [str(x) for x in coerce_list(result.get("key_decisions"))]
 
         # Strip verbalized-sampling <think> tags from generated code
         if "<think>" in str(result.get("content", "")):
@@ -223,6 +232,14 @@ async def run_coding_review_phase(state: PipelineState, services: WorkflowServic
         state=state,
     )
     data = _safe_extract_json(raw, services, state, "review")
+    # Issues arrive as null or as bare strings; every reader wants dicts
+    # (audit 4, finding 17).
+    for key in ("critical_issues", "high_issues"):
+        if key in data:
+            data[key] = [
+                i if isinstance(i, dict) else {"issue": str(i)}
+                for i in coerce_list(data[key]) if i
+            ]
     state.coding_state["review"] = data
 
 async def run_coding_tests_phase(state: PipelineState, services: WorkflowServices) -> None:

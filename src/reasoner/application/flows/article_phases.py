@@ -110,7 +110,7 @@ async def run_article_retrieve_sources_phase(state: PipelineState, services: Wor
 
         # ── Path B: Standard JSON query plan → external search ──
         plan = extract_json(raw_plan)
-        queries = plan.get("queries", [])[:5]
+        queries = coerce_list(plan.get("queries"))[:5]
 
         if not queries:
             # Fallback: try parsing inline citations from any model's response
@@ -287,8 +287,8 @@ async def run_article_structural_review_phase(state: PipelineState, services: Wo
     services.log(
         "WRITING",
         f"Structural review complete: rigor score={rigor}, "
-        f"{len(data.get('logical_gaps', []))} gaps, "
-        f"{len(data.get('ignored_counterarguments', []))} ignored counterarguments",
+        f"{len(coerce_list(data.get('logical_gaps')))} gaps, "
+        f"{len(coerce_list(data.get('ignored_counterarguments')))} ignored counterarguments",
         state,
     )
 
