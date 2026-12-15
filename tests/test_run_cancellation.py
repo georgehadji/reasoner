@@ -55,7 +55,7 @@ async def test_cancelling_the_driver_cancels_the_run(monkeypatch):
     driver = asyncio.create_task(execution._run_phases(
         SimpleNamespace(_phase_pivot_in=lambda *a, **k: asyncio.sleep(0)),
         SimpleNamespace(method="orchestrated"), None, "r1",
-        None, None, asyncio.Event(),
+        None, None, asyncio.Event(), "orchestrated",
     ))
     await asyncio.sleep(0.05)
     driver.cancel()  # what a disconnect or the absolute timeout does
