@@ -368,7 +368,12 @@ async def test_translation_cost_reaches_the_run_total(_no_deepl):
     from reasoner.application.pipeline import ReasonerPipeline
 
     state = PipelineState(problem="Hallo Welt", language="German")
-    fake_self = SimpleNamespace(router=_Router("run"), _log=lambda *a, **k: None)
+    async def _add_cost(st, cost_usd):  # ReasonerPipeline._add_cost minus the cap check
+        st.total_cost_usd += cost_usd
+
+    fake_self = SimpleNamespace(
+        router=_Router("run"), _log=lambda *a, **k: None, _add_cost=_add_cost
+    )
 
     await ReasonerPipeline._phase_cross_language_translate_in(fake_self, state)
 
