@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from datetime import UTC, date, datetime
 
 from reasoner.core.constants import (  # noqa: F401  (DEFAULT_SEARCH_RESULTS/JSON_ONLY_FOOTER re-exported via phases/__init__.py)
@@ -25,6 +26,9 @@ def _written_in(sample: str, chars: str) -> bool:
 
 def detect_language(text: str) -> str:
     """Simple language detection based on character patterns."""
+    # NFC first: a pasted NFD "ż" is "z" plus a combining dot, not Turkish "İ".
+    text = unicodedata.normalize("NFC", text)
+    dotted_capital_i = "İ" in text  # lower() turns it into "i" + a combining dot
     text = text.lower()
     sample = text[:TRUNCATION.PROBLEM]
 
@@ -57,7 +61,7 @@ def detect_language(text: str) -> str:
     # left as English for fusion's model-based detection to decide
     # (audit 4, finding 4).
     words = set(re.findall(r"\w+", text))
-    if any(c in text for c in "ığş") or "\u0307" in text:  # "İ".lower() keeps a combining dot
+    if any(c in text for c in "ığş") or dotted_capital_i:
         return "Turkish"
     if "ß" in text or (any(c in text for c in "äöü") and words & _GERMAN_WORDS):
         return "German"
