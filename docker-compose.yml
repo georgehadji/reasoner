@@ -328,6 +328,11 @@ services:
       # PLUGINS, SESSION, AUTH, DISTRIBUTION.
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
+    # Only sandbox-worker can reach it: the proxy does not filter request
+    # bodies, so any service on its network could create a privileged
+    # container or read backend's environment through it.
+    networks:
+      - docker-proxy
     restart: unless-stopped
     deploy:
       resources:
@@ -357,6 +362,9 @@ services:
     depends_on:
       docker-socket-proxy:
         condition: service_started
+    networks:
+      - default
+      - docker-proxy
     # /health is 503 until the Docker engine answers and the per-job sandbox
     # image exists (docker_runner.check_docker_health), so "unhealthy" here also
     # means "build reasoner-sandbox-python first". python is the only client in
@@ -383,6 +391,10 @@ services:
       options:
         max-size: "100m"
         max-file: "3"
+
+networks:
+  docker-proxy:
+    internal: true
 
 volumes:
   postgres_data:
