@@ -126,15 +126,18 @@ async def _answer_without_a_pipeline(
     else:
         return None
 
-    last = ""
+    # The terminal frame decides, wherever it falls in the stream: a frame
+    # after it must not turn a streamed answer into a failure.
+    terminal: dict[str, Any] = {}
     async for chunk in chunks:
         await stream.emit(chunk)
-        last = chunk
-    # Both generators build every frame with json.dumps behind "data: ".
-    frame = json.loads(last.removeprefix("data: ")) if last.startswith("data: ") else {}
-    if frame.get("type") == "cancelled":
+        if chunk.startswith("data: "):  # both generators: json.dumps behind "data: "
+            frame = json.loads(chunk.removeprefix("data: "))
+            if frame.get("type") in ("done", "cancelled"):
+                terminal = frame
+    if terminal.get("type") == "cancelled":
         return "cancelled"
-    if frame.get("type") != "done" or frame.get("errors"):
+    if terminal.get("type") != "done" or terminal.get("errors"):
         return "failed"
     return "answered"
 
@@ -218,9 +221,9 @@ def _build_run(
         router=preflight.router,
         preset_name=preset_name,
         top_k=req.top_k,
-        parallel_perspectives=(
-            (not req.sequential) if "multi-perspective" not in preset_name else True
-        ),
+        # --sequential applies to every preset; multi-perspective, the one flow
+        # that runs perspectives, used to ignore it (method audit 4, D8).
+        parallel_perspectives=not req.sequential,
         source_type=req.source_type,
         domain=req.domain,
         enhance_prompt=req.enhance_prompt,
@@ -620,6 +623,7 @@ class PipelineExecutionService:
                     return RunOutcome("answered", reason=_ANSWERED)
                 if stopped_because == _DIRECT_FAILED:
                     # The stream already carried the error in its `done` frame.
+                    await stream.direct_failed(_DIRECT_FAILED)
                     return RunOutcome("failed", reason=_DIRECT_FAILED)
                 return RunOutcome("rejected", reason=stopped_because)
 
@@ -638,9 +642,16 @@ class PipelineExecutionService:
             # ReasonerPipeline.run's order: pivot (+ sensitivity), enhance,
             # attach. Attached text never reaches the translator (D1).
             try:
-                await pipeline._phase_pivot_in(state, state.method)
+                # Raced against Stop, as the phases are: the pivot is a billed call.
+                pivoted = await race_cancel(
+                    pipeline._phase_pivot_in(state, state.method), cancel_event
+                )
             except ValueError as exc:  # only the injection check raises here (SEC-12)
                 raise _TranslatedQuestionBlockedError(str(exc)) from exc
+            if pivoted is CANCELLED:
+                await stream.emit({"type": "cancelled", "message": "Pipeline stopped by user"})
+                await stream.cancelled(state, "stopped by user")
+                return RunOutcome("cancelled", state, "stopped by user")
             await _enhance_prompt(req, pipeline, state, stream)
             if state.attachments:
                 await pipeline._attach_files(state)  # this driver never calls run() (WS12-3)
