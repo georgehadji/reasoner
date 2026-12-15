@@ -2,6 +2,33 @@
 
 All notable changes to the Reasoner Pipeline project.
 
+## Method audit 4 (2026-12-15)
+
+Plan: `docs/plans/method-audit-4-remediation-2026-12-15.md`.
+
+### Fixed
+- Package A (#338): reply parsing and empty output.
+- Package B (#339): flow rules.
+- Package C (#340): prompts, limits, language.
+- Package D (#341): drivers, translation, privacy, options.
+- Package E (#342): flag-gated paths.
+- D9 (#343, #344): the egress rewrite runs inside Synthesis, before the web
+  driver streams the answer, so the streamed, stored and remembered answers
+  match.
+
+### Changed
+- Both drivers run the same steps in the same order: pivot, enhance, attach,
+  fusion, compression (E3), the phases, then `ReasonerPipeline._finish_answer`
+  (post-synthesis verification, answerability, the cross-lingual probe,
+  translate out). Web runs now also pay for verification and the probe; they
+  run before the answer is streamed.
+
+### Not covered (follow-ups)
+- Sandbox isolation for the PoT path (not audited).
+- The UI's handling of the changed frames.
+- A live run per method with real providers.
+- The real-Docker sandbox timeout.
+
 ## [Unreleased] — Phase 6 (E2E Tests & Benchmarks)
 
 ### Added
