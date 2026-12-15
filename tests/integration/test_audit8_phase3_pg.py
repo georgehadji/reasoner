@@ -3,8 +3,8 @@
 Runs only when REASONER_TEST_PG_DSN points at a disposable server, for example the local
 `reasoner-pg-test` container:
     REASONER_TEST_PG_DSN=postgresql://postgres:test@127.0.0.1:55499/reasoner_test
-(127.0.0.1, not localhost: on Windows localhost tries ::1 first, and Docker's IPv6
-port forward never answers, so every connection waited 21s before falling back.)
+(127.0.0.1, not localhost: on Windows localhost tries ::1 first, and where Docker's
+IPv6 port forward does not answer, each connection waits 21s before falling back.)
 Every scenario uses its own throwaway database.
 """
 
