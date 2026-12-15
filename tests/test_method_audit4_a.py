@@ -13,7 +13,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from reasoner.core.exceptions import PhaseError
+from reasoner.core.exceptions import PhaseError, is_retryable
 from reasoner.domain.pipeline_state import PipelineState
 
 pytestmark = pytest.mark.asyncio
@@ -131,6 +131,35 @@ async def test_delphi_round1_rejects_empty_replies(reply):
     assert state.delphi_state["round_1_estimates"] == []
 
 
+async def test_delphi_round1_reports_why_prose_replies_failed():
+    from reasoner.application.flows.delphi_phases import run_delphi_round1_phase
+
+    with pytest.raises(PhaseError, match="parse error"):
+        await run_delphi_round1_phase(_state(), _Services(lambda *_: "I think about 40."))
+
+
+async def test_delphi_revision_keeps_an_answer_in_the_round1_shape():
+    from reasoner.application.flows.delphi_phases import (
+        _run_revision_round,
+        run_delphi_convergence_phase,
+    )
+
+    state = _state()
+    state.delphi_state["round_1_estimates"] = [
+        {"expert_id": "expert_1", "estimate_value": 40},
+        {"expert_id": "expert_2", "estimate_value": 44},
+    ]
+    state.delphi_state["aggregated_stats"] = {"median": 42, "iqr": 4}
+    reply = json.dumps({"estimate_value": 42, "estimate_label": "about 42"})
+    services = _Services(lambda *_: reply)
+
+    await _run_revision_round(state, services, 2)
+    assert len(state.delphi_state["round_2_estimates"]) == 2
+
+    await run_delphi_convergence_phase(state, services)
+    assert state.delphi_state["consensus"]["median"] == 42
+
+
 async def test_delphi_round1_accepts_a_zero_estimate():
     from reasoner.application.flows.delphi_phases import run_delphi_round1_phase
 
@@ -155,8 +184,10 @@ async def test_dialectical_critical_first_phases_reject_empty_replies(phase_name
     from reasoner.application.flows import dialectical_phases
 
     run = getattr(dialectical_phases, phase_name)
-    with pytest.raises(PhaseError):
+    with pytest.raises(PhaseError) as exc:
         await run(_state(), _Services(lambda *_: reply))
+    # One empty reply is often transient: the runner gets its retry first.
+    assert is_retryable(exc.value)
 
 
 # ── A3 (finding 17): null where a list is expected ─────────────────────────
@@ -184,6 +215,20 @@ async def test_coding_spec_with_null_lists_builds_prompts():
 
     assert [f["path"] for f in state.coding_state["generated_files"]] == ["a.py"]
     assert state.errors == []
+
+
+async def test_generated_content_that_is_not_a_string_reaches_the_review_prompt():
+    from reasoner.application.flows.coding_phases import run_coding_generate_phase
+    from reasoner.phases.coding import coding_review_prompt
+
+    state = _state()
+    state.coding_state["files_to_generate"] = [{"path": "a.py"}]
+    reply = json.dumps({"content": {"main": "print(1)"}})
+
+    await run_coding_generate_phase(state, _Services(lambda *_: reply))
+
+    assert isinstance(state.coding_state["generated_files"][0]["content"], str)
+    assert "print(1)" in coding_review_prompt(state)
 
 
 async def test_coding_review_issues_given_as_strings_reach_the_test_and_assemble_prompts():
@@ -266,6 +311,15 @@ async def test_self_refine_keeps_string_flaws():
     flaws = (await SelfRefineFlow()._evaluate(_Services(lambda *_: reply), _state(), "ans", 1))[1]
 
     assert [f["flaw"] for f in flaws] == ["Missing the cost comparison"]
+
+
+async def test_a_string_flaw_does_not_cap_a_high_self_score():
+    from reasoner.application.flows.self_refine import SelfRefineFlow
+
+    reply = json.dumps({"score": 9.6, "flaws": ["Could cite one more source"]})
+    score = (await SelfRefineFlow()._evaluate(_Services(lambda *_: reply), _state(), "ans", 1))[0]
+
+    assert score == 9.6
 
 
 # ── A7 (S11): a null or missing rebuttal is no claim, not a crash ──────────

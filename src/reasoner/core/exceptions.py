@@ -240,6 +240,15 @@ class PhaseError(PipelineError):
         self.phase_name = phase_name
 
 
+class EmptyReplyError(PhaseError):
+    """A phase's reply parsed cleanly but held nothing usable (method audit 4, finding 7).
+
+    Retryable: an empty reply is often transient, so the runner tries the phase
+    again before a critical step ends the run.
+    """
+    retryable = True
+
+
 class ConfigurationError(ReasonerError):
     """
     Invalid pipeline configuration.

@@ -9,7 +9,7 @@ import reasoner.phases as phases
 from reasoner.application.flows.base import WorkflowServices, next_round_fits
 from reasoner.core.constants_limits import get_phase_timeout
 from reasoner.core.degrade import degraded
-from reasoner.core.exceptions import PhaseError, is_run_fatal
+from reasoner.core.exceptions import EmptyReplyError, is_run_fatal
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.infrastructure.search.discovery import get_search_client_for_method
 from reasoner.parsing import ParseError, coerce_list, extract_json, safe_float
@@ -27,10 +27,13 @@ def _require_output(value: object, phase_name: str, what: str) -> None:
     """Fail a critical first phase whose reply held nothing usable (audit 4, finding 7).
 
     ``extract_json("")`` is ``{}``, so an empty reply parsed cleanly and the run went
-    on to pay for every later phase with no input.
+    on to pay for every later phase with no input. The error is retryable, so the
+    runner tries once more before the critical step ends the run.
     """
     if not value:
-        raise PhaseError(f"{phase_name}: the reply held no {what}.", phase=2, phase_name=phase_name)
+        raise EmptyReplyError(
+            f"{phase_name}: the reply held no {what}.", phase=2, phase_name=phase_name
+        )
 
 
 # --- Scientific ---
@@ -87,8 +90,9 @@ async def run_scientific_hypothesize_phase(state: PipelineState, services: Workf
         state=state
     )
     data = extract_json(raw)
-    state.scientific_state["hypotheses"] = coerce_list(data.get("hypotheses"))
-    _require_output(state.scientific_state["hypotheses"], "Hypothesize", "hypotheses")
+    hypotheses = coerce_list(data.get("hypotheses"))
+    state.scientific_state["hypotheses"] = hypotheses
+    _require_output(hypotheses, "Hypothesize", "hypotheses")
 
 async def run_scientific_test_phase(state: PipelineState, services: WorkflowServices) -> None:
     if not state.scientific_state.get("hypotheses"):
@@ -142,8 +146,9 @@ async def run_socratic_question_phase(state: PipelineState, services: WorkflowSe
         state=state
     )
     data = extract_json(raw)
-    state.socratic_state["questions"] = coerce_list(data.get("questions"))
-    _require_output(state.socratic_state["questions"], "Questioning", "questions")
+    questions = coerce_list(data.get("questions"))
+    state.socratic_state["questions"] = questions
+    _require_output(questions, "Questioning", "questions")
 
 async def run_socratic_answer_phase(state: PipelineState, services: WorkflowServices) -> None:
     """Answer the questions, then cross-examine the answers (elenchus).
@@ -379,8 +384,9 @@ async def run_bayesian_priors_phase(state: PipelineState, services: WorkflowServ
         state=state
     )
     data = extract_json(raw)
-    state.bayesian_state["hypotheses_with_priors"] = coerce_list(data.get("hypotheses"))
-    _require_output(state.bayesian_state["hypotheses_with_priors"], "Priors", "priors")
+    priors = coerce_list(data.get("hypotheses"))
+    state.bayesian_state["hypotheses_with_priors"] = priors
+    _require_output(priors, "Priors", "priors")
 
 async def run_bayesian_likelihood_phase(state: PipelineState, services: WorkflowServices) -> None:
     services.log("BAYESIAN", "Assessing likelihoods...", state)
@@ -533,8 +539,9 @@ async def run_dialectical_thesis_phase(state: PipelineState, services: WorkflowS
         state=state
     )
     data = extract_json(raw)
-    state.dialectical_state["thesis"] = str(data.get("thesis") or "")
-    _require_output(state.dialectical_state["thesis"].strip(), "Thesis", "thesis")
+    thesis = str(data.get("thesis") or "")
+    state.dialectical_state["thesis"] = thesis
+    _require_output(thesis.strip(), "Thesis", "thesis")
     state.dialectical_state["key_commitments"] = data.get("key_commitments", [])
     state.dialectical_state["thesis_assumptions"] = data.get("assumptions", [])
 
@@ -632,9 +639,9 @@ async def run_analogical_abstraction_phase(state: PipelineState, services: Workf
         # Graceful degradation: pull the abstract_structure string directly from raw text
         m = _re.search(r'"abstract_structure"\s*:\s*"((?:[^"\\]|\\.)*)"', raw, _re.DOTALL)
         data = {"abstract_structure": m.group(1) if m else raw[:500]}
-    state.analogical_state["abstract_structure"] = str(data.get("abstract_structure") or "")
-    abstraction = state.analogical_state["abstract_structure"].strip()
-    _require_output(abstraction, "Abstraction", "abstraction")
+    abstraction = str(data.get("abstract_structure") or "")
+    state.analogical_state["abstract_structure"] = abstraction
+    _require_output(abstraction.strip(), "Abstraction", "abstraction")
     state.analogical_state["constraints"] = data.get("constraints", [])
     state.analogical_state["objectives"] = data.get("objectives", [])
     state.analogical_state["actors"] = data.get("actors", [])

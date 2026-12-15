@@ -195,10 +195,10 @@ class SelfRefineFlow(WorkflowStrategy):
         if raw is None:
             return None, [], None, model
         flaws_in = (data or {}).get("flaws")
-        # A plain-string flaw is a flaw, not noise (audit 4, S10): keep it at MED
-        # severity, as Iterative Critique does.
+        # A plain-string flaw is a flaw, not noise (audit 4, S10). As in Iterative
+        # Critique it carries no severity, so it does not cap the score.
         flaws = [
-            f if isinstance(f, dict) else {"flaw": str(f).strip(), "severity": "MED"}
+            f if isinstance(f, dict) else {"flaw": str(f).strip()}
             for f in (flaws_in if isinstance(flaws_in, list) else [])
             if isinstance(f, dict) or str(f).strip()
         ]

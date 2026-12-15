@@ -187,9 +187,11 @@ async def run_coding_generate_phase(state: PipelineState, services: WorkflowServ
             # On JSON-parse failure the raw model output is preserved under "raw";
             # use it as the file content rather than discarding the generated code.
             result["content"] = result.get("raw") or f"# Generation failed for {file_spec.get('path', '?')}"
+        # A dict or number "content" crashed the review prompt's slice.
+        result["content"] = str(result["content"])
+        result["key_decisions"] = [str(x) for x in coerce_list(result.get("key_decisions"))]
 
         # Strip verbalized-sampling <think> tags from generated code
-        result["key_decisions"] = [str(x) for x in coerce_list(result.get("key_decisions"))]
         if "<think>" in str(result.get("content", "")):
             from reasoner.core.parsing import strip_reasoning_tags
             result["content"] = strip_reasoning_tags(result["content"])
