@@ -187,11 +187,14 @@ LANG_NAME_TO_ISO: dict[str, str] = {
 }
 
 # Methods that generate output natively in the user's language; bypass the
-# English pivot so that creative/stylistic integrity is preserved.
+# English pivot so that creative/stylistic integrity is preserved. Coding too:
+# translate-out would run the generated code through the translator, and its
+# last step is not "Synthesis", where the web driver translates.
 NATIVE_LANGUAGE_METHODS: frozenset[str] = frozenset({
     "writing",
     "brainstorming",
     "article",
+    "coding",
 })
 
 # Cosine distance threshold above which two synthesis texts are considered

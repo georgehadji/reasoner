@@ -411,3 +411,23 @@ async def test_direct_synthesis_records_answerability(index):
         await run(state, services)
 
     assert seen and seen[-1] is state.final_solution is not None
+
+
+def test_every_translated_method_has_a_synthesis_step():
+    """The web driver translates the answer back when "Synthesis" completes.
+
+    A method that pivots but has no such step would answer in English.
+    """
+    from reasoner.application.flows.factory import WorkflowFactory
+    from reasoner.core.constants_limits import NATIVE_LANGUAGE_METHODS
+    from reasoner.domain.preset_registry import PRESETS
+
+    factory = WorkflowFactory()
+    missing = [
+        method
+        for method in sorted({p["method"] for p in PRESETS.values()} - NATIVE_LANGUAGE_METHODS)
+        if "Synthesis" not in [
+            s.name for s in factory.get_strategy(method).get_phases(PipelineState(problem="q"))
+        ]
+    ]
+    assert missing == []

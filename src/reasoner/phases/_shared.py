@@ -14,21 +14,30 @@ from reasoner.domain.models import (
 from reasoner.domain.pipeline_state import PipelineState
 
 
+def _written_in(sample: str, chars: str) -> bool:
+    """Two words in the script, or mostly that script. One stray letter
+    ("β-blockers", "Δx") does not make an English question Greek."""
+    if len(re.findall(f"[{chars}]{{2,}}", sample)) >= 2:
+        return True
+    letters = sum(c.isalpha() for c in sample)
+    return bool(letters) and len(re.findall(f"[{chars}]", sample)) / letters >= 0.5
+
+
 def detect_language(text: str) -> str:
     """Simple language detection based on character patterns."""
     text = text.lower()
     sample = text[:TRUNCATION.PROBLEM]
 
     # Greek (full Greek and Coptic block for better coverage)
-    if re.search(r'[\u0370-\u03FF]', sample):
+    if _written_in(sample, "\u0370-\u03ff"):
         return "Greek"
 
     # Russian/Cyrillic
-    if any(c in text for c in 'абвгдеёжзийклмнопрстуфхцчшщъыьэюя'):
+    if _written_in(sample, "абвгдеёжзийклмнопрстуфхцчшщъыьэюя"):
         return "Russian"
 
     # Arabic
-    if any(c in text for c in 'ابتثجحخدذرزسشصضطظعغفقكلمنهوي'):
+    if _written_in(sample, "ابتثجحخدذرزسشصضطظعغفقكلمنهوي"):
         return "Arabic"
 
     # Chinese

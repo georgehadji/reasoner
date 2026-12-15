@@ -306,11 +306,18 @@ async def _relay_remote_cancel(run_id: str, cancel_event: Any) -> None:
     cancel_event.set()
 
 
+class _TranslatedQuestionBlockedError(Exception):
+    """The question passed the front door; its English translation did not."""
+
+
 async def _fuse_then_run(
     pipeline: Any, runner: Any, strategy: Any, state: PipelineState, method: str
 ) -> None:
     # As in ReasonerPipeline.run: a non-English question is reasoned in English.
-    await pipeline._phase_pivot_in(state, method)
+    try:
+        await pipeline._phase_pivot_in(state, method)
+    except ValueError as exc:  # only the injection check raises here (SEC-12)
+        raise _TranslatedQuestionBlockedError(str(exc)) from exc
     # The article route and a resumed run arrive with a decomposition already.
     if not getattr(state, "decomposition", None):
         try:
@@ -631,6 +638,13 @@ class PipelineExecutionService:
                 orchestrator, req, state, user_id, run_id, run_start, stream, preflight.router
             )
             return RunOutcome("completed", state)
+        except _TranslatedQuestionBlockedError as exc:
+            # A block, as the front door's 422, not a breakage.
+            logger.info(
+                "Run %s blocked: the translated question failed the injection check", run_id
+            )
+            await stream.blocked(str(exc), state)
+            return RunOutcome("rejected", state, str(exc))
         except asyncio.CancelledError:
             # Disconnect is a normal exit, so its terminal write must survive
             # the cancellation that is unwinding this task.

@@ -203,8 +203,10 @@ class TestCrossLanguagePipeline:
             state = PipelineState(problem="Hallo Welt", language="German")
             await pipeline._phase_cross_language_translate_in(state)
             assert state.problem == "Hallo Welt"  # unchanged
-            assert len(state.errors) == 1
-            assert "translation-in error" in state.errors[0]
+            # A warning, not an error: the run itself went on.
+            assert state.errors == []
+            assert len(state.phase_warnings) == 1
+            assert "translation-in error" in state.phase_warnings[0]
 
     @pytest.mark.asyncio
     async def test_translate_out_no_state(self):
@@ -262,8 +264,10 @@ class TestCrossLanguagePipeline:
             state.final_solution = _make_final_solution(core_solution="Hello world")
             await pipeline._phase_cross_language_translate_out(state)
             assert state.final_solution.core_solution == "Hello world"  # unchanged
-            assert len(state.errors) == 1
-            assert "translation-out error" in state.errors[0]
+            # A warning, not an error: the run itself went on.
+            assert state.errors == []
+            assert len(state.phase_warnings) == 1
+            assert "translation-out error" in state.phase_warnings[0]
 
 
 class TestCrossLanguageSerializer:

@@ -617,7 +617,7 @@ class ReasonerPipeline:
                 # this branch a failed pivot looked identical to a successful one:
                 # state.problem kept its source-language text, pivot_active was set,
                 # and every downstream phase reasoned in the wrong language with
-                # nothing in state.errors to show for it.
+                # nothing in state.phase_warnings to show for it.
                 raise RuntimeError(result.degraded_reason or "all translators failed")
             translated = result.text or original_problem
             # The translation is still the user's instruction, now in the
@@ -652,7 +652,9 @@ class ReasonerPipeline:
             }
         except Exception as e:
             self._log("CROSS-LANG", f"Translate-in failed ({e}); pivot aborted — reasoning in {source_lang}.", state)
-            state.errors.append(f"translation-in error: {e}")
+            # A warning: the run goes on in the question's language. state.errors
+            # would mark a finished web run as failed in its history.
+            state.phase_warnings.append(f"translation-in error: {e}")
         if blocked is not None:
             raise blocked
 
@@ -728,4 +730,4 @@ class ReasonerPipeline:
                 state.cross_language_state["translated_synthesis"] = fs.core_solution
         except Exception as e:
             self._log("CROSS-LANG", f"Translate-out failed ({e}); output stays in English.", state)
-            state.errors.append(f"translation-out error: {e}")
+            state.phase_warnings.append(f"translation-out error: {e}")

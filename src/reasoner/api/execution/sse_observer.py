@@ -238,6 +238,25 @@ class RunStream:
             state, "client_disconnected: the stream was cancelled (disconnect or absolute timeout)"
         )
 
+    async def blocked(self, message: str, state: PipelineState | None) -> None:
+        """The question, translated to English, failed the injection check."""
+        await self.persist(
+            EventType.PIPELINE_FAILED,
+            error=message,
+            phase_at_failure="translation",
+            phases_completed=0,
+        )
+        await self.both({
+            "type": "error",
+            "error_type": "validation",
+            "error_code": ErrorCode.INVALID_INPUT.value,
+            "message": message,
+            "retryable": False,
+            "phase": None,
+            "phase_name": "translation",
+        })
+        await self.both({"type": "done", "errors": [message]})
+
     async def failed(self, exc: BaseException, state: PipelineState | None) -> None:
         """The run itself broke, as opposed to one phase inside it."""
         # The exception text can carry a provider key or DSN echoed back in an
