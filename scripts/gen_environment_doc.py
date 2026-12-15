@@ -234,6 +234,7 @@ DOCS: dict[str, str] = {
     'USE_SUBAGENT_SYNTHESIS': 'Run synthesis through sub-agents.',
     'UVICORN_HOST': 'Uvicorn bind host',
     'UVICORN_WORKERS': 'Uvicorn worker processes.',
+    'VALKEY_CONNECT_TIMEOUT_SECONDS': 'Valkey connect timeout (seconds). The test suite sets it low: its default lane runs without Valkey.',
     'VALKEY_MAX_CONNECTIONS': 'Valkey pool size. Defaults to `REDIS_MAX_CONNECTIONS`.',
     'VALKEY_URL': 'Valkey URL. Defaults to `REDIS_URL`.',
     'WATERMARK_EGRESS_LAYER_A': 'Apply watermark layer A to output.',
