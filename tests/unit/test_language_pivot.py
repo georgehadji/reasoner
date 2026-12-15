@@ -34,7 +34,7 @@ def test_lang_name_to_iso_coverage(lang: str, expected_iso: str) -> None:
 
 # ─── NATIVE_LANGUAGE_METHODS ─────────────────────────────────────────────────
 
-@pytest.mark.parametrize("method", ["writing", "brainstorming", "article"])
+@pytest.mark.parametrize("method", ["writing", "brainstorming", "article", "coding"])
 def test_native_language_methods_exempt(method: str) -> None:
     assert method in NATIVE_LANGUAGE_METHODS
 

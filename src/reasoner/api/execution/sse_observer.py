@@ -238,6 +238,25 @@ class RunStream:
             state, "client_disconnected: the stream was cancelled (disconnect or absolute timeout)"
         )
 
+    async def blocked(self, message: str, state: PipelineState | None) -> None:
+        """The question, translated to English, failed the injection check."""
+        await self.persist(
+            EventType.PIPELINE_FAILED,
+            error=message,
+            phase_at_failure="translation",
+            phases_completed=0,
+        )
+        await self.both({
+            "type": "error",
+            "error_type": "validation",
+            "error_code": ErrorCode.INVALID_INPUT.value,
+            "message": message,
+            "retryable": False,
+            "phase": None,
+            "phase_name": "translation",
+        })
+        await self.both({"type": "done", "errors": [message]})
+
     async def failed(self, exc: BaseException, state: PipelineState | None) -> None:
         """The run itself broke, as opposed to one phase inside it."""
         # The exception text can carry a provider key or DSN echoed back in an
@@ -274,11 +293,21 @@ class RunStream:
 class SseRunObserver:
     """The per-phase half of a run's frames, as a PhaseObserver."""
 
-    def __init__(self, stream: RunStream, router: Any, emitter: Any, preset_name: str) -> None:
+    def __init__(
+        self,
+        stream: RunStream,
+        router: Any,
+        emitter: Any,
+        preset_name: str,
+        before_synthesis_frame: Callable[[PipelineState], Awaitable[None]] | None = None,
+    ) -> None:
         self.stream = stream
         self.router = router
         self.emitter = emitter
         self.preset_name = preset_name
+        # Runs once Synthesis finishes and before its frame is built (the
+        # language pivot's translate-out).
+        self.before_synthesis_frame = before_synthesis_frame
         # state.errors is cumulative across the run. Remember the mark at each
         # phase start so phase_complete reports only what *this* phase appended.
         self._errors_before = 0
@@ -413,6 +442,8 @@ class SseRunObserver:
         await self._drain_state_events(state)
 
         if step.name == "Synthesis":
+            if self.before_synthesis_frame is not None:
+                await self.before_synthesis_frame(state)
             await self._stream_synthesis_sentences(state)
 
         data = step.serializer(state)

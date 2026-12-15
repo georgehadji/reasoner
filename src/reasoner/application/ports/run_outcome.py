@@ -22,7 +22,7 @@ class RunOutcome:
     """completed: every phase ran. answered: HyperGate answered it directly
     (DIRECT or WEB_SEARCH), so no pipeline ran but the caller got an answer.
     cancelled: the caller stopped it. failed: it broke part-way. rejected: it
-    never started (plan cap)."""
+    never started (plan cap) or its translated question was blocked."""
 
     status: RunStatus
     state: PipelineState | None = None

@@ -223,6 +223,18 @@ export function buildMarkdownFromPhase(
       });
       append('\n');
     }
+    // Values as dialectical_phases.py writes elenchus_stop_reason.
+    const stopReasons: Record<string, string> = {
+      max_rounds: 'every round ran',
+      no_further_aporia: 'no contradiction left to examine',
+      time_budget: 'stopped early: the next round would not fit the time limit',
+      error: 'stopped early: a follow-up round failed',
+      interrupted: 'stopped early: interrupted',
+    };
+    const reason = typeof ss.elenchus_stop_reason === 'string' ? stopReasons[ss.elenchus_stop_reason] : undefined;
+    if (typeof ss.rounds_completed === 'number' && reason) {
+      append(`*Cross-examination:* ${ss.rounds_completed} round${ss.rounds_completed === 1 ? '' : 's'}, ${reason}.\n\n`);
+    }
   }
   // ── State Objects (dispatched via lookup) ──
   // OPTIMIZATION: Skip all 11 state blocks if none are present (common for Perspectives/Classification phases)
@@ -658,6 +670,9 @@ export function buildMarkdownFromPhase(
     if (Array.isArray(tot.current_path) && tot.current_path.length) {
       append('**Path**\n');
       append(tot.current_path.join(' → ') + '\n\n');
+    }
+    if (tot.search_incomplete === true) {
+      append('*The search was cut short (time limit or a failed level): later decision points were not searched, so this path is partial.*\n\n');
     }
     if (typeof tot.backtrack_decision === 'string' && tot.backtrack_decision.trim()) {
       append(`*Backtrack decision:* ${tot.backtrack_decision}\n\n`);
