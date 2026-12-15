@@ -976,3 +976,78 @@ async def test_a_failing_rewrite_does_not_fail_synthesis():
     assert state._current_phase_key == "Phase 5: Synthesis"
     report = state.meta.provenance_report["egress_rewrite"]
     assert report == {"rewritten": False, "rejected_reason": "rewrite failed: unknown strategy"}
+
+
+# ── Section 8: both drivers run the same steps after the phases ─────────────
+
+
+async def test_finish_answer_runs_verify_probe_then_translate_once():
+    from reasoner.application.pipeline import ReasonerPipeline
+
+    called: list[str] = []
+
+    async def _verify(_self, st):
+        called.append("verify")
+
+    async def _out(_self, st):
+        called.append("translate_out")
+
+    async def _probe(st, services):
+        called.append("probe")
+
+    pipeline = ReasonerPipeline(router=MagicMock(), verbose=False)
+    state = PipelineState(problem="q")
+    state.pivot_active = True
+    state.language_sensitive = True
+    with (
+        patch.object(ReasonerPipeline, "_phase_post_synthesis_verify", _verify),
+        patch.object(ReasonerPipeline, "_phase_cross_language_translate_out", _out),
+        patch(
+            "reasoner.application.flows.language_probe_phase.run_language_probe_phase", _probe
+        ),
+    ):
+        await pipeline._finish_answer(state)
+        await pipeline._finish_answer(state)  # the web driver can reach it twice
+
+    assert called == ["verify", "probe", "translate_out"]
+
+
+async def test_web_driver_fuses_compresses_runs_then_finishes(monkeypatch):
+    import reasoner.api.execution.pipeline as mod
+
+    order: list[str] = []
+
+    async def _fusion(st):
+        order.append("fusion")
+
+    async def _run(strategy, st):
+        order.append("phases")
+
+    async def _finish(st):
+        order.append("finish")
+
+    monkeypatch.setattr(mod, "compress_candidates", lambda st, on: order.append("compress"))
+    await mod._fuse_then_run(
+        SimpleNamespace(_phase_fusion=_fusion), SimpleNamespace(run=_run), object(),
+        PipelineState(problem="q"), _finish,
+    )
+
+    assert order == ["fusion", "compress", "phases", "finish"]
+
+
+async def test_web_driver_does_not_finish_a_run_that_stopped():
+    import reasoner.api.execution.pipeline as mod
+
+    finished: list = []
+
+    async def _run(strategy, st):
+        st._run_fatal = True
+
+    async def _finish(st):
+        finished.append(st)
+
+    state = PipelineState(problem="q")
+    state.decomposition = {"causal_chain": []}
+    await mod._fuse_then_run(SimpleNamespace(), SimpleNamespace(run=_run), object(), state, _finish)
+
+    assert finished == []
