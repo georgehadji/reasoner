@@ -154,22 +154,24 @@ async def run_egress_rewrite_phase(
     # The answer is model output: fenced, so text in it cannot steer the rewrite
     # (audit 4, S2).
     prompt = build_rewrite_prompt(strategy, _wrap_external_content(original))
+    deadline = asyncio.timeout(budget_s)
     try:
-        async with asyncio.timeout(budget_s):
+        async with deadline:
             rewritten, _meta = await services.call_llm(
                 role="egress_rewrite",
                 system_prompt=_REWRITE_SYSTEM_PROMPT,
                 user_prompt=prompt,
                 state=state,
             )
-    except TimeoutError:
-        reason = f"rewrite call timed out after {budget_s:.0f}s"
+    except Exception as exc:
+        # Only our own deadline is a budget timeout; a TimeoutError from the
+        # provider is an ordinary failure.
+        if isinstance(exc, TimeoutError) and deadline.expired():
+            reason = f"rewrite call timed out after {budget_s:.0f}s"
+        else:
+            reason = f"rewrite call failed: {exc}"
         services.log("EGRESS_REWRITE", f"Rewrite skipped, keeping original: {reason}", state)
         _record(state, {"rewritten": False, "rejected_reason": reason})
-        return
-    except Exception as exc:
-        services.log("EGRESS_REWRITE", f"Rewrite call failed, keeping original: {exc}", state)
-        _record(state, {"rewritten": False, "rejected_reason": f"rewrite call failed: {exc}"})
         return
 
     for marker in ("<<<EXTERNAL_CONTENT>>>", "<<<END_EXTERNAL_CONTENT>>>"):
