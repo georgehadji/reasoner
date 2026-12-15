@@ -392,7 +392,9 @@ class ReasonerPipeline:
             self._log("ORCHESTRATOR", f"FATAL: Method '{method}' not migrated to Strategy pattern.", state)
             state.errors.append(f"Unmigrated method: {method}")
 
-        await self._finish_answer(state)
+        # As the web driver: a run the runner stopped is not finished.
+        if not getattr(state, "_run_fatal", False):
+            await self._finish_answer(state)
 
         # ── Publish Pipeline Completed Event ──
         # Not for a run the runner stopped: the command handler publishes that
@@ -524,7 +526,6 @@ class ReasonerPipeline:
         except Exception as exc:
             logger.debug("W2 premise audit event skipped: %s", exc)
 
-    @timed
     async def _finish_answer(self, state: PipelineState) -> None:
         """The steps after the phases, in one order for both drivers.
 
@@ -535,30 +536,44 @@ class ReasonerPipeline:
         if self._answer_finished:
             return
         self._answer_finished = True
-        # The steps below bill too, so a run past its spend cap stops here
-        # (method audit 4, D10); getattr each time, as any of them can trip it.
-        # ── Optional: Post-Synthesis Verification ──
-        if not getattr(state, "_spend_cap_exceeded", False):
-            await self._phase_post_synthesis_verify(state)
-        # Re-run: synthesis already recorded it, but verification_audit (an
-        # input) only exists after the verify phase above.
-        record_answerability(state)
-        drain_fallback_events(state, self.router)
+        # Its own phase key: call_llm books these calls there, not under
+        # whichever phase ran last (Synthesis on the web driver).
+        phase_key = getattr(state, "_current_phase_key", "")
+        state._current_phase_key = "Run: Finish Answer"
+        try:
+            # The steps below bill too, so a run past its spend cap stops here
+            # (method audit 4, D10); getattr each time, as any of them can trip it.
+            # ── Optional: Post-Synthesis Verification ──
+            if not getattr(state, "_spend_cap_exceeded", False):
+                await self._phase_post_synthesis_verify(state)
+            # Re-run: synthesis already recorded it, but verification_audit (an
+            # input) only exists after the verify phase above.
+            record_answerability(state)
+            drain_fallback_events(state, self.router)
 
-        # ── Optional: B2-B4 Cross-Lingual Probe ─────────────────────────
-        if (
-            state.language_sensitive and state.pivot_active
-            and not getattr(state, "_spend_cap_exceeded", False)
-        ):
-            from reasoner.application.flows.language_probe_phase import run_language_probe_phase
-            from reasoner.application.flows.services import PipelineWorkflowServices
-            _probe_services = PipelineWorkflowServices(self)
-            await run_language_probe_phase(state, _probe_services)
+            # ── Optional: B2-B4 Cross-Lingual Probe ─────────────────────────
+            if (
+                state.language_sensitive and state.pivot_active
+                and not getattr(state, "_spend_cap_exceeded", False)
+            ):
+                from reasoner.application.flows.language_probe_phase import run_language_probe_phase
+                from reasoner.application.flows.services import PipelineWorkflowServices
+                _probe_services = PipelineWorkflowServices(self)
+                await run_language_probe_phase(state, _probe_services)
 
-        # ── Optional: Cross-Language Translate Out ──
-        if state.pivot_active and not getattr(state, "_spend_cap_exceeded", False):
-            await self._phase_cross_language_translate_out(state)
+            # ── Optional: Cross-Language Translate Out ──
+            if state.pivot_active:
+                if not getattr(state, "_spend_cap_exceeded", False):
+                    await self._phase_cross_language_translate_out(state)
+                elif state.output_language and state.output_language != "English":
+                    # Say so: the web driver streams this answer as it is.
+                    message = f"Answer not translated to {state.output_language}: spend cap reached"
+                    self._log("CROSS-LANG", message, state)
+                    state.phase_warnings.append(message)
+        finally:
+            state._current_phase_key = phase_key
 
+    @timed
     async def _phase_post_synthesis_verify(self, state: PipelineState) -> None:
         if not state.final_solution: return
         synthesis_text = state.final_solution.core_solution

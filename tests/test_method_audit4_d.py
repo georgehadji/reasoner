@@ -1051,3 +1051,100 @@ async def test_web_driver_does_not_finish_a_run_that_stopped():
     await mod._fuse_then_run(SimpleNamespace(), SimpleNamespace(run=_run), object(), state, _finish)
 
     assert finished == []
+
+
+async def test_an_untranslated_answer_after_the_cap_says_so():
+    from reasoner.application.pipeline import ReasonerPipeline
+
+    called: list[str] = []
+
+    async def _out(_self, st):
+        called.append("translate_out")
+
+    pipeline = ReasonerPipeline(router=MagicMock(), verbose=False)
+    state = PipelineState(problem="q")
+    state.pivot_active = True
+    state.output_language = "Greek"
+    state._spend_cap_exceeded = True
+    with patch.object(ReasonerPipeline, "_phase_cross_language_translate_out", _out):
+        await pipeline._finish_answer(state)
+
+    assert called == []
+    assert state.phase_warnings == ["Answer not translated to Greek: spend cap reached"]
+
+
+async def test_finish_answer_books_its_calls_under_its_own_phase_key():
+    from reasoner.application.pipeline import ReasonerPipeline
+
+    seen: list[str] = []
+
+    async def _verify(_self, st):
+        seen.append(st._current_phase_key)
+
+    pipeline = ReasonerPipeline(router=MagicMock(), verbose=False)
+    state = PipelineState(problem="q")
+    state._current_phase_key = "Phase 5: Synthesis"
+    with patch.object(ReasonerPipeline, "_phase_post_synthesis_verify", _verify):
+        await pipeline._finish_answer(state)
+
+    assert seen == ["Run: Finish Answer"]
+    assert state._current_phase_key == "Phase 5: Synthesis"
+
+
+async def test_cli_does_not_finish_a_run_that_stopped():
+    from reasoner.application.pipeline import ReasonerPipeline
+
+    finished: list = []
+
+    async def _finish(_self, st):
+        finished.append(st)
+
+    async def _noop(*a, **k):
+        pass
+
+    class _Runner:
+        def __init__(self, *a, **k):
+            self.services = None
+
+        async def run(self, strategy, st):
+            st._run_fatal = True
+
+    with (
+        patch.object(ReasonerPipeline, "_phase_pivot_in", _noop),
+        patch.object(ReasonerPipeline, "_phase_fusion", _noop),
+        patch.object(ReasonerPipeline, "_finish_answer", _finish),
+        patch("reasoner.application.flows.runner.WorkflowRunner", _Runner),
+    ):
+        await ReasonerPipeline(router=MagicMock(), verbose=False).run(
+            "q", method="multi_perspective"
+        )
+
+    assert finished == []
+
+
+def test_web_driver_hook_is_finish_answer():
+    import reasoner.api.execution.pipeline as mod
+
+    pipeline = MagicMock()
+    runner = mod._build_runner(
+        pipeline, SimpleNamespace(preset="p"), "r1", MagicMock(), MagicMock()
+    )
+
+    assert runner.observer.before_synthesis_frame is pipeline._finish_answer
+
+
+def test_a_compression_failure_is_recorded(monkeypatch):
+    import reasoner.neuro.compression as compression
+    from reasoner.application.services.run_steps import compress_candidates
+
+    def _boom(*a, **k):
+        raise ValueError("bad candidate")
+
+    monkeypatch.setattr(compression, "smart_compress", _boom)
+    state = PipelineState(problem="q")
+    state.candidates = [{"content": "text"}]
+
+    compress_candidates(state, True)
+
+    assert state.candidates == [{"content": "text"}]
+    assert state.degradations
