@@ -4,20 +4,25 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 
 import reasoner.phases as phases
-from reasoner.application.flows.base import WorkflowServices
+from reasoner.application.flows.base import WorkflowServices, next_round_fits
 from reasoner.application.flows.synthesis_phase import _allowed_citation_urls, enforce_citations
 from reasoner.application.flows.writing_phases import _extract_markdown_source_links
 from reasoner.core.constants import (
     ARTICLE_MIN_CLAIM_SUPPORT_RATIO,
 )
+from reasoner.core.constants_limits import get_phase_timeout
 from reasoner.core.degrade import degraded
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.infrastructure.search.discovery import get_search_client_for_method
 from reasoner.parsing import coerce_list, extract_json
 
 logger = logging.getLogger(__name__)
+
+# Module-level so tests can drive a fake clock.
+_clock = time.monotonic
 
 
 def _extract_source_metadata(sources: list[dict[str, str]]) -> list[dict[str, str]]:
@@ -438,7 +443,9 @@ async def run_article_final_audit_phase(state: PipelineState, services: Workflow
     web user. Here it runs on every driver, including the adapter path, which
     delegates back to this function.
     """
+    started = _clock()
     await _run_final_audit(state, services)
+    audit_seconds = _clock() - started
 
     # An empty audit dict means the parse failed, and a failed parse is a failed
     # audit rather than a pass by default.
@@ -456,6 +463,15 @@ async def run_article_final_audit_phase(state: PipelineState, services: Workflow
             "Skipping retry: Style + Copy Edit already timed out on the primary pass",
             state,
         )
+        return
+
+    # The retry runs inside this phase's timeout, which would cancel it and the
+    # audit already done. It is three full-article calls (edit, copy edit,
+    # audit), each estimated as long as the audit just was (method audit 4, E2).
+    if not next_round_fits([3 * audit_seconds], _clock() - started, get_phase_timeout("Final Audit")):
+        msg = "Article final audit failed; retry skipped: it would not finish inside the phase limit"
+        services.log("WRITING", msg, state)
+        state.errors.append(msg)
         return
 
     services.log("WRITING", "Audit failed. Retrying developmental edit and re-auditing...", state)
