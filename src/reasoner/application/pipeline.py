@@ -13,7 +13,11 @@ import time
 from collections.abc import Callable
 from typing import Any, TypeVar
 
-from reasoner.application.services.run_steps import drain_fallback_events, record_answerability
+from reasoner.application.services.run_steps import (
+    compress_candidates,
+    drain_fallback_events,
+    record_answerability,
+)
 
 T = TypeVar("T")
 
@@ -113,6 +117,8 @@ class ReasonerPipeline:
         self.augmentation_methods = augmentation_methods
         self.user_id = user_id
         self.phase_configs = phase_configs or self._PHASE_CONFIGS
+        # Set by _finish_answer: the web driver may reach it twice.
+        self._answer_finished = False
 
         from reasoner.application.flows.factory import WorkflowFactory
         self.flow_factory = WorkflowFactory()
@@ -295,6 +301,7 @@ class ReasonerPipeline:
         start_time = time.monotonic()
         if not method:
             method = self._get_method_from_preset()
+        self._answer_finished = False
 
         from reasoner.application.event_bus.bus import get_event_bus
         from reasoner.core.events.domain_events import EventType, make_event
@@ -346,32 +353,7 @@ class ReasonerPipeline:
         await self._phase_fusion(state)
 
         # ── E3: Context compression after fusion, gated by flag ──
-        if TOKEN_OPTIMIZATION.get("context_compression") and state.candidates:
-            try:
-                import dataclasses as _dc
-
-                from reasoner.neuro.compression import smart_compress
-                compressed = []
-                for c in state.candidates:
-                    content = getattr(c, "content", None) or (c.get("content") if isinstance(c, dict) else None)
-                    if not content:
-                        compressed.append(c)
-                        continue
-                    compressed_content = smart_compress(content, level="minimal")
-                    if hasattr(c, "model_copy"):  # Pydantic v2
-                        compressed.append(c.model_copy(update={"content": compressed_content}))
-                    elif _dc.is_dataclass(c) and not isinstance(c, type):  # stdlib dataclass
-                        compressed.append(_dc.replace(c, content=compressed_content))
-                    elif isinstance(c, dict):  # plain dict
-                        compressed.append({**c, "content": compressed_content})
-                    else:
-                        compressed.append(c)
-                state.candidates = compressed
-                logger.debug("E3: Compressed %d candidates after fusion", len(compressed))
-            except Exception as exc:
-                logger.debug("E3: Context compression skipped: %s", exc)
-        else:
-            logger.debug("E3: Context compression disabled or no candidates")
+        compress_candidates(state, TOKEN_OPTIMIZATION.get("context_compression"))
 
         # --- DYNAMIC METHOD DISPATCH ---
         if self.flow_factory.is_migrated(method):
@@ -410,29 +392,7 @@ class ReasonerPipeline:
             self._log("ORCHESTRATOR", f"FATAL: Method '{method}' not migrated to Strategy pattern.", state)
             state.errors.append(f"Unmigrated method: {method}")
 
-        # The steps below bill too, so a run past its spend cap stops here
-        # (method audit 4, D10); getattr each time, as any of them can trip it.
-        # ── Optional: Post-Synthesis Verification ──
-        if not getattr(state, "_spend_cap_exceeded", False):
-            await self._phase_post_synthesis_verify(state)
-        # Re-run: synthesis already recorded it, but verification_audit (an
-        # input) only exists after the verify phase above.
-        record_answerability(state)
-        drain_fallback_events(state, self.router)
-
-        # ── Optional: B2-B4 Cross-Lingual Probe ─────────────────────────
-        if (
-            state.language_sensitive and state.pivot_active
-            and not getattr(state, "_spend_cap_exceeded", False)
-        ):
-            from reasoner.application.flows.language_probe_phase import run_language_probe_phase
-            from reasoner.application.flows.services import PipelineWorkflowServices
-            _probe_services = PipelineWorkflowServices(self)
-            await run_language_probe_phase(state, _probe_services)
-
-        # ── Optional: Cross-Language Translate Out ──
-        if state.pivot_active and not getattr(state, "_spend_cap_exceeded", False):
-            await self._phase_cross_language_translate_out(state)
+        await self._finish_answer(state)
 
         # ── Publish Pipeline Completed Event ──
         # Not for a run the runner stopped: the command handler publishes that
@@ -565,6 +525,40 @@ class ReasonerPipeline:
             logger.debug("W2 premise audit event skipped: %s", exc)
 
     @timed
+    async def _finish_answer(self, state: PipelineState) -> None:
+        """The steps after the phases, in one order for both drivers.
+
+        The CLI runs them after the phases; the web driver runs them when
+        Synthesis completes, before it streams the answer, or after the phases
+        for a flow without Synthesis. Once per run.
+        """
+        if self._answer_finished:
+            return
+        self._answer_finished = True
+        # The steps below bill too, so a run past its spend cap stops here
+        # (method audit 4, D10); getattr each time, as any of them can trip it.
+        # ── Optional: Post-Synthesis Verification ──
+        if not getattr(state, "_spend_cap_exceeded", False):
+            await self._phase_post_synthesis_verify(state)
+        # Re-run: synthesis already recorded it, but verification_audit (an
+        # input) only exists after the verify phase above.
+        record_answerability(state)
+        drain_fallback_events(state, self.router)
+
+        # ── Optional: B2-B4 Cross-Lingual Probe ─────────────────────────
+        if (
+            state.language_sensitive and state.pivot_active
+            and not getattr(state, "_spend_cap_exceeded", False)
+        ):
+            from reasoner.application.flows.language_probe_phase import run_language_probe_phase
+            from reasoner.application.flows.services import PipelineWorkflowServices
+            _probe_services = PipelineWorkflowServices(self)
+            await run_language_probe_phase(state, _probe_services)
+
+        # ── Optional: Cross-Language Translate Out ──
+        if state.pivot_active and not getattr(state, "_spend_cap_exceeded", False):
+            await self._phase_cross_language_translate_out(state)
+
     async def _phase_post_synthesis_verify(self, state: PipelineState) -> None:
         if not state.final_solution: return
         synthesis_text = state.final_solution.core_solution

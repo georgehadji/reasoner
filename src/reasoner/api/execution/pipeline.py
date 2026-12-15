@@ -25,7 +25,7 @@ from reasoner.application.services.adaptive_routing import build_adaptive_routin
 from reasoner.application.services.pipeline_service import PipelineService
 from reasoner.application.services.preset_service import PresetService
 from reasoner.application.services.run_metering import track_run_spend
-from reasoner.application.services.run_steps import drain_fallback_events
+from reasoner.application.services.run_steps import compress_candidates, drain_fallback_events
 from reasoner.application.services.spend_limit_service import (
     RUN_TIER_LOOKUP_TIMEOUT_S,
     apply_spend_limits,
@@ -278,11 +278,12 @@ def _build_runner(
     runner = WorkflowRunner(
         PipelineWorkflowServices(pipeline),
         monitor=PhaseMonitor(router, preset_name=req.preset),
-        # Translate-out runs before the Synthesis frame is sent, not after
-        # the run: the client reads the answer from that frame.
+        # The steps after the phases (verify, probe, translate out) run before
+        # the Synthesis frame is sent, not after the run: the client reads the
+        # answer from that frame.
         observer=SseRunObserver(
             stream, router, emitter, req.preset or "",
-            before_synthesis_frame=pipeline._phase_cross_language_translate_out,
+            before_synthesis_frame=pipeline._finish_answer,
         ),
         span_factory=_span,
     )
@@ -326,7 +327,13 @@ class _TranslatedQuestionBlockedError(Exception):
     """The question passed the front door; its English translation did not."""
 
 
-async def _fuse_then_run(pipeline: Any, runner: Any, strategy: Any, state: PipelineState) -> None:
+async def _fuse_then_run(
+    pipeline: Any,
+    runner: Any,
+    strategy: Any,
+    state: PipelineState,
+    finish_answer: Callable[[PipelineState], Awaitable[None]] | None = None,
+) -> None:
     # The article route and a resumed run arrive with a decomposition already.
     if not getattr(state, "decomposition", None):
         try:
@@ -334,7 +341,14 @@ async def _fuse_then_run(pipeline: Any, runner: Any, strategy: Any, state: Pipel
         except Exception:
             # Classification only adds context; the phases run without it.
             logger.warning("Fusion failed; running the phases without it", exc_info=True)
+    from reasoner.application.pipeline import TOKEN_OPTIMIZATION
+
+    compress_candidates(state, TOKEN_OPTIMIZATION.get("context_compression"))
     await runner.run(strategy, state)
+    # A flow without Synthesis never reached the observer's hook. Once per run,
+    # so a flow that did reach it is not finished twice.
+    if finish_answer is not None and not getattr(state, "_run_fatal", False):
+        await finish_answer(state)
 
 
 async def _run_phases(
@@ -354,11 +368,11 @@ async def _run_phases(
     between the steps. The frames are an observer now, and WorkflowRunner runs
     the phases for this driver as it does for the CLI.
 
-    The phase loop is shared; the run-level steps around it are not.
-    ReasonerPipeline.run adds post-synthesis verification and the
-    cross-lingual probe (both billed) and this driver does not. Translation
-    runs on both: in before enhancement (execute_run), out before the Synthesis
-    frame. Fusion runs here too: without it
+    The phase loop is shared, and so are the run-level steps around it, in
+    ReasonerPipeline.run's order: pivot, enhance, attach (execute_run), fusion,
+    compression, the phases, then _finish_answer (verify, answerability,
+    probe, translate out). This driver runs _finish_answer before the Synthesis
+    frame, since the client reads the answer there. Fusion runs here too: without it
     every web run reasoned with "Respond in English.", no task type, and empty
     Jury guidelines and Delphi sub-problems. Unbilled steps live in
     application/services/run_steps.py so both drivers apply them.
@@ -375,7 +389,9 @@ async def _run_phases(
     # Cancellation is a driver concern, so it stays out of the runner: a watcher
     # cancels the run task, which propagates into whichever phase coroutine is
     # in flight.
-    run_task = asyncio.ensure_future(_fuse_then_run(pipeline, runner, strategy, state))
+    run_task = asyncio.ensure_future(
+        _fuse_then_run(pipeline, runner, strategy, state, pipeline._finish_answer)
+    )
     # execute_run relays remote Stops into the event.
     cancel_watch = asyncio.ensure_future(cancel_event.wait())
     try:
