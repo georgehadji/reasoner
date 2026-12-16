@@ -179,6 +179,76 @@ async def test_teardown_still_cancels_a_stuck_broadcast(monkeypatch):
     assert not ctx._run_tasks
 
 
+@pytest.mark.asyncio
+async def test_a_second_cancel_during_the_drain_still_tears_down(monkeypatch):
+    async def stuck(run_id, payload, _tasks=None):
+        await asyncio.sleep(10)
+
+    monkeypatch.setattr(cancel_mod, "_broadcast_ws", stuck)
+    removed: list[str] = []
+
+    async def remove(run_id):
+        removed.append(run_id)
+
+    monkeypatch.setattr(execution._run_store, "remove", remove)
+    ctx = cancel_mod.StreamingConnectionContext("r1")
+    ctx.tracked_broadcast({"type": "done"})
+    broadcast = next(iter(ctx._run_tasks))
+    teardown = asyncio.create_task(execution._teardown(ctx, "r1"))
+    await asyncio.sleep(0.05)  # inside the drain
+    teardown.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await teardown
+    assert broadcast.cancelled()
+    assert removed == ["r1"]
+
+
+# ── review follow-ups ───────────────────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_a_stop_during_preflight_on_a_reused_id_reaches_the_subscriber():
+    mgr = WebSocketManager()
+    ws = _WS()
+    await mgr.connect(ws, "c1")
+    await mgr.subscribe("c1", "p")
+    for kind in ("start", "done", "connecting", "cancelled"):
+        await mgr.broadcast_to_pipeline("p", _frame(kind))
+    assert _received(ws) == ["start", "done", "connecting", "cancelled"]
+
+
+@pytest.mark.asyncio
+async def test_subscribing_a_closed_socket_disconnects_it():
+    mgr = WebSocketManager()
+    ws = _WS()
+    await mgr.connect(ws, "c1")
+    ws.client_state = WebSocketState.DISCONNECTED
+    await mgr.subscribe("c1", "p")
+    for _ in range(3):
+        await asyncio.sleep(0)  # disconnect() runs as a task
+    assert mgr.get_connection_count() == 0
+    assert "p" not in mgr.subscriptions
+
+
+@pytest.mark.asyncio
+async def test_a_busy_subscriber_does_not_delay_the_others():
+    mgr = WebSocketManager()
+    busy, other = _WS(), _WS()
+    await mgr.connect(busy, "busy")
+    await mgr.connect(other, "other")
+    await mgr.subscribe("busy", "p")
+    await mgr.subscribe("other", "p")
+    mgr.subscriptions["p"] = ["busy", "other"]  # pin the busy one first
+    lock = mgr._connection_locks["busy"]
+    await lock.acquire()  # a replay or slow send in progress
+    send = asyncio.create_task(mgr.broadcast_to_pipeline("p", _frame("phase")))
+    await asyncio.sleep(0.05)
+    assert _received(other) == ["phase"]
+    lock.release()
+    await send
+    assert _received(busy) == ["phase"]
+
+
 # ── 12. shutdown ────────────────────────────────────────────────────────────
 
 

@@ -197,7 +197,7 @@ def _seed_state(
         }
         state.method = "article"
         method = "article"
-        logger.info("Article request detected in stream â€” routing to article method")
+        logger.info("Article request detected in stream — routing to article method")
 
     return state, method
 
@@ -454,9 +454,12 @@ async def _record_history(
 
 
 async def _teardown(conn_context: StreamingConnectionContext, run_id: str) -> None:
-    # Cancel all pending broadcast tasks for this run (B-13)
-    await conn_context.cleanup()
-    await _run_store.remove(run_id)
+    # Cancel all pending broadcast tasks for this run (B-13). A second cancel
+    # during cleanup's drain must not leave the run registered.
+    try:
+        await conn_context.cleanup()
+    finally:
+        await _run_store.remove(run_id)
     # Close the neuro HTTP client to prevent connection pool exhaustion
     try:
         from reasoner.clients import close_neuro_client
@@ -618,7 +621,9 @@ class PipelineExecutionService:
 
             # Emit immediately so the UI has content to render while preflight
             # (HyperGate LLM calls) completes.
-            await stream.emit({"type": "connecting", "message": "Running system checkâ€¦"})
+            # Also the WS run-opening frame: a Stop during preflight on a reused
+            # id must not be dropped as a late event of the previous run.
+            await stream.both({"type": "connecting", "message": "Running system check…"})
             keepalive = asyncio.ensure_future(stream.keepalive())
             # Covers preflight, direct answers and the phases alike.
             cancel_relay = asyncio.ensure_future(_relay_remote_cancel(run_id, cancel_event))
