@@ -20,7 +20,7 @@ from reasoner.application.flows.services import error_retry_phase
 from reasoner.core import cache_scope
 from reasoner.core.constants import get_phase_retry_budget, get_phase_timeout
 from reasoner.core.events.domain_events import EventType, make_event
-from reasoner.core.exceptions import classify_error, is_retryable, is_run_fatal
+from reasoner.core.exceptions import ProviderError, classify_error, is_retryable, is_run_fatal
 from reasoner.core.logging_utils import redact_capped
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.quality import PhaseMonitor, reset_phase_state
@@ -252,8 +252,11 @@ class WorkflowRunner:
                     try:
                         async with self.span_factory(step, state), deadline:
                             await fn(state, self.services, **kwargs)
-                    except Exception:
-                        await cache_scope.discard()
+                    except Exception as exc:
+                        # A provider fault, dropped connection or timeout says
+                        # nothing about the replies already stored; keep them.
+                        if not isinstance(exc, (ProviderError, ConnectionError, TimeoutError)):
+                            await cache_scope.discard()
                         raise
                 except TimeoutError as exc:
                     # Only our own deadline is a phase timeout. A TimeoutError
