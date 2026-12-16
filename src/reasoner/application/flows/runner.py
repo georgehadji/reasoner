@@ -231,8 +231,7 @@ class WorkflowRunner:
         # Set instead of returning from inside the loop, so the hint below is
         # always popped, whichever way the loop ends.
         stop_run = False
-        # Restored after the loop: a nested run_phase must not clear its caller's mark.
-        outer_retry_phase = error_retry_phase.get()
+        error_retrying = False
         for attempt in range(max_retries + 1):
             # Scoped to this attempt: a retryable failure that a later attempt
             # recovers from must not still mark the phase failed
@@ -241,6 +240,10 @@ class WorkflowRunner:
             try:
                 timeout = get_phase_timeout(name)
                 deadline = asyncio.timeout(timeout)
+                # Read by services.call_llm: an error retry sends the same prompt,
+                # and the token cache may hold the reply that just failed (an empty
+                # thesis is cached like any other answer). Reset however fn exits.
+                retry_mark = error_retry_phase.set(name) if error_retrying else None
                 try:
                     async with self.span_factory(step, state), deadline:
                         await fn(state, self.services, **kwargs)
@@ -251,6 +254,9 @@ class WorkflowRunner:
                     if deadline.expired():
                         raise _PhaseTimeout from exc
                     raise
+                finally:
+                    if retry_mark is not None:
+                        error_retry_phase.reset(retry_mark)
 
                 quality_result = await self.monitor.evaluate(name, state, attempt=attempt + 1)
 
@@ -355,10 +361,7 @@ class WorkflowRunner:
                     break
 
                 self.services.log(name, f"Error: {err_msg}. Retrying...", state)
-                # Read by services.call_llm: the retry sends the same prompt, and
-                # the token cache may hold the reply that just failed (an empty
-                # thesis is cached like any other answer).
-                error_retry_phase.set(name)
+                error_retrying = True
                 # The failed attempt may have appended partial output; the
                 # retry must not add to it (as the quality retry already does).
                 reset_phase_state(name, state)
@@ -368,7 +371,6 @@ class WorkflowRunner:
         # is handed to whichever phase happens to share the name later in a
         # resumed or multi-pass run.
         state.quality_hints.pop(name, None)
-        error_retry_phase.set(outer_retry_phase)
 
         if stop_run:
             return False

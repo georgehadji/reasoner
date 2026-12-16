@@ -74,6 +74,24 @@ def _raise_provider_cause(raw: Any) -> None:
 _CODE_FENCE_RE = re.compile(r"```(\w+)?\n(.*?)\n```", re.DOTALL)
 
 
+def _fold_spend(into: dict[str, Any], *others: dict[str, Any]) -> None:
+    """Add other billed calls' spend to *into*, pricing each call on its own.
+
+    Summing raw cost_usd lost any call that reported none: the total was > 0,
+    so its tokens were never estimated. Each call's discarded_* spend is priced
+    into its own cost here, then dropped so call_cost_usd does not add it again.
+    """
+    from reasoner.infrastructure.llm.pricing_resolver import call_cost_usd
+
+    calls = [into, *(m for m in others if m)]
+    cost = sum(call_cost_usd(m) for m in calls)
+    for key in ("input_tokens", "output_tokens"):
+        into[key] = sum(m.get(key, 0) or 0 for m in calls)
+    for key in ("discarded_cost_usd", "discarded_input_tokens", "discarded_output_tokens"):
+        into.pop(key, None)
+    into["cost_usd"] = cost
+
+
 def _record_truncation(role: str, model: str) -> None:
     """Best-effort Prometheus counter for a finish_reason="length" response.
 
@@ -309,7 +327,9 @@ class LLMExecutor:
                 try:
                     logger.info(f"[CASCADING] Trying model '{model_id}' for role '{role}'...")
                     from reasoner.infrastructure.llm.registry import build_provider
-                    temp_router = ProviderRouter(primary=build_provider(model_id), verbose=False)
+                    temp_router = ProviderRouter(
+                        primary=build_provider(model_id), verbose=False, direct_fallback=False,
+                    )
 
                     try:
                         raw, metadata = await temp_router.call(
@@ -326,7 +346,7 @@ class LLMExecutor:
                     if isinstance(raw, str) and metadata.get("finish_reason") == "length":
                         raw, metadata = await self._retry_after_truncation(
                             role, system_prompt, user_prompt, kwargs, raw, metadata,
-                            router=temp_router, call_role="primary",
+                            router=temp_router, call_role="primary", state=state,
                         )
                     # Billed and counted whether or not the checks below reject it.
                     await self._account_call_cost(state, role, metadata)
@@ -534,7 +554,7 @@ class LLMExecutor:
 
             if isinstance(raw, str) and metadata.get("finish_reason") == "length":
                 raw, metadata = await self._retry_after_truncation(
-                    role, system_prompt, user_prompt, kwargs, raw, metadata,
+                    role, system_prompt, user_prompt, kwargs, raw, metadata, state=state,
                 )
 
             cost_usd = await self._account_call_cost(state, role, metadata)
@@ -592,6 +612,7 @@ class LLMExecutor:
         metadata: dict[str, Any],
         router: Any = None,
         call_role: str | None = None,
+        state: PipelineState | None = None,
     ) -> tuple[str, dict[str, Any]]:
         """One-shot retry at a doubled budget when finish_reason="length".
 
@@ -630,35 +651,33 @@ class LLMExecutor:
         )
         from reasoner.infrastructure.llm.ports import DegradedLLMResponse
         retry_kwargs = {**kwargs, "max_tokens": retry_budget}
-        retried_raw, retried_metadata = await (router or self.router).call(
-            role=call_role or role, system_prompt=system_prompt, user_prompt=user_prompt,
-            **retry_kwargs,
-        )
+        try:
+            retried_raw, retried_metadata = await (router or self.router).call(
+                role=call_role or role, system_prompt=system_prompt, user_prompt=user_prompt,
+                **retry_kwargs,
+            )
+        except asyncio.CancelledError:
+            # The first call is already paid for and its cost is known; the
+            # caller books it only after this returns, which it now never does.
+            if state is not None:
+                await self._book_cancelled_call(
+                    state, role, model, system_prompt, user_prompt, spent=metadata,
+                )
+            raise
         if not isinstance(retried_raw, str) or not retried_raw.strip():
             # Retry degraded (timeout, provider error) or came back empty —
             # the truncated original is still the best answer available. An
             # empty-but-billed retry still cost money: add it to the original.
-            if isinstance(retried_metadata, dict):
-                for key in ("cost_usd", "input_tokens", "output_tokens"):
-                    metadata[key] = metadata.get(key, 0) + (retried_metadata.get(key, 0) or 0)
+            others = [retried_metadata] if isinstance(retried_metadata, dict) else []
             if isinstance(retried_raw, DegradedLLMResponse):
-                for key in ("cost_usd", "input_tokens", "output_tokens"):
-                    retried = (retried_raw.metadata or {}).get(key, 0) or 0
-                    metadata[key] = metadata.get(key, 0) + retried
+                others.append(retried_raw.metadata or {})
+            _fold_spend(metadata, *others)
             return raw, metadata
 
         # Fold the wasted first attempt's spend into the total so cost/spend-cap
         # accounting (below, in the caller) reflects what was actually charged,
         # not just the retry's numbers.
-        # discarded_* too: cost_usd excludes the replies the router threw away,
-        # so dropping them lost the first call's discarded spend.
-        for key in (
-            "cost_usd", "input_tokens", "output_tokens",
-            "discarded_cost_usd", "discarded_input_tokens", "discarded_output_tokens",
-        ):
-            total = (retried_metadata.get(key, 0) or 0) + (metadata.get(key, 0) or 0)
-            if total:
-                retried_metadata[key] = total
+        _fold_spend(retried_metadata, metadata)
         retried_metadata["truncated_retry"] = True
         retried_metadata["truncated"] = retried_metadata.get("finish_reason") == "length"
         if retried_metadata["truncated"]:
@@ -667,13 +686,17 @@ class LLMExecutor:
 
     async def _book_cancelled_call(
         self, state: PipelineState, role: str, model: str, system_prompt: str, user_prompt: str,
+        spent: dict[str, Any] | None = None,
     ) -> None:
         """Book the prompt side of a call that Timeout/Stop cancelled.
 
         The provider may already bill it, so spend caps and credit true-up must
-        see it. Output is unknown, so it is not estimated.
+        see it. Output is unknown, so it is not estimated. *spent* is an earlier
+        call in the same request that completed before the cancel.
         """
         try:
+            if spent:
+                await self._account_call_cost(state, role, spent)
             await self._account_call_cost(state, role, {
                 "model": model,
                 "input_tokens": (len(system_prompt) + len(user_prompt)) // 4,

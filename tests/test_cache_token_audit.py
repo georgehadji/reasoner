@@ -194,7 +194,7 @@ async def test_a_quality_retry_replaces_the_failed_answer_under_the_plain_prompt
 class _CascadeRouter:
     replies: list = []
 
-    def __init__(self, primary, verbose=False):
+    def __init__(self, primary, verbose=False, **_kwargs):
         self.model = primary
 
     async def call(self, role, system_prompt, user_prompt, **kwargs):
