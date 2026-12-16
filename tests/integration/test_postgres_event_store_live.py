@@ -130,6 +130,23 @@ async def test_a_late_start_copy_does_not_reopen_a_completed_run():
 
 
 @pytest.mark.asyncio
+async def test_version_zero_records_leave_the_row_alone():
+    async with _store() as store:
+        """The row follows the replayed stream only: a refused run's version-0
+        failure marked another caller's live run failed, and the bus's copies
+        made rows for aggregate ids that never had a stream."""
+        from reasoner.core.events.domain_events import PipelineEventType as T
+
+        run, orphan = (f"run-{uuid.uuid4().hex[:8]}" for _ in range(2))
+        await store.save_events([_event(T.PIPELINE_STARTED, run, 1, problem="p")])
+        await store.save_events([_event(T.PIPELINE_FAILED, run, 0, error="refused")])
+        await store.save_events([_event(T.PHASE_STARTED, orphan, 0, phase_name="x")])
+
+        assert (await _aggregate_row(store, run))["status"] == "running"
+        assert await _aggregate_row(store, orphan) is None
+
+
+@pytest.mark.asyncio
 async def test_audit_rows_pruned_and_versioned_rows_kept():
     """Audit-5 decision Q6: version-0 audit rows age out; replayable rows stay."""
     from datetime import UTC, datetime, timedelta

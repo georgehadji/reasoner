@@ -99,6 +99,105 @@ async def test_late_audit_copy_does_not_reopen_a_finished_run(tmp_path):
     assert (await store.get_aggregate_state("r"))["status"] == "completed"
 
 
+@pytest.mark.asyncio
+async def test_row_status_comes_only_from_the_replayed_stream(tmp_path):
+    """A version-0 record is outside replay, so it must not set the row either.
+
+    The handler writes PipelineFailed at version 0 when execute_run raises
+    before its run starts (another caller owns the id, or the id is already
+    running). The row said failed while replay, and the run really holding the
+    id, said running; with terminal statuses sticky the row never recovered.
+    """
+    store = es_mod.EventStore(tmp_path / "events.db")
+    await store.save_events(
+        [make_event(T.PIPELINE_STARTED, aggregate_id="r", version=1, problem="p")]
+    )
+    await store.save_events([make_event(T.PIPELINE_FAILED, aggregate_id="r", version=0,
+                                        error="refused")])
+    history = await store.get_events("r")
+    aggregate = PipelineAggregate(aggregate_id="r")
+    aggregate.load_from_history(history)
+
+    row = await store.get_aggregate_state("r")
+    assert row["status"] == aggregate.state_data.status == "running"
+
+
+@pytest.mark.asyncio
+async def test_audit_copies_create_no_pipeline_row(tmp_path):
+    """The bus's copies of runs with no conversation id made an "unknown" row."""
+    store = es_mod.EventStore(tmp_path / "events.db")
+    await store.save_events([make_event(T.PHASE_STARTED, aggregate_id="unknown", version=0,
+                                        phase_name="x")])
+
+    assert await store.get_aggregate_state("unknown") is None
+    assert await store.count_pipelines() == 0
+
+
+def test_rows_written_by_version_zero_records_are_rebuilt_once(tmp_path):
+    """Rows made before the read model followed replay only: a phantom row with
+    no replayed event, and a live run a refused caller marked failed."""
+    import sqlite3
+
+    from reasoner.infrastructure.persistence.event_store_connection import EventStoreConnection
+
+    db = tmp_path / "events.db"
+    EventStoreConnection(db).init_db()
+    conn = sqlite3.connect(db)
+    rows = [("unknown", 0, "running"), ("live", 1, "failed"), ("done", 2, "completed")]
+    conn.executemany(
+        "INSERT INTO aggregates (aggregate_id, aggregate_type, current_version, status, "
+        "created_at, updated_at) VALUES (?, 'pipeline', ?, ?, datetime('now'), datetime('now'))",
+        rows,
+    )
+    events = [("e1", "pipeline_started", "live", 1), ("e2", "pipeline_failed", "live", 0),
+              ("e3", "pipeline_started", "done", 1), ("e4", "pipeline_completed", "done", 2)]
+    conn.executemany(
+        "INSERT INTO events (event_id, event_type, aggregate_id, version, timestamp, payload, "
+        "created_at) VALUES (?, ?, ?, ?, 0, '{}', datetime('now'))",
+        events,
+    )
+    conn.execute("PRAGMA user_version = 0")
+    conn.commit()
+    conn.close()
+
+    EventStoreConnection(db).init_db()
+
+    conn = sqlite3.connect(db)
+    status = dict(conn.execute("SELECT aggregate_id, status FROM aggregates").fetchall())
+    conn.close()
+    assert status == {"live": "running", "done": "completed"}
+
+
+@pytest.mark.asyncio
+async def test_refused_run_records_nothing_under_the_owners_id(monkeypatch):
+    """execute_run raises OwnershipConflictError before anything runs: the id
+    is another caller's pipeline. The handler stored and published a
+    PipelineFailed under it, telling every subscriber that run had failed."""
+    from reasoner.application.commands import RunPipelineCommand
+    from reasoner.application.handlers import handlers as handlers_mod
+    from reasoner.core.ports.pipeline_ownership_port import OwnershipConflictError
+
+    published: list = []
+
+    async def _publish(event):
+        published.append(event.event_type)
+
+    store = SimpleNamespace(save_events=AsyncMock())
+    executor = SimpleNamespace(execute_run=AsyncMock(side_effect=OwnershipConflictError("p1")))
+    monkeypatch.setattr(handlers_mod, "_get_event_bus", lambda: SimpleNamespace(publish=_publish))
+    monkeypatch.setattr(handlers_mod, "ProviderRouter", MagicMock, raising=False)
+    handler = handlers_mod.RunPipelineCommandHandler(
+        llm_router=MagicMock(), event_store=store, pipeline_executor=executor
+    )
+    command = RunPipelineCommand(command_id="p1", timestamp=0.0, problem="q", preset="x")
+
+    with pytest.raises(OwnershipConflictError):
+        await handler.handle(command, sse_emit=AsyncMock())
+
+    assert T.PIPELINE_FAILED not in published
+    store.save_events.assert_not_called()
+
+
 def _bus_event() -> DomainEvent:
     return DomainEvent(event_id="e1", event_type=EventType.RESEARCH_STEP_EMITTED,
                        aggregate_id="r", version=1, timestamp=1704067200.0)
