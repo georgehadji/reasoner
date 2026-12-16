@@ -360,13 +360,11 @@ class EventStore:
             return event
 
         except Exception as e:
-            logger.warning(
-                "Failed to deserialize event (aggregate %s v%s): %s",
-                row["aggregate_id"] if row else "?",
-                row["version"] if row else "?",
-                e,
-            )
-            return None
+            # Raise, not skip: a dropped event makes replay rebuild a shorter,
+            # wrong-but-plausible history (P-1, same rule as postgres_store).
+            raise RuntimeError(
+                f"Cannot read event (aggregate {row['aggregate_id']} v{row['version']}): {e}"
+            ) from e
 
     async def list_pipelines(
         self,

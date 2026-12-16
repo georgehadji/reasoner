@@ -499,7 +499,7 @@ class PostgreSQLEventStore:
 
     async def _deserialize_event(self, row: Any) -> DomainEvent | None:
         """Deserialize database row to event. Decrypts payload if necessary (Phase 3)."""
-        from reasoner.core.events.domain_events import PipelineEventType, make_event
+        from reasoner.core.events.domain_events import make_event
 
         try:
             payload = json.loads(row["payload"])
@@ -539,48 +539,15 @@ class PostgreSQLEventStore:
                 f"ENCRYPTION_KEY does not match the key this event was written with. "
                 f"Append the original key to the ENCRYPTION_KEY list to decrypt it."
             ) from exc
-        except json.JSONDecodeError as exc:
-            logger.error(
-                "Data integrity failure (JSONDecodeError): event %s (aggregate %s v%s): %s",
-                row.get("event_id"),
-                row.get("aggregate_id"),
-                row.get("version"),
-                exc,
-            )
-            error_event = make_event(
-                PipelineEventType.ERROR_OCCURRED,
-                aggregate_id=row.get("aggregate_id", "unknown"),
-                version=row.get("version", 0),
-                message=f"JSONDecodeError in event deserialization: {exc}",
-                details={
-                    "event_id": str(row.get("event_id", "unknown")),
-                    "event_type": row.get("event_type", "unknown"),
-                    "payload_sample": str(row.get("payload", ""))[:200],
-                }
-            )
-            await self._publish_error_or_persist(error_event, "postgres_store _deserialize_event JSONDecodeError")
-            return None
         except Exception as exc:
-            logger.error(
-                "Data integrity failure (Generic Exception): event %s (aggregate %s v%s): %s",
-                row.get("event_id"),
-                row.get("aggregate_id"),
-                row.get("version"),
-                exc,
-            )
-            error_event = make_event(
-                PipelineEventType.ERROR_OCCURRED,
-                aggregate_id=row.get("aggregate_id", "unknown"),
-                version=row.get("version", 0),
-                message=f"Generic error in event deserialization: {exc}",
-                details={
-                    "event_id": str(row.get("event_id", "unknown")),
-                    "event_type": row.get("event_type", "unknown"),
-                    "payload_sample": str(row.get("payload", ""))[:200],
-                }
-            )
-            await self._publish_error_or_persist(error_event, "postgres_store _deserialize_event Exception")
-            return None
+            # Same policy as InvalidToken above: dropping the event made replay
+            # rebuild a shorter, wrong-but-plausible history, and the error
+            # event written here landed at the bad row's version, so the
+            # aggregate held two events at one version (P-1).
+            raise RuntimeError(
+                f"Cannot read event {row.get('event_id')} "
+                f"(aggregate {row.get('aggregate_id')} v{row.get('version')}): {exc}"
+            ) from exc
 
     async def list_pipelines(
         self,

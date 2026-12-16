@@ -205,8 +205,10 @@ def test_recall_returns_l2_hits(client):
     assert "L2" in tiers, f"recall never reached L2, got {tiers}"
 
 
-def test_recall_scans_l3_where_archival_actually_writes(client, tmp_path):
-    """l3_scan must read sessions/warm -- the dir archive_hot_sessions writes."""
+def test_recall_does_not_scan_archived_session_summaries(client, tmp_path):
+    """Audit 3 L-1: the L3 scan was removed. Archived summaries were empty (the
+    cron passes no summarizer) and L3 chunks lacked the provenance the
+    orchestrator's recall filter requires, so the scan only cost a directory walk."""
     warm = tmp_path / "agents" / AGENT_DIR / "sessions" / "warm"
     warm.mkdir(parents=True, exist_ok=True)
     summary = "Earlier discussion of pricing tiers for premium presets."
@@ -230,8 +232,8 @@ def test_recall_scans_l3_where_archival_actually_writes(client, tmp_path):
     )
     assert resp.status_code == 200
     tiers = {c["cache_tier"] for c in resp.json()["chunks"]}
-    assert "L3" in tiers, f"recall never reached L3, got {tiers}"
-    assert (warm / ".emb_cache").exists(), "L3 sidecar embedding cache not written"
+    assert "L3" not in tiers
+    assert not (warm / ".emb_cache").exists()
 
 
 def test_learn_survives_a_dead_embedding_provider(client, monkeypatch, tmp_path):

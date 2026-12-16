@@ -15,7 +15,7 @@ folders:
 | File | What it does |
 |------|--------------|
 | `__init__.py` | Package doc — memory co-processor architecture. |
-| `cache.py` | The tier hierarchy: `L1Cache` (memory), `L2Index` (disk JSON), `l3_scan` (LTM embedding search), `ContextChunk`, `cosine_similarity`, persona-aware similarity thresholds. |
+| `cache.py` | The tier hierarchy: `L1Cache` (bundle files), `L2Index` (append-only JSONL), no L3 (archived sessions are not searched), `ContextChunk`, `cosine_similarity`, persona-aware similarity thresholds. |
 | `compression.py` | "Neuro-Squeeze" token reduction: `smart_compress(text, ext, level)`, `CompressionLevel` (Aggressive keeps only signatures, Minimal is general cleanup), `ContextCompressor`. |
 | `config.py` (14KB) | Multi-tenant config: provider fallback chains, `PersonaConfig` + `DEFAULT_PERSONAS`, storage/cache/server/agent config, `NeuroConfig`. |
 | `providers.py` (21KB) | Pluggable reasoning + embedding backends (Ollama, OpenAI-compatible) behind `CircuitBreaker` and `Resilient*` fallback wrappers. |
