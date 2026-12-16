@@ -79,7 +79,10 @@ async def _call_with_model_fallback(
     wasted_usd = 0.0
     for model_id in models:
         try:
-            temp_router = ProviderRouter(primary=build_provider(model_id), verbose=False)
+            # A failure moves to the next listed model, not to the direct vendor lane.
+            temp_router = ProviderRouter(
+                primary=build_provider(model_id), verbose=False, direct_fallback=False,
+            )
             response, meta = await temp_router.call(
                 role="primary",
                 system_prompt=system_prompt,

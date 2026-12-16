@@ -659,6 +659,11 @@ class ReasonerPipeline:
             if original_enhanced and original_enhanced != original_problem:
                 enh_result = await translator.translate(original_enhanced, target_lang="EN", source_lang=source_lang)
                 await self._add_cost(state, enh_result.cost_usd)
+                if enh_result.degraded:
+                    # Same rule as the problem text above: an identity fallback
+                    # would leave the enhanced problem in the source language
+                    # under an English pivot.
+                    raise RuntimeError(enh_result.degraded_reason or "all translators failed")
                 enhanced = enh_result.text or original_enhanced
                 state.enhanced_problem = neutralize_for_replay(enhanced)[0]
             else:
@@ -679,6 +684,10 @@ class ReasonerPipeline:
             }
         except Exception as e:
             self._log("CROSS-LANG", f"Translate-in failed ({e}); pivot aborted — reasoning in {source_lang}.", state)
+            # The problem may already hold its translation (the enhanced text
+            # fails after it); reasoning in the source language needs both back.
+            state.problem = original_problem
+            state.enhanced_problem = original_enhanced
             # A warning: the run goes on in the question's language. state.errors
             # would mark a finished web run as failed in its history.
             state.phase_warnings.append(f"translation-in error: {e}")
