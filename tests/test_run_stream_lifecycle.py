@@ -254,14 +254,14 @@ async def test_a_busy_subscriber_does_not_delay_the_others():
 
 @pytest.mark.asyncio
 async def test_a_background_task_that_died_does_not_abort_shutdown():
-    from reasoner.api import _stop_background_task
+    from reasoner.api.maintenance import stop_background_task
 
     async def died():
         raise RuntimeError("maintenance blew up")
 
     task = asyncio.create_task(died())
     await asyncio.sleep(0)
-    await _stop_background_task(task, "maintenance loop")  # must not raise
+    await stop_background_task(task, "maintenance loop")  # must not raise
 
 
 @pytest.mark.asyncio
