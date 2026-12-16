@@ -19,17 +19,16 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 
-_TERMINAL = "('completed', 'failed', 'cancelled')"
-_TERMINAL_EVENTS = "('pipeline_completed', 'pipeline_failed', 'pipeline_cancelled')"
-_REBUILD_ROWS_SQL = f"""
+_REBUILD_ROWS_SQL = """
     DELETE FROM aggregates WHERE current_version = 0;
     UPDATE aggregates SET status = 'running'
-    WHERE status IN {_TERMINAL}
+    WHERE status IN ('completed', 'failed', 'cancelled')
       AND EXISTS (SELECT 1 FROM events e
                   WHERE e.aggregate_id = aggregates.aggregate_id AND e.version > 0)
       AND NOT EXISTS (SELECT 1 FROM events e
                       WHERE e.aggregate_id = aggregates.aggregate_id AND e.version > 0
-                        AND e.event_type IN {_TERMINAL_EVENTS});
+                        AND e.event_type IN
+                            ('pipeline_completed', 'pipeline_failed', 'pipeline_cancelled'));
 """
 
 
