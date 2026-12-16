@@ -122,6 +122,106 @@ async def test_failed_attempt_takes_back_its_cache_writes(monkeypatch):
     assert await cache.get(**key, prompt="GOOD") == "GOOD"
 
 
+class _Router:
+    """Standard-path router: one model, counts real calls."""
+
+    def __init__(self, reply):
+        self.reply, self.calls = reply, 0
+
+    def get(self, role):
+        return SimpleNamespace(model="m")
+
+    async def call(self, **kwargs):
+        self.calls += 1
+        return self.reply, {"model": "m", "input_tokens": 1, "output_tokens": 1}
+
+
+@pytest.mark.asyncio
+async def test_a_replayed_reply_the_attempt_raised_on_is_evicted():
+    from reasoner.core import cache_scope
+    from reasoner.infrastructure.token_cache import TokenAwareCache
+
+    router = _Router("BAD")
+    ex = LLMExecutor(router=router, phase_configs={},
+                     token_cache=TokenAwareCache(max_tokens=10_000, ttl_seconds=3600),
+                     caching_enabled=True)
+    state = PipelineState(problem="p")
+    await ex.execute("critic", "S", "U", state)  # cached outside any attempt
+
+    token = cache_scope.begin()
+    await ex.execute("critic", "S", "U", state)  # replayed from the cache
+    assert router.calls == 1
+    await cache_scope.discard()  # the attempt raised on that reply
+    cache_scope.end(token)
+
+    await ex.execute("critic", "S", "U", state)
+    assert router.calls == 2
+
+
+@pytest.mark.asyncio
+async def test_undo_keeps_an_entry_a_concurrent_run_replaced():
+    from reasoner.infrastructure.token_cache import TokenAwareCache
+
+    cache = TokenAwareCache(max_tokens=10_000, ttl_seconds=3600)
+    key = {"problem": "q", "phase": "ph", "model_id": "m", "prompt": "P", "agent_id": ""}
+    await cache.set(**key, response="NEW", tokens_used=1)
+    await cache.delete(**key, response="OLD")
+    assert await cache.get(**key) == "NEW"
+
+
+@pytest.mark.asyncio
+async def test_nested_scope_hands_kept_writes_to_its_parent_and_bad_undo_is_skipped():
+    from reasoner.core import cache_scope
+
+    undone: list[str] = []
+
+    def _undo(name, fail=False):
+        async def run():
+            if fail:
+                raise OSError("disk")
+            undone.append(name)
+        return run
+
+    outer = cache_scope.begin()
+    cache_scope.record(_undo("outer"))
+    inner = cache_scope.begin()
+    cache_scope.record(_undo("inner"))
+    cache_scope.record(_undo("broken", fail=True))
+    cache_scope.end(inner)  # the sub-phase succeeded
+    await cache_scope.discard()  # then the enclosing phase raised
+    cache_scope.end(outer)
+
+    assert sorted(undone) == ["inner", "outer"]
+
+
+@pytest.mark.asyncio
+async def test_a_provider_fault_keeps_the_attempts_good_replies(monkeypatch):
+    from reasoner.infrastructure.token_cache import TokenAwareCache
+
+    cache = TokenAwareCache(max_tokens=10_000, ttl_seconds=3600)
+    ex = LLMExecutor(router=MagicMock(), phase_configs={}, token_cache=cache, caching_enabled=True)
+    key = {"problem": "q", "phase": "Thesis", "model_id": "m", "agent_id": ""}
+
+    async def _call_llm_cached(*, user_prompt, **kwargs):
+        await ex._cache_store(**key, prompt=user_prompt, response="OK", tokens_used=1)
+        return "OK", {"model": "m"}
+
+    pipeline = SimpleNamespace(router=None, _call_llm_cached=_call_llm_cached, _log=lambda *a: None)
+    runner = WorkflowRunner(PipelineWorkflowServices(pipeline))
+    monkeypatch.setattr("reasoner.application.flows.runner.reset_phase_state", lambda n, s: None)
+
+    async def _phase(state, svc, **kwargs):
+        await svc.call_llm(role="r", system_prompt="S", user_prompt="P1", state=state)
+        raise ProviderUnavailableError("provider down")
+
+    try:  # the outcome is the retry policy's business; only the cache matters here
+        await runner.run_phase(PhaseStep(2, "Thesis", _phase, lambda s: {}), PipelineState(problem="q"))
+    except ProviderUnavailableError:
+        pass
+
+    assert await cache.get(**key, prompt="P1") == "OK"
+
+
 # ── 8: cancelled cascading call books its prompt ────────────────────────────
 
 

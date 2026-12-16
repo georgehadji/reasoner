@@ -9,6 +9,7 @@ write; an attempt that raises takes its writes back.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from contextvars import ContextVar, Token
@@ -31,14 +32,21 @@ def record(undo: Undo) -> None:
         writes.append(undo)
 
 
-async def discard() -> None:
-    """Undo this attempt's writes. A failed undo leaves that entry to its TTL."""
+async def discard(timeout_s: float = 5.0) -> None:
+    """Undo this attempt's writes. A failed or slow undo leaves its entry to the
+    TTL; the phase's own retry policy must not wait on the cache lock."""
     writes = _writes.get()
-    while writes:
-        try:
-            await writes.pop()()
-        except Exception as exc:
-            logger.warning("Could not evict a failed attempt's cache entry: %s", exc)
+    try:
+        async with asyncio.timeout(timeout_s):
+            while writes:
+                try:
+                    await writes.pop()()
+                except Exception as exc:
+                    logger.warning("Could not evict a failed attempt's cache entry: %s", exc)
+    except TimeoutError:
+        logger.warning("Gave up evicting a failed attempt's cache entries after %ss", timeout_s)
+        if writes:
+            writes.clear()
 
 
 def end(token: Token[list[Undo] | None]) -> None:

@@ -256,6 +256,12 @@ class LLMExecutor:
             )
             if cached_response:
                 logger.info(f"[CACHE] HIT for {role} (saved ~{len(cached_response)//4} tokens)")
+                # A replayed reply the phase then raises on is as bad as a fresh one.
+                self._record_cache_undo(
+                    {"problem": state.problem, "phase": cache_phase, "model_id": model_id_for_cache,
+                     "prompt": cache_prompt, "agent_id": cache_tenant},
+                    cached_response,
+                )
                 estimated_input = len(user_prompt) // 4
                 estimated_output = len(cached_response) // 4
                 await self._accumulate_tokens(state, role, estimated_input, estimated_output, model_id_for_cache)
@@ -691,9 +697,14 @@ class LLMExecutor:
         if cache is None:
             return
         await cache.set(**entry)
-        if hasattr(cache, "delete"):
-            key = {k: entry[k] for k in ("problem", "phase", "model_id", "prompt", "agent_id")}
-            cache_scope.record(lambda: cache.delete(**key))
+        key = {k: entry[k] for k in ("problem", "phase", "model_id", "prompt", "agent_id")}
+        self._record_cache_undo(key, entry["response"])
+
+    def _record_cache_undo(self, key: dict[str, Any], response: str) -> None:
+        """Let a failing phase attempt delete this entry, if it still holds ``response``."""
+        cache = self._token_cache
+        if cache is not None and hasattr(cache, "delete"):
+            cache_scope.record(lambda: cache.delete(**key, response=response))
 
     async def _book_cancelled_call(
         self, state: PipelineState, role: str, model: str, system_prompt: str, user_prompt: str,
