@@ -50,7 +50,7 @@ async def test_mcp_scope_check_covers_keys(monkeypatch):
 
     legacy = User(id=uuid4(), email="l@internal", scopes={"read"})
 
-    async def _resolve(token):
+    async def _resolve(token, request=None):
         return legacy
 
     monkeypatch.setattr(deps, "_resolve_auth_token", _resolve)

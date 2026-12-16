@@ -63,7 +63,7 @@ def _patch_billable_run(monkeypatch):
 
     fake_user = type("FakeUser", (), {"id": "mcp-test-user", "scopes": set(DEFAULT_SCOPES)})()
 
-    async def fake_resolve(token):
+    async def fake_resolve(token, request=None):
         return fake_user
 
     async def fake_check_quota(user):
@@ -164,7 +164,7 @@ async def test_reasoner_run_with_invalid_key_errors_cleanly(mcp_server, monkeypa
 
     monkeypatch.setenv("REASONER_API_KEY", "rsn_live_not_a_real_key")
 
-    async def raise_invalid(token):
+    async def raise_invalid(token, request=None):
         raise deps.HTTPException(status_code=401, detail="Invalid or revoked API key")
 
     monkeypatch.setattr(deps, "_resolve_auth_token", raise_invalid)
@@ -335,7 +335,7 @@ async def test_reasoner_run_refuses_key_without_run_scope(mcp_server, monkeypatc
 
     read_only = type("FakeUser", (), {"id": "mcp-ro-user", "scopes": {"read"}})()
 
-    async def fake_resolve(token):
+    async def fake_resolve(token, request=None):
         return read_only
 
     monkeypatch.setattr(deps, "_resolve_auth_token", fake_resolve)
