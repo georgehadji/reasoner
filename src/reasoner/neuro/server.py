@@ -22,7 +22,7 @@ from reasoner.core import model_policy
 from reasoner.core.constant_time import constant_time_equals
 from reasoner.core.rerank import rerank_memory_chunks
 from reasoner.core.settings import settings
-from reasoner.neuro.cache import ContextChunk, L1Cache, L2Index, l3_scan, read_l2_entries
+from reasoner.neuro.cache import ContextChunk, L1Cache, L2Index, read_l2_entries
 from reasoner.neuro.compression import smart_compress
 from reasoner.neuro.config import (
     NeuroConfig,
@@ -768,22 +768,10 @@ class NeuroService:
                 l2.search, query_embedding, top_k=remaining, persona=persona,
             ))
 
-        # L3: archived session summaries written by archive_hot_sessions().
-        # Embeddings are sidecar-cached by content hash, so a cold scan only
-        # calls the provider for summaries it has not seen before.
-        # ponytail: linear directory scan on the recall path, bounded by
-        # NEURO_RECALL_TIMEOUT_SECONDS. Fine for hundreds of summaries per
-        # tenant; index the warm dir if a tenant ever accumulates thousands.
-        remaining = req.max_results - len(all_chunks)
-        if remaining > 0:
-            try:
-                all_chunks.extend(
-                    await l3_scan(
-                        sessions.warm_dir, query_embedding, embedder.embed, top_k=remaining
-                    )
-                )
-            except Exception as exc:
-                log.warning("L3 scan failed in recall: %s", exc)
+        # No L3 scan: the maintenance cron archives sessions without a
+        # summarizer, so archived summaries were empty, and L3 chunks carried no
+        # provenance, which the orchestrator's recall filter drops anyway. L2
+        # keeps the learned content (audit 3, L-1).
 
         # Optional: cross-encoder rerank for higher precision
         if len(all_chunks) > 1 and settings.COHERE_RERANK_ENABLED:

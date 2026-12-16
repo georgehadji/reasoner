@@ -333,7 +333,7 @@ class EventStore:
 
     def _deserialize_event(self, row: sqlite3.Row) -> DomainEvent | None:
         """Deserialize database row to domain event."""
-        from reasoner.core.events.domain_events import make_event
+        from reasoner.core.events.domain_events import event_from_payload
 
         try:
             payload = json.loads(row["payload"])
@@ -346,12 +346,7 @@ class EventStore:
                     event_type_str, row["aggregate_id"], row["version"],
                 )
                 return None
-            event = make_event(
-                event_type,
-                aggregate_id=row["aggregate_id"],
-                version=row["version"],
-                **payload,
-            )
+            event = event_from_payload(event_type, row["aggregate_id"], row["version"], payload)
 
             # Override fields from row
             object.__setattr__(event, 'event_id', row["event_id"])
@@ -360,13 +355,11 @@ class EventStore:
             return event
 
         except Exception as e:
-            logger.warning(
-                "Failed to deserialize event (aggregate %s v%s): %s",
-                row["aggregate_id"] if row else "?",
-                row["version"] if row else "?",
-                e,
-            )
-            return None
+            # Raise, not skip: a dropped event makes replay rebuild a shorter,
+            # wrong-but-plausible history (P-1, same rule as postgres_store).
+            raise RuntimeError(
+                f"Cannot read event (aggregate {row['aggregate_id']} v{row['version']}): {e}"
+            ) from e
 
     async def list_pipelines(
         self,

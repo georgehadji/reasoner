@@ -5,8 +5,9 @@ No manual save required. If the plug gets pulled, everything is already on disk.
 
 Lifecycle:
   Hot (days 1-3):   Raw session logs, instantly searchable
-  Warm (days 4-29): Summarized, embedded, indexed in L2. Raw logs compressed.
-  Cold (day 30+):   Compressed archive, L3 scan only.
+  Warm (days 4-29): Raw logs compressed; a summary only if a summarize_fn is passed.
+  Cold (day 30+):   Compressed archive. Recall does not search warm or cold
+                    (learned content is recalled from L1/L2).
 """
 
 import asyncio
