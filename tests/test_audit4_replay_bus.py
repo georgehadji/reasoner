@@ -99,6 +99,40 @@ async def test_late_audit_copy_does_not_reopen_a_finished_run(tmp_path):
     assert (await store.get_aggregate_state("r"))["status"] == "completed"
 
 
+@pytest.mark.asyncio
+async def test_row_status_comes_only_from_the_replayed_stream(tmp_path):
+    """A version-0 record is outside replay, so it must not set the row either.
+
+    The handler writes PipelineFailed at version 0 when execute_run raises
+    before its run starts (another caller owns the id, or the id is already
+    running). The row said failed while replay, and the run really holding the
+    id, said running; with terminal statuses sticky the row never recovered.
+    """
+    store = es_mod.EventStore(tmp_path / "events.db")
+    await store.save_events(
+        [make_event(T.PIPELINE_STARTED, aggregate_id="r", version=1, problem="p")]
+    )
+    await store.save_events([make_event(T.PIPELINE_FAILED, aggregate_id="r", version=0,
+                                        error="refused")])
+    history = await store.get_events("r")
+    aggregate = PipelineAggregate(aggregate_id="r")
+    aggregate.load_from_history(history)
+
+    row = await store.get_aggregate_state("r")
+    assert row["status"] == aggregate.state_data.status == "running"
+
+
+@pytest.mark.asyncio
+async def test_audit_copies_create_no_pipeline_row(tmp_path):
+    """The bus's copies of runs with no conversation id made an "unknown" row."""
+    store = es_mod.EventStore(tmp_path / "events.db")
+    await store.save_events([make_event(T.PHASE_STARTED, aggregate_id="unknown", version=0,
+                                        phase_name="x")])
+
+    assert await store.get_aggregate_state("unknown") is None
+    assert await store.count_pipelines() == 0
+
+
 def _bus_event() -> DomainEvent:
     return DomainEvent(event_id="e1", event_type=EventType.RESEARCH_STEP_EMITTED,
                        aggregate_id="r", version=1, timestamp=1704067200.0)

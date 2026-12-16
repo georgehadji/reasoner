@@ -377,8 +377,10 @@ class PostgreSQLEventStore:
                             json.dumps(final_payload),
                         )
 
-                        # Update aggregate
-                        await self._update_aggregate(conn, event, aggregate_type)
+                        # Read model of the replayed stream only; see
+                        # EventStore.save_events for why version 0 is skipped.
+                        if event.version > 0:
+                            await self._update_aggregate(conn, event, aggregate_type)
         except _UniqueViolation as e:
             # The partial unique index on (aggregate, type, version); the event_id
             # key is handled by ON CONFLICT DO NOTHING, so this one is the version.
