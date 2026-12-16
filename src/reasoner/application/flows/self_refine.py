@@ -34,6 +34,7 @@ State lives in ``state.self_refine_state`` (``MethodState.data["self_refine"]``)
 from __future__ import annotations
 
 import math
+import re
 import time
 from typing import Any
 
@@ -65,7 +66,12 @@ _clock = time.monotonic
 
 _LOOP_PHASE = "Self-Refine Loop"
 _ROLE = "expert_1"  # drafts, scores and revises: the method is one model judging itself
-_SERIOUS = {"HIGH", "MED", "MEDIUM"}
+# The prompt asks for HIGH|MED|LOW; models also answer with these.
+_SERIOUS = {"CRITICAL", "SEVERE", "MAJOR", "HIGH", "MED", "MEDIUM"}
+# "9/10", "8 out of 100": the denominator sets the scale.
+_RATIO = re.compile(r"(-?\d+(?:[.,]\d+)?)\s*(?:/|out of)\s*(\d+(?:[.,]\d+)?)", re.IGNORECASE)
+# The first number in "Score: 9", "**9**" or "8.5 %".
+_NUMBER = re.compile(r"-?\d+(?:[.,]\d+)?\s*%?")
 _PLACEHOLDER_FLAW = {
     "flaw": "Self-evaluation was unavailable; re-check the answer for errors and gaps",
     "severity": "MED",
@@ -75,7 +81,8 @@ _PLACEHOLDER_FLAW = {
 def parse_score(value: Any) -> float | None:
     """A 0-10 score from whatever shape the model returned, or None if unusable.
 
-    Accepts numbers and strings like "9", "9/10" or "85%". A bare number from
+    Accepts numbers and strings like "9", "Score: 9", "9/10", "8 out of 100" or
+    "85%". A ratio is rescaled to 0-10 by its denominator. A bare number from
     20 to 100 is read as a percentage; one just over 10 (10.5, 15) is an
     overshoot and caps at 10 -- reading 10.5 as 1.05 would call a near-perfect
     answer terrible. Anything else (a dict, a word, a negative) is None, not 0:
@@ -85,9 +92,15 @@ def parse_score(value: Any) -> float | None:
         return None
     percent = False
     if isinstance(value, str):
-        value = value.split("/")[0].strip()
-        percent = value.endswith("%")
-        value = value.rstrip("%").strip()
+        ratio = _RATIO.search(value)
+        if ratio:
+            num, den = (float(g.replace(",", ".")) for g in ratio.groups())
+            return None if num < 0 or den <= 0 else min(num / den * 10, 10.0)
+        match = _NUMBER.search(value)
+        if match is None:
+            return None
+        percent = match[0].endswith("%")
+        value = match[0].rstrip("%").strip().replace(",", ".")
     try:
         score = float(value)
     except (TypeError, ValueError):
