@@ -91,28 +91,31 @@ class PipelineOwnershipRepository:
 
         return await self._conn.run_in_executor(_query)
 
-    async def set_owner(self, pipeline_id: str, user_id: str | None, run_id: str) -> None:
+    async def set_owner(
+        self, pipeline_id: str, user_id: str | None, run_id: str, *, exclusive: bool = False
+    ) -> None:
         # Insert if absent, then compare: the old upsert let a second tenant
         # on the same client_run_id take over the first one's pipeline (SEC-7).
-        def _insert_if_absent() -> str | None:
+        def _insert_if_absent() -> tuple[str | None, bool]:
             conn = self._conn._get_connection()
-            conn.execute(
+            inserted = conn.execute(
                 """
                 INSERT INTO pipeline_owners (pipeline_id, user_id, run_id)
                 VALUES (?, ?, ?)
                 ON CONFLICT(pipeline_id) DO NOTHING
                 """,
                 (pipeline_id, user_id, run_id),
-            )
+            ).rowcount == 1
             conn.commit()
             row = conn.execute(
                 "SELECT user_id FROM pipeline_owners WHERE pipeline_id = ?",
                 (pipeline_id,),
             ).fetchone()
             owner: str | None = row["user_id"]
-            return owner
+            return owner, inserted
 
-        if await self._conn.run_in_executor(_insert_if_absent) != user_id:
+        owner, inserted = await self._conn.run_in_executor(_insert_if_absent)
+        if owner != user_id or (exclusive and not inserted):
             raise OwnershipConflictError(pipeline_id)
 
     async def delete_owner(self, pipeline_id: str) -> None:
@@ -223,12 +226,14 @@ class PostgresPipelineOwnershipRepository:
             return None
         return OwnershipRecord(user_id=row["user_id"], run_id=row["run_id"])
 
-    async def set_owner(self, pipeline_id: str, user_id: str | None, run_id: str) -> None:
+    async def set_owner(
+        self, pipeline_id: str, user_id: str | None, run_id: str, *, exclusive: bool = False
+    ) -> None:
         # First writer wins: insert if absent, then compare. A second tenant on the same
         # client_run_id must not take over the first one's pipeline (SEC-7).
         pool = await self._pool()
         async with pool.acquire(timeout=_ACQUIRE_TIMEOUT_S) as conn, conn.transaction():
-            await conn.execute(
+            status = await conn.execute(
                 "INSERT INTO pipeline_owners (pipeline_id, user_id, run_id) "
                 "VALUES ($1, $2, $3) ON CONFLICT (pipeline_id) DO NOTHING",
                 pipeline_id,
@@ -238,7 +243,8 @@ class PostgresPipelineOwnershipRepository:
             owner = await conn.fetchval(
                 "SELECT user_id FROM pipeline_owners WHERE pipeline_id = $1", pipeline_id
             )
-        if owner != user_id:
+        # asyncpg reports "INSERT 0 <rows>"; 0 rows means the record already existed.
+        if owner != user_id or (exclusive and status != "INSERT 0 1"):
             raise OwnershipConflictError(pipeline_id)
 
     async def delete_owner(self, pipeline_id: str) -> None:
