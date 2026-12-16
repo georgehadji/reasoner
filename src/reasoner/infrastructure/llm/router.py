@@ -768,11 +768,18 @@ class ProviderRouter:
                     if self.on_fallback:
                         self.on_fallback(role, assigned.model, fallback.model, "timeout")
                     return await _execute_call(fallback, is_fallback=True)
-                else:
-                    return DegradedLLMResponse(
-                        text="", error=f"{assigned.model} timed out — no fallback",
-                        metadata=_carry({"model": assigned.model}),
-                    ), {}
+                # No router fallback: the direct lane is the only alternative left.
+                direct = await _try_direct_fallback(
+                    role, system_prompt, user_prompt, original_error=exc,
+                    max_tokens=max_tokens, temperature=temperature, extra_body=extra_body,
+                    assigned=assigned,
+                )
+                if direct:
+                    return direct[0], _carry(direct[1])
+                return DegradedLLMResponse(
+                    text="", error=f"{assigned.model} timed out — no fallback",
+                    metadata=_carry({"model": assigned.model}),
+                ), {}
             # P2 (docs/plans/root-cause-remediation-2026-09-07.md): ProviderError,
             # not LLMError. LLMError was one leaf of a four-tree taxonomy, so
             # sibling provider failures -- ProviderUnavailableError from the
@@ -805,11 +812,17 @@ class ProviderRouter:
                     if self.on_fallback:
                         self.on_fallback(role, assigned.model, fallback.model, "llm_error")
                     return await _execute_call(fallback, is_fallback=True)
-                else:
-                    return DegradedLLMResponse(
-                        text="", error=str(exc), cause=exc,
-                        metadata=_carry({"model": assigned.model}),
-                    ), {}
+                direct = await _try_direct_fallback(
+                    role, system_prompt, user_prompt, original_error=exc,
+                    max_tokens=max_tokens, temperature=temperature, extra_body=extra_body,
+                    assigned=assigned,
+                )
+                if direct:
+                    return direct[0], _carry(direct[1])
+                return DegradedLLMResponse(
+                    text="", error=str(exc), cause=exc,
+                    metadata=_carry({"model": assigned.model}),
+                ), {}
 
         return await _execute_call(assigned)
 
