@@ -234,7 +234,7 @@ class RateLimiter:
             # BUG FIX: Use _in_memory_get_bucket so new clients start with burst_size tokens.
             # Directly accessing self._buckets[client_id] creates a ClientBucket()
             # with tokens=0.0, causing the first request from every client to be rejected.
-            self._in_memory_get_bucket(client_id)
+            self._in_memory_get_bucket(client_id, multiplier)
             bucket = self._buckets[client_id]
             now = self._clock.monotonic()
 
@@ -526,7 +526,7 @@ class RateLimiter:
         self._buckets.clear()
 
     # In-memory helpers for fallback mode
-    def _in_memory_get_bucket(self, client_id: str) -> ClientBucket:
+    def _in_memory_get_bucket(self, client_id: str, multiplier: float = 1.0) -> ClientBucket:
         if client_id not in self._buckets:
             if len(self._buckets) >= self._MAX_BUCKETS:
                 oldest = next(iter(self._buckets))
@@ -540,7 +540,8 @@ class RateLimiter:
             bucket.last_update = now
             bucket.minute_window_start = now
             bucket.hour_window_start = now
-            bucket.tokens = self.config.burst_size # Start with full burst
+            # Start with the tier's full burst, the same cap the refill uses.
+            bucket.tokens = self.config.burst_size * multiplier
             self._buckets[client_id] = bucket
         return self._buckets[client_id]
 
