@@ -67,6 +67,7 @@ def _request_from_command(command: RunPipelineCommand) -> RunRequest:
         source_type=command.source_type,
         domain=command.domain,
         sequential=not command.parallel,
+        no_cache=command.no_cache,
         client_run_id=command.command_id,
     )
 
@@ -234,7 +235,7 @@ def _build_run(
 
     state, method = _seed_state(req, preflight, initial_state, user_id, user_tier)
     state.run_id = run_id
-    # Read by services.call_llm: a fresh run must not replay cached phase answers.
+    # Read by LLMExecutor: a fresh run must not replay cached LLM answers.
     state._no_cache = bool(getattr(req, "no_cache", False))
 
     emitter = EventEmissionService(get_event_bus(), aggregate_id=run_id)

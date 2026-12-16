@@ -247,7 +247,7 @@ _saves_since_prune: int = 0
 
 
 def _prune_disk_cache() -> None:
-    """Remove oldest cache files if the directory exceeds the max size."""
+    """Remove expired files, then the oldest if the directory exceeds the max size."""
     aged: list[tuple[float, Path]] = []
     for p in [*CACHE_DIR.glob("*.json"), *CACHE_DIR.glob("u-*/*.json")]:
         try:
@@ -255,7 +255,9 @@ def _prune_disk_cache() -> None:
         except OSError:  # another worker deleted it between glob and stat
             continue
     aged.sort(key=lambda e: e[0])
-    for _, f in aged[: max(0, len(aged) - _MAX_CACHE_FILES)]:
+    cutoff = time.time() - _RUN_CACHE_TTL_SECONDS
+    expired = sum(1 for mtime, _ in aged if mtime < cutoff)
+    for _, f in aged[: max(expired, len(aged) - _MAX_CACHE_FILES)]:
         try:
             f.unlink(missing_ok=True)
         except OSError:

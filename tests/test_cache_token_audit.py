@@ -69,6 +69,8 @@ def test_followup_history_is_capped_and_keeps_the_newest_turn():
 
     assert "turn5" in ctx and "turn0" not in ctx
     assert len(ctx) < FOLLOWUP_HISTORY_CHARS + 2_000
+    # Whole turns only: no fragment of a turn that did not fit.
+    assert ctx.count("USER TURN") == FOLLOWUP_HISTORY_CHARS // 15_007
 
 
 # ── Run cache ─────────────────────────────────────────────────────────────
@@ -127,23 +129,46 @@ async def test_an_expired_run_is_a_miss(tmp_path, monkeypatch):
     assert not path.exists()
 
 
+def test_expired_runs_are_pruned_without_being_read(tmp_path, monkeypatch):
+    from reasoner.api import cache
+
+    monkeypatch.setattr(cache, "CACHE_DIR", tmp_path)
+    old, fresh = tmp_path / "old.json", tmp_path / "fresh.json"
+    old.write_text("[]")
+    fresh.write_text("[]")
+    stale = time.time() - cache._RUN_CACHE_TTL_SECONDS - 60
+    os.utime(old, (stale, stale))
+
+    cache._prune_disk_cache()
+
+    assert not old.exists() and fresh.exists()
+
+
 @pytest.mark.asyncio
-async def test_no_cache_skips_the_response_cache_lookup():
-    from reasoner.application.flows.services import PipelineWorkflowServices
-
-    calls: list[dict] = []
-
-    async def _call_llm_cached(**kwargs):
-        calls.append(kwargs)
-        return "{}", {"model": "fake"}
-
-    services = PipelineWorkflowServices(
-        SimpleNamespace(router=None, _call_llm_cached=_call_llm_cached, _log=lambda *a: None)
+async def test_no_cache_skips_every_response_cache_lookup():
+    # The executor reads the flag, so calls that bypass services (fusion,
+    # prompt enhancement, post-synthesis verify) honour it too.
+    router = _Router()
+    executor = LLMExecutor(
+        router=router, phase_configs={}, token_cache=_DictCache(), caching_enabled=True
     )
     state = PipelineState(problem="q")
+    call = dict(role="fusion", system_prompt="S", user_prompt="P", state=state)
+    await executor.execute(**call)
+
     state._no_cache = True
-    await services.call_llm(role="scoring", system_prompt="S", user_prompt="P", state=state)
-    assert calls[0]["bypass_cache_read"] is True
+    assert (await executor.execute(**call))[0] == "answer 2"
+
+
+def test_a_bare_command_keeps_no_cache():
+    from reasoner.api.execution.pipeline import _request_from_command
+    from reasoner.application.commands import RunPipelineCommand
+
+    command = RunPipelineCommand(
+        command_id="c1", timestamp=time.time(), problem="a perfectly normal problem",
+        preset="socratic-budget", no_cache=True,
+    )
+    assert _request_from_command(command).no_cache is True
 
 
 # ── LLM response cache ────────────────────────────────────────────────────
@@ -224,27 +249,64 @@ def test_cached_input_tokens_are_priced_at_their_rate(monkeypatch):
     from reasoner.domain.pricing import ModelPricing
     from reasoner.infrastructure.llm import pricing_resolver as pr
 
+    from reasoner.core.settings import settings
+
     monkeypatch.setattr(pr, "get_pricing", lambda model: ModelPricing(input_per_token=1.0, output_per_token=0.0))
+    monkeypatch.setattr(settings, "PROMPT_CACHE_TTL", "1h")
     base = {"model": "m", "input_tokens": 1000, "output_tokens": 0}
+    claude = {**base, "model": "anthropic/claude-x", "cache_write_tokens": 1000}
 
     assert pr.call_cost_usd(base) == 1000
     assert pr.call_cost_usd({**base, "cache_read_tokens": 1000}) == 1000 * pr.CACHE_READ_PRICE_FACTOR
-    assert pr.call_cost_usd({**base, "cache_write_tokens": 1000}) == 1000 * pr.CACHE_WRITE_PRICE_FACTOR
+    # Only models that take a 1h breakpoint pay the 1h rate.
+    write_5m = 1000 * pr.CACHE_WRITE_PRICE_FACTOR_5M
+    assert pr.call_cost_usd({**base, "cache_write_tokens": 1000}) == write_5m
+    assert pr.call_cost_usd(claude) == 1000 * pr.CACHE_WRITE_PRICE_FACTOR_1H
+    monkeypatch.setattr(settings, "PROMPT_CACHE_TTL", "5m")
+    assert pr.call_cost_usd(claude) == 1000 * pr.CACHE_WRITE_PRICE_FACTOR_5M
     assert pr.call_cost_usd({**base, "cost_usd": 3.0, "cache_read_tokens": 1000}) == 3.0  # reported wins
 
 
 # ── Augmentation cache ────────────────────────────────────────────────────
 
 
-def test_augmentation_cache_is_per_owner_and_erased_with_the_account(monkeypatch):
-    from reasoner.application.flows import augmentation as aug
+@pytest.fixture
+def aug(tmp_path, monkeypatch):
+    from reasoner.application.flows import augmentation
     from reasoner.core.settings import settings
 
     monkeypatch.setattr(settings, "AUGMENTATION_CACHE_ENABLED", True)
-    monkeypatch.setattr(aug, "_aug_cache", type(aug._aug_cache)())
+    monkeypatch.setattr(settings, "CACHE_SHARE_ANONYMOUS", False)
+    monkeypatch.setattr(settings, "RUN_CACHE_DIR", str(tmp_path))
+    monkeypatch.setattr(augmentation, "_aug_cache", type(augmentation._aug_cache)())
+    return augmentation
+
+
+def test_augmentation_cache_is_per_owner_and_erased_with_the_account(aug):
     aug._set_cache("Q", ["m"], {"m": "insight"}, "summary", owner="alice")
 
     assert aug._get_cached("Q", ["m"], owner="bob") is None
     assert aug._get_cached("Q", ["m"], owner="alice")["summary"] == "summary"
     assert aug.erase_owner_augmentations("alice") == 1
     assert aug._get_cached("Q", ["m"], owner="alice") is None
+
+
+def test_an_erase_in_another_worker_ends_the_hit(aug):
+    aug._set_cache("Q", ["m"], {"m": "insight"}, "summary", owner="alice")
+    # Another worker's erase: it cannot touch this dict, only the shared folder.
+    saved = dict(aug._aug_cache)
+    aug.erase_owner_augmentations("alice")
+    aug._aug_cache.update(saved)
+
+    assert aug._get_cached("Q", ["m"], owner="alice") is None
+    assert aug._aug_cache == {}
+
+
+def test_anonymous_augmentations_are_not_shared(aug, monkeypatch):
+    from reasoner.core.settings import settings
+
+    aug._set_cache("Q", ["m"], {"m": "insight"}, "summary", owner="")
+    assert aug._aug_cache == {}
+    monkeypatch.setattr(settings, "CACHE_SHARE_ANONYMOUS", True)
+    aug._set_cache("Q", ["m"], {"m": "insight"}, "summary", owner="")
+    assert aug._get_cached("Q", ["m"], owner="")["summary"] == "summary"

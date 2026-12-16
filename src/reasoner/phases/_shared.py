@@ -140,9 +140,11 @@ def build_followup_context(
         if budget <= 0:
             break
         role = str(turn.get("role", "user")).strip().lower()
-        content = str(turn.get("content", ""))[:min(TRUNCATION.LARGE_CONTENT, budget)]
+        content = str(turn.get("content", ""))[:TRUNCATION.LARGE_CONTENT]
         if not content.strip():
             continue
+        if len(content) > budget:  # whole turns only; the newest always fits
+            break
         budget -= len(content)
         if role == "user":
             rendered_turns.append(f"USER TURN:\n{_wrap_user_input(content)}")

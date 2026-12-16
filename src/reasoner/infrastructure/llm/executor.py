@@ -142,7 +142,10 @@ class LLMExecutor:
         is the answer that just failed.
         """
         # Popped here so it never reaches router.call as a provider kwarg.
-        bypass_cache_read = bool(kwargs.pop("bypass_cache_read", False))
+        # A no_cache run (state._no_cache, set from the request) never replays.
+        bypass_cache_read = bool(kwargs.pop("bypass_cache_read", False)) or bool(
+            getattr(state, "_no_cache", False)
+        )
         # The prompt to store the answer under, when it differs from the one
         # sent: a quality retry stores under the plain prompt, replacing the
         # answer that failed the gate.
