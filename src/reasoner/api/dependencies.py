@@ -262,9 +262,16 @@ async def _throttle_token_check(adapter: AuthPort, token: str, request: Request 
     allowed, info = await _token_check_limiter.is_allowed(f"tokencheck:ip:{client_ip}")
     if not allowed:
         retry_after = str(int(info.get("retry_after") or 60))
+        # Fail-closed with the limiter's store down refuses every caller: say so rather
+        # than blame this address's request rate.
+        unavailable = info.get("reason") == "rate_limiter_unavailable"
         raise HTTPException(
             status_code=429,
-            detail="Too many sign-in attempts from this address",
+            detail=(
+                "Sign-in checks are briefly unavailable"
+                if unavailable
+                else "Too many sign-in attempts from this address"
+            ),
             headers={"Retry-After": retry_after},
         )
 
