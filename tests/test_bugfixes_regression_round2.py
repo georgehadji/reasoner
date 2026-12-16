@@ -304,3 +304,14 @@ class TestRateLimiterResetRaceCondition:
 
         # Run both concurrently — should not raise RuntimeError (dict changed size)
         await asyncio.gather(checker(), resetter())
+
+
+@pytest.mark.asyncio
+async def test_fallback_bucket_starts_at_the_tiers_burst():
+    """Audit 2 A3: with Valkey down, a new bucket started at the base burst,
+    below the ``burst_size * multiplier`` cap the refill uses."""
+    from reasoner.rate_limiter import RateLimitConfig, RateLimiter
+
+    rl = RateLimiter(RateLimitConfig(requests_per_minute=60, requests_per_hour=1000, burst_size=10))
+    async with rl._fallback_lock:
+        assert rl._in_memory_get_bucket("paid", 3.0).tokens == 30

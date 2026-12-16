@@ -35,6 +35,18 @@ async def exercise_ownership_contract(repo) -> None:
     # The same owner claiming again is not a conflict.
     await repo.set_owner("p1", "user-a", "p1")
 
+    # Exclusive: only the call that created the record passes. Anonymous owners are
+    # all None, so this is what tells two anonymous callers apart (audit 2 A1).
+    await repo.set_owner("anon-x", None, "anon-x", exclusive=True)
+    try:
+        await repo.set_owner("anon-x", None, "anon-x", exclusive=True)
+    except OwnershipConflictError:
+        pass
+    else:
+        raise AssertionError("a second anonymous caller claimed anon-x")
+    await repo.set_owner("anon-x", None, "anon-x")  # the run's own later write
+    await repo.delete_owner("anon-x")
+
     await repo.set_owner("p2", "user-a", "p2")
     await repo.set_owner("p3", "user-b", "p3")
     assert sorted(await repo.list_pipeline_ids_for_user("user-a")) == ["p1", "p2"]

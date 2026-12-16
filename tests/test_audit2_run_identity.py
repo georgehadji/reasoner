@@ -50,10 +50,14 @@ class _Owners:
     def __init__(self) -> None:
         self.rows: dict[str, str | None] = {}
 
-    async def set_owner(self, pipeline_id, user_id, run_id) -> None:
+    async def set_owner(self, pipeline_id, user_id, run_id, *, exclusive=False) -> None:
+        existed = pipeline_id in self.rows
         current = self.rows.setdefault(pipeline_id, user_id)
-        if current != user_id:
+        if current != user_id or (exclusive and existed):
             raise OwnershipConflictError(pipeline_id)
+
+    async def delete_owner(self, pipeline_id) -> None:
+        self.rows.pop(pipeline_id, None)
 
 
 async def _admit(user, client_run_id, *, reserve, owners):
@@ -119,6 +123,52 @@ async def test_set_owner_never_moves_ownership(tmp_path):
     with pytest.raises(OwnershipConflictError):
         await repo.set_owner("job-1", "user-b", "job-1")
     assert (await repo.get_owner("job-1")).user_id == "user-a"
+
+
+async def test_exclusive_set_owner_refuses_a_record_that_already_existed(tmp_path):
+    from reasoner.infrastructure.persistence.pipeline_ownership_repo import (
+        PipelineOwnershipRepository,
+    )
+
+    repo = PipelineOwnershipRepository(tmp_path / "events.db")
+    await repo.set_owner("job-1", None, "job-1", exclusive=True)  # fresh: ours
+    await repo.set_owner("job-1", None, "job-1")  # the run's own second write
+    with pytest.raises(OwnershipConflictError):  # another anonymous caller
+        await repo.set_owner("job-1", None, "job-1", exclusive=True)
+
+
+async def _hold_anonymous(ip, run_id, owners, reserve):
+    from reasoner.api import credit_deps
+    from reasoner.api.run_admission import _Held, _hold_run
+
+    with (
+        patch.object(credit_deps, "reserve_or_402", reserve),
+        patch("reasoner.api.run_admission.get_pipeline_ownership_repo", return_value=owners),
+    ):
+        return await _hold_run(
+            _request(ip=ip), _Held(), user=None, owner_key=f"anon:{ip}", problem="p",
+            preset="debate-budget", client_run_id=run_id, kind="run",
+        )
+
+
+async def test_a_second_anonymous_caller_on_the_same_id_gets_409():
+    owners, run_id = _Owners(), f"job-{uuid4().hex[:8]}"
+    await _hold_anonymous("203.0.113.7", run_id, owners, AsyncMock(return_value=0))
+
+    with pytest.raises(HTTPException) as clash:
+        await _hold_anonymous("198.51.100.9", run_id, owners, AsyncMock(return_value=0))
+    assert clash.value.status_code == 409
+
+
+async def test_a_refused_anonymous_run_gives_its_id_back():
+    owners, run_id = _Owners(), f"job-{uuid4().hex[:8]}"
+    short = HTTPException(status_code=402, detail="Insufficient credits")
+    with pytest.raises(HTTPException):
+        await _hold_anonymous("192.0.2.44", run_id, owners, AsyncMock(side_effect=short))
+    assert run_id not in owners.rows
+
+    admission = await _hold_anonymous("192.0.2.44", run_id, owners, AsyncMock(return_value=0))
+    assert admission.user_id is None
 
 
 class _Sink:

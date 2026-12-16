@@ -496,7 +496,7 @@ async def test_a_pipeline_id_owned_by_another_caller_is_a_409(mcp_server, monkey
     from reasoner.core.ports.pipeline_ownership_port import OwnershipConflictError
 
     class _Repo:
-        async def set_owner(self, *args):
+        async def set_owner(self, *args, **kwargs):
             raise OwnershipConflictError("taken")
 
     monkeypatch.setattr(
