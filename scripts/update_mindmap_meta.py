@@ -399,7 +399,7 @@ def _update_architecture_mindmap(
 
     if text == orig:
         return False
-    ARCHITECTURE_MINDMAP.write_text(text, encoding="utf-8")
+    ARCHITECTURE_MINDMAP.write_text(text, encoding="utf-8", newline="\n")
     _stage(ARCHITECTURE_MINDMAP)
     return True
 
@@ -423,7 +423,7 @@ def _update_codebase_mindmap(today: str, py: int, models: int, presets: int, met
 
     if text == orig:
         return False
-    CODEBASE_MINDMAP.write_text(text, encoding="utf-8")
+    CODEBASE_MINDMAP.write_text(text, encoding="utf-8", newline="\n")
     _stage(CODEBASE_MINDMAP)
     return True
 
@@ -440,7 +440,7 @@ def _update_codemaps(today: str, py: int) -> int:
             text,
         )
         if text != orig:
-            md.write_text(text, encoding="utf-8")
+            md.write_text(text, encoding="utf-8", newline="\n")
             _stage(md)
             updated += 1
     return updated
@@ -476,7 +476,7 @@ def _update_claude_md(models: int, presets: int) -> bool:
     text = _patch_gen_markers(text, values)
     if text == orig:
         return False
-    CLAUDE_MD.write_text(text, encoding="utf-8")
+    CLAUDE_MD.write_text(text, encoding="utf-8", newline="\n")
     _stage(CLAUDE_MD)
     return True
 
@@ -528,7 +528,7 @@ def _update_state_machines_doc() -> bool:
     new = _SM_BLOCK_RE.sub(lambda m: m.group(1) + _render_state_machines() + m.group(2), text)
     if new == text:
         return False
-    STATE_MACHINES_MD.write_text(new, encoding="utf-8")
+    STATE_MACHINES_MD.write_text(new, encoding="utf-8", newline="\n")
     _stage(STATE_MACHINES_MD)
     return True
 
@@ -611,7 +611,7 @@ def _update_capabilities_ts(today: str, presets: int, methods: int) -> bool:
         if strip_date(old_text) == strip_date(new_text):
             return False
 
-    CAPABILITIES_TS.write_text(new_text, encoding="utf-8")
+    CAPABILITIES_TS.write_text(new_text, encoding="utf-8", newline="\n")
     _stage(CAPABILITIES_TS)
     return True
 

@@ -152,7 +152,7 @@ jobs:
           # 1838: its review fixes shortened one more (-1).
           # 1837: package B wrapped over-long lines it touched, net of two it added (-1).
           # 1836: package E's review fixes replaced an over-long line (-1).
-          python scripts/ruff_ratchet.py --max 1832
+          python scripts/ruff_ratchet.py --max 1830
 
       - name: Security scan (bandit)
         run: |
@@ -364,7 +364,7 @@ jobs:
           # went with yfinance; a failed yahooquery lookup is now logged.
           # 86: method audit 4, section 8 review. A failed E3 compression is
           # recorded through degraded() instead of a debug line.
-          python scripts/silent_failure_ratchet.py --max 86
+          python scripts/silent_failure_ratchet.py --max 84
 
       - name: Dead-code ratchet (vulture)
         # Blocking since audit 8 WS8-13. It was advisory from P-5 on, and while
@@ -416,7 +416,9 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
+        # mirror.gcr.io, not Docker Hub: anonymous Hub pulls from shared runners
+        # fail (429, "authentication required"). Same digest, same image.
+        image: mirror.gcr.io/library/postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
         env:
           POSTGRES_PASSWORD: test
           POSTGRES_DB: reasoner_test
@@ -576,6 +578,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Pull Docker Hub images through mirror.gcr.io
+        run: bash scripts/ci_docker_mirror.sh
+
       - name: Validate, reject explicit redirects, one HTTPS request through it
         run: bash scripts/caddy_smoke.sh
 
@@ -592,7 +597,8 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+        # mirror.gcr.io, not Docker Hub; see alembic-schema-contract.
+        image: mirror.gcr.io/library/postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
         env:
           POSTGRES_PASSWORD: test
           POSTGRES_DB: reasoner
@@ -604,6 +610,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+
+      - name: Pull Docker Hub images through mirror.gcr.io
+        run: bash scripts/ci_docker_mirror.sh
 
       - name: Does this change touch an image?
         id: changes

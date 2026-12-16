@@ -105,11 +105,26 @@ class PhaseSubAgent(ABC):
                 timeout_seconds=self.TIMEOUT_SECONDS,
             )
             from reasoner.infrastructure.llm.ports import DegradedLLMResponse
+            # The call is paid for once it returns: a degraded reply (whose failed
+            # attempts the router carries in its metadata) and a reply that fails
+            # to parse still get booked below, or their cost went missing (B-1).
+            error = None
+            result: dict[str, Any] = {}
+            reasoning = ""
             if isinstance(raw, DegradedLLMResponse):
-                raise RuntimeError(raw.error)
-            result = self._parse_result(raw)
-            confidence = float(result.get("confidence", 0.0))
-            reasoning = str(result.get("rationale", result.get("reasoning", "")))
+                logger.warning("[%s] failed: %s", self.AGENT_NAME, raw.error)
+                meta, error = raw.metadata or {}, raw.error or "degraded response"
+            else:
+                try:
+                    result = self._parse_result(raw)
+                    reasoning = str(result.get("rationale", result.get("reasoning", "")))
+                except Exception as exc:
+                    logger.warning("[%s] unparseable reply: %s", self.AGENT_NAME, exc)
+                    result, reasoning, error = {}, "", f"unparseable reply: {exc}"
+            try:
+                confidence = float(result.get("confidence", 0.0))
+            except (TypeError, ValueError):
+                confidence = 0.0  # "high", "0.0-1.0": keep the result, not the label
             out = PhaseSubAgentOutput(
                 agent_name=self.AGENT_NAME,
                 result=result,
@@ -119,6 +134,7 @@ class PhaseSubAgent(ABC):
                 tokens_out=meta.get("output_tokens", 0),
                 model=meta.get("model", "unknown"),
                 duration_ms=round((time.monotonic() - t0) * 1000, 1),
+                error=error,
             )
             # Track costs in PipelineState
             self._track_usage(state, meta, out)
