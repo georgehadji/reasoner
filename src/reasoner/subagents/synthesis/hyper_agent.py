@@ -103,6 +103,9 @@ class SynthesisHyperAgent:
         # A timed-out or unparseable writer used to become an empty answer that
         # returned normally, so the caller never reached its legacy fallback (H-1).
         if writer_out.error or not str(result.get("core_solution") or "").strip():
+            # The legacy path writes the answer; streaming must not show this
+            # attempt's outputs under the Synthesis phase as if they had.
+            state.synthesis_subagent_outputs = []
             raise RuntimeError(
                 f"synthesis writer produced no solution: {writer_out.error or 'empty core_solution'}"
             )

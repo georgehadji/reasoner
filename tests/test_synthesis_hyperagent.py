@@ -97,4 +97,6 @@ async def test_synthesis_hyperagent_raises_when_the_writer_fails(state_with_cand
 
     with pytest.raises(RuntimeError, match="no solution"):
         await SynthesisHyperAgent().execute(state_with_candidates, fake_router)
-    assert len(state_with_candidates.synthesis_subagent_outputs) == 4
+    assert state_with_candidates.synthesis_subagent_outputs == [], (
+        "the legacy path writes the answer; this attempt's outputs must not stream"
+    )

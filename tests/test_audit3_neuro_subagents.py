@@ -18,6 +18,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from reasoner.core.events.domain_events import PipelineEventType, make_event
+from reasoner.infrastructure.llm.ports import DegradedLLMResponse
 from reasoner.infrastructure.persistence.event_store import EventStore
 from reasoner.infrastructure.persistence.postgres_store import PostgreSQLEventStore
 from reasoner.models import PipelineState
@@ -58,6 +59,18 @@ async def test_an_empty_embedding_falls_back_instead_of_counting_as_success():
     assert resilient.failed_over is True
 
 
+
+async def test_a_blank_text_is_not_sent_and_does_not_trip_the_breaker():
+    resilient = ResilientEmbedding(ResilientProviderConfig(
+        primary=ProviderConfig(provider="openai", model="text-embedding-3-small", api_key="x"),
+        circuit_breaker_threshold=1,
+    ))
+    resilient.primary.embed = AsyncMock(return_value=[])
+
+    assert await resilient.embed("   ") == []
+    resilient.primary.embed.assert_not_called()
+    assert resilient.breaker.is_open is False
+
 class _JsonAgent(PhaseSubAgent):
     AGENT_NAME = "audit3"
     ROLE = "synthesis"
@@ -95,6 +108,36 @@ async def test_an_unparseable_reply_still_books_the_cost():
     assert out.error and out.error.startswith("unparseable reply")
     assert out.tokens_in == 10
     assert state.total_cost_usd == pytest.approx(0.003)
+
+
+async def test_a_degraded_reply_books_the_spend_the_router_carried():
+    state = PipelineState(problem="p")
+    router = AsyncMock()
+    router.call.return_value = (
+        DegradedLLMResponse(text="", error="timed out",
+                            metadata={"model": "m", "discarded_cost_usd": 0.004}),
+        {},
+    )
+    out = await _JsonAgent().execute(state, router)
+
+    assert out.error == "timed out"
+    assert state.total_cost_usd == pytest.approx(0.004)
+
+
+async def test_replay_drops_a_field_the_event_class_no_longer_declares(tmp_path):
+    """Schema drift is not corruption: one renamed field used to fail the whole history."""
+    store = EventStore(tmp_path / "e.db")
+    await store.save_events([
+        make_event(PipelineEventType.PIPELINE_STARTED, aggregate_id="p1", version=1, problem="x"),
+    ])
+    with sqlite3.connect(store.db_path) as conn:
+        conn.execute(
+            "UPDATE events SET payload = json_set(payload, '$.retired_field', 1)"
+            " WHERE aggregate_id = 'p1'"
+        )
+
+    [event] = await store.get_events("p1")
+    assert event.problem == "x"
 
 
 async def test_sqlite_replay_refuses_an_unreadable_event(tmp_path):
