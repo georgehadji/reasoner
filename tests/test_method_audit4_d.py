@@ -35,6 +35,8 @@ class _Stream:
     async def emit(self, frame):
         self.frames.append(frame)
 
+    both = emit  # the SSE frame; the WS copy is not modelled here
+
     def __getattr__(self, name):
         return self.calls.setdefault(name, AsyncMock())
 

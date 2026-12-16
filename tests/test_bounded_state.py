@@ -52,10 +52,14 @@ async def test_replay_buffers_are_capped_and_late_joiners_still_replay(clock, mo
 
     sent = []
 
-    async def _send(connection_id, message):
+    async def _send(connection_id, websocket, message):
         sent.append(message.pipeline_id)
+        return True
 
-    monkeypatch.setattr(mgr, "send_to_connection", _send)
+    monkeypatch.setattr(mgr, "_send_locked", _send)
+    ws = SimpleNamespace(client_state=ws_mod.WebSocketState.CONNECTED)
+    mgr.active_connections["conn-1"] = ws
+    mgr._connection_locks["conn-1"] = ws_mod.asyncio.Lock()
     last = f"run-{WS_MAX_REPLAY_BUFFERS + 4}"
     await mgr.subscribe("conn-1", last)
     assert sent == [last], "a client joining within the TTL still gets the buffered events"

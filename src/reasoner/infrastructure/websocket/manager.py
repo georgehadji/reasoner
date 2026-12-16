@@ -49,6 +49,15 @@ WS_SEND_TIMEOUT_S = 5.0
 _TERMINAL_EVENT_TYPES = frozenset({"done", "cancelled"})
 
 
+def _is_start_frame(message: WebSocketMessage) -> bool:
+    """The first frame of a run (RunStream.started)."""
+    return (
+        message.type == "event"
+        and isinstance(message.data, dict)
+        and message.data.get("type") == "start"
+    )
+
+
 class ReplayState(StrEnum):
     """Lifecycle of one pipeline's replay buffer."""
 
@@ -250,28 +259,34 @@ class WebSocketManager:
         Replays buffered events for this pipeline so late-joining clients
         don't miss progress that happened before they connected.
         """
-        async with self._lock:
-            if pipeline_id not in self.subscriptions:
-                self.subscriptions[pipeline_id] = set()
-            self.subscriptions[pipeline_id].add(connection_id)
+        conn_lock = self._connection_locks.get(connection_id)
+        if conn_lock is None:  # never connected, or already gone
+            return
+        # Held across the replay: a live event for this pipeline is sent under the
+        # same lock, so it cannot overtake the older events being replayed.
+        # Order is conn_lock then self._lock; nothing takes them the other way.
+        async with conn_lock:
+            async with self._lock:
+                self.subscriptions.setdefault(pipeline_id, set()).add(connection_id)
+                buffer = list(self._replay_buffers.get(pipeline_id, []))
+                websocket = self.active_connections.get(connection_id)
 
-            # Replay buffered events (copy outside lock)
-            buffer = list(self._replay_buffers.get(pipeline_id, []))
-
-        for msg in buffer:
-            try:
-                await self.send_to_connection(connection_id, msg)
-            except Exception as e:
-                logger.warning(f"Replay send failed to {connection_id}: {e}")
-                break
+            if websocket is not None and websocket.client_state == WebSocketState.CONNECTED:
+                for msg in buffer:
+                    if not await self._send_locked(connection_id, websocket, msg):
+                        break
 
         logger.info(f"Connection {connection_id} subscribed to pipeline {pipeline_id}")
 
     async def unsubscribe(self, connection_id: str, pipeline_id: str) -> None:
         """Unsubscribe connection from pipeline updates."""
         async with self._lock:
-            if pipeline_id in self.subscriptions:
-                self.subscriptions[pipeline_id].discard(connection_id)
+            subscribers = self.subscriptions.get(pipeline_id)
+            if subscribers is not None:
+                subscribers.discard(connection_id)
+                # An empty set kept the buffer from idle eviction forever.
+                if not subscribers:
+                    del self.subscriptions[pipeline_id]
 
     def _drop_replay_locked(self, pipeline_id: str) -> None:
         state = self._replay_state.pop(pipeline_id, None)
@@ -384,6 +399,17 @@ class WebSocketManager:
         self._bridge_enabled = True
         self._bridge_task = asyncio.create_task(self._bridge_loop())
 
+    async def stop_bridge(self) -> None:
+        """Stop cross-worker fan-out; the loop closes its pubsub and client on cancel."""
+        task, self._bridge_task = self._bridge_task, None
+        self._bridge_enabled = False
+        if task is None:
+            return
+        task.cancel()
+        result = (await asyncio.gather(task, return_exceptions=True))[0]
+        if isinstance(result, Exception):
+            logger.warning("WS bridge ended with an error: %s", result)
+
     async def _deliver_local(
         self, pipeline_id: str, message: WebSocketMessage, *, from_bridge: bool = False
     ) -> None:
@@ -404,6 +430,11 @@ class WebSocketManager:
                 return
             terminal = run_ended or message.type == "complete"
             state = self._replay_state.get(pipeline_id, ReplayState.OPEN)
+            if state is ReplayState.COMPLETE and _is_start_frame(message):
+                # A new run on the same id (a resume reuses it): the finished
+                # run's buffer must not swallow it.
+                self._drop_replay_locked(pipeline_id)
+                state = ReplayState.OPEN
             if state is ReplayState.COMPLETE:
                 # A late event must not append to a finished run's buffer: a
                 # subscriber would replay it after the 'complete' it already saw.
@@ -458,20 +489,26 @@ class WebSocketManager:
         if conn_lock is None:  # disconnected meanwhile
             return False
         async with conn_lock:
-            try:
-                await asyncio.wait_for(websocket.send_text(message.to_json()), WS_SEND_TIMEOUT_S)
-            except Exception as e:
-                logger.error(f"Send error to {connection_id}: {e}")
-                self.disconnect(connection_id)
-                # A timed-out client is still attached: dropped but left open, it sat
-                # on a socket that would never carry another message. Closed in the
-                # background, so a broadcast does not wait on it twice. Any other
-                # error means the peer is already gone and a close would only fail.
-                if isinstance(e, TimeoutError):
-                    asyncio.get_running_loop().create_task(
-                        self._close_timed_out(connection_id, websocket)
-                    )
-                return False
+            return await self._send_locked(connection_id, websocket, message)
+
+    async def _send_locked(
+        self, connection_id: str, websocket: WebSocket, message: WebSocketMessage
+    ) -> bool:
+        """Send with the connection's lock already held by the caller."""
+        try:
+            await asyncio.wait_for(websocket.send_text(message.to_json()), WS_SEND_TIMEOUT_S)
+        except Exception as e:
+            logger.error(f"Send error to {connection_id}: {e}")
+            self.disconnect(connection_id)
+            # A timed-out client is still attached: dropped but left open, it sat
+            # on a socket that would never carry another message. Closed in the
+            # background, so a broadcast does not wait on it twice. Any other
+            # error means the peer is already gone and a close would only fail.
+            if isinstance(e, TimeoutError):
+                asyncio.get_running_loop().create_task(
+                    self._close_timed_out(connection_id, websocket)
+                )
+            return False
         return True
 
     @staticmethod
