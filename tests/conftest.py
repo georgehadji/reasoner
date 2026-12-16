@@ -138,6 +138,19 @@ set_scraper(scrape_urls)
 
 
 @pytest.fixture(autouse=True)
+def no_direct_vendor_fallback(request, monkeypatch):
+    """REASONER_SKIP_DOTENV keeps .env out, but a developer shell can still
+    export real ANTHROPIC/PERPLEXITY/... keys, and a test whose fake OpenRouter
+    call fails would then walk the direct-vendor chain and make a billed call.
+    Off unless a test sets it True itself; the live lane keeps the real default."""
+    if request.node.get_closest_marker("integration") or request.node.get_closest_marker("slow"):
+        return
+    from reasoner.core.settings import settings
+
+    monkeypatch.setattr(settings, "MULTI_PROVIDER_FALLBACK_ENABLED", False)
+
+
+@pytest.fixture(autouse=True)
 def reset_shared_pg_pool():
     """The shared Postgres pool is process-global; tests that fake create_pool
     must not leak a fake pool into the next test."""

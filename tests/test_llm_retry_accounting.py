@@ -88,6 +88,40 @@ async def test_error_retry_mark_is_cleared_when_the_retry_is_cancelled(monkeypat
     assert error_retry_phase.get() is None  # a later phase named Thesis reads the cache
 
 
+@pytest.mark.asyncio
+async def test_failed_attempt_takes_back_its_cache_writes(monkeypatch):
+    """A reply the phase raised on must not be replayed by the next run."""
+    from reasoner.infrastructure.token_cache import TokenAwareCache
+
+    cache = TokenAwareCache(max_tokens=10_000, ttl_seconds=3600)
+    ex = LLMExecutor(router=MagicMock(), phase_configs={}, token_cache=cache, caching_enabled=True)
+    key = {"problem": "q", "phase": "Thesis", "model_id": "m", "agent_id": ""}
+
+    async def _call_llm_cached(*, user_prompt, **kwargs):
+        await ex._cache_store(**key, prompt=user_prompt, response=user_prompt, tokens_used=1)
+        return user_prompt, {"model": "m"}
+
+    pipeline = SimpleNamespace(router=None, _call_llm_cached=_call_llm_cached, _log=lambda *a: None)
+    runner = WorkflowRunner(PipelineWorkflowServices(pipeline))
+
+    async def _evaluate(name, state, attempt=1):
+        return PhaseQualityResult(passed=True, score=8.0, reason="ok")
+
+    monkeypatch.setattr(runner.monitor, "evaluate", _evaluate)
+    monkeypatch.setattr("reasoner.application.flows.runner.reset_phase_state", lambda n, s: None)
+    prompts = iter(["BAD", "GOOD"])
+
+    async def _phase(state, svc, **kwargs):
+        reply, _ = await svc.call_llm(role="r", system_prompt="S", user_prompt=next(prompts), state=state)
+        if reply == "BAD":
+            raise EmptyReplyError("empty thesis", 2, "Thesis")
+
+    assert await runner.run_phase(PhaseStep(2, "Thesis", _phase, lambda s: {}), PipelineState(problem="q"))
+
+    assert await cache.get(**key, prompt="BAD") is None
+    assert await cache.get(**key, prompt="GOOD") == "GOOD"
+
+
 # ── 8: cancelled cascading call books its prompt ────────────────────────────
 
 
