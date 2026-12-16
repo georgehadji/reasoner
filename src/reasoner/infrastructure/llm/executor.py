@@ -311,12 +311,18 @@ class LLMExecutor:
                     from reasoner.infrastructure.llm.registry import build_provider
                     temp_router = ProviderRouter(primary=build_provider(model_id), verbose=False)
 
-                    raw, metadata = await temp_router.call(
-                        role="primary",
-                        system_prompt=system_prompt,
-                        user_prompt=user_prompt,
-                        **kwargs,
-                    )
+                    try:
+                        raw, metadata = await temp_router.call(
+                            role="primary",
+                            system_prompt=system_prompt,
+                            user_prompt=user_prompt,
+                            **kwargs,
+                        )
+                    except asyncio.CancelledError:
+                        await self._book_cancelled_call(
+                            state, role, model_id, system_prompt, user_prompt,
+                        )
+                        raise
                     if isinstance(raw, str) and metadata.get("finish_reason") == "length":
                         raw, metadata = await self._retry_after_truncation(
                             role, system_prompt, user_prompt, kwargs, raw, metadata,
@@ -466,16 +472,10 @@ class LLMExecutor:
                         **kwargs,
                     )
                 except asyncio.CancelledError:
-                    # Timeout/Stop cancels a call the provider may already bill:
-                    # count the prompt side so spend caps and credit true-up do not
-                    # under-count. Output is unknown, so it is not estimated.
-                    try:
-                        await self._account_call_cost(state, role, {
-                            "model": getattr(self.router.resolve(role), "model", "unknown"),
-                            "input_tokens": (len(system_prompt) + len(user_prompt)) // 4,
-                        })
-                    except Exception as exc:  # the cancellation must still propagate
-                        logger.warning("Cancelled-call cost not booked for %s: %s", role, exc)
+                    await self._book_cancelled_call(
+                        state, role, getattr(self.router.resolve(role), "model", "unknown"),
+                        system_prompt, user_prompt,
+                    )
                     raise
             llm_call_end_time = time.monotonic() # Capture end time for LLM call
             duration_seconds = llm_call_end_time - llm_call_start_time
@@ -650,13 +650,36 @@ class LLMExecutor:
         # Fold the wasted first attempt's spend into the total so cost/spend-cap
         # accounting (below, in the caller) reflects what was actually charged,
         # not just the retry's numbers.
-        for key in ("cost_usd", "input_tokens", "output_tokens"):
-            retried_metadata[key] = retried_metadata.get(key, 0) + metadata.get(key, 0)
+        # discarded_* too: cost_usd excludes the replies the router threw away,
+        # so dropping them lost the first call's discarded spend.
+        for key in (
+            "cost_usd", "input_tokens", "output_tokens",
+            "discarded_cost_usd", "discarded_input_tokens", "discarded_output_tokens",
+        ):
+            total = (retried_metadata.get(key, 0) or 0) + (metadata.get(key, 0) or 0)
+            if total:
+                retried_metadata[key] = total
         retried_metadata["truncated_retry"] = True
         retried_metadata["truncated"] = retried_metadata.get("finish_reason") == "length"
         if retried_metadata["truncated"]:
             _record_truncation(role, retried_metadata.get("model", model))
         return retried_raw, retried_metadata
+
+    async def _book_cancelled_call(
+        self, state: PipelineState, role: str, model: str, system_prompt: str, user_prompt: str,
+    ) -> None:
+        """Book the prompt side of a call that Timeout/Stop cancelled.
+
+        The provider may already bill it, so spend caps and credit true-up must
+        see it. Output is unknown, so it is not estimated.
+        """
+        try:
+            await self._account_call_cost(state, role, {
+                "model": model,
+                "input_tokens": (len(system_prompt) + len(user_prompt)) // 4,
+            })
+        except Exception as exc:  # the cancellation must still propagate
+            logger.warning("Cancelled-call cost not booked for %s: %s", role, exc)
 
     async def _account_call_cost(
         self, state: PipelineState, role: str, metadata: dict[str, Any]

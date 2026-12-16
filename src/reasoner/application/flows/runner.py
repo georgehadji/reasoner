@@ -16,6 +16,7 @@ from reasoner.application.flows.base import (
     WorkflowServices,
     WorkflowStrategy,
 )
+from reasoner.application.flows.services import error_retry_phase
 from reasoner.core.constants import get_phase_retry_budget, get_phase_timeout
 from reasoner.core.events.domain_events import EventType, make_event
 from reasoner.core.exceptions import classify_error, is_retryable, is_run_fatal
@@ -230,6 +231,8 @@ class WorkflowRunner:
         # Set instead of returning from inside the loop, so the hint below is
         # always popped, whichever way the loop ends.
         stop_run = False
+        # Restored after the loop: a nested run_phase must not clear its caller's mark.
+        outer_retry_phase = error_retry_phase.get()
         for attempt in range(max_retries + 1):
             # Scoped to this attempt: a retryable failure that a later attempt
             # recovers from must not still mark the phase failed
@@ -352,6 +355,10 @@ class WorkflowRunner:
                     break
 
                 self.services.log(name, f"Error: {err_msg}. Retrying...", state)
+                # Read by services.call_llm: the retry sends the same prompt, and
+                # the token cache may hold the reply that just failed (an empty
+                # thesis is cached like any other answer).
+                error_retry_phase.set(name)
                 # The failed attempt may have appended partial output; the
                 # retry must not add to it (as the quality retry already does).
                 reset_phase_state(name, state)
@@ -361,6 +368,7 @@ class WorkflowRunner:
         # is handed to whichever phase happens to share the name later in a
         # resumed or multi-pass run.
         state.quality_hints.pop(name, None)
+        error_retry_phase.set(outer_retry_phase)
 
         if stop_run:
             return False
