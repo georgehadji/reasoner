@@ -103,14 +103,6 @@ async def _check_storage_config(uvicorn_workers: int) -> None:
                 raise RuntimeError(budget_problem)
 
 
-async def _stop_background_task(task: asyncio.Task, name: str) -> None:
-    """Cancel and await a background task; its own failure is logged, not raised."""
-    task.cancel()
-    result = (await asyncio.gather(task, return_exceptions=True))[0]
-    if isinstance(result, Exception):
-        logger.warning("%s ended with an error: %s", name, result)
-
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application lifespan: startup and shutdown orchestration."""
@@ -234,15 +226,13 @@ async def lifespan(app: FastAPI):
 
     # Cancel background tasks on shutdown (reverse order). A task that already
     # died with an error re-raised it here and skipped every close below.
-    if _maintenance_task is not None:
-        await _stop_background_task(_maintenance_task, "maintenance loop")
-    await _stop_background_task(_cache_cleanup_task, "token cache cleanup")
+    from reasoner.api.maintenance import stop_background_task
+    from reasoner.infrastructure.websocket import get_websocket_manager
 
-    try:
-        from reasoner.infrastructure.websocket import get_websocket_manager
-        await get_websocket_manager().stop_bridge()
-    except Exception as exc:
-        logger.warning("WS bridge stop failed: %s", exc)
+    if _maintenance_task is not None:
+        await stop_background_task(_maintenance_task, "maintenance loop")
+    await stop_background_task(_cache_cleanup_task, "token cache cleanup")
+    await get_websocket_manager().stop_bridge()  # logs its own task's failure
 
     # Drain event bus before closing connections
     await bus.stop()
