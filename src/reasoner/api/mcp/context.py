@@ -68,7 +68,10 @@ async def resolve_caller(ctx, *, scope: str | None = None) -> User:
         user = await _resolve_auth_token(token, _http_request(ctx))
     except HTTPException as exc:
         if exc.status_code == 429:
-            raise McpAuthError(str(exc.detail)) from exc
+            # MCP has no headers: carry HTTP's Retry-After in the message.
+            wait = (exc.headers or {}).get("Retry-After")
+            message = f"{exc.detail}; retry after {wait}s" if wait else str(exc.detail)
+            raise McpAuthError(message) from exc
         raise McpAuthError("Invalid or expired API key") from exc
     except Exception as exc:
         raise McpAuthError("Invalid or expired API key") from exc
