@@ -230,8 +230,17 @@ class PostgreSQLEventStore:
                 self._pool = None
                 raise exc
 
-        # Initialize schema
-        await self._init_schema()
+        # Initialize schema. On failure, forget the pools so the next call
+        # retries: with _pool kept, _ready() never ran initialize() again and
+        # the schema stayed unbuilt until restart.
+        try:
+            await self._init_schema()
+        except Exception:
+            self._pool = None
+            if self._read_pool is not None:
+                await self._read_pool.close()
+                self._read_pool = None
+            raise
 
     async def _ready(self) -> Any:
         """The primary pool, initialized on first use.
@@ -428,7 +437,9 @@ class PostgreSQLEventStore:
         # carries a status ($8) changes it. EXCLUDED.status is never NULL (an
         # insert writes "running"), so the old COALESCE let any late phase
         # event flip a completed run back to running at a lower version. The
-        # SQLite store already did this right (PER-4).
+        # SQLite store already did this right (PER-4). A terminal status is
+        # absorbing, as in RunLifecycle: the bus's audit copies land in any
+        # order, and a late PipelineStarted copy reopened a finished run.
         await conn.execute("""
             INSERT INTO aggregates 
             (aggregate_id, aggregate_type, current_version, status, 
@@ -436,7 +447,8 @@ class PostgreSQLEventStore:
             VALUES ($1, $2, $3, $4, $5, $6, $7, '{}', NOW(), NOW())
             ON CONFLICT (aggregate_id) DO UPDATE SET
                 current_version = GREATEST(aggregates.current_version, EXCLUDED.current_version),
-                status = COALESCE($8, aggregates.status),
+                status = CASE WHEN aggregates.status IN ('completed', 'failed', 'cancelled')
+                              THEN aggregates.status ELSE COALESCE($8, aggregates.status) END,
                 problem = COALESCE(EXCLUDED.problem, aggregates.problem),
                 preset = COALESCE(EXCLUDED.preset, aggregates.preset),
                 method = COALESCE(EXCLUDED.method, aggregates.method),
