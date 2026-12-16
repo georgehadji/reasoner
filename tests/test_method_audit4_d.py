@@ -1012,7 +1012,7 @@ async def test_finish_answer_runs_verify_probe_then_translate_once():
     assert called == ["verify", "probe", "translate_out"]
 
 
-async def test_web_driver_fuses_compresses_runs_then_finishes(monkeypatch):
+async def test_web_driver_fuses_runs_then_finishes(monkeypatch):
     import reasoner.api.execution.pipeline as mod
 
     order: list[str] = []
@@ -1026,13 +1026,12 @@ async def test_web_driver_fuses_compresses_runs_then_finishes(monkeypatch):
     async def _finish(st):
         order.append("finish")
 
-    monkeypatch.setattr(mod, "compress_candidates", lambda st, on: order.append("compress"))
     await mod._fuse_then_run(
         SimpleNamespace(_phase_fusion=_fusion), SimpleNamespace(run=_run), object(),
         PipelineState(problem="q"), _finish,
     )
 
-    assert order == ["fusion", "compress", "phases", "finish"]
+    assert order == ["fusion", "phases", "finish"]
 
 
 async def test_web_driver_does_not_finish_a_run_that_stopped():
@@ -1132,19 +1131,3 @@ def test_web_driver_hook_is_finish_answer():
 
     assert runner.observer.before_synthesis_frame is pipeline._finish_answer
 
-
-def test_a_compression_failure_is_recorded(monkeypatch):
-    import reasoner.neuro.compression as compression
-    from reasoner.application.services.run_steps import compress_candidates
-
-    def _boom(*a, **k):
-        raise ValueError("bad candidate")
-
-    monkeypatch.setattr(compression, "smart_compress", _boom)
-    state = PipelineState(problem="q")
-    state.candidates = [{"content": "text"}]
-
-    compress_candidates(state, True)
-
-    assert state.candidates == [{"content": "text"}]
-    assert state.degradations

@@ -139,11 +139,14 @@ class LLMExecutor:
 
         ``bypass_cache_read=True`` skips the lookup but still stores the fresh
         response. A quality-gate retry sets it: the cached entry for its prompt
-        is the answer that just failed, and the lookup also matches on Jaccard
-        similarity, so a changed prompt alone does not guarantee a miss.
+        is the answer that just failed.
         """
         # Popped here so it never reaches router.call as a provider kwarg.
         bypass_cache_read = bool(kwargs.pop("bypass_cache_read", False))
+        # The prompt to store the answer under, when it differs from the one
+        # sent: a quality retry stores under the plain prompt, replacing the
+        # answer that failed the gate.
+        cache_as_prompt = kwargs.pop("cache_as_prompt", None)
 
         # ── Temperature resolution (with retry-aware strategy) ──────────
         if "temperature" not in kwargs:
@@ -203,7 +206,7 @@ class LLMExecutor:
         # coding roles had been exempted from one by one. The key also carries
         # the tenant, so one user's cached critique is never served to another
         # (docs/plans/audit-remediation-2026-10-20.md DAT-3).
-        cache_prompt = user_prompt
+        cache_prompt = cache_as_prompt or user_prompt
         cache_tenant = getattr(state, "billing_subject", "") or state.conversation_id or ""
 
         # The cache key must include the system prompt. Without it, two calls
@@ -311,8 +314,17 @@ class LLMExecutor:
                         user_prompt=user_prompt,
                         **kwargs,
                     )
-                    # Billed whether or not the checks below reject it.
+                    if isinstance(raw, str) and metadata.get("finish_reason") == "length":
+                        raw, metadata = await self._retry_after_truncation(
+                            role, system_prompt, user_prompt, kwargs, raw, metadata,
+                            router=temp_router, call_role="primary",
+                        )
+                    # Billed and counted whether or not the checks below reject it.
                     await self._account_call_cost(state, role, metadata)
+                    await self._accumulate_tokens(
+                        state, role, metadata.get("input_tokens", 0),
+                        metadata.get("output_tokens", 0), model_id,
+                    )
                     llm_call_end_time = time.monotonic() # Capture end time for LLM call
                     duration_seconds = llm_call_end_time - llm_call_start_time
 
@@ -344,17 +356,19 @@ class LLMExecutor:
                             raise RuntimeError(f"Quality check failed: {reason}")
 
                     logger.info(f"[CASCADING] Model '{model_id}' succeeded for role '{role}'.")
-                    if self._token_cache and self._caching_enabled:
+                    # Stored under the first model, the one the lookup above
+                    # uses; a truncated answer is not stored (DAT-3).
+                    if (self._token_cache and self._caching_enabled
+                            and metadata.get("finish_reason") != "length"):
                         await self._token_cache.set(
                             problem=state.problem,
                             phase=cache_phase,
-                            model_id=model_id,
+                            model_id=cascading_models[0],
                             prompt=cache_prompt,
                             response=raw,
                             tokens_used=metadata.get("input_tokens", 0) + metadata.get("output_tokens", 0),
                             agent_id=cache_tenant,
                         )
-                    await self._accumulate_tokens(state, role, metadata.get("input_tokens", 0), metadata.get("output_tokens", 0), model_id)
 
                     # Emit LLMGenerationCompleted event for successful cascading call
                     bus = self._event_publisher or _get_event_bus()
@@ -573,6 +587,8 @@ class LLMExecutor:
         kwargs: dict[str, Any],
         raw: str,
         metadata: dict[str, Any],
+        router: Any = None,
+        call_role: str | None = None,
     ) -> tuple[str, dict[str, Any]]:
         """One-shot retry at a doubled budget when finish_reason="length".
 
@@ -611,8 +627,9 @@ class LLMExecutor:
         )
         from reasoner.infrastructure.llm.ports import DegradedLLMResponse
         retry_kwargs = {**kwargs, "max_tokens": retry_budget}
-        retried_raw, retried_metadata = await self.router.call(
-            role=role, system_prompt=system_prompt, user_prompt=user_prompt, **retry_kwargs,
+        retried_raw, retried_metadata = await (router or self.router).call(
+            role=call_role or role, system_prompt=system_prompt, user_prompt=user_prompt,
+            **retry_kwargs,
         )
         if not isinstance(retried_raw, str) or not retried_raw.strip():
             # Retry degraded (timeout, provider error) or came back empty —

@@ -164,6 +164,15 @@ async def _walk_direct_fallback_chain(
                 "output_tokens": len(response) // 4,
                 "usage_estimated": True,
             }
+            # A provider that read its usage (direct Anthropic) replaces the estimate.
+            if getattr(provider, "last_input_tokens", None) is not None:
+                metadata.update(
+                    input_tokens=provider.last_input_tokens,
+                    output_tokens=getattr(provider, "last_output_tokens", 0),
+                    cache_read_tokens=getattr(provider, "last_cache_read_tokens", 0),
+                    cache_write_tokens=getattr(provider, "last_cache_write_tokens", 0),
+                    usage_estimated=False,
+                )
             logger.info("Multi-provider fallback %s succeeded for role '%s'", provider_name, role)
             return response, metadata
         except Exception as e:

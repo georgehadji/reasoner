@@ -221,10 +221,7 @@ Verbalized Sampling stage flags are set in code (`VSFeatureFlags`, `core/vs_cons
 | `TAVILY_API_KEY` | — | `core/settings.py` | Tavily Search API key. |
 | `TAVILY_SEARCH_ENABLED` | `true` | `core/settings.py` | Enable the Tavily adapter. |
 | `TOKEN_CACHING` | `true` | `core/settings.py` | Enable token caching. |
-| `TOKEN_CONTEXT_COMPRESSION` | `true` | `core/settings.py` | Compress context to save tokens. |
-| `TOKEN_DYNAMIC_BUDGETS` | `true` | `core/settings.py` | Scale token budgets with problem complexity. |
 | `TOKEN_NEURO_COMPRESSION` | `false` | `core/settings.py` | Compress recalled Neuro memory. |
-| `TOKEN_PROMPT_COMPRESSION` | `true` | `core/settings.py` | Compress prompts to save tokens. |
 | `TRUSTED_PROXIES` | — | `core/settings.py` | Comma-separated proxy IPs/CIDRs whose `X-Forwarded-For` is believed. Required when `ENVIRONMENT=production`: startup is refused when empty, because every client behind the proxy would share one rate-limit and anonymous-trial bucket |
 | `UPLOAD_MAX_FILES` | `10` | `core/settings.py` | Maximum files per upload request. |
 | `UPLOAD_REQUIRE_MIME_VALIDATION` | `true` | `core/settings.py` | Reject uploads whose content does not match the declared MIME type. |

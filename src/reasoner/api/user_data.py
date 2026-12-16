@@ -44,6 +44,20 @@ async def _pg_pool():
     return await PostgresQuotaRepository(dsn)._get_pool()
 
 
+class _AugmentationCacheStore:
+    """Article pre-research cached in this worker's memory for up to a day."""
+
+    name = "augmentation_cache"
+
+    async def export(self, user_id: str) -> None:
+        return None  # derived from the user's questions, which history exports
+
+    async def erase(self, user_id: str) -> None:
+        from reasoner.application.flows.augmentation import erase_owner_augmentations
+
+        erase_owner_augmentations(user_id)
+
+
 class _IdentityStore:
     """The sign-in identity. Left in place, its JWT kept working, and a worker
     that had cached the id kept serving it (audit-remediation-2 BIL-18)."""
@@ -95,6 +109,7 @@ def user_data_stores() -> list[UserDataStore]:
         NeuroStore(get_memory_port),
         RunCacheStore(export_owner_cache, erase_owner_cache),
         TokenCacheStore(existing_token_cache),
+        _AugmentationCacheStore(),
         ValkeyStore(get_valkey_pool, extra_patterns=(gate_allowance_key_pattern,)),
         UnsettledRunsStore(),
         ErrorLogStore(_get_error_store),
