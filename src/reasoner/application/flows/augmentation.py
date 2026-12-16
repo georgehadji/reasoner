@@ -29,22 +29,36 @@ logger = logging.getLogger(__name__)
 _aug_cache: OrderedDict[str, dict[str, Any]] = OrderedDict()
 
 
-def _make_cache_key(problem: str, methods: list[str]) -> str:
-    """Derive a stable cache key from the problem text and the methods run.
+def _make_cache_key(problem: str, methods: list[str], owner: str = "") -> str:
+    """Derive a stable cache key from the owner, problem text and methods run.
 
     Methods are in the key so a budget tier's (smaller) result is never
-    replayed to a premium run.
+    replayed to a premium run; the owner, so one user's research is never
+    served to another.
     """
-    material = problem.strip().lower() + "\0" + ",".join(sorted(methods))
+    material = owner + "\0" + problem.strip().lower() + "\0" + ",".join(sorted(methods))
     return hashlib.sha256(material.encode()).hexdigest()
 
 
-def _get_cached(problem: str, methods: list[str]) -> dict[str, Any] | None:
+def _owner(state: PipelineState) -> str:
+    """The tenant the LLM response cache keys on, for the same isolation."""
+    return getattr(state, "billing_subject", "") or state.conversation_id or ""
+
+
+def erase_owner_augmentations(owner: str) -> int:
+    """Drop this worker's cached research for *owner* (account erasure)."""
+    keys = [k for k, e in _aug_cache.items() if e.get("_owner") == owner]
+    for k in keys:
+        del _aug_cache[k]
+    return len(keys)
+
+
+def _get_cached(problem: str, methods: list[str], owner: str = "") -> dict[str, Any] | None:
     """Check L1 cache for a prior augmentation result.
 
     Returns None on miss, or the cached insights dict on hit.
     """
-    key = _make_cache_key(problem, methods)
+    key = _make_cache_key(problem, methods, owner)
     if key in _aug_cache:
         entry = _aug_cache.pop(key)
         _aug_cache[key] = entry  # Move to end (LRU bump)
@@ -60,7 +74,9 @@ def _get_cached(problem: str, methods: list[str]) -> dict[str, Any] | None:
     return None
 
 
-def _set_cache(problem: str, methods: list[str], insights: dict[str, str], summary: str) -> None:
+def _set_cache(
+    problem: str, methods: list[str], insights: dict[str, str], summary: str, owner: str = "",
+) -> None:
     """Store augmentation results in L1 (and optionally L2) cache.
 
     Busted on follow-up turns by the caller (turn_number > 1 skips cache entirely).
@@ -68,8 +84,8 @@ def _set_cache(problem: str, methods: list[str], insights: dict[str, str], summa
     from reasoner.core.settings import settings
     if not settings.AUGMENTATION_CACHE_ENABLED:
         return
-    key = _make_cache_key(problem, methods)
-    entry = {"insights": insights, "summary": summary, "_ts": time.time()}
+    key = _make_cache_key(problem, methods, owner)
+    entry = {"insights": insights, "summary": summary, "_ts": time.time(), "_owner": owner}
     _aug_cache[key] = entry
     # Evict oldest if over capacity
     while len(_aug_cache) > settings.AUGMENTATION_CACHE_MAX_ENTRIES:
@@ -246,7 +262,7 @@ async def run_augmentation(
     # entry was already depth-confirmed when it was stored.
     is_first_turn = getattr(state, "turn_number", 1) <= 1
     if is_first_turn and settings.AUGMENTATION_CACHE_ENABLED:
-        if cached := _get_cached(state.problem, methods):
+        if cached := _get_cached(state.problem, methods, _owner(state)):
             state.writing_state["pre_research_insights"] = cached["insights"]
             state.writing_state["pre_research_summary"] = cached["summary"]
             log("AUGMENT", "Cache hit — reused prior augmentation results", state)
@@ -302,7 +318,10 @@ async def run_augmentation(
     # Only a full result: caching a failed method skipped it for this question
     # for a whole TTL after one provider blip.
     if is_first_turn and len(summary_parts) == len(methods):
-        _set_cache(state.problem, methods, insights, state.writing_state["pre_research_summary"])
+        _set_cache(
+            state.problem, methods, insights, state.writing_state["pre_research_summary"],
+            _owner(state),
+        )
 
     log(
         "AUGMENT",

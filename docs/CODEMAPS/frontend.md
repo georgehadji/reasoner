@@ -1,4 +1,4 @@
-<!-- Generated: 2026-12-15 | Files scanned: 539 | Token estimate: ~400 -->
+<!-- Generated: 2026-12-16 | Files scanned: 539 | Token estimate: ~400 -->
 
 # Frontend Structure — Reasoner (Next.js 16 / React 19 / TypeScript 5)
 

@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import json
 import threading
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -192,6 +193,8 @@ async def _load_cache(key: str, user_id: str | None = None) -> list[dict] | None
         hit = _MEMORY_CACHE.get(mem_key)
     # Another worker's erase (GDPR) deletes the file but cannot reach this
     # worker's memory, so a hit only counts while the file is still there.
+    if await asyncio.to_thread(path.exists) and await asyncio.to_thread(_expired, path):
+        await asyncio.to_thread(path.unlink, missing_ok=True)
     if hit is not None and await asyncio.to_thread(path.exists):
         with _memory_cache_lock:
             _cache_hits += 1
@@ -229,6 +232,15 @@ async def _load_cache(key: str, user_id: str | None = None) -> list[dict] | None
 
 
 _MAX_CACHE_FILES: int = 1000
+# A run can cite web results or answer "as of" today; replay it for a day at most.
+_RUN_CACHE_TTL_SECONDS: float = 24 * 3600
+
+
+def _expired(path: Path) -> bool:
+    try:
+        return time.time() - path.stat().st_mtime > _RUN_CACHE_TTL_SECONDS
+    except OSError:
+        return True
 # A prune globs and stats every file, so run it every N saves, not every save.
 _PRUNE_EVERY_SAVES: int = 20
 _saves_since_prune: int = 0

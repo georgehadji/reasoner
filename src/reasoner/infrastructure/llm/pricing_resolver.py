@@ -96,6 +96,14 @@ def get_pricing(model_id: str) -> ModelPricing:
     return pricing
 
 
+# Provider prompt-cache rates relative to the input price, for calls that report
+# no cost of their own. Reads: OpenAI 0.5, xAI/Gemini 0.25, Anthropic/DeepSeek
+# 0.1; 0.5 is the highest, so an estimate never bills under the real charge.
+# Writes: Anthropic charges 1.25x (5m) or 2x (1h, PROMPT_CACHE_TTL's default).
+CACHE_READ_PRICE_FACTOR: float = 0.5
+CACHE_WRITE_PRICE_FACTOR: float = 2.0
+
+
 def call_cost_usd(metadata: dict) -> float:
     """Cost of one LLM call from its metadata.
 
@@ -117,7 +125,14 @@ def call_cost_usd(metadata: dict) -> float:
         output_tokens -= metadata.get("discarded_output_tokens", 0) or 0
     if cost > 0 or input_tokens <= 0:
         return cost + discarded
-    own = get_pricing(metadata.get("model", "unknown")).calculate_cost(input_tokens, output_tokens)
+    # input_tokens counts cached tokens too (they are input); reprice them.
+    read = min(metadata.get("cache_read_tokens", 0) or 0, input_tokens)
+    write = min(metadata.get("cache_write_tokens", 0) or 0, input_tokens - read)
+    effective_input = (
+        input_tokens - read - write
+        + read * CACHE_READ_PRICE_FACTOR + write * CACHE_WRITE_PRICE_FACTOR
+    )
+    own = get_pricing(metadata.get("model", "unknown")).calculate_cost(round(effective_input), output_tokens)
     return own + discarded
 
 
