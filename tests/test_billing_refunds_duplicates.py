@@ -349,6 +349,59 @@ async def test_paypal_refund_with_unknown_owner_is_unresolved(credits):
         await bs._paypal_refund(sub, _Repo(paypal_user=None), None, {"id": "RF-2"})
 
 
+class _LiveRepo(_StatusRepo):
+    """Knows which subscriptions were ever live (``subscriptions.activated_at``)."""
+
+    def __init__(self, existing=None, paypal_user=None, live=None):
+        super().__init__(existing)
+        self.paypal_user = paypal_user
+        self.live = live or {}
+
+    async def subscription_was_live(self, *, stripe_sub_id=None, paypal_sub_id=None):
+        return self.live.get(stripe_sub_id or paypal_sub_id)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("was_live", "clawed"), [
+    # The automatically refunded duplicate: PayPal's CANCELLED stored a tombstone
+    # under the real user; its refund must not debit their credits.
+    (False, []),
+    (True, [("user-9", 12.5, "refund:RF-1")]),
+])
+async def test_paypal_refund_claws_back_only_a_once_live_subscription(credits, was_live, clawed):
+    repo = _LiveRepo(paypal_user="user-9", live={"I-1": was_live})
+    sub = SimpleNamespace(paypal_subscription_id="I-1")
+    obj = {"id": "RF-1", "amount": {"total": "12.50", "currency": "USD"}}
+    await BillingService(_Port())._apply_webhook("PAYMENT.SALE.REFUNDED", sub, repo, None, obj)
+    assert credits.charges == clawed
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("charge_sub", "live", "statuses", "clawed"),
+    [
+        # Cancelled A, re-subscribed as B, then A's payment is refunded: the
+        # credits A bought go back, and B is not downgraded.
+        ("sub_old", {"sub_old": True}, [], [(20.0, "refund:ch_1:2000")]),
+        # A stored duplicate that never went live bought nothing.
+        ("sub_dup", {"sub_dup": False}, [], []),
+        # A duplicate never stored at all: as before, nothing.
+        ("sub_gone", {}, [], []),
+        # The current subscription: clawed back and put past_due, as before.
+        ("sub_live", {"sub_live": True}, [("sub_live", "past_due")], [(20.0, "refund:ch_1:2000")]),
+    ],
+)
+async def test_stripe_refund_follows_the_subscription_it_paid_for(
+    credits, charge_sub, live, statuses, clawed
+):
+    repo = _LiveRepo(_sub("sub_live"), live=live)
+    event = SimpleNamespace(user_id=repo.existing.user_id, stripe_subscription_id=charge_sub)
+    obj = {"id": "ch_1", "amount_refunded": 2000, "currency": "usd", "refunded": True}
+    await BillingService(_Port())._apply_webhook("charge.refunded", event, repo, None, obj)
+    assert repo.statuses == statuses
+    assert [c[1:] for c in credits.charges] == clawed
+
+
 def _ended_sub(stripe_id):
     sub = _sub(stripe_id)
     sub.status = SubscriptionStatus.CANCELLED

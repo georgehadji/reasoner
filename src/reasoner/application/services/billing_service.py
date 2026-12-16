@@ -77,6 +77,14 @@ async def _paypal_refund(sub, repo, event_at, obj=None) -> None:
     if user_id is None:
         raise UnresolvedBillingOwnerError("PayPal refund names no known subscription")
     obj = obj or {}
+    if await _was_live(repo, paypal_sub_id=paypal_id) is False:
+        # A cancel tombstone: the automatically refunded duplicate, or a cancel
+        # that overtook its activation. It never set the tier, so its payment
+        # bought no credits; clawing back would debit the user's real ones.
+        logger.info(
+            "PayPal refund %s for %s, never live; nothing to claw back", obj.get("id"), paypal_id
+        )
+        return
     amount = obj.get("amount") or {}
     try:
         cents = round(abs(float(amount.get("total") or 0)) * 100)
@@ -89,6 +97,12 @@ async def _paypal_refund(sub, repo, event_at, obj=None) -> None:
         amount.get("currency_code") or amount.get("currency"),
         "PAYMENT.SALE refund",
     )
+
+
+async def _was_live(repo, **sub_id: str | None) -> bool | None:
+    """Whether the subscription's row was ever live; None when unknown (no row)."""
+    check = getattr(repo, "subscription_was_live", None)
+    return await check(**sub_id) if check else None
 
 
 _REFUND_LEDGER_PAGE_SIZE = 200
@@ -308,21 +322,27 @@ class BillingService:
             already = await _refunded_cents_so_far(str(sub.user_id), obj.get("id"), total)
             cents = max(total - already, 0)
         existing = await repo.get_subscription_by_user(str(sub.user_id))
-        # A charge that paid for another subscription (a refunded duplicate
-        # checkout) bought no credits -- _is_duplicate_live never stores or
-        # syncs it -- and must not downgrade the one the user is on. Unknown
-        # (None) keeps the old behaviour so a real chargeback still lands.
-        other = existing is not None and sub.stripe_subscription_id not in (
+        current = existing is None or sub.stripe_subscription_id in (
             None, existing.stripe_subscription_id,
         )
-        if other:
+        # Only a payment for a subscription that was live bought credits. A
+        # stored row that never was (a cancelled duplicate) bought none. With no
+        # row at all, a charge for a subscription other than the user's current
+        # one is a duplicate checkout _is_duplicate_live never stored. A charge
+        # for an earlier, once-live subscription (cancel, then re-subscribe) is
+        # clawed back. Unknown (None) keeps the old behaviour, so a real
+        # chargeback still lands.
+        was_live = await _was_live(repo, stripe_sub_id=sub.stripe_subscription_id)
+        if was_live is False or (was_live is None and not current):
             logger.info(
-                "%s for user %s paid for %s, not the stored subscription; nothing to claw back",
+                "%s for user %s paid for %s, which never set the tier; nothing to claw back",
                 key, sub.user_id, sub.stripe_subscription_id,
             )
             return
         await claw_back_credits(str(sub.user_id), key, cents, obj.get("currency"), event_type)
-        if is_dispute or obj.get("refunded"):
+        # Only the subscription the charge paid for goes past_due: a refund on an
+        # earlier one must not downgrade the plan the user is on now.
+        if current and (is_dispute or obj.get("refunded")):
             if existing is not None and existing.stripe_subscription_id:
                 await repo.set_subscription_status(
                     existing.stripe_subscription_id, "past_due", event_at

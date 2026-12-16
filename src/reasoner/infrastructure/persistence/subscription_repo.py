@@ -16,6 +16,7 @@ import asyncpg
 
 from reasoner.core.state_machine import Machine
 from reasoner.domain.saas import (
+    LIVE_STATUSES,
     SUBSCRIPTION_TRANSITIONS,
     Subscription,
     SubscriptionStatus,
@@ -52,16 +53,26 @@ def statuses_that_may_become(target: str) -> list[str]:
     # A repeated status (a re-delivered cancel) is a no-op, not a move.
     return [s.value for s in SubscriptionStatus if s == dst or SUBSCRIPTION_MACHINE.can(s, dst)]
 
+# activated_at: when a row first held a live status. A row that never did (a
+# PayPal cancel tombstone, a cancelled duplicate) never set the user's tier, so
+# a refund of its payment bought no credits to claw back (defect audit 2026-12-16).
+# Each write takes the live statuses as a text[] parameter.
+_LIVE = sorted(s.value for s in LIVE_STATUSES)
+
 _SET_STATUS_SQL = {
     "stripe_sub_id": (
-        "UPDATE subscriptions SET status = $1, last_event_at = COALESCE($3, last_event_at), "
+        "UPDATE subscriptions SET status = $1, activated_at = CASE WHEN $1 = ANY($6::text[]) "
+        "THEN COALESCE(activated_at, NOW()) ELSE activated_at END, "
+        "last_event_at = COALESCE($3, last_event_at), "
         "past_due_since = CASE WHEN $1 = 'past_due' THEN COALESCE(past_due_since, $3, NOW()) ELSE NULL END, "
         "updated_at = NOW() WHERE stripe_sub_id = $2 AND ($3::timestamptz IS NULL "
         "OR last_event_at IS NULL OR last_event_at <= $3::timestamptz) "
         "AND (status = ANY($4::text[]) OR NOT status = ANY($5::text[]))"
     ),
     "paypal_sub_id": (
-        "UPDATE subscriptions SET status = $1, last_event_at = COALESCE($3, last_event_at), "
+        "UPDATE subscriptions SET status = $1, activated_at = CASE WHEN $1 = ANY($6::text[]) "
+        "THEN COALESCE(activated_at, NOW()) ELSE activated_at END, "
+        "last_event_at = COALESCE($3, last_event_at), "
         "past_due_since = CASE WHEN $1 = 'past_due' THEN COALESCE(past_due_since, $3, NOW()) ELSE NULL END, "
         "updated_at = NOW() WHERE paypal_sub_id = $2 AND ($3::timestamptz IS NULL "
         "OR last_event_at IS NULL OR last_event_at <= $3::timestamptz) "
@@ -142,6 +153,8 @@ class PostgresSubscriptionRepository:
                 SET user_id = $1,
                     tier = $2,
                     status = $3,
+                    activated_at = CASE WHEN $3 = ANY($12::text[])
+                        THEN COALESCE(activated_at, NOW()) ELSE activated_at END,
                     stripe_sub_id = COALESCE($4, stripe_sub_id),
                     stripe_customer_id = COALESCE($5, stripe_customer_id),
                     paypal_sub_id = COALESCE($6, paypal_sub_id),
@@ -165,15 +178,17 @@ class PostgresSubscriptionRepository:
                 event_at,
                 statuses_that_may_become(sub.status.value),
                 _KNOWN_STATUSES,
+                _LIVE,
             )
             return bool(result.endswith(" 1"))
         await pool.execute(
             """
             INSERT INTO subscriptions
             (user_id, tier, status, stripe_sub_id, stripe_customer_id, paypal_sub_id,
-             current_period_end, last_event_at, past_due_since)
+             current_period_end, last_event_at, past_due_since, activated_at)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
-                    CASE WHEN $3 = 'past_due' THEN COALESCE($8, NOW()) END)
+                    CASE WHEN $3 = 'past_due' THEN COALESCE($8, NOW()) END,
+                    CASE WHEN $3 = ANY($9::text[]) THEN NOW() END)
             """,
             str(sub.user_id),
             sub.tier.value,
@@ -183,6 +198,7 @@ class PostgresSubscriptionRepository:
             sub.paypal_subscription_id,
             sub.current_period_end,
             event_at,
+            _LIVE,
         )
         return True
 
@@ -233,6 +249,26 @@ class PostgresSubscriptionRepository:
             "SELECT user_id FROM subscriptions WHERE paypal_sub_id = $1", paypal_sub_id
         )
         return str(user_id) if user_id else None
+
+    async def subscription_was_live(
+        self, *, stripe_sub_id: str | None = None, paypal_sub_id: str | None = None
+    ) -> bool | None:
+        """Whether this subscription's row ever held a live status; None if no row.
+
+        Only a row that was live set the user's tier, so only its payments bought
+        credits a refund may claw back.
+        """
+        if stripe_sub_id:
+            sql = "SELECT activated_at FROM subscriptions WHERE stripe_sub_id = $1"
+            sub_id = stripe_sub_id
+        elif paypal_sub_id:
+            sql = "SELECT activated_at FROM subscriptions WHERE paypal_sub_id = $1"
+            sub_id = paypal_sub_id
+        else:
+            return None
+        pool = await self._get_pool()
+        row = await pool.fetchrow(sql, sub_id)
+        return None if row is None else row["activated_at"] is not None
 
     async def sync_quota_for_subscription(self, sub: Subscription) -> SubscriptionTier:
         """Sync quota limits for a subscription without resetting used_queries on update.
@@ -369,6 +405,7 @@ class PostgresSubscriptionRepository:
             event_at,
             statuses_that_may_become(status),
             _KNOWN_STATUSES,
+            _LIVE,
         )
         return not result.endswith(" 0")
 

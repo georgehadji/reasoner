@@ -231,6 +231,16 @@ async def _resolve_api_key(token: str) -> User:
     if owner is None:
         # The key outlived its owner (deleted account) — treat as revoked.
         raise HTTPException(status_code=401, detail="Invalid or revoked API key")
+    # Erasure removes the keys and the users row last, and a PARTIAL erase may
+    # never remove them: from the first deletion-log row the key is refused, as
+    # a JWT is. Fail closed when the lookup fails.
+    try:
+        deleted = await account_is_deleted(owner.id)
+    except Exception as exc:
+        logger.warning("Deleted-account check failed for key owner %s: %s", owner.id, exc)
+        raise HTTPException(status_code=503, detail="Account status unavailable") from exc
+    if deleted:
+        raise HTTPException(status_code=401, detail="Invalid or revoked API key")
 
     return User(
         id=owner.id,
