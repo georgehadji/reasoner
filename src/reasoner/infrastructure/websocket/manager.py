@@ -49,12 +49,15 @@ WS_SEND_TIMEOUT_S = 5.0
 _TERMINAL_EVENT_TYPES = frozenset({"done", "cancelled"})
 
 
+_RUN_OPENING_TYPES = frozenset({"connecting", "start"})
+
+
 def _is_start_frame(message: WebSocketMessage) -> bool:
-    """The first frame of a run (RunStream.started)."""
+    """A frame that opens a run: `connecting` (before preflight) or `start`."""
     return (
         message.type == "event"
         and isinstance(message.data, dict)
-        and message.data.get("type") == "start"
+        and message.data.get("type") in _RUN_OPENING_TYPES
     )
 
 
@@ -271,7 +274,9 @@ class WebSocketManager:
                 buffer = list(self._replay_buffers.get(pipeline_id, []))
                 websocket = self.active_connections.get(connection_id)
 
-            if websocket is not None and websocket.client_state == WebSocketState.CONNECTED:
+            if websocket is not None and websocket.client_state != WebSocketState.CONNECTED:
+                self.disconnect(connection_id)  # as send_to_connection does
+            elif websocket is not None:
                 for msg in buffer:
                     if not await self._send_locked(connection_id, websocket, msg):
                         break
@@ -457,12 +462,17 @@ class WebSocketManager:
                 return
             connection_ids = list(self.subscriptions[pipeline_id])
 
-        for connection_id in connection_ids:
+        async def _send(connection_id: str) -> None:
             try:
                 await self.send_to_connection(connection_id, message)
             except Exception as e:
                 logger.error(f"Failed to send to {connection_id}: {e}")
                 self.disconnect(connection_id)
+
+        # Concurrent: a subscriber whose lock is held (replay, a slow send) must
+        # not delay the others. The broadcast still ends after every send, so a
+        # caller's next broadcast reaches each connection after this one.
+        await asyncio.gather(*(_send(cid) for cid in connection_ids))
 
     async def send_to_connection(
         self,
