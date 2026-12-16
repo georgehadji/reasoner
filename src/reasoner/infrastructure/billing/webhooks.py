@@ -20,6 +20,9 @@ from reasoner.infrastructure.valkey.client import get_valkey_pool
 
 logger = logging.getLogger(__name__)
 
+# Strong references to in-flight fire-and-forget publishes (see below).
+_PUBLISH_TASKS: set[asyncio.Task] = set()
+
 # TTL for webhook deduplication (24 hours to cover retry window)
 WEBHOOK_DEDUP_TTL_SECONDS = 86400
 
@@ -89,8 +92,11 @@ async def _record_webhook_failure(
                 "error": error,
             },
         )
-        # Fire-and-forget: don't block the webhook response on the bus
-        asyncio.ensure_future(bus.publish(event))
+        # Fire-and-forget: don't block the webhook response on the bus. Held
+        # in a set: the loop keeps only a weak reference to the task.
+        task = asyncio.ensure_future(bus.publish(event))
+        _PUBLISH_TASKS.add(task)
+        task.add_done_callback(_PUBLISH_TASKS.discard)
     except Exception as exc:
         logger.warning("Failed to emit webhook failure event: %s", exc)
 

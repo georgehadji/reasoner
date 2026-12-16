@@ -1,0 +1,211 @@
+"""Audit 4: event replay, the event bus and the Postgres pool.
+
+F1 the bus's audit copy kept the problem and the answer; F2 a version gap
+raised a bare ValueError the resume route returned as a 200; F3 a late audit
+copy reopened a finished run's row; F4 a failed copy was swallowed; F5 stop()
+lost the in-flight event and leaked lanes after a worker crash; F6 publish
+tasks had no strong reference; F7 a failed schema init was never retried;
+F8 a replaced pool's connections leaked; F10 a renamed snapshot field raised.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+
+from reasoner.core.aggregates.pipeline import PipelineAggregate
+from reasoner.core.events.domain_events import DomainEvent, EventType, make_event
+from reasoner.core.events.domain_events import PipelineEventType as T
+from reasoner.core.exceptions import EventStoreCorruptionError
+from reasoner.infrastructure.persistence import event_store as es_mod
+
+pytestmark = pytest.mark.unit
+
+
+def _use_store(monkeypatch, store):
+    monkeypatch.setattr(
+        "reasoner.infrastructure.persistence.event_store.get_event_store",
+        lambda *a, **k: store,
+    )
+
+
+# F1
+@pytest.mark.asyncio
+async def test_audit_copy_drops_problem_and_answer(monkeypatch):
+    saved: list = []
+
+    async def _save(events):
+        saved.extend(events)
+
+    _use_store(monkeypatch, SimpleNamespace(save_events=_save))
+    started = make_event(T.PIPELINE_STARTED, aggregate_id="unknown", version=1,
+                         problem="SECRET QUESTION", preset="p")
+    done = make_event(T.PIPELINE_COMPLETED, aggregate_id="unknown", version=1,
+                      solution={"core_solution": "SECRET ANSWER"})
+
+    await es_mod.persist_all_events(started)
+    await es_mod.persist_all_events(done)
+
+    assert saved[0].problem == "" and saved[0].preset == "p" and saved[0].version == 0
+    assert saved[1].solution == {}
+    assert started.problem == "SECRET QUESTION", "the live event is not modified"
+
+
+# F4
+@pytest.mark.asyncio
+async def test_failed_audit_copy_reaches_the_bus(monkeypatch):
+    _use_store(monkeypatch, SimpleNamespace(save_events=AsyncMock(side_effect=OSError("db down"))))
+    with pytest.raises(OSError):
+        await es_mod.persist_all_events(
+            make_event(T.PHASE_STARTED, aggregate_id="r", version=1, phase_name="x")
+        )
+
+
+# F2
+def test_version_gap_is_corruption_not_a_value_error():
+    history = [
+        make_event(T.PIPELINE_STARTED, aggregate_id="r", version=1, problem="p"),
+        make_event(T.PHASE_COMPLETED, aggregate_id="r", version=3, phase_name="x"),
+    ]
+    with pytest.raises(EventStoreCorruptionError):
+        PipelineAggregate(aggregate_id="r").load_from_history(history)
+
+
+# F10
+def test_snapshot_with_a_retired_field_still_loads():
+    from reasoner.infrastructure.persistence.snapshots import SnapshotStrategy
+
+    strategy = SnapshotStrategy.__new__(SnapshotStrategy)
+    state = strategy._deserialize_state({"status": "completed", "retired_field": 1})
+    assert state.status == "completed"
+
+
+# F3
+@pytest.mark.asyncio
+async def test_late_audit_copy_does_not_reopen_a_finished_run(tmp_path):
+    store = es_mod.EventStore(tmp_path / "events.db")
+    await store.save_events(
+        [make_event(T.PIPELINE_STARTED, aggregate_id="r", version=1, problem="p")]
+    )
+    await store.save_events([make_event(T.PIPELINE_COMPLETED, aggregate_id="r", version=2)])
+    # The bus's copy of the start event, persisted late at version 0.
+    await store.save_events(
+        [make_event(T.PIPELINE_STARTED, aggregate_id="r", version=0, problem="")]
+    )
+
+    assert (await store.get_aggregate_state("r"))["status"] == "completed"
+
+
+def _bus_event() -> DomainEvent:
+    return DomainEvent(event_id="e1", event_type=EventType.RESEARCH_STEP_EMITTED,
+                       aggregate_id="r", version=1, timestamp=1704067200.0)
+
+
+# F5
+@pytest.mark.asyncio
+async def test_stop_dead_letters_the_event_it_cancels(monkeypatch):
+    from reasoner.application.event_bus.bus import EventBus
+
+    bus = EventBus()
+    await bus.start()
+    dead: list[str] = []
+
+    async def _dead_letter(event, error_message, handler_name=""):
+        dead.append(error_message)
+
+    monkeypatch.setattr(bus, "_log_to_dead_letter", _dead_letter)
+    started = asyncio.Event()
+
+    async def stuck(event):
+        started.set()
+        await asyncio.sleep(3600)
+
+    bus.subscribe(EventType.RESEARCH_STEP_EMITTED, stuck)
+    await bus.publish(_bus_event())
+    await asyncio.wait_for(started.wait(), 2)
+    monkeypatch.setattr(bus, "drain", AsyncMock())  # skip the 5s drain wait
+    await bus.stop()
+
+    assert "Cancelled during shutdown" in dead
+
+
+@pytest.mark.asyncio
+async def test_stop_cancels_lanes_after_a_worker_crash():
+    from reasoner.application.event_bus.bus import EventBus
+
+    bus = EventBus()
+    bus._dead_letter_enabled = False
+    await bus.start()
+
+    async def handler(event):
+        pass
+
+    bus.subscribe(EventType.RESEARCH_STEP_EMITTED, handler)
+    await bus.publish(_bus_event())
+    await asyncio.sleep(0.05)
+    lanes = [t for _, t in bus._lanes.values()]
+    assert lanes
+    bus._running = False  # what _on_worker_exit sets when the worker dies
+    await bus.stop()
+
+    assert all(t.done() for t in lanes)
+
+
+# F6
+@pytest.mark.asyncio
+async def test_fire_and_forget_publish_is_held_until_done(monkeypatch):
+    from reasoner.application.event_bus import bus as bus_mod
+    from reasoner.infrastructure.billing import webhooks
+
+    release = asyncio.Event()
+
+    async def _publish(event):
+        await release.wait()
+
+    monkeypatch.setattr(bus_mod, "get_event_bus", lambda: SimpleNamespace(publish=_publish))
+    monkeypatch.setattr(webhooks, "_get_dead_letter_repo", AsyncMock(return_value=None))
+
+    await webhooks._record_webhook_failure("paypal", "evt", {}, "boom")
+    assert len(webhooks._PUBLISH_TASKS) == 1
+    release.set()
+    for _ in range(3):
+        await asyncio.sleep(0)
+    assert not webhooks._PUBLISH_TASKS
+
+
+# F7
+@pytest.mark.asyncio
+async def test_failed_schema_init_is_retried(monkeypatch):
+    from reasoner.infrastructure.persistence import postgres_store
+
+    monkeypatch.setattr(postgres_store, "get_shared_pool", AsyncMock(return_value=object()))
+    store = postgres_store.PostgreSQLEventStore.__new__(postgres_store.PostgreSQLEventStore)
+    store.connection_string = "postgresql://x"
+    store._pool = store._read_pool = None
+    store.use_read_replica = False
+    store._init_schema = AsyncMock(side_effect=OSError("schema"))
+
+    with pytest.raises(OSError):
+        await store.initialize()
+    assert store._pool is None, "the next _ready() call must initialize again"
+
+
+# F8
+def test_replaced_pool_is_terminated(monkeypatch):
+    from reasoner.infrastructure.persistence import pg_pool
+
+    old, new = MagicMock(), MagicMock()
+    task = MagicMock()
+    task.cancelled.return_value = False
+    task.exception.return_value = None
+    task.result.return_value = new
+    slot = pg_pool._Slot(pool=old, loop=object(), task=task)
+    monkeypatch.setitem(pg_pool._slots, "dsn", slot)
+
+    pg_pool._on_task_done("dsn", task)
+
+    assert slot.pool is new
+    old.terminate.assert_called_once()

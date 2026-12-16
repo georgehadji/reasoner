@@ -24,6 +24,9 @@ from reasoner.core.events.domain_events import make_event
 
 logger = logging.getLogger(__name__)
 
+# Strong references to in-flight fire-and-forget publishes (see below).
+_PUBLISH_TASKS: set[asyncio.Task] = set()
+
 # ── Contextvar for per-run emitter injection ─────────────────────────
 # Phase functions that call emit() (e.g. cognitive_phases.py) retrieve
 # the current emitter via get_event_emitter() — no PipelineState coupling.
@@ -147,6 +150,10 @@ class EventEmissionService:
             )
             return
 
+        # The loop keeps only a weak reference to a task: without this one a
+        # publish could be collected before it ran.
+        _PUBLISH_TASKS.add(task)
+        task.add_done_callback(_PUBLISH_TASKS.discard)
         task.add_done_callback(
             lambda t: logger.error("Event publish failed: %s", t.exception())
             if not t.cancelled() and t.exception()
