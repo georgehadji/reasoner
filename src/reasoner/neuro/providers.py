@@ -230,6 +230,10 @@ class ResilientEmbedding:
         self.failed_over = False
 
     async def embed(self, text: str) -> list[float]:
+        if not text.strip():
+            # Nothing to embed. Asking a provider counted its empty reply as a
+            # failure, and a few blank recalls opened the breaker for every tenant.
+            return []
         if not self.breaker.should_skip():
             try:
                 result = _non_empty(await self.primary.embed(text))

@@ -499,7 +499,7 @@ class PostgreSQLEventStore:
 
     async def _deserialize_event(self, row: Any) -> DomainEvent | None:
         """Deserialize database row to event. Decrypts payload if necessary (Phase 3)."""
-        from reasoner.core.events.domain_events import make_event
+        from reasoner.core.events.domain_events import event_from_payload
 
         try:
             payload = json.loads(row["payload"])
@@ -517,12 +517,7 @@ class PostgreSQLEventStore:
                     event_type_str, row["aggregate_id"], row["version"],
                 )
                 return None
-            event = make_event(
-                event_type,
-                aggregate_id=row["aggregate_id"],
-                version=row["version"],
-                **payload,
-            )
+            event = event_from_payload(event_type, row["aggregate_id"], row["version"], payload)
 
             # Override fields
             object.__setattr__(event, 'event_id', row["event_id"])
