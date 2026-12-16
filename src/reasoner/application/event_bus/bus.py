@@ -179,9 +179,10 @@ class EventBus:
         consumer exit its loop, so ``drain()`` waited on a queue nobody read
         and every queued event was dropped.
         """
-        if not self._running:
-            return
-        await self.drain(timeout=5.0)
+        # A crashed worker has already cleared _running; the lanes still need
+        # cancelling, or their tasks leak.
+        if self._running:
+            await self.drain(timeout=5.0)
         self._running = False
         tasks = [t for _, t in self._lanes.values()]
         if hasattr(self, "_worker_task"):
@@ -230,6 +231,11 @@ class EventBus:
             event = await queue.get()
             try:
                 await self._safe_execute(handler, event)
+            except asyncio.CancelledError:
+                # Shutdown cancelled it mid-handler (often asleep in a retry).
+                self._dropped_event_count += 1
+                await self._log_to_dead_letter(event, "Cancelled during shutdown")
+                raise
             finally:
                 queue.task_done()
 
