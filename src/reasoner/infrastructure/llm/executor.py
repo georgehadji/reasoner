@@ -19,6 +19,7 @@ import re
 import time  # Ensure time is imported once
 from typing import Any, ClassVar
 
+from reasoner.core import cache_scope
 from reasoner.core.constants import (
     TRUNCATION_RETRY_MAX_TOKENS,
     get_token_budget,
@@ -389,7 +390,7 @@ class LLMExecutor:
                     # uses; a truncated answer is not stored (DAT-3).
                     if (self._token_cache and self._caching_enabled
                             and metadata.get("finish_reason") != "length"):
-                        await self._token_cache.set(
+                        await self._cache_store(
                             problem=state.problem,
                             phase=cache_phase,
                             model_id=cascading_models[0],
@@ -569,7 +570,7 @@ class LLMExecutor:
             if (self._token_cache and self._caching_enabled and raw and raw.strip()
                     and not truncated):
                 model_id = self.router.get(role).model if hasattr(self.router, "get") else "unknown"
-                await self._token_cache.set(
+                await self._cache_store(
                     problem=state.problem,
                     phase=cache_phase,
                     model_id=model_id,
@@ -683,6 +684,16 @@ class LLMExecutor:
         if retried_metadata["truncated"]:
             _record_truncation(role, retried_metadata.get("model", model))
         return retried_raw, retried_metadata
+
+    async def _cache_store(self, **entry: Any) -> None:
+        """Store a reply; a phase attempt that then raises deletes it (core.cache_scope)."""
+        cache = self._token_cache
+        if cache is None:
+            return
+        await cache.set(**entry)
+        if hasattr(cache, "delete"):
+            key = {k: entry[k] for k in ("problem", "phase", "model_id", "prompt", "agent_id")}
+            cache_scope.record(lambda: cache.delete(**key))
 
     async def _book_cancelled_call(
         self, state: PipelineState, role: str, model: str, system_prompt: str, user_prompt: str,
