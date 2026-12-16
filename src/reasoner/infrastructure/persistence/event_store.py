@@ -116,8 +116,13 @@ class EventStore:
                         payload,
                     ))
 
-                    # Update aggregate snapshot
-                    self._update_aggregate(conn, event, aggregate_type)
+                    # The aggregates row is the read model of the replayed
+                    # stream (version > 0). Version-0 records are audit copies
+                    # and refused runs' failures, outside replay: they made
+                    # phantom "unknown" rows and marked another caller's live
+                    # run failed while replay said running.
+                    if event.version > 0:
+                        self._update_aggregate(conn, event, aggregate_type)
 
                 conn.commit()
             except sqlite3.IntegrityError as e:
