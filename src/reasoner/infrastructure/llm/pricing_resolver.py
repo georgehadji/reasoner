@@ -99,9 +99,19 @@ def get_pricing(model_id: str) -> ModelPricing:
 # Provider prompt-cache rates relative to the input price, for calls that report
 # no cost of their own. Reads: OpenAI 0.5, xAI/Gemini 0.25, Anthropic/DeepSeek
 # 0.1; 0.5 is the highest, so an estimate never bills under the real charge.
-# Writes: Anthropic charges 1.25x (5m) or 2x (1h, PROMPT_CACHE_TTL's default).
+# Writes: Anthropic charges 1.25x for its 5-minute cache, 2x for the 1-hour one.
 CACHE_READ_PRICE_FACTOR: float = 0.5
-CACHE_WRITE_PRICE_FACTOR: float = 2.0
+CACHE_WRITE_PRICE_FACTOR_5M: float = 1.25
+CACHE_WRITE_PRICE_FACTOR_1H: float = 2.0
+
+
+def _cache_write_factor(model: str) -> float:
+    """The rate of the TTL this model's breakpoints actually ask for."""
+    from reasoner.infrastructure.llm.caching import breakpoint_marker
+
+    if breakpoint_marker(model).get("ttl") == "1h":
+        return CACHE_WRITE_PRICE_FACTOR_1H
+    return CACHE_WRITE_PRICE_FACTOR_5M
 
 
 def call_cost_usd(metadata: dict) -> float:
@@ -130,7 +140,7 @@ def call_cost_usd(metadata: dict) -> float:
     write = min(metadata.get("cache_write_tokens", 0) or 0, input_tokens - read)
     effective_input = (
         input_tokens - read - write
-        + read * CACHE_READ_PRICE_FACTOR + write * CACHE_WRITE_PRICE_FACTOR
+        + read * CACHE_READ_PRICE_FACTOR + write * _cache_write_factor(metadata.get("model", ""))
     )
     own = get_pricing(metadata.get("model", "unknown")).calculate_cost(round(effective_input), output_tokens)
     return own + discarded

@@ -156,8 +156,6 @@ class PipelineWorkflowServices(WorkflowServices):
                 f"{_wrap_external_content(hint)}\n\n{user_prompt}"
             )
             kwargs["bypass_cache_read"] = True
-        if getattr(state, "_no_cache", False):
-            kwargs["bypass_cache_read"] = True
 
         raw, meta = await self._pipeline._call_llm_cached(
             role=role,
