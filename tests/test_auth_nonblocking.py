@@ -186,10 +186,39 @@ async def test_rotating_forged_tokens_from_one_address_are_throttled(monkeypatch
     assert adapter._client.auth.calls == 4
 
 
-def _from(ip: str):
+def _from(ip: str, token: str | None = None):
     from starlette.requests import Request
 
-    return Request({"type": "http", "headers": [], "client": (ip, 1)})
+    headers = [(b"authorization", f"Bearer {token}".encode())] if token else []
+    return Request({"type": "http", "headers": headers, "client": (ip, 1)})
+
+
+@pytest.mark.asyncio
+async def test_mcp_http_calls_share_the_per_address_throttle(monkeypatch):
+    """resolve_caller passed no request, so forged tokens rotated against the hosted
+    /mcp endpoint each reached the provider unthrottled."""
+    from unittest.mock import AsyncMock
+
+    from reasoner.api import dependencies
+    from reasoner.api.mcp import context as mctx
+    from reasoner.infrastructure.rate_limiter import RateLimitConfig, RateLimiter
+
+    adapter = _adapter()
+    monkeypatch.setattr(dependencies, "get_auth_adapter", lambda: adapter)
+    monkeypatch.setattr(dependencies, "_ensure_user_in_db", AsyncMock())
+    monkeypatch.setattr(
+        dependencies, "_token_check_limiter",
+        RateLimiter(RateLimitConfig(requests_per_minute=2, requests_per_hour=2, burst_size=2)),
+    )
+
+    def ctx(token: str):
+        return SimpleNamespace(request_context=SimpleNamespace(request=_from("7.7.7.7", token)))
+
+    for i in range(2):
+        await mctx.resolve_caller(ctx(_token(3600 + i)))
+    with pytest.raises(mctx.McpAuthError, match="Too many sign-in attempts"):
+        await mctx.resolve_caller(ctx(_token(3610)))
+    assert adapter._client.auth.calls == 2
 
 
 def test_only_a_provider_round_trip_counts():
