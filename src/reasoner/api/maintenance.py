@@ -32,6 +32,18 @@ LOCK_KEY = "maintenance:lock"
 _LOCK_TTL_SECONDS = MAINTENANCE_INTERVAL_SECONDS - 30
 
 
+async def stop_background_task(task: asyncio.Task, name: str) -> None:
+    """Cancel and await a background task at shutdown; its own failure is logged, not raised.
+
+    Awaiting a task that had died with an error re-raised it in the lifespan and
+    skipped every close after it.
+    """
+    task.cancel()
+    result = (await asyncio.gather(task, return_exceptions=True))[0]
+    if isinstance(result, Exception):
+        logger.warning("%s ended with an error: %s", name, result)
+
+
 async def _prune_dead_letters() -> dict:
     from reasoner.infrastructure.billing.webhooks import _get_dead_letter_repo
 

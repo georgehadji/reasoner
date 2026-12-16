@@ -399,11 +399,13 @@ async def _run_phases(
             {run_task, cancel_watch}, return_when=asyncio.FIRST_COMPLETED
         )
 
-        if cancel_watch in done:
+        # A run that finished in the same tick as the Stop is a finished run.
+        if run_task not in done:
             run_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError, Exception):
-                await run_task
-            await stream.emit({"type": "cancelled", "message": "Pipeline stopped by user"})
+            # Not contextlib.suppress: that also swallowed a cancel of this driver
+            # (disconnect, the absolute timeout) arriving during the wait.
+            await asyncio.gather(run_task, return_exceptions=True)
+            await stream.both({"type": "cancelled", "message": "Pipeline stopped by user"})
             return False
 
         await run_task
@@ -452,9 +454,12 @@ async def _record_history(
 
 
 async def _teardown(conn_context: StreamingConnectionContext, run_id: str) -> None:
-    # Cancel all pending broadcast tasks for this run (B-13)
-    await conn_context.cleanup()
-    await _run_store.remove(run_id)
+    # Cancel all pending broadcast tasks for this run (B-13). A second cancel
+    # during cleanup's drain must not leave the run registered.
+    try:
+        await conn_context.cleanup()
+    finally:
+        await _run_store.remove(run_id)
     # Close the neuro HTTP client to prevent connection pool exhaustion
     try:
         from reasoner.clients import close_neuro_client
@@ -483,7 +488,7 @@ async def _settle_preflight(
         orchestrator.preflight(req, initial_state, user_id=user_id), cancel_event
     )
     if preflight is CANCELLED:
-        await stream.emit({"type": "cancelled", "message": "Pipeline stopped by user"})
+        await stream.both({"type": "cancelled", "message": "Pipeline stopped by user"})
         return None, _STOPPED
 
     if preflight.gate_reasoning:
@@ -616,7 +621,9 @@ class PipelineExecutionService:
 
             # Emit immediately so the UI has content to render while preflight
             # (HyperGate LLM calls) completes.
-            await stream.emit({"type": "connecting", "message": "Running system check…"})
+            # Also the WS run-opening frame: a Stop during preflight on a reused
+            # id must not be dropped as a late event of the previous run.
+            await stream.both({"type": "connecting", "message": "Running system check…"})
             keepalive = asyncio.ensure_future(stream.keepalive())
             # Covers preflight, direct answers and the phases alike.
             cancel_relay = asyncio.ensure_future(_relay_remote_cancel(run_id, cancel_event))
@@ -665,7 +672,7 @@ class PipelineExecutionService:
             except ValueError as exc:  # only the injection check raises here (SEC-12)
                 raise _TranslatedQuestionBlockedError(str(exc)) from exc
             if pivoted is CANCELLED:
-                await stream.emit({"type": "cancelled", "message": "Pipeline stopped by user"})
+                await stream.both({"type": "cancelled", "message": "Pipeline stopped by user"})
                 await stream.cancelled(state, "stopped by user")
                 return RunOutcome("cancelled", state, "stopped by user")
             await _enhance_prompt(req, pipeline, state, stream)
