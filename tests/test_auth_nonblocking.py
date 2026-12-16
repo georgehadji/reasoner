@@ -216,9 +216,55 @@ async def test_mcp_http_calls_share_the_per_address_throttle(monkeypatch):
 
     for i in range(2):
         await mctx.resolve_caller(ctx(_token(3600 + i)))
-    with pytest.raises(mctx.McpAuthError, match="Too many sign-in attempts"):
+    # MCP carries no headers, so the wait HTTP sends as Retry-After is in the message.
+    with pytest.raises(mctx.McpAuthError, match=r"Too many sign-in attempts.*retry after \d+s"):
         await mctx.resolve_caller(ctx(_token(3610)))
     assert adapter._client.auth.calls == 2
+
+
+@pytest.mark.asyncio
+async def test_mcp_stdio_calls_are_not_throttled(monkeypatch):
+    """stdio has no request and one local caller: a per-address limit has no address."""
+    from unittest.mock import AsyncMock
+
+    from reasoner.api import dependencies
+    from reasoner.api.mcp import context as mctx
+    from reasoner.infrastructure.rate_limiter import RateLimitConfig, RateLimiter
+
+    adapter = _adapter()
+    monkeypatch.setattr(dependencies, "get_auth_adapter", lambda: adapter)
+    monkeypatch.setattr(dependencies, "_ensure_user_in_db", AsyncMock())
+    monkeypatch.setattr(
+        dependencies, "_token_check_limiter",
+        RateLimiter(RateLimitConfig(requests_per_minute=2, requests_per_hour=2, burst_size=2)),
+    )
+    stdio = SimpleNamespace(request_context=SimpleNamespace(request=None))
+    for i in range(4):
+        monkeypatch.setenv("REASONER_API_KEY", _token(3600 + i))
+        await mctx.resolve_caller(stdio)
+    assert adapter._client.auth.calls == 4
+
+
+@pytest.mark.asyncio
+async def test_a_down_limiter_does_not_blame_the_address(monkeypatch):
+    """Fail-closed refuses everyone while the limiter's store is down; the message
+    must not claim this address made too many attempts."""
+    from fastapi import HTTPException
+
+    from reasoner.api import dependencies
+
+    class _Down:
+        async def is_allowed(self, key):
+            return False, {"retry_after": None, "reason": "rate_limiter_unavailable"}
+
+    adapter = _adapter()
+    monkeypatch.setattr(dependencies, "get_auth_adapter", lambda: adapter)
+    monkeypatch.setattr(dependencies, "_token_check_limiter", _Down())
+    with pytest.raises(HTTPException) as exc:
+        await dependencies._resolve_auth_token(_token(3600), _from("6.6.6.6"))
+    assert exc.value.status_code == 429
+    assert exc.value.detail == "Sign-in checks are briefly unavailable"
+    assert adapter._client.auth.calls == 0
 
 
 def test_only_a_provider_round_trip_counts():
