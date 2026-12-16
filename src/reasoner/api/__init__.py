@@ -224,19 +224,15 @@ async def lifespan(app: FastAPI):
 
     yield
 
-    # Cancel background tasks on shutdown (reverse order)
-    if _maintenance_task is not None:
-        _maintenance_task.cancel()
-        try:
-            await _maintenance_task
-        except asyncio.CancelledError:
-            pass
+    # Cancel background tasks on shutdown (reverse order). A task that already
+    # died with an error re-raised it here and skipped every close below.
+    from reasoner.api.maintenance import stop_background_task
+    from reasoner.infrastructure.websocket import get_websocket_manager
 
-    _cache_cleanup_task.cancel()
-    try:
-        await _cache_cleanup_task
-    except asyncio.CancelledError:
-        pass
+    if _maintenance_task is not None:
+        await stop_background_task(_maintenance_task, "maintenance loop")
+    await stop_background_task(_cache_cleanup_task, "token cache cleanup")
+    await get_websocket_manager().stop_bridge()  # logs its own task's failure
 
     # Drain event bus before closing connections
     await bus.stop()
