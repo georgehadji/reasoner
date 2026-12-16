@@ -5,8 +5,15 @@ import json
 import numpy as np
 import pytest
 
-from reasoner.neuro.cache import L1Cache, L2Index, cosine_similarity, read_l2_entries
+from reasoner.neuro.cache import L1Cache, L2Index, read_l2_entries
 from reasoner.neuro.config import CacheConfig
+
+
+def cosine_similarity(a: list[float], b: list[float]) -> float:
+    """The per-entry reference the vectorised search must agree with."""
+    a_arr, b_arr = np.array(a, dtype=np.float32), np.array(b, dtype=np.float32)
+    norm = np.linalg.norm(a_arr) * np.linalg.norm(b_arr)
+    return float(np.dot(a_arr, b_arr) / norm) if norm > 0 else 0.0
 
 
 @pytest.mark.parametrize("tier", [L1Cache, L2Index])

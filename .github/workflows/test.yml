@@ -152,7 +152,7 @@ jobs:
           # 1838: its review fixes shortened one more (-1).
           # 1837: package B wrapped over-long lines it touched, net of two it added (-1).
           # 1836: package E's review fixes replaced an over-long line (-1).
-          python scripts/ruff_ratchet.py --max 1832
+          python scripts/ruff_ratchet.py --max 1830
 
       - name: Security scan (bandit)
         run: |
@@ -364,7 +364,7 @@ jobs:
           # went with yfinance; a failed yahooquery lookup is now logged.
           # 86: method audit 4, section 8 review. A failed E3 compression is
           # recorded through degraded() instead of a debug line.
-          python scripts/silent_failure_ratchet.py --max 86
+          python scripts/silent_failure_ratchet.py --max 84
 
       - name: Dead-code ratchet (vulture)
         # Blocking since audit 8 WS8-13. It was advisory from P-5 on, and while
