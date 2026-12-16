@@ -115,6 +115,21 @@ async def test_a_late_event_does_not_reopen_a_completed_run():
 
 
 @pytest.mark.asyncio
+async def test_a_late_start_copy_does_not_reopen_a_completed_run():
+    async with _store() as store:
+        """Audit 4 F3: the bus's version-0 copy of PipelineStarted, landing after
+        completion, set the row back to running."""
+        from reasoner.core.events.domain_events import PipelineEventType as T
+
+        run = f"run-{uuid.uuid4().hex[:8]}"
+        await store.save_events([_event(T.PIPELINE_STARTED, run, 1, problem="p")])
+        await store.save_events([_event(T.PIPELINE_COMPLETED, run, 2)])
+        await store.save_events([_event(T.PIPELINE_STARTED, run, 0, problem="")])
+
+        assert (await _aggregate_row(store, run))["status"] == "completed"
+
+
+@pytest.mark.asyncio
 async def test_audit_rows_pruned_and_versioned_rows_kept():
     """Audit-5 decision Q6: version-0 audit rows age out; replayable rows stay."""
     from datetime import UTC, datetime, timedelta

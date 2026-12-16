@@ -266,7 +266,13 @@ class EventStore:
                 updates.append("method = ?")
                 values.append(method)
             if status:
-                updates.append("status = ?")
+                # Terminal is absorbing, as in RunLifecycle: the bus's audit
+                # copies land in any order, and a late PipelineStarted copy
+                # flipped a completed run back to running.
+                updates.append(
+                    "status = CASE WHEN status IN ('completed', 'failed', 'cancelled')"
+                    " THEN status ELSE ? END"
+                )
                 values.append(status)
 
         conn.execute(f"""
@@ -937,7 +943,13 @@ async def reset_event_store() -> None:
     await close_event_store()
 
 
-_UNPERSISTED_TEXT_FIELDS = ("system_prompt", "user_prompt", "raw_response")
+# Field -> the empty value stored in its place. problem, solution and result
+# carry the user's question and the model's answer: kept, they sat under
+# aggregate "unknown" (or a caller-chosen conversation id) beyond erasure.
+_UNPERSISTED_TEXT_FIELDS: dict[str, Any] = {
+    "system_prompt": "", "user_prompt": "", "raw_response": "",
+    "problem": "", "solution": {}, "result": None,
+}
 
 
 async def persist_all_events(event: DomainEvent) -> None:
@@ -962,7 +974,10 @@ async def persist_all_events(event: DomainEvent) -> None:
         # tenant appended them, often under aggregate "unknown", which erasure
         # never reaches. Model, tokens and cost stay; live subscribers (tracing)
         # still get the full event (PER-3).
-        stripped = {f: "" for f in _UNPERSISTED_TEXT_FIELDS if hasattr(event, f)}
+        stripped = {f: empty for f, empty in _UNPERSISTED_TEXT_FIELDS.items() if hasattr(event, f)}
         await store.save_events([dataclasses.replace(event, version=0, **stripped)])
     except Exception as exc:
+        # Raise, not swallow: the bus retries, then calls its error handlers
+        # and writes the dead-letter log. Swallowed, a lost copy left no trace.
         logger.warning("EventStore persistence failed for %s: %s", event.event_type.value, exc)
+        raise
