@@ -71,6 +71,9 @@ class _Clock:
     (10.5, 10.0), (12, 10.0), (15, 10.0), (20, 2.0), (85, 8.5), ("85%", 8.5), ("8.5 %", 0.85),
     (-1, None), ("great", None), ({"a": 1}, None), (None, None), (True, None),
     (float("nan"), None),
+    # the denominator sets the scale, and a number inside text is still a score
+    ("8/100", 0.8), ("4/5", 8.0), ("9.5 out of 10", 9.5), ("Score: 9", 9.0),
+    ("**9**", 9.0), ("9,5", 9.5), ("-1", None), ("-2/10", None), ("9/0", None),
 ])
 def test_parse_score(raw, expected):
     assert parse_score(raw) == expected
@@ -79,6 +82,9 @@ def test_parse_score(raw, expected):
 def test_serious_flaw_caps_a_score_at_the_target():
     assert effective_score(9.5, [{"severity": "HIGH"}]) == pytest.approx(8.9)
     assert effective_score(9.5, [{"severity": "med"}]) == pytest.approx(8.9)
+    # off-enum severities above HIGH must cap too, or the worst flaw passes
+    assert effective_score(9.5, [{"severity": "CRITICAL"}]) == pytest.approx(8.9)
+    assert effective_score(9.5, [{"severity": "major"}]) == pytest.approx(8.9)
     assert effective_score(9.5, [{"severity": "LOW"}]) == 9.5
     assert effective_score(9.5, []) == 9.5
     assert effective_score(7.0, [{"severity": "HIGH"}]) == 7.0
