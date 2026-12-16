@@ -14,7 +14,6 @@ from collections.abc import Callable
 from typing import Any, TypeVar
 
 from reasoner.application.services.run_steps import (
-    compress_candidates,
     drain_fallback_events,
     record_answerability,
 )
@@ -62,9 +61,6 @@ logger = logging.getLogger(__name__)
 from reasoner.core.settings import settings
 
 TOKEN_OPTIMIZATION = {
-    "dynamic_budgets":     settings.TOKEN_DYNAMIC_BUDGETS,
-    "context_compression": settings.TOKEN_CONTEXT_COMPRESSION,
-    "prompt_compression":  settings.TOKEN_PROMPT_COMPRESSION,
     "neuro_compression":   settings.TOKEN_NEURO_COMPRESSION,
     "caching":             settings.TOKEN_CACHING,
 }
@@ -351,9 +347,6 @@ class ReasonerPipeline:
 
         # ── Mandatory: Fusion (Classification + Decomposition) ──
         await self._phase_fusion(state)
-
-        # ── E3: Context compression after fusion, gated by flag ──
-        compress_candidates(state, TOKEN_OPTIMIZATION.get("context_compression"))
 
         # --- DYNAMIC METHOD DISPATCH ---
         if self.flow_factory.is_migrated(method):

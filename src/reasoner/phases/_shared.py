@@ -122,6 +122,11 @@ _REVISION_LICENCE = (
 )
 
 
+# All history turns together, newest kept first (about 8k tokens). Six turns at
+# TRUNCATION.LARGE_CONTENT each reached 96k chars, resent in every prompt of a turn.
+FOLLOWUP_HISTORY_CHARS = 32_000
+
+
 def build_followup_context(
     conversation_history: list[dict[str, str]] | None,
     previous_synthesis: str = "",
@@ -130,16 +135,23 @@ def build_followup_context(
     """Build follow-up context while preserving who authored each block."""
     history = conversation_history or []
     rendered_turns: list[str] = []
-    for turn in history[-6:]:
+    budget = FOLLOWUP_HISTORY_CHARS
+    for turn in reversed(history[-6:]):
+        if budget <= 0:
+            break
         role = str(turn.get("role", "user")).strip().lower()
         content = str(turn.get("content", ""))[:TRUNCATION.LARGE_CONTENT]
         if not content.strip():
             continue
+        if len(content) > budget:  # whole turns only; the newest always fits
+            break
+        budget -= len(content)
         if role == "user":
             rendered_turns.append(f"USER TURN:\n{_wrap_user_input(content)}")
         else:
             # Prior assistant output is context, not fresh user intent.
             rendered_turns.append(f"ASSISTANT TURN:\n{_wrap_external_content(content)}")
+    rendered_turns.reverse()
 
     if not rendered_turns and not previous_synthesis:
         return ""

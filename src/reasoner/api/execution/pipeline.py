@@ -25,7 +25,7 @@ from reasoner.application.services.adaptive_routing import build_adaptive_routin
 from reasoner.application.services.pipeline_service import PipelineService
 from reasoner.application.services.preset_service import PresetService
 from reasoner.application.services.run_metering import track_run_spend
-from reasoner.application.services.run_steps import compress_candidates, drain_fallback_events
+from reasoner.application.services.run_steps import drain_fallback_events
 from reasoner.application.services.spend_limit_service import (
     RUN_TIER_LOOKUP_TIMEOUT_S,
     apply_spend_limits,
@@ -67,6 +67,7 @@ def _request_from_command(command: RunPipelineCommand) -> RunRequest:
         source_type=command.source_type,
         domain=command.domain,
         sequential=not command.parallel,
+        no_cache=command.no_cache,
         client_run_id=command.command_id,
     )
 
@@ -234,6 +235,8 @@ def _build_run(
 
     state, method = _seed_state(req, preflight, initial_state, user_id, user_tier)
     state.run_id = run_id
+    # Read by LLMExecutor: a fresh run must not replay cached LLM answers.
+    state._no_cache = bool(getattr(req, "no_cache", False))
 
     emitter = EventEmissionService(get_event_bus(), aggregate_id=run_id)
     set_event_emitter(emitter)
@@ -341,9 +344,6 @@ async def _fuse_then_run(
         except Exception:
             # Classification only adds context; the phases run without it.
             logger.warning("Fusion failed; running the phases without it", exc_info=True)
-    from reasoner.application.pipeline import TOKEN_OPTIMIZATION
-
-    compress_candidates(state, TOKEN_OPTIMIZATION.get("context_compression"))
     await runner.run(strategy, state)
     # A flow without Synthesis never reached the observer's hook. Once per run,
     # so a flow that did reach it is not finished twice.
