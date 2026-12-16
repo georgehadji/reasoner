@@ -93,6 +93,16 @@ class AnthropicDirectProvider(BaseLLMProvider):
                     system=system,
                     messages=[{"role": "user", "content": user_prompt}],
                 )
+            # Real usage, for the router: input_tokens excludes cached tokens,
+            # and a 1h cache write costs 2x, which a length estimate misses.
+            usage = getattr(response, "usage", None)
+            if usage is not None:
+                read = getattr(usage, "cache_read_input_tokens", 0) or 0
+                write = getattr(usage, "cache_creation_input_tokens", 0) or 0
+                self.last_input_tokens = (usage.input_tokens or 0) + read + write
+                self.last_output_tokens = usage.output_tokens or 0
+                self.last_cache_read_tokens = read
+                self.last_cache_write_tokens = write
             # Current Claude models think by default, so content[0] can be a
             # thinking block; the answer is the text blocks.
             return "".join(b.text for b in response.content if b.type == "text")

@@ -15,8 +15,10 @@ import asyncio
 import hashlib
 import logging
 import re
+import shutil
 import time
 from collections import OrderedDict
+from pathlib import Path
 from typing import Any
 
 from reasoner.domain.pipeline_state import PipelineState
@@ -29,51 +31,100 @@ logger = logging.getLogger(__name__)
 _aug_cache: OrderedDict[str, dict[str, Any]] = OrderedDict()
 
 
-def _make_cache_key(problem: str, methods: list[str]) -> str:
-    """Derive a stable cache key from the problem text and the methods run.
+def _make_cache_key(problem: str, methods: list[str], owner: str = "") -> str:
+    """Derive a stable cache key from the owner, problem text and methods run.
 
     Methods are in the key so a budget tier's (smaller) result is never
-    replayed to a premium run.
+    replayed to a premium run; the owner, so one user's research is never
+    served to another.
     """
-    material = problem.strip().lower() + "\0" + ",".join(sorted(methods))
+    material = owner + "\0" + problem.strip().lower() + "\0" + ",".join(sorted(methods))
     return hashlib.sha256(material.encode()).hexdigest()
 
 
-def _get_cached(problem: str, methods: list[str]) -> dict[str, Any] | None:
+def _owner(state: PipelineState) -> str:
+    """The tenant the LLM response cache keys on, for the same isolation."""
+    return getattr(state, "billing_subject", "") or state.conversation_id or ""
+
+
+def _marker_dir(owner: str) -> Path:
+    """One empty file per entry, under the owner's folder in the run-cache volume.
+
+    Memory is per worker, so an erase cannot reach the other workers' dicts; it
+    deletes this folder instead, and a hit only counts while its marker exists
+    (the run cache's rule, api/cache.py).
+    """
+    from reasoner.core.settings import settings
+    root = Path(settings.RUN_CACHE_DIR or Path(__file__).parents[2] / "cache")
+    return root / "augmentation" / hashlib.sha256(owner.encode()).hexdigest()[:16]
+
+
+def _cacheable(owner: str) -> bool:
+    """Anonymous callers share one owner, so only cache them when sharing is on."""
+    from reasoner.core.settings import settings
+    return settings.AUGMENTATION_CACHE_ENABLED and bool(owner or settings.CACHE_SHARE_ANONYMOUS)
+
+
+def _forget(key: str) -> None:
+    entry = _aug_cache.pop(key, None)
+    if entry is not None:
+        (_marker_dir(entry["_owner"]) / key).unlink(missing_ok=True)
+
+
+def erase_owner_augmentations(owner: str) -> int:
+    """Drop *owner*'s cached research (account erasure), in every worker."""
+    keys = [k for k, e in _aug_cache.items() if e.get("_owner") == owner]
+    for k in keys:
+        del _aug_cache[k]
+    shutil.rmtree(_marker_dir(owner), ignore_errors=True)
+    return len(keys)
+
+
+def _get_cached(problem: str, methods: list[str], owner: str = "") -> dict[str, Any] | None:
     """Check L1 cache for a prior augmentation result.
 
     Returns None on miss, or the cached insights dict on hit.
     """
-    key = _make_cache_key(problem, methods)
-    if key in _aug_cache:
-        entry = _aug_cache.pop(key)
-        _aug_cache[key] = entry  # Move to end (LRU bump)
-        # Check TTL
-        from reasoner.core.settings import settings
-        age = time.time() - entry["_ts"]
-        if age < settings.AUGMENTATION_CACHE_TTL_SECONDS:
-            logger.debug("Augmentation L1 cache hit for %s… (age=%.0fs)", key[:16], age)
-            return entry
-        # Expired — remove
-        del _aug_cache[key]
-        logger.debug("Augmentation L1 cache expired for %s…", key[:16])
-    return None
+    if not _cacheable(owner):
+        return None
+    from reasoner.core.settings import settings
+    key = _make_cache_key(problem, methods, owner)
+    entry = _aug_cache.get(key)
+    if entry is None:
+        return None
+    age = time.time() - entry["_ts"]
+    if age >= settings.AUGMENTATION_CACHE_TTL_SECONDS or not (_marker_dir(owner) / key).exists():
+        _forget(key)
+        logger.debug("Augmentation L1 cache expired or erased for %s…", key[:16])
+        return None
+    _aug_cache.move_to_end(key)  # LRU bump
+    logger.debug("Augmentation L1 cache hit for %s… (age=%.0fs)", key[:16], age)
+    return entry
 
 
-def _set_cache(problem: str, methods: list[str], insights: dict[str, str], summary: str) -> None:
-    """Store augmentation results in L1 (and optionally L2) cache.
+def _set_cache(
+    problem: str, methods: list[str], insights: dict[str, str], summary: str, owner: str = "",
+) -> None:
+    """Store augmentation results in the L1 cache.
 
     Busted on follow-up turns by the caller (turn_number > 1 skips cache entirely).
     """
-    from reasoner.core.settings import settings
-    if not settings.AUGMENTATION_CACHE_ENABLED:
+    if not _cacheable(owner):
         return
-    key = _make_cache_key(problem, methods)
-    entry = {"insights": insights, "summary": summary, "_ts": time.time()}
-    _aug_cache[key] = entry
-    # Evict oldest if over capacity
+    from reasoner.core.settings import settings
+    key = _make_cache_key(problem, methods, owner)
+    try:
+        folder = _marker_dir(owner)
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / key).touch()
+    except OSError:
+        logger.warning("Augmentation cache marker not written; not caching", exc_info=True)
+        return
+    _aug_cache[key] = {
+        "insights": insights, "summary": summary, "_ts": time.time(), "_owner": owner,
+    }
     while len(_aug_cache) > settings.AUGMENTATION_CACHE_MAX_ENTRIES:
-        _aug_cache.popitem(last=False)
+        _forget(next(iter(_aug_cache)))
     logger.debug("Augmentation L1 cache stored for %s… (%d entries)", key[:16], len(_aug_cache))
 
 # ── Depth detection: regex-based heuristic for deep/abstract questions ──
@@ -246,7 +297,7 @@ async def run_augmentation(
     # entry was already depth-confirmed when it was stored.
     is_first_turn = getattr(state, "turn_number", 1) <= 1
     if is_first_turn and settings.AUGMENTATION_CACHE_ENABLED:
-        if cached := _get_cached(state.problem, methods):
+        if cached := _get_cached(state.problem, methods, _owner(state)):
             state.writing_state["pre_research_insights"] = cached["insights"]
             state.writing_state["pre_research_summary"] = cached["summary"]
             log("AUGMENT", "Cache hit — reused prior augmentation results", state)
@@ -302,7 +353,10 @@ async def run_augmentation(
     # Only a full result: caching a failed method skipped it for this question
     # for a whole TTL after one provider blip.
     if is_first_turn and len(summary_parts) == len(methods):
-        _set_cache(state.problem, methods, insights, state.writing_state["pre_research_summary"])
+        _set_cache(
+            state.problem, methods, insights, state.writing_state["pre_research_summary"],
+            _owner(state),
+        )
 
     log(
         "AUGMENT",

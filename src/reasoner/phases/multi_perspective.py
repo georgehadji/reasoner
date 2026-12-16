@@ -18,14 +18,15 @@ from reasoner.phases._shared import (
 )
 
 PERSPECTIVE_SYSTEMS = {
-    "constructive": "Respond in the same language as the user's problem. Build the strongest, most comprehensive solution. Analyze from first principles, cite historical precedents where relevant, and address 2nd-order consequences. Minimum 4 paragraphs. JSON only.",
-    "destructive": "Respond in the same language as the user's problem. Find every flaw in the proposed approach or subject matter. Focus exclusively on substantive weaknesses, risks, and incorrect assumptions. Do NOT criticize the prompt's language, grammar, formatting, or mixed languages. JSON only.",
-    "systemic": "Respond in the same language as the user's problem. Find 2nd/3rd-order effects. JSON only.",
-    "minimalist": "Respond in the same language as the user's problem. Apply Occam's Razor. Simplest 80% solution. JSON only.",
+    "constructive": "Respond in the same language as the user's problem. Build the strongest, most comprehensive solution. Analyze from first principles, cite historical precedents where relevant, and address 2nd-order consequences. Minimum 4 paragraphs. Output ONLY valid JSON.",
+    "destructive": "Respond in the same language as the user's problem. Find every flaw in the proposed approach or subject matter. Focus exclusively on substantive weaknesses, risks, and incorrect assumptions. Do NOT criticize the prompt's language, grammar, formatting, or mixed languages. Output ONLY valid JSON.",
+    "systemic": "Respond in the same language as the user's problem. Find 2nd/3rd-order effects. Output ONLY valid JSON.",
+    "minimalist": "Respond in the same language as the user's problem. Apply Occam's Razor. Simplest 80% solution. Output ONLY valid JSON.",
 }
 
 def perspective_prompt(state: PipelineState, perspective: str) -> str:
-    context = {"problem": _wrap_user_input(state.problem[:TRUNCATION.PROMPT])}
+    # The whole question: constraints and attachments come after the first lines.
+    context = {"problem": _wrap_user_input(state.problem[:TRUNCATION.LARGE_CONTENT])}
     if state.decomposition:
         context["chain"] = len(state.decomposition.get("causal_chain", []))
     if state.reflexion_memory:
@@ -101,7 +102,7 @@ def _vs_hypotheses_instruction() -> str:
 
 def critique_prompt(state: PipelineState, with_hypotheses: bool = False) -> str:
     candidates_summary = [
-        {"perspective": c.perspective.value, "one_liner": c.content[:TRUNCATION.API_STORAGE], "key_insights": c.key_insights[:TRUNCATION.MEMORY]}
+        {"perspective": c.perspective.value, "one_liner": c.content[:TRUNCATION.SOLUTION], "key_insights": c.key_insights[:TRUNCATION.MEMORY]}
         for c in state.candidates
     ]
     base = (
@@ -142,7 +143,7 @@ def mp_evidence_plan_prompt(state: PipelineState) -> str:
     task_type_str = task_type.value if hasattr(task_type, "value") else str(task_type)
     return (
         f'{get_language_instruction(state)}\n\n'
-        f'Problem: {_wrap_user_input(state.problem[:TRUNCATION.PROMPT])}\n'
+        f'Problem: {_wrap_user_input(state.problem[:TRUNCATION.LARGE_CONTENT])}\n'
         f'Task Type: {task_type_str}\n\n'
         f'Write 3 distinct search queries: (1) evidence that bears on the strongest '
         f'approach to this problem, (2) documented failures, risks or counter-evidence, '
@@ -155,7 +156,7 @@ STRESS_SYSTEM = "You are an analytical assistant. Simulate adversarial condition
 
 def stress_test_prompt(state: PipelineState) -> str:
     top_candidates_summary = [
-        {"perspective": c.perspective.value, "one_liner": c.content[:TRUNCATION.ASSUMPTION]}
+        {"perspective": c.perspective.value, "one_liner": c.content[:TRUNCATION.SOLUTION]}
         for c in state.top_candidates
     ]
     task_type_str = state.task_type.value if hasattr(state.task_type, 'value') else str(state.task_type)
@@ -182,7 +183,7 @@ def stress_test_prompt(state: PipelineState) -> str:
 
     return (
         f'{get_language_instruction(state)}\n\n'
-        f'Problem Domain: {_wrap_user_input(state.problem[:TRUNCATION.API_STORAGE])}\n'
+        f'Problem Domain: {_wrap_user_input(state.problem[:TRUNCATION.LARGE_CONTENT])}\n'
         f'Task Type: {task_type_str}\n\n'
         f'Test EACH of these solutions under EACH of the optimal, constraint_violation and '
         f'adversarial scenarios (one entry per solution per scenario), and name the '

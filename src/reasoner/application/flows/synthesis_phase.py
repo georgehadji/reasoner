@@ -9,7 +9,6 @@ import reasoner.phases as phases
 from reasoner.application.flows.base import WorkflowServices
 from reasoner.application.services.run_steps import record_answerability
 from reasoner.core.constants import (
-    DEFAULT_MAX_TOKENS,
     get_token_budget,
 )
 from reasoner.core.degrade import degraded
@@ -144,7 +143,7 @@ async def _synthesize(state: PipelineState, services: WorkflowServices) -> None:
     _rank_sources_by_authority(state)
 
     # Simplified synthesis logic extracted from pipeline.py
-    from reasoner.pipeline import TOKEN_OPTIMIZATION, USE_PHASE_SUBAGENTS
+    from reasoner.pipeline import USE_PHASE_SUBAGENTS
 
     # ── Subagent path (opt-in via env) ────────────────────────────
     if USE_PHASE_SUBAGENTS["synthesis"]:
@@ -164,7 +163,7 @@ async def _synthesize(state: PipelineState, services: WorkflowServices) -> None:
         system_prompt=system_prompt,
         user_prompt=phases.synthesis_prompt(state) + _stakes_block(state),
         state=state,
-        max_tokens=get_token_budget("synthesis") if TOKEN_OPTIMIZATION["dynamic_budgets"] else DEFAULT_MAX_TOKENS
+        max_tokens=get_token_budget("synthesis")
     )
 
     state.final_solution = finalize_solution(raw, state, services)

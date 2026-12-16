@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import json
 import threading
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -192,6 +193,8 @@ async def _load_cache(key: str, user_id: str | None = None) -> list[dict] | None
         hit = _MEMORY_CACHE.get(mem_key)
     # Another worker's erase (GDPR) deletes the file but cannot reach this
     # worker's memory, so a hit only counts while the file is still there.
+    if await asyncio.to_thread(path.exists) and await asyncio.to_thread(_expired, path):
+        await asyncio.to_thread(path.unlink, missing_ok=True)
     if hit is not None and await asyncio.to_thread(path.exists):
         with _memory_cache_lock:
             _cache_hits += 1
@@ -229,13 +232,22 @@ async def _load_cache(key: str, user_id: str | None = None) -> list[dict] | None
 
 
 _MAX_CACHE_FILES: int = 1000
+# A run can cite web results or answer "as of" today; replay it for a day at most.
+_RUN_CACHE_TTL_SECONDS: float = 24 * 3600
+
+
+def _expired(path: Path) -> bool:
+    try:
+        return time.time() - path.stat().st_mtime > _RUN_CACHE_TTL_SECONDS
+    except OSError:
+        return True
 # A prune globs and stats every file, so run it every N saves, not every save.
 _PRUNE_EVERY_SAVES: int = 20
 _saves_since_prune: int = 0
 
 
 def _prune_disk_cache() -> None:
-    """Remove oldest cache files if the directory exceeds the max size."""
+    """Remove expired files, then the oldest if the directory exceeds the max size."""
     aged: list[tuple[float, Path]] = []
     for p in [*CACHE_DIR.glob("*.json"), *CACHE_DIR.glob("u-*/*.json")]:
         try:
@@ -243,7 +255,9 @@ def _prune_disk_cache() -> None:
         except OSError:  # another worker deleted it between glob and stat
             continue
     aged.sort(key=lambda e: e[0])
-    for _, f in aged[: max(0, len(aged) - _MAX_CACHE_FILES)]:
+    cutoff = time.time() - _RUN_CACHE_TTL_SECONDS
+    expired = sum(1 for mtime, _ in aged if mtime < cutoff)
+    for _, f in aged[: max(expired, len(aged) - _MAX_CACHE_FILES)]:
         try:
             f.unlink(missing_ok=True)
         except OSError:

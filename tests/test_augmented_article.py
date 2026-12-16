@@ -28,8 +28,11 @@ from reasoner.hypergate.hyperagent import (
 
 
 @pytest.fixture(autouse=True)
-def _clear_aug_cache():
+def _clear_aug_cache(tmp_path, monkeypatch):
     """The module-level augmentation cache leaks across tests otherwise."""
+    from reasoner.core.settings import settings
+
+    monkeypatch.setattr(settings, "RUN_CACHE_DIR", str(tmp_path))  # erase markers
     _aug_cache.clear()
     yield
     _aug_cache.clear()
@@ -290,11 +293,13 @@ async def test_cache_hit_skips_llm_calls():
     problem = "Τι είναι τέχνη;"
 
     s1 = PipelineState(problem=problem)
+    s1.billing_subject = "u1"  # anonymous runs are not cached
     await run_augmentation(s1, fake_call_llm, log)
     first_count = len(calls)
     assert first_count > 0
 
     s2 = PipelineState(problem=problem)
+    s2.billing_subject = "u1"
     await run_augmentation(s2, fake_call_llm, log)
 
     assert len(calls) == first_count, "second identical question must hit cache, not re-call"

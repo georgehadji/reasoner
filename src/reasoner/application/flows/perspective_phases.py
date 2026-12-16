@@ -10,7 +10,6 @@ import reasoner.phases as phases
 from reasoner.application.flows.base import WorkflowServices
 from reasoner.application.flows.search_phases import vet_results
 from reasoner.core.constants import (
-    DEFAULT_MAX_TOKENS,
     MP_CANDIDATE_CAP,
     MP_TOP_K,
     get_token_budget,
@@ -166,7 +165,6 @@ async def run_perspectives_phase(
         return any(kw in text for kw in _HALLUCINATION_KEYWORDS)
 
     async def _get_perspective(p_name: str):
-        from reasoner.pipeline import TOKEN_OPTIMIZATION
         p_enum = PerspectiveRegistry.coerce(p_name)
         base_system = phases.PERSPECTIVE_SYSTEMS.get(p_name, "")
         lang_instruction = phases.get_language_instruction(state)
@@ -178,7 +176,7 @@ async def run_perspectives_phase(
             system_prompt=system_prompt,
             user_prompt=user_prompt,
             state=state,
-            max_tokens=get_token_budget(p_name) if TOKEN_OPTIMIZATION["dynamic_budgets"] else DEFAULT_MAX_TOKENS
+            max_tokens=get_token_budget(p_name)
         )
         data = extract_json(raw)
         core_analysis = data.get("core_analysis") or ""
