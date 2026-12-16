@@ -19,6 +19,20 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 
+_TERMINAL = "('completed', 'failed', 'cancelled')"
+_TERMINAL_EVENTS = "('pipeline_completed', 'pipeline_failed', 'pipeline_cancelled')"
+_REBUILD_ROWS_SQL = f"""
+    DELETE FROM aggregates WHERE current_version = 0;
+    UPDATE aggregates SET status = 'running'
+    WHERE status IN {_TERMINAL}
+      AND EXISTS (SELECT 1 FROM events e
+                  WHERE e.aggregate_id = aggregates.aggregate_id AND e.version > 0)
+      AND NOT EXISTS (SELECT 1 FROM events e
+                      WHERE e.aggregate_id = aggregates.aggregate_id AND e.version > 0
+                        AND e.event_type IN {_TERMINAL_EVENTS});
+"""
+
+
 class EventStoreConnection:
     """Manages a single SQLite connection with WAL mode, thread pool, and locking."""
 
@@ -131,6 +145,7 @@ class EventStoreConnection:
         conn.commit()
         self._ensure_version_unique_index(conn)
         self._migrate_pipeline_owners_nullable(conn)
+        self._rebuild_rows_from_replayed_stream(conn)
         # After the migration: it rebuilds the table and would drop an earlier
         # index. list_pipeline_ids_for_user filters on user_id for every
         # GET /api/pipelines, and without this it scans the whole table.
@@ -169,6 +184,21 @@ class EventStoreConnection:
             "CREATE UNIQUE INDEX IF NOT EXISTS uq_events_aggregate_version "
             "ON events(aggregate_id, aggregate_type, version) WHERE version > 0"
         )
+        conn.commit()
+
+    def _rebuild_rows_from_replayed_stream(self, conn: sqlite3.Connection) -> None:
+        """Drop what version-0 records wrote into the aggregates rows. Runs once.
+
+        The rows are the read model of the replayed stream (version > 0), but
+        version-0 records (the bus's audit copies, a refused run's failure)
+        used to update them too: rows with no replayed event at all, and runs
+        marked finished whose stream holds no finishing event. With terminal
+        statuses sticky, those never recovered. Same SQL as Alembic revision
+        20261217_000100.
+        """
+        if conn.execute("PRAGMA user_version").fetchone()[0] >= 1:
+            return
+        conn.executescript(_REBUILD_ROWS_SQL + "PRAGMA user_version = 1;")
         conn.commit()
 
     def _migrate_pipeline_owners_nullable(self, conn: sqlite3.Connection) -> None:
