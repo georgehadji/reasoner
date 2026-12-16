@@ -297,6 +297,19 @@ class TokenAwareCache:
             if self.cache_dir:
                 await self._save_to_disk(key, entry)
 
+    async def delete(
+        self, problem: str, phase: str, model_id: str, prompt: str, agent_id: str = "",
+        response: str | None = None,
+    ) -> None:
+        """Drop one entry, keyed like set(). With ``response``, only if the entry
+        still holds it: a concurrent run may have stored a newer reply since."""
+        async with self._lock:
+            await self._ensure_loaded()
+            key = self._compute_key(problem, phase, model_id, prompt, agent_id=agent_id)
+            entry = self._entries.get(key)
+            if entry is not None and (response is None or entry.response == response):
+                await self._evict(key)
+
     async def _evict(self, key: str) -> None:
         """Evict specific entry."""
         if key in self._entries:

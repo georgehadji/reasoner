@@ -17,9 +17,10 @@ from reasoner.application.flows.base import (
     WorkflowStrategy,
 )
 from reasoner.application.flows.services import error_retry_phase
+from reasoner.core import cache_scope
 from reasoner.core.constants import get_phase_retry_budget, get_phase_timeout
 from reasoner.core.events.domain_events import EventType, make_event
-from reasoner.core.exceptions import classify_error, is_retryable, is_run_fatal
+from reasoner.core.exceptions import ProviderError, classify_error, is_retryable, is_run_fatal
 from reasoner.core.logging_utils import redact_capped
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.quality import PhaseMonitor, reset_phase_state
@@ -244,9 +245,19 @@ class WorkflowRunner:
                 # and the token cache may hold the reply that just failed (an empty
                 # thesis is cached like any other answer). Reset however fn exits.
                 retry_mark = error_retry_phase.set(name) if error_retrying else None
+                # A reply this attempt cached and then raised on would be replayed
+                # by the next run with the same prompt; take it back.
+                cache_writes = cache_scope.begin()
                 try:
-                    async with self.span_factory(step, state), deadline:
-                        await fn(state, self.services, **kwargs)
+                    try:
+                        async with self.span_factory(step, state), deadline:
+                            await fn(state, self.services, **kwargs)
+                    except Exception as exc:
+                        # A provider fault, dropped connection or timeout says
+                        # nothing about the replies already stored; keep them.
+                        if not isinstance(exc, (ProviderError, ConnectionError, TimeoutError)):
+                            await cache_scope.discard()
+                        raise
                 except TimeoutError as exc:
                     # Only our own deadline is a phase timeout. A TimeoutError
                     # raised inside the phase (an HTTP client, a lock) is an
@@ -255,6 +266,7 @@ class WorkflowRunner:
                         raise _PhaseTimeout from exc
                     raise
                 finally:
+                    cache_scope.end(cache_writes)
                     if retry_mark is not None:
                         error_retry_phase.reset(retry_mark)
 

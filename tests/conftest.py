@@ -12,6 +12,21 @@ import os
 # can `export REASONER_SKIP_DOTENV=0` first.
 os.environ.setdefault("REASONER_SKIP_DOTENV", "1")
 
+# REASONER_SKIP_DOTENV keeps .env out, not keys a developer shell exports, and
+# settings reads those at its first import. A real ANTHROPIC_API_KEY there lets
+# build_provider pick the direct adapter and a mocked test make a billed call.
+# CI exports none of these; the live lane needs only OPENROUTER_API_KEY.
+# Set REASONER_KEEP_VENDOR_KEYS=1 to keep them for a deliberate live run.
+if os.environ.get("REASONER_KEEP_VENDOR_KEYS") != "1":
+    for _vendor_key in (
+        "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "MISTRAL_API_KEY", "DEEPSEEK_API_KEY",
+        "XAI_API_KEY", "PERPLEXITY_API_KEY", "NVIDIA_API_KEY", "GOOGLE_API_KEY",
+        "GEMINI_API_KEY", "DASHSCOPE_API_KEY", "COHERE_API_KEY", "DEEPL_API_KEY",
+        "BRAVE_API_KEY", "BRAVE_SEARCH_API_KEY", "TAVILY_API_KEY", "CORE_API_KEY",
+        "RESEND_API_KEY",
+    ):
+        os.environ.pop(_vendor_key, None)
+
 # Mirror the env the CI test job sets (.github/workflows/test.yml) so a local
 # `pytest tests/` behaves the same as CI. Without JWT_SECRET_KEY in particular,
 # ~9 test modules fail at COLLECTION -- LocalAuthAdapter validates the key's
@@ -135,6 +150,19 @@ def pytest_sessionfinish(session, exitstatus):
 set_model_registry_port(RegistryAdapter())
 set_search_client_factory(get_search_client)
 set_scraper(scrape_urls)
+
+
+@pytest.fixture(autouse=True)
+def no_direct_vendor_fallback(request, monkeypatch):
+    """REASONER_SKIP_DOTENV keeps .env out, but a developer shell can still
+    export real ANTHROPIC/PERPLEXITY/... keys, and a test whose fake OpenRouter
+    call fails would then walk the direct-vendor chain and make a billed call.
+    Off unless a test sets it True itself; the live lane keeps the real default."""
+    if request.node.get_closest_marker("integration") or request.node.get_closest_marker("slow"):
+        return
+    from reasoner.core.settings import settings
+
+    monkeypatch.setattr(settings, "MULTI_PROVIDER_FALLBACK_ENABLED", False)
 
 
 @pytest.fixture(autouse=True)
