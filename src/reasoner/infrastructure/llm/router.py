@@ -21,7 +21,7 @@ from reasoner.core.constants import (
     TIMEOUTS,
 )
 from reasoner.core.constants_limits import DIRECT_FALLBACK_BUDGET_S
-from reasoner.core.exceptions import ProviderError, ProviderUnavailableError
+from reasoner.core.exceptions import ProviderError, ProviderUnavailableError, is_run_fatal
 from reasoner.infrastructure.llm.base import (
     BaseLLMProvider,
     is_provider_fault,
@@ -403,8 +403,12 @@ class ProviderRouter:
         run_id: str = "",
         preset_id: str = "",
         method: str = "",
+        direct_fallback: bool = True,
         ) -> None:
         self.primary = primary
+        # False for a router that is one entry of a caller's model cascade: its
+        # failure must move the caller to the next listed model, not to a vendor.
+        self.direct_fallback = direct_fallback
         self.routing_table: dict[str, BaseLLMProvider] = routing_table or {}
         # Explicit per-role fallbacks. Roles absent here fall back to primary automatically.
         self.fallback_table: dict[str, BaseLLMProvider] = fallback_table or {}
@@ -726,6 +730,17 @@ class ProviderRouter:
                     meta[key] = (meta.get(key, 0) or 0) + spent
             return meta
 
+        async def _direct_without_fallback(exc: Exception) -> tuple[str, dict[str, Any]] | None:
+            # A run-fatal error (402 credits, 401 key) must reach the runner, not be
+            # answered on another vendor's key; a cascade entry leaves it to its caller.
+            if not self.direct_fallback or is_run_fatal(exc):
+                return None
+            return await _try_direct_fallback(
+                role, system_prompt, user_prompt, original_error=exc,
+                max_tokens=max_tokens, temperature=temperature, extra_body=extra_body,
+                assigned=assigned,
+            )
+
         async def _execute_call(provider: BaseLLMProvider, is_fallback: bool = False):
             provider = _per_call(provider)
             actual_provider = provider
@@ -768,11 +783,14 @@ class ProviderRouter:
                     if self.on_fallback:
                         self.on_fallback(role, assigned.model, fallback.model, "timeout")
                     return await _execute_call(fallback, is_fallback=True)
-                else:
-                    return DegradedLLMResponse(
-                        text="", error=f"{assigned.model} timed out — no fallback",
-                        metadata=_carry({"model": assigned.model}),
-                    ), {}
+                # No router fallback: the direct lane is the only alternative left.
+                direct = await _direct_without_fallback(exc)
+                if direct:
+                    return direct[0], _carry(direct[1])
+                return DegradedLLMResponse(
+                    text="", error=f"{assigned.model} timed out — no fallback",
+                    metadata=_carry({"model": assigned.model}),
+                ), {}
             # P2 (docs/plans/root-cause-remediation-2026-09-07.md): ProviderError,
             # not LLMError. LLMError was one leaf of a four-tree taxonomy, so
             # sibling provider failures -- ProviderUnavailableError from the
@@ -805,11 +823,13 @@ class ProviderRouter:
                     if self.on_fallback:
                         self.on_fallback(role, assigned.model, fallback.model, "llm_error")
                     return await _execute_call(fallback, is_fallback=True)
-                else:
-                    return DegradedLLMResponse(
-                        text="", error=str(exc), cause=exc,
-                        metadata=_carry({"model": assigned.model}),
-                    ), {}
+                direct = await _direct_without_fallback(exc)
+                if direct:
+                    return direct[0], _carry(direct[1])
+                return DegradedLLMResponse(
+                    text="", error=str(exc), cause=exc,
+                    metadata=_carry({"model": assigned.model}),
+                ), {}
 
         return await _execute_call(assigned)
 
