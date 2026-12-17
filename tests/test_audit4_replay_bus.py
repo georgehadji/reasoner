@@ -292,6 +292,26 @@ async def test_failed_schema_init_is_retried(monkeypatch):
     assert store._pool is None, "the next _ready() call must initialize again"
 
 
+def test_pool_is_taken_again_on_a_new_loop(monkeypatch):
+    """A pool is bound to its loop: a store reused across asyncio.run() calls
+    must take the shared pool for the new loop, not keep the dead loop's."""
+    from reasoner.infrastructure.persistence import postgres_store
+
+    monkeypatch.setattr(
+        postgres_store, "get_shared_pool", AsyncMock(side_effect=lambda dsn: object())
+    )
+    store = postgres_store.PostgreSQLEventStore("postgresql://x", circuit_breaker_enabled=False)
+    store._init_schema = AsyncMock()
+
+    first = asyncio.run(store._ready())
+    second = asyncio.run(store._ready())
+    assert first is not second
+
+    injected = object()
+    store._pool, store._pool_loop = injected, None
+    assert asyncio.run(store._ready()) is injected, "a pool set from outside is kept"
+
+
 # F8
 def test_replaced_pool_is_terminated(monkeypatch):
     from reasoner.infrastructure.persistence import pg_pool

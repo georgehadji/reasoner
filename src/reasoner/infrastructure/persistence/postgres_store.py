@@ -188,6 +188,8 @@ class PostgreSQLEventStore:
 
         self._pool = None
         self._read_pool = None
+        # The loop initialize() took _pool on. None for a pool set from outside.
+        self._pool_loop: asyncio.AbstractEventLoop | None = None
         self._init_lock = asyncio.Lock()
         self._encryption: EncryptionPort = get_encryption_service()
 
@@ -214,6 +216,7 @@ class PostgreSQLEventStore:
         # DB_POOL_SIZE (pool_size is kept for compatibility). It is closed by
         # close_shared_pools(), not by close().
         self._pool = await get_shared_pool(self.connection_string)
+        self._pool_loop = asyncio.get_running_loop()
 
         # Read replica pool (optional)
         if self.use_read_replica and self.read_replica_url:
@@ -251,6 +254,12 @@ class PostgreSQLEventStore:
         Initializing here covers every entry point: API, CLI, headless and the
         event bus.
         """
+        if self._pool_loop is not None and self._pool_loop is not asyncio.get_running_loop():
+            # A pool belongs to the loop it was opened on: one store used across
+            # asyncio.run() calls must take the shared pool for the new loop.
+            # The old read pool cannot be closed from here; its loop is gone.
+            self._pool = self._read_pool = self._pool_loop = None
+            self._init_lock = asyncio.Lock()
         if self._pool is None:
             async with self._init_lock:
                 await self.initialize()
