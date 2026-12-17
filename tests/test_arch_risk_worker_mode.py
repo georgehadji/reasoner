@@ -132,16 +132,21 @@ def test_rate_limit_config_bounds() -> None:
 
 def test_rate_limiter_token_bucket_imports() -> None:
     """Verify rate_limiter module has expected API."""
-    from reasoner.rate_limiter import RateLimitConfig, get_rate_limiter
+    from reasoner.rate_limiter import RateLimitConfig, RateLimiter, get_rate_limiter
 
-    rate_limiter = get_rate_limiter(
+    # A limiter of its own. get_rate_limiter(config) creates the process-wide
+    # singleton the API routes use, keeping whichever config reaches it first:
+    # called here, it left every later test on this xdist worker with a burst of 3,
+    # and the /api/gate flood test saw its 429 on request 4 instead of 11.
+    rate_limiter = RateLimiter(
         RateLimitConfig(
             requests_per_minute=10,
             requests_per_hour=100,
             burst_size=3,
         )
     )
-    assert rate_limiter is not None
+    assert rate_limiter.config.burst_size == 3
+    assert callable(get_rate_limiter)
 
 
 def test_circuit_breaker_imports() -> None:
