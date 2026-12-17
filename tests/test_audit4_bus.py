@@ -31,6 +31,7 @@ HANDLE = "reasoner.application.handlers.handlers.RunPipelineCommandHandler.handl
 def fresh_bus(monkeypatch):
     reset_event_bus()
     monkeypatch.setattr(headless, "_bus_users", 0, raising=False)
+    monkeypatch.setattr(headless, "_bus_owned", False, raising=False)
     yield
     reset_event_bus()
 
@@ -83,7 +84,8 @@ async def test_a_finished_ask_does_not_stop_the_bus_under_a_running_one():
 
     with _preflight(), patch(HANDLE, new=_handle):
         slow = asyncio.create_task(headless.ask("slow question", preset="research-budget"))
-        await asyncio.sleep(0)
+        while headless._bus_users < 1:  # the slow run holds the bus
+            await asyncio.sleep(0)
         await headless.ask("fast question", preset="research-budget")
 
         assert get_event_bus().stats()["running"] is True, "the slow run still publishes"
@@ -119,7 +121,7 @@ def test_start_on_a_new_loop_replaces_a_worker_left_on_a_closed_one():
 
 
 @pytest.mark.asyncio
-async def test_a_full_lane_waits_for_critical_events_instead_of_dropping_them():
+async def test_a_full_lane_keeps_critical_events():
     bus = EventBus(max_queue_size=1)
     gate = asyncio.Event()
     received: list = []
@@ -144,3 +146,75 @@ async def test_a_full_lane_waits_for_critical_events_instead_of_dropping_them():
 
     assert sorted(received) == [1, 2, 3, 4]
     assert bus.stats()["dropped_event_count"] == 0
+
+
+@pytest.mark.asyncio
+async def test_a_stuck_subscriber_does_not_hold_the_others_or_the_publisher():
+    """Critical events past a full lane must not stall the one dispatcher."""
+    bus = EventBus(max_queue_size=1)
+    gate = asyncio.Event()
+    fast: list = []
+
+    async def _stuck(event):
+        await gate.wait()
+
+    async def _fast(event):
+        fast.append(event.version)
+
+    bus.subscribe(T.PHASE_COMPLETED, _stuck)
+    bus.subscribe(T.PHASE_COMPLETED, _fast)
+    await bus.start()
+    bus._dead_letter_enabled = False
+
+    async def _publish_all():
+        for v in range(1, 6):
+            await bus.publish(make_event(T.PHASE_COMPLETED, aggregate_id="r", version=v))
+
+    await asyncio.wait_for(_publish_all(), timeout=2.0)
+    for _ in range(50):
+        if len(fast) == 5:
+            break
+        await asyncio.sleep(0.01)
+
+    assert fast == [1, 2, 3, 4, 5]
+    gate.set()
+    await bus.stop()
+
+
+@pytest.mark.asyncio
+async def test_setup_after_a_failed_one_registers_each_subscriber_once(monkeypatch):
+    from reasoner import bootstrap
+
+    bus = get_event_bus()
+    await init_default_subscribers(bus)
+    expected = bus.total_subscribers
+    bus.clear()
+
+    calls = {"n": 0}
+    real = bootstrap.init_online_learning
+
+    def _flaky():
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("reward guard refused")
+        real()
+
+    monkeypatch.setattr(bootstrap, "init_online_learning", _flaky)
+    with pytest.raises(RuntimeError):
+        await init_default_subscribers(bus)
+    await init_default_subscribers(bus)
+
+    assert calls["n"] == 2, "the failed step runs again"
+    assert bus.total_subscribers == expected, "a cleared bus is wired again, once"
+
+
+@pytest.mark.asyncio
+async def test_ask_leaves_a_bus_it_did_not_start_running():
+    bus = get_event_bus()
+    await bus.start()  # the host's bus, e.g. an embedding API
+    state = PipelineState(problem="p")
+    with _preflight(), patch(HANDLE, new=AsyncMock(return_value=MagicMock(pipeline_state=state))):
+        await headless.ask("Is X better than Y?", preset="research-budget")
+
+    assert bus.stats()["running"] is True
+    await bus.stop()
