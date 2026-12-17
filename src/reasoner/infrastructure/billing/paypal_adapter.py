@@ -271,13 +271,51 @@ class PayPalBillingAdapter(BillingPort):
             resp.raise_for_status()
 
     async def refund_latest_charge(self, paypal_subscription_id: str) -> None:
-        # shortcut: PayPal refunds need a sale id from the subscription's
-        # transactions list, an API contract not yet checked against the sandbox.
-        # The duplicate check cancels the subscription, which stops further
-        # charges; this logs the first charge for a manual refund.
-        logger.error(
-            "PayPal refund of %s not implemented; refund it in the PayPal dashboard",
-            paypal_subscription_id,
+        """Refund the subscription's latest settled payment.
+
+        Lists the subscription's transactions and refunds the newest COMPLETED one
+        as the v1 Sale it is, the object _billing_agreement_of reads.
+        PayPal-Request-Id makes a retried or replayed webhook refund once, and a
+        payment already refunded counts as done. With nothing settled yet this
+        raises: the webhook is dead-lettered and PayPal retries it, by which time
+        the first payment has settled.
+        """
+        token = await self._get_access_token()
+        now = datetime.now(UTC)
+        # Wide enough for a dead-letter replay weeks later. The duplicate is
+        # cancelled at once, so its first payment is the only one in range.
+        params = {
+            "start_time": (now - timedelta(days=90)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "end_time": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        }
+        async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=10.0)) as client:
+            resp = await client.get(
+                f"{self.base_url}/v1/billing/subscriptions/{paypal_subscription_id}/transactions",
+                headers=self._headers(token),
+                params=params,
+            )
+            resp.raise_for_status()
+            transactions = resp.json().get("transactions") or []
+            settled = [t for t in transactions if t.get("status") == "COMPLETED" and t.get("id")]
+            if not settled:
+                if any(t.get("status") in ("REFUNDED", "PARTIALLY_REFUNDED") for t in transactions):
+                    return
+                raise RuntimeError(
+                    f"No settled PayPal payment to refund yet for {paypal_subscription_id}"
+                )
+            sale_id = max(settled, key=lambda t: t.get("time") or "")["id"]
+            refund = await client.post(
+                f"{self.base_url}/v1/payments/sale/{sale_id}/refund",
+                headers={
+                    **self._headers(token),
+                    "PayPal-Request-Id": f"duplicate-subscription-refund:{paypal_subscription_id}",
+                },
+                json={},
+            )
+            refund.raise_for_status()
+        logger.info(
+            "Refunded sale %s of duplicate PayPal subscription %s",
+            sale_id, paypal_subscription_id,
         )
 
     async def verify_webhook_signature(self, headers: dict, body: str) -> bool:

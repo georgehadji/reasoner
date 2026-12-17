@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from datetime import UTC, date, datetime
 
 from reasoner.core.constants import (  # noqa: F401  (DEFAULT_SEARCH_RESULTS/JSON_ONLY_FOOTER re-exported via phases/__init__.py)
@@ -14,21 +15,33 @@ from reasoner.domain.models import (
 from reasoner.domain.pipeline_state import PipelineState
 
 
+def _written_in(sample: str, chars: str) -> bool:
+    """Two words in the script, or mostly that script. One stray letter
+    ("β-blockers", "Δx") does not make an English question Greek."""
+    if len(re.findall(f"[{chars}]{{2,}}", sample)) >= 2:
+        return True
+    letters = sum(c.isalpha() for c in sample)
+    return bool(letters) and len(re.findall(f"[{chars}]", sample)) / letters >= 0.5
+
+
 def detect_language(text: str) -> str:
     """Simple language detection based on character patterns."""
+    # NFC first: a pasted NFD "ż" is "z" plus a combining dot, not Turkish "İ".
+    text = unicodedata.normalize("NFC", text)
+    dotted_capital_i = "İ" in text  # lower() turns it into "i" + a combining dot
     text = text.lower()
     sample = text[:TRUNCATION.PROBLEM]
 
     # Greek (full Greek and Coptic block for better coverage)
-    if re.search(r'[\u0370-\u03FF]', sample):
+    if _written_in(sample, "\u0370-\u03ff"):
         return "Greek"
 
     # Russian/Cyrillic
-    if any(c in text for c in 'абвгдеёжзийклмнопрстуфхцчшщъыьэюя'):
+    if _written_in(sample, "абвгдеёжзийклмнопрстуфхцчшщъыьэюя"):
         return "Russian"
 
     # Arabic
-    if any(c in text for c in 'ابتثجحخدذرزسشصضطظعغفقكلمنهوي'):
+    if _written_in(sample, "ابتثجحخدذرزسشصضطظعغفقكلمنهوي"):
         return "Arabic"
 
     # Chinese
@@ -43,22 +56,32 @@ def detect_language(text: str) -> str:
     if any('\uac00' <= c <= '\ud7af' for c in text):
         return "Korean"
 
-    # Turkish (distinctive characters: ı, ğ, ç, ş — checked first because ü/ö can overlap with German)
-    turkish_exclusive = 'ığıçış'
-    if any(c in text for c in turkish_exclusive):
+    # Latin scripts: name a language only on evidence exclusive to it. One
+    # accented letter ("café", "façade", "ça") is not enough; anything else is
+    # left as English for fusion's model-based detection to decide
+    # (audit 4, finding 4).
+    words = set(re.findall(r"\w+", text))
+    if any(c in text for c in "ığş") or dotted_capital_i:
         return "Turkish"
-
-    # German (exclusive characters: ä, ö, ß; ü is shared with Spanish)
-    german_exclusive = 'äöß'
-    if any(c in text for c in german_exclusive):
+    if "ß" in text or (any(c in text for c in "äöü") and words & _GERMAN_WORDS):
         return "German"
-
-    # Spanish (common Spanish-specific characters)
-    spanish_chars = 'áéíóúüñ¿¡'
-    if any(c in text for c in spanish_chars):
+    if any(c in text for c in "ñ¿¡") or (
+        any(c in text for c in "áéíóú") and len(words & _SPANISH_WORDS) >= 2
+    ):
         return "Spanish"
 
     return "English"
+
+
+# Function words that are not also English words ("die", "was" are left out).
+_GERMAN_WORDS = frozenset(
+    "der das und ist nicht wie ein eine einen mit für ich auf zu den dem von warum sind kann".split()
+)
+_SPANISH_WORDS = frozenset("el la los las que de cómo qué es por para una".split())
+
+# Languages detect_language finds by their script, which is reliable; a Latin
+# guess is not, so fusion lets the model overrule it.
+NON_LATIN_LANGUAGES = frozenset({"Greek", "Russian", "Arabic", "Chinese", "Japanese", "Korean"})
 
 
 def get_language_instruction(state: PipelineState | str) -> str:
@@ -78,7 +101,13 @@ def get_language_instruction(state: PipelineState | str) -> str:
         "German": "Antworte auf Deutsch.",
         "Turkish": "Türkçe cevap ver.",
     }
-    return lang_map.get(language, "Respond in English.")
+    if language in lang_map:
+        return lang_map[language]
+    # A language the map lacks (fusion's model can name any) is still honoured;
+    # the name is model output, so only a plain word is put into the prompt.
+    if language and language != "English" and re.fullmatch(r"[A-Za-z][A-Za-z -]{1,30}", language):
+        return f"Respond in {language}."
+    return "Respond in English."
 
 
 # Static — this string must never be interpolated per-turn. See the cache-prefix
@@ -93,6 +122,11 @@ _REVISION_LICENCE = (
 )
 
 
+# All history turns together, newest kept first (about 8k tokens). Six turns at
+# TRUNCATION.LARGE_CONTENT each reached 96k chars, resent in every prompt of a turn.
+FOLLOWUP_HISTORY_CHARS = 32_000
+
+
 def build_followup_context(
     conversation_history: list[dict[str, str]] | None,
     previous_synthesis: str = "",
@@ -101,16 +135,23 @@ def build_followup_context(
     """Build follow-up context while preserving who authored each block."""
     history = conversation_history or []
     rendered_turns: list[str] = []
-    for turn in history[-6:]:
+    budget = FOLLOWUP_HISTORY_CHARS
+    for turn in reversed(history[-6:]):
+        if budget <= 0:
+            break
         role = str(turn.get("role", "user")).strip().lower()
         content = str(turn.get("content", ""))[:TRUNCATION.LARGE_CONTENT]
         if not content.strip():
             continue
+        if len(content) > budget:  # whole turns only; the newest always fits
+            break
+        budget -= len(content)
         if role == "user":
             rendered_turns.append(f"USER TURN:\n{_wrap_user_input(content)}")
         else:
             # Prior assistant output is context, not fresh user intent.
             rendered_turns.append(f"ASSISTANT TURN:\n{_wrap_external_content(content)}")
+    rendered_turns.reverse()
 
     if not rendered_turns and not previous_synthesis:
         return ""
@@ -449,8 +490,12 @@ def is_article_request(problem: str) -> bool:
     lower = problem.lower()
     return any(re.search(p, lower) for p in _WRITING_INDICATORS)
 
-def build_synthesis_context(state: PipelineState) -> str:
-    """Build Prism citation block for synthesis prompts."""
+def build_synthesis_context(state: PipelineState, *, numbered_citations: bool = True) -> str:
+    """Build Prism citation block for synthesis prompts.
+
+    *numbered_citations* False leaves out the "[N] inline" rule, for a prompt
+    that states its own citation rule.
+    """
     parts = []
     prism = state.method_state.get("prism")
     citations = prism.get("citations", []) if prism else []
@@ -463,10 +508,11 @@ def build_synthesis_context(state: PipelineState) -> str:
         # where they are collected (prism_research._action_uploads_search).
         for i, c in enumerate(citations, 1):
             parts.append(f"[{i}] {c['title']} — {c['url']}\n    {c['snippet']}")
-        parts.append(
-            "\nWhen making a claim supported by the above sources, "
-            "append [N] inline. Include a ## Sources section at the end."
-        )
+        if numbered_citations:
+            parts.append(
+                "\nWhen making a claim supported by the above sources, "
+                "append [N] inline. Include a ## Sources section at the end."
+            )
     return "\n\n".join(parts)
 
 

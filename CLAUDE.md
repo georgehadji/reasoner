@@ -32,7 +32,7 @@ The three enforcement points must not drift apart: `.importlinter` contract 1 (l
 | LLM Routing | OpenRouter (primary, <!-- gen:catalogue -->515<!-- /gen --> catalogued models); <!-- gen:adapters -->8<!-- /gen --> direct adapters (Anthropic, OpenAI and Google as dedicated clients; Mistral, DeepSeek, xAI, Perplexity and Qwen through the OpenAI-compatible table in `providers/direct.py`). Kimi, GLM and MiniMax route via OpenRouter, not directly. Ollama is local and is handled in `registry.build_provider()`, not in the direct-adapter table |
 | Search | Perplexity Sonar, Brave Search API, Tavily |
 | Database | SQLite (event store), PostgreSQL (asyncpg), aiosqlite |
-| Memory | Neuro L1/L2/L3 tiered cache with embedding search |
+| Memory | Neuro L1/L2 tiered cache with embedding search |
 | Security | Auth, rate limiter, circuit breaker, sanitization, prompt-injection defense, CSRF |
 | Frontend | Next.js 16 (App Router), React 19, TypeScript 5, Tailwind CSS v4, Zustand v5, SWR v2, IndexedDB |
 
@@ -56,7 +56,7 @@ Every folder has a **map skill** in `.claude/skills/` listing what the folder co
 | Routing decision (DIRECT / WEB_SEARCH / PIPELINE), method classification, fast-path regexes | `src/reasoner/hypergate/` | `map-hypergate` |
 | Writing or editing any prompt; per-method prompt modules | `src/reasoner/phases/` | `map-phases` |
 | Intra-phase sub-agents (enhancement, decomposition, critique, search, synthesis) | `src/reasoner/subagents/` | `map-subagents` |
-| Long-term memory, L1/L2/L3 cache, compression, self-healing loop | `src/reasoner/neuro/`, `src/reasoner/healing/` | `map-neuro-healing` |
+| Long-term memory, L1/L2 cache, compression, self-healing loop | `src/reasoner/neuro/`, `src/reasoner/healing/` | `map-neuro-healing` |
 | Telling a shim from the real module; CLI and headless entry points; security, quality, utils, documents, VS verticals | `src/reasoner/` root + small packages | `map-reasoner-root` |
 | Any UI change, proxy route, SSE hook, IndexedDB, styling | `ui-next/` | `map-ui-next` |
 | Finding existing coverage, fixtures, markers, running subsets | `tests/` | `map-tests` |
@@ -118,7 +118,7 @@ src/reasoner/
 │   └── sub_agents/         # language, complexity, direct, web_detector, method, stakes, image_model_selector, tiebreaker
 ├── phases/                 # Prompt modules per method + shared helpers (_context, _prism, _shared, _universal)
 ├── subagents/              # Phase sub-agents (enhancement, decomposition, critique, synthesis, search)
-├── neuro/                  # Long-term memory: L1/L2/L3 tiered cache, compression, sessions
+├── neuro/                  # Long-term memory: L1/L2 tiered cache, compression, sessions
 ├── healing/                # Self-healing: introspection_engine, test_generation_engine
 ├── models.py               # Backward-compat shim → domain/pipeline_state.py + domain/models.py
 └── pipeline.py             # Backward-compat shim → application/pipeline.py
@@ -130,7 +130,7 @@ ui-next/src/
 ├── lib/                    # api-client, db (IndexedDB), types, utils, security, markdown
 └── stores/                 # app-store.ts (Zustand global state with persistence)
 
-tests/                      # pytest suite (<!-- gen:test_files -->508<!-- /gen --> test_*.py files, recursive)
+tests/                      # pytest suite (<!-- gen:test_files -->523<!-- /gen --> test_*.py files, recursive)
 scripts/
 └── update_mindmap_meta.py  # Patches live counts into ARCHITECTURE_MINDMAP.md (run manually — see §10)
 ```
@@ -251,7 +251,7 @@ HyperGate → Phase 0: Classification (task type, language)
 
 Every row is a distinct `method` value in `preset_registry.py`. Cross-Language,
 Subagent and Image-Gen were removed on 2026-12-11: the translation pivot runs for
-every method, the sub-agents are global flags, and images come from
+every method outside `NATIVE_LANGUAGE_METHODS`, the sub-agents are global flags, and images come from
 `POST /api/generate-image`. A request naming one of their presets gets a 422 that
 says why (`domain/preset_core.RETIRED_METHODS`); a saved run on one loads and
 resumes as multi-perspective, the flow it ran. The count
@@ -295,7 +295,7 @@ Cross-lab diversity prevents echo chambers:
 - **Recall:** `neuro.server.create_neuro_router()` → `/neuro/recall` — auto-called in pipeline run.
 - **Learn:** `/neuro/learn` saves final synthesis at pipeline end.
 - **Compression:** `neuro.compression.smart_compress(text, ext, level)` — `Aggressive` keeps only signatures; `Minimal` does general cleanup.
-- **L1/L2/L3:** L1=memory, L2=disk JSON, L3=Neuro LTM with embedding search.
+- **L1/L2:** L1=bundle files, L2=append-only JSONL index, both searched by embedding. There is no L3: recall does not search archived sessions (removed in audit 3, L-1; archived summaries were empty and carried no provenance).
 - **Tenant isolation:** Use `agent_id` in Neuro requests → `~/.neuro/agents/<id>`.
 
 ---
@@ -316,17 +316,17 @@ Cross-lab diversity prevents echo chambers:
 
 ### Ratchets
 
-Every count below must match exactly: a ratchet fails when the number rises and when it falls without the limit following. The workflows hold the live limits; these are the values after the audit 8 follow-ups (2026-12-03).
+Every count below must match exactly: a ratchet fails when the number rises and when it falls without the limit following. The workflows hold the live limits; these are the values after the audit 8 follow-ups (2026-12-03), with Ruff lowered by method audit 4, packages A and B, and Silent failures by its section 8 review (2026-12-15).
 
 | Gate | Limit | Where |
 |------|-------|-------|
 | Import-linter contract 1 (layers) | 24 | `pr-architecture.yml`, `scripts/count_importlinter_exceptions.py --contract 1` |
 | Import-linter contract 2 (`application -> infrastructure`) | 45 | same, `--contract 2` |
-| Ruff | 1841 | `test.yml`, `scripts/ruff_ratchet.py` |
+| Ruff | 1830 | `test.yml`, `scripts/ruff_ratchet.py` |
 | mypy | 423 | `test.yml`, `scripts/mypy_ratchet.py` |
-| Silent failures | 87 | `test.yml`, `scripts/silent_failure_ratchet.py` |
+| Silent failures | 84 | `test.yml`, `scripts/silent_failure_ratchet.py` |
 | Vulture | 250 | `test.yml`, `scripts/vulture_ratchet.py` |
-| Bandit | 84 | `security.yml`, `scripts/bandit_ratchet.py` |
+| Bandit | 83 | `security.yml`, `scripts/bandit_ratchet.py` |
 | Coverage | 60% fail, 80% warn; packages domain 92, core 85, application 80, api 78, infrastructure 72 | `coverage.yml` |
 
 ---

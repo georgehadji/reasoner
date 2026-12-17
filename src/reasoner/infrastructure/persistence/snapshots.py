@@ -77,8 +77,14 @@ class SnapshotStrategy:
         return version, state
 
     def _deserialize_state(self, data: dict[str, Any]) -> PipelineStateData:
-        """Deserialize state from snapshot."""
-        return PipelineStateData(**data)
+        """Deserialize state from snapshot.
+
+        Keys the dataclass no longer declares are dropped, as event_from_payload
+        does for events: a renamed field made every older snapshot raise TypeError.
+        """
+        from dataclasses import fields
+        known = {f.name for f in fields(PipelineStateData)}
+        return PipelineStateData(**{k: v for k, v in data.items() if k in known})
 
 
 class SnapshotManager:

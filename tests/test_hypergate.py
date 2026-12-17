@@ -1026,3 +1026,13 @@ def test_hypergate_agent_owns_no_cache():
     assert not hasattr(agent, "_cache"), "gate caching belongs in run_gate_cached"
     assert not hasattr(agent, "_get_l2_cache")
     assert not hasattr(agent, "_set_l2_cache")
+
+
+def test_malformed_alternatives_keep_the_confident_primary():
+    """Audit 2 A2: a non-list ``alternatives`` raised TypeError, and the outer
+    except threw the confident classification away for E at confidence 0."""
+    result = MethodClassifierSubAgent()._parse_result(
+        _j(category="B", confidence=0.9, rationale="r", alternatives=2)
+    )
+    assert result["candidates"][0]["category"] == "B"
+    assert result["candidates"][0]["confidence"] == 0.9

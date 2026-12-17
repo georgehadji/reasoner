@@ -23,6 +23,7 @@ Guards (plan §5.5, enforced here rather than trusted to the model):
 
 from __future__ import annotations
 
+import asyncio
 import re
 
 from reasoner.application.flows.base import WorkflowServices
@@ -31,6 +32,7 @@ from reasoner.domain.pipeline_state import PipelineState
 from reasoner.domain.watermark import scrub_text
 from reasoner.domain.watermark.divergence import lexical_divergence
 from reasoner.infrastructure.watermark.rewriter import build_rewrite_prompt, select_rewrite_model
+from reasoner.phases._shared import _wrap_external_content
 
 _NUMBER_RE = re.compile(r"\b\d[\d.,]*\b")
 _IDENTIFIER_RE = re.compile(r"`[^`]+`")
@@ -100,7 +102,10 @@ def _record(state: PipelineState, report: dict) -> None:
     }
 
 
-async def run_egress_rewrite_phase(state: PipelineState, services: WorkflowServices) -> None:
+async def run_egress_rewrite_phase(
+    state: PipelineState, services: WorkflowServices, budget_s: float | None = None
+) -> None:
+    """Rewrite the answer; with budget_s, give up on the call after that many seconds."""
     policy = resolve_egress_policy()
     if not policy.layer_b_enabled:
         return
@@ -114,6 +119,12 @@ async def run_egress_rewrite_phase(state: PipelineState, services: WorkflowServi
     fs = state.final_solution
     original = getattr(fs, "core_solution", "") if fs else ""
     if not fs or not original.strip():
+        return
+
+    if budget_s is not None and budget_s <= 0:
+        reason = "no time left in the Synthesis step"
+        services.log("EGRESS_REWRITE", f"Skipping rewrite: {reason}", state)
+        _record(state, {"rewritten": False, "rejected_reason": reason})
         return
 
     origin_model = state.phase_models.get("synthesis", "")
@@ -140,22 +151,41 @@ async def run_egress_rewrite_phase(state: PipelineState, services: WorkflowServi
         return
 
     strategy = policy.layer_b_strategy
-    prompt = build_rewrite_prompt(strategy, original)
+    # The answer is model output: fenced, so text in it cannot steer the rewrite
+    # (audit 4, S2).
+    prompt = build_rewrite_prompt(strategy, _wrap_external_content(original))
+    deadline = asyncio.timeout(budget_s)
     try:
-        rewritten, _meta = await services.call_llm(
-            role="egress_rewrite",
-            system_prompt=_REWRITE_SYSTEM_PROMPT,
-            user_prompt=prompt,
-            state=state,
-        )
+        async with deadline:
+            rewritten, _meta = await services.call_llm(
+                role="egress_rewrite",
+                system_prompt=_REWRITE_SYSTEM_PROMPT,
+                user_prompt=prompt,
+                state=state,
+            )
     except Exception as exc:
-        services.log("EGRESS_REWRITE", f"Rewrite call failed, keeping original: {exc}", state)
-        _record(state, {"rewritten": False, "rejected_reason": f"rewrite call failed: {exc}"})
+        # Only our own deadline is a budget timeout; a TimeoutError from the
+        # provider is an ordinary failure.
+        if isinstance(exc, TimeoutError) and deadline.expired():
+            reason = f"rewrite call timed out after {budget_s:.0f}s"
+        else:
+            reason = f"rewrite call failed: {exc}"
+        services.log("EGRESS_REWRITE", f"Rewrite skipped, keeping original: {reason}", state)
+        _record(state, {"rewritten": False, "rejected_reason": reason})
         return
 
+    for marker in ("<<<EXTERNAL_CONTENT>>>", "<<<END_EXTERNAL_CONTENT>>>"):
+        rewritten = rewritten.replace(marker, "")
+    rewritten = rewritten.strip()
+
     dropped_urls = _urls(original) - _urls(rewritten)
-    if dropped_urls:
-        reason = f"dropped {len(dropped_urls)} citation(s)"
+    added_urls = _urls(rewritten) - _urls(original)
+    if dropped_urls or added_urls:
+        # A link the original never had is an injected one (audit 4, S2).
+        reason = (
+            f"dropped {len(dropped_urls)} citation(s)" if dropped_urls
+            else f"added {len(added_urls)} link(s) not in the original"
+        )
         services.log("EGRESS_REWRITE", f"Rewrite rejected: {reason}", state)
         _record(state, {"rewritten": False, "rejected_reason": reason})
         return

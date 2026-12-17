@@ -102,7 +102,9 @@ def to_context_dict(
             "debate_rounds" if k == "debate" else "jury_guidelines"
         ): v
         for k, v in summary["method_state_data"].items()
-        if v and k not in ("debate", "jury")
+        # "prism" holds the caller's user id and file ids; its citations reach
+        # synthesis through build_synthesis_context (method audit 4, D2).
+        if v and k not in ("debate", "jury", "prism")
     }
     mstate = summary["method_state_data"]
     if "jury" in mstate:
@@ -151,7 +153,7 @@ def to_context_dict(
         "candidates": [
             {
                 "perspective": _get_value(_get_attr(c, "perspective")),
-                "content": _get_attr(c, "content", "")[:content_limit],
+                "content": str(_get_attr(c, "content", "") or "")[:content_limit],
                 "key_insights": (_get_attr(c, "key_insights", [])[:TRUNCATION.KEY_INSIGHTS]
                                  if use_neuro else _get_attr(c, "key_insights", [])),
             }

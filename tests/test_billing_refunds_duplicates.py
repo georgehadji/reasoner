@@ -267,11 +267,139 @@ async def test_a_sale_event_with_its_agreement_needs_no_lookup(monkeypatch):
     assert seen == []
 
 
+def _paypal_refunds(monkeypatch, transactions: list, sent: list):
+    """A PayPal adapter whose subscription lists ``transactions``; records each request."""
+    import httpx
+
+    from reasoner.infrastructure.billing import paypal_adapter
+
+    def handler(request):
+        sent.append(request)
+        if request.url.path.endswith("/transactions"):
+            return httpx.Response(200, json={"transactions": transactions})
+        return httpx.Response(201, json={"id": "RF-9", "state": "completed"})
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(
+        paypal_adapter.httpx, "AsyncClient",
+        lambda **kw: real(transport=httpx.MockTransport(handler), **kw),
+    )
+    adapter = PayPalBillingAdapter.__new__(PayPalBillingAdapter)
+    adapter.base_url = "https://api-m.sandbox.paypal.com"
+
+    async def _token():
+        return "t"
+
+    adapter._get_access_token = _token
+    return adapter
+
+
+@pytest.mark.asyncio
+async def test_duplicate_paypal_subscription_refunds_its_latest_settled_sale(monkeypatch):
+    """The duplicate was cancelled but its first payment was left for a manual refund
+    in the PayPal dashboard; now the newest COMPLETED sale is refunded, once."""
+    sent: list = []
+    adapter = _paypal_refunds(monkeypatch, [
+        {"id": "S-OLD", "status": "COMPLETED", "time": "2026-12-01T10:00:00Z"},
+        {"id": "S-NEW", "status": "COMPLETED", "time": "2026-12-16T10:00:00Z"},
+        {"id": "S-FAIL", "status": "DECLINED", "time": "2026-12-16T11:00:00Z"},
+    ], sent)
+
+    await adapter.refund_latest_charge("I-DUP")
+
+    listing, refund = sent
+    assert listing.url.path == "/v1/billing/subscriptions/I-DUP/transactions"
+    assert {"start_time", "end_time"} <= set(listing.url.params)
+    assert refund.method == "POST"
+    assert refund.url.path == "/v1/payments/sale/S-NEW/refund"
+    # A retried or replayed webhook sends the same key, so PayPal refunds once.
+    assert refund.headers["PayPal-Request-Id"] == "duplicate-subscription-refund:I-DUP"
+
+
+@pytest.mark.asyncio
+async def test_an_already_refunded_duplicate_is_not_refunded_again(monkeypatch):
+    sent: list = []
+    adapter = _paypal_refunds(
+        monkeypatch, [{"id": "S-1", "status": "REFUNDED", "time": "2026-12-16T10:00:00Z"}], sent
+    )
+    await adapter.refund_latest_charge("I-DUP")
+    assert [r.method for r in sent] == ["GET"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "transactions",
+    [[], [{"id": "S-1", "status": "PENDING", "time": "2026-12-16T10:00:00Z"}]],
+    ids=["none-yet", "pending"],
+)
+async def test_a_duplicate_with_no_settled_payment_is_retried(monkeypatch, transactions):
+    """Activation can arrive before the first payment settles. Raising dead-letters
+    the webhook and PayPal retries it, instead of the charge never being refunded."""
+    sent: list = []
+    adapter = _paypal_refunds(monkeypatch, transactions, sent)
+    with pytest.raises(RuntimeError, match="No settled PayPal payment"):
+        await adapter.refund_latest_charge("I-DUP")
+    assert [r.method for r in sent] == ["GET"]
+
+
 @pytest.mark.asyncio
 async def test_paypal_refund_with_unknown_owner_is_unresolved(credits):
     sub = SimpleNamespace(paypal_subscription_id="I-x")
     with pytest.raises(UnresolvedBillingOwnerError):
         await bs._paypal_refund(sub, _Repo(paypal_user=None), None, {"id": "RF-2"})
+
+
+class _LiveRepo(_StatusRepo):
+    """Knows which subscriptions were ever live (``subscriptions.activated_at``)."""
+
+    def __init__(self, existing=None, paypal_user=None, live=None):
+        super().__init__(existing)
+        self.paypal_user = paypal_user
+        self.live = live or {}
+
+    async def subscription_was_live(self, *, stripe_sub_id=None, paypal_sub_id=None):
+        return self.live.get(stripe_sub_id or paypal_sub_id)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("was_live", "clawed"), [
+    # The automatically refunded duplicate: PayPal's CANCELLED stored a tombstone
+    # under the real user; its refund must not debit their credits.
+    (False, []),
+    (True, [("user-9", 12.5, "refund:RF-1")]),
+])
+async def test_paypal_refund_claws_back_only_a_once_live_subscription(credits, was_live, clawed):
+    repo = _LiveRepo(paypal_user="user-9", live={"I-1": was_live})
+    sub = SimpleNamespace(paypal_subscription_id="I-1")
+    obj = {"id": "RF-1", "amount": {"total": "12.50", "currency": "USD"}}
+    await BillingService(_Port())._apply_webhook("PAYMENT.SALE.REFUNDED", sub, repo, None, obj)
+    assert credits.charges == clawed
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("charge_sub", "live", "statuses", "clawed"),
+    [
+        # Cancelled A, re-subscribed as B, then A's payment is refunded: the
+        # credits A bought go back, and B is not downgraded.
+        ("sub_old", {"sub_old": True}, [], [(20.0, "refund:ch_1:2000")]),
+        # A stored duplicate that never went live bought nothing.
+        ("sub_dup", {"sub_dup": False}, [], []),
+        # A duplicate never stored at all: as before, nothing.
+        ("sub_gone", {}, [], []),
+        # The current subscription: clawed back and put past_due, as before.
+        ("sub_live", {"sub_live": True}, [("sub_live", "past_due")], [(20.0, "refund:ch_1:2000")]),
+    ],
+)
+async def test_stripe_refund_follows_the_subscription_it_paid_for(
+    credits, charge_sub, live, statuses, clawed
+):
+    repo = _LiveRepo(_sub("sub_live"), live=live)
+    event = SimpleNamespace(user_id=repo.existing.user_id, stripe_subscription_id=charge_sub)
+    obj = {"id": "ch_1", "amount_refunded": 2000, "currency": "usd", "refunded": True}
+    await BillingService(_Port())._apply_webhook("charge.refunded", event, repo, None, obj)
+    assert repo.statuses == statuses
+    assert [c[1:] for c in credits.charges] == clawed
 
 
 def _ended_sub(stripe_id):

@@ -224,11 +224,20 @@ export async function generateImage(
   return data;
 }
 
-export async function deleteAccount(): Promise<{ status: string; user_id?: string; deleted?: Record<string, unknown> }> {
+/** "partial": a store failed, and the sign-in was kept so a repeat request can finish the erase. */
+export async function deleteAccount(): Promise<{
+  status: 'deleted' | 'partial';
+  user_id?: string;
+  erased?: string[];
+  failed?: string[];
+}> {
   const resp = await fetchWithCsrf(API.ACCOUNT_DELETE, { method: 'POST' });
   const data = await resp.json();
   if (!resp.ok) {
-    const detail = typeof data.detail === 'string' ? data.detail : (typeof data.error === 'string' ? data.error : `HTTP ${resp.status}`);
+    // A failed subscription cancel (502) nests its message: detail = {error, subscriptions}.
+    const detail = typeof data.detail === 'string' ? data.detail
+      : typeof data.detail?.error === 'string' ? data.detail.error
+      : typeof data.error === 'string' ? data.error : `HTTP ${resp.status}`;
     throw new Error(detail);
   }
   return data;

@@ -187,11 +187,14 @@ LANG_NAME_TO_ISO: dict[str, str] = {
 }
 
 # Methods that generate output natively in the user's language; bypass the
-# English pivot so that creative/stylistic integrity is preserved.
+# English pivot so that creative/stylistic integrity is preserved. Coding too:
+# translate-out would run the generated code through the translator, and its
+# last step is not "Synthesis", where the web driver translates.
 NATIVE_LANGUAGE_METHODS: frozenset[str] = frozenset({
     "writing",
     "brainstorming",
     "article",
+    "coding",
 })
 
 # Cosine distance threshold above which two synthesis texts are considered
@@ -545,7 +548,6 @@ PHASE_TIMEOUTS: dict[str, float] = {
     # returns unparseable JSON it falls back to the prose style edit before the
     # copy edit still runs.
     "Style + Copy Edit": 240.0,
-    "Style + Copy Edit (retry)": 240.0,
     # Article flow — phases that were falling through to "default" (90s) and
     # either don't fit in it (Final Audit timed out twice on 2026-08-28 reading
     # a full article + claim ledger) or were never explicit despite siblings
@@ -572,6 +574,71 @@ PHASE_TIMEOUTS: dict[str, float] = {
     # MAX_TOT_DEPTH levels plus backtracks) runs inside this one phase.
     "Evaluate": 240.0,
     "Deep Development": 180.0,
+    # Every phase of every flow has an entry, so no phase runs on a limit
+    # nobody chose (audit 4, finding 11; ratchet in
+    # tests/test_method_audit4_c.py).
+    # Coding
+    "Library Research": 120.0,      # web search
+    "Spec Analysis": 120.0,         # one large call
+    "Code Generation": 300.0,       # up to 12 files, semaphore 4, three waves
+    "CVE Search": 120.0,            # web search
+    "Security Review": 120.0,       # one call over all files
+    "Test Generation": 180.0,       # one large call
+    # Writing
+    "Source Retrieval": 240.0,      # web search plus the augmentation pre-pass
+    "Outline": 90.0,                # structure only
+    "Draft": 120.0,                 # same role as "First Draft"
+    "Fact-Check": 240.0,            # up to three full-article calls
+    # Web search phases of the other flows
+    "Prior Art Search": 120.0,
+    "Evidence Search": 120.0,
+    "Literature Search": 120.0,
+    "Prior Research": 120.0,
+    "Case Study Research": 120.0,
+    "Web Domain Search": 120.0,
+    # Single calls or one parallel wave: the 90 s default, now chosen.
+    "Judging": 90.0,
+    "Weighted Ranking": 90.0,
+    "Round 1 Estimates": 90.0,
+    "Aggregation": 90.0,
+    "Round 2 Estimates": 90.0,
+    "Convergence Analysis": 90.0,
+    "Round 3 Estimates": 90.0,
+    "Dissent Capture": 90.0,
+    "Hypothesize": 90.0,
+    "Questioning": 90.0,
+    "Failure Narrative": 90.0,
+    "Root Cause Analysis": 90.0,
+    "Hardened Redesign": 90.0,
+    "Early Warning Signals": 90.0,
+    "Priors": 90.0,
+    "Likelihood Update": 90.0,
+    "Posterior Analysis": 90.0,
+    "Sensitivity Analysis": 90.0,
+    "Thesis": 90.0,
+    "Antithesis": 90.0,
+    "Contradictions": 90.0,
+    "Aufhebung": 90.0,
+    "Abstraction": 90.0,
+    "Domain Search": 90.0,
+    "Mapping": 90.0,
+    "Transfer": 90.0,
+    "Draft Answer": 90.0,
+    "Verification": 90.0,
+    "Verification Answers": 90.0,
+    "Final Revision": 90.0,
+    "Skeleton": 90.0,
+    "Solve": 90.0,
+    "Assemble": 90.0,
+    "Decompose": 90.0,
+    "Generate": 90.0,
+    "Backtrack": 90.0,
+    "Generate Code": 90.0,
+    "Execute": 90.0,
+    "Interpret": 90.0,
+    "Select Modules": 90.0,
+    "Adapt Modules": 90.0,
+    "Implement": 90.0,
     "default": 90.0,
 }
 

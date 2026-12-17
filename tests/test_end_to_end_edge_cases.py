@@ -53,6 +53,9 @@ class MockRouter:
             return '{"overall_score": 0.9, "must_revise": false, "corrections": []}', metadata
         if role == "article_assemble":
             return '{"article": "Final Mocked Article"}', metadata
+        # Draft is critical: a draft with no article stops the run.
+        if role == "writing_draft":
+            return '{"article": "Mocked draft article"}', metadata
 
         return '{}', metadata
 

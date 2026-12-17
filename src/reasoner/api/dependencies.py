@@ -231,6 +231,16 @@ async def _resolve_api_key(token: str) -> User:
     if owner is None:
         # The key outlived its owner (deleted account) — treat as revoked.
         raise HTTPException(status_code=401, detail="Invalid or revoked API key")
+    # Erasure removes the keys and the users row last, and a PARTIAL erase may
+    # never remove them: from the first deletion-log row the key is refused, as
+    # a JWT is. Fail closed when the lookup fails.
+    try:
+        deleted = await account_is_deleted(owner.id)
+    except Exception as exc:
+        logger.warning("Deleted-account check failed for key owner %s: %s", owner.id, exc)
+        raise HTTPException(status_code=503, detail="Account status unavailable") from exc
+    if deleted:
+        raise HTTPException(status_code=401, detail="Invalid or revoked API key")
 
     return User(
         id=owner.id,
@@ -262,9 +272,16 @@ async def _throttle_token_check(adapter: AuthPort, token: str, request: Request 
     allowed, info = await _token_check_limiter.is_allowed(f"tokencheck:ip:{client_ip}")
     if not allowed:
         retry_after = str(int(info.get("retry_after") or 60))
+        # Fail-closed with the limiter's store down refuses every caller: say so rather
+        # than blame this address's request rate.
+        unavailable = info.get("reason") == "rate_limiter_unavailable"
         raise HTTPException(
             status_code=429,
-            detail="Too many sign-in attempts from this address",
+            detail=(
+                "Sign-in checks are briefly unavailable"
+                if unavailable
+                else "Too many sign-in attempts from this address"
+            ),
             headers={"Retry-After": retry_after},
         )
 

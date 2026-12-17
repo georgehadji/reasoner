@@ -47,6 +47,9 @@ POT_INTERPRET_SYSTEM = (
     "in the context of the original problem. " + JSON_ONLY_FOOTER
 )
 
+POT_PROMPT_OUTPUT_CHARS = 8_000
+
+
 def pot_interpret_prompt(state: PipelineState) -> str:
     code = state.pot_state.get("code", "")
     output = state.pot_state.get("execution_output", "")
@@ -54,9 +57,11 @@ def pot_interpret_prompt(state: PipelineState) -> str:
     return (
         f'{get_language_instruction(state)}\n\n'
         f'Original Problem: {_wrap_user_input(state.problem)}\n\n'
-        f'Generated Code:\n```python\n{code}\n```\n\n'
-        f'Execution Output:\n{_wrap_external_content(output)}\n\n'
-        f'Error (if any): {_wrap_external_content(error)}\n\n'
+        # Model-written code and its output are untrusted, and the sandbox
+        # returns up to 64 KB per stream: wrap all three, clip the output.
+        f'Generated Code:\n{_wrap_external_content(code)}\n\n'
+        f'Execution Output:\n{_wrap_external_content(output[:POT_PROMPT_OUTPUT_CHARS])}\n\n'
+        f'Error (if any): {_wrap_external_content(error[:POT_PROMPT_OUTPUT_CHARS])}\n\n'
         f'Interpret the execution results in the context of the original problem. '
         f'Explain what the output means, whether it fully answers the problem, '
         f'and what limitations or caveats exist.\n\n'

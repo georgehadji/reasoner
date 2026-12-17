@@ -48,7 +48,7 @@ class SoTFlow(WorkflowStrategy):
         return [
             PhaseStep(2, "Skeleton", run_sot_skeleton_phase, _ser_2, critical=True),
             PhaseStep(3, "Solve", run_sot_solve_phase, _ser_3),
-            PhaseStep(4, "Assemble", run_sot_assemble_phase, _ser_4),
+            PhaseStep(4, "Assemble", run_sot_assemble_phase, _ser_4, critical=True),
             PhaseStep(5, "Synthesis", run_synthesis_phase, _ser_synthesis, critical=True)
         ]
 

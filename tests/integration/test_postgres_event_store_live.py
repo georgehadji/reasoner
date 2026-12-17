@@ -8,7 +8,9 @@ Runs only when REASONER_TEST_PG_DSN points at a disposable database, for
 example:
     docker run -d -e POSTGRES_PASSWORD=test -e POSTGRES_DB=reasoner_test \
         -p 55499:5432 postgres:16
-    REASONER_TEST_PG_DSN=postgresql://postgres:test@localhost:55499/reasoner_test
+    REASONER_TEST_PG_DSN=postgresql://postgres:test@127.0.0.1:55499/reasoner_test
+(127.0.0.1, not localhost: on Windows localhost tries ::1 first, and where Docker's
+IPv6 port forward does not answer, each connection waits 21s before falling back.)
 """
 
 from __future__ import annotations
@@ -113,6 +115,38 @@ async def test_a_late_event_does_not_reopen_a_completed_run():
 
 
 @pytest.mark.asyncio
+async def test_a_late_start_copy_does_not_reopen_a_completed_run():
+    async with _store() as store:
+        """Audit 4 F3: the bus's version-0 copy of PipelineStarted, landing after
+        completion, set the row back to running."""
+        from reasoner.core.events.domain_events import PipelineEventType as T
+
+        run = f"run-{uuid.uuid4().hex[:8]}"
+        await store.save_events([_event(T.PIPELINE_STARTED, run, 1, problem="p")])
+        await store.save_events([_event(T.PIPELINE_COMPLETED, run, 2)])
+        await store.save_events([_event(T.PIPELINE_STARTED, run, 0, problem="")])
+
+        assert (await _aggregate_row(store, run))["status"] == "completed"
+
+
+@pytest.mark.asyncio
+async def test_version_zero_records_leave_the_row_alone():
+    async with _store() as store:
+        """The row follows the replayed stream only: a refused run's version-0
+        failure marked another caller's live run failed, and the bus's copies
+        made rows for aggregate ids that never had a stream."""
+        from reasoner.core.events.domain_events import PipelineEventType as T
+
+        run, orphan = (f"run-{uuid.uuid4().hex[:8]}" for _ in range(2))
+        await store.save_events([_event(T.PIPELINE_STARTED, run, 1, problem="p")])
+        await store.save_events([_event(T.PIPELINE_FAILED, run, 0, error="refused")])
+        await store.save_events([_event(T.PHASE_STARTED, orphan, 0, phase_name="x")])
+
+        assert (await _aggregate_row(store, run))["status"] == "running"
+        assert await _aggregate_row(store, orphan) is None
+
+
+@pytest.mark.asyncio
 async def test_audit_rows_pruned_and_versioned_rows_kept():
     """Audit-5 decision Q6: version-0 audit rows age out; replayable rows stay."""
     from datetime import UTC, datetime, timedelta
@@ -131,3 +165,30 @@ async def test_audit_rows_pruned_and_versioned_rows_kept():
 
         assert await store.count_eligible_audit_events(future) == 0
         assert [e.version for e in await store.get_events(run)] == [1]
+
+
+@pytest.mark.asyncio
+async def test_prune_removes_a_crashed_runs_history_and_keeps_a_live_one():
+    """A run still "running" long past retention crashed; one active now is kept."""
+    from datetime import UTC, datetime, timedelta
+
+    async with _store() as store:
+        from reasoner.core.events.domain_events import PipelineEventType as T
+
+        crashed, live = (f"run-{uuid.uuid4().hex[:8]}" for _ in range(2))
+        for run in (crashed, live):
+            started = _event(T.PIPELINE_STARTED, run, 1, problem="p", preset="x")
+            await store.save_events([started])
+        pool = await store._ready()
+        await pool.execute(
+            "UPDATE aggregates SET updated_at = '2000-01-01' WHERE aggregate_id = $1", crashed
+        )
+
+        cutoff = datetime.now(tz=UTC) - timedelta(days=1)
+        while await store.prune_events_before(cutoff, batch_size=500):
+            pass
+
+        assert await store.get_events(crashed) == []
+        assert await _aggregate_row(store, crashed) is None
+        assert [e.version for e in await store.get_events(live)] == [1]
+        assert (await _aggregate_row(store, live))["status"] == "running"

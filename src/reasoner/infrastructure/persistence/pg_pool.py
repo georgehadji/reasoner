@@ -82,7 +82,15 @@ def _on_task_done(dsn: str, task: asyncio.Task) -> None:
         logger.warning("Discarding Postgres pool from a superseded creation task")
         task.result().terminate()
         return
+    old = slot.pool
     slot.pool, slot.loop = task.result(), task.get_loop()
+    if old is not None and old is not slot.pool:
+        # Replaced after a loop change: nothing else holds it, so its
+        # connections leaked.
+        try:
+            old.terminate()
+        except Exception as exc:
+            logger.warning("Could not terminate the replaced Postgres pool: %s", exc)
 
 
 async def get_shared_pool(dsn: str) -> asyncpg.Pool:

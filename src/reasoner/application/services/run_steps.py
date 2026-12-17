@@ -3,16 +3,19 @@
 These used to live on ``ReasonerPipeline.run`` only, which the web path never
 calls: it hands the strategy straight to ``WorkflowRunner``. Anything that
 makes no LLM call and that a consumer reads belongs here, not on one driver.
-Billed steps (translation, fusion, post-synthesis verification) stay on the
-CLI path on purpose (audit finding A-01).
+Billed steps live on ``ReasonerPipeline`` (``_phase_fusion``, ``_finish_answer``),
+which both drivers call in the same order (method audit 4, section 8).
 """
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from reasoner.core.degrade import degraded
 from reasoner.domain.pipeline_state import PipelineState
+
+logger = logging.getLogger(__name__)
 
 
 def record_answerability(state: PipelineState) -> None:

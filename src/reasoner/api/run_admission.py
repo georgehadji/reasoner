@@ -81,6 +81,7 @@ class AdmissionResource(StrEnum):
     RUN_CLAIM = "run_claim"
     QUOTA_SLOT = "quota_slot"
     INFLIGHT_SLOT = "inflight_slot"
+    OWNER = "owner"
 
 
 class _Held:
@@ -346,15 +347,22 @@ async def _hold_run(
         if client_run_id:
             # The id is the pipeline id: refuse it before any credit is held
             # if another caller already owns that pipeline (SEC-7).
+            # Anonymous owners are all None, so only a fresh record proves the
+            # id is this caller's; it goes back on a refusal, for the retry.
+            owners = get_pipeline_ownership_repo()
+            anonymous = user_id is None
             try:
-                await get_pipeline_ownership_repo().set_owner(
-                    client_run_id, user_id, client_run_id,
+                await owners.set_owner(
+                    client_run_id, user_id, client_run_id, exclusive=anonymous,
                 )
             except OwnershipConflictError as exc:
                 raise HTTPException(
                     status_code=409,
                     detail=f"Run id {client_run_id} is already in use. Choose another id.",
                 ) from exc
+            if anonymous:
+                run_id = client_run_id
+                held.hold(AdmissionResource.OWNER, lambda: owners.delete_owner(run_id))
         reference_id = run_reference(client_run_id, kind)
         # Before the quota claim and the reservation, so a refusal holds nothing.
         await _take_inflight_slot(request, user, owner_key, reference_id, held, tier=tier)

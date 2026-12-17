@@ -22,6 +22,7 @@ from reasoner.core import model_policy
 from reasoner.core.aggregates.pipeline import PipelineAggregate
 from reasoner.core.events.domain_events import EventType, make_event
 from reasoner.core.logging_utils import redacted_errors
+from reasoner.core.ports.pipeline_ownership_port import OwnershipConflictError
 from reasoner.core.ports.run_cancellation_port import request_cancel
 
 # get_event_bus imported lazily in constructors to avoid circular import with api/__init__.py
@@ -287,6 +288,12 @@ class RunPipelineCommandHandler:
                     "type": "error", "code": "INTERNAL_ERROR",
                     "error": f"Internal error (correlation_id={correlation_id}). See server logs.",
                 })
+
+            if isinstance(e, OwnershipConflictError):
+                # The id is another caller's pipeline and nothing ran here: a
+                # failure stored or published under it lands in their aggregate
+                # and tells every bus subscriber their run failed.
+                raise
 
             # Record failure event
             failure_event = make_event(

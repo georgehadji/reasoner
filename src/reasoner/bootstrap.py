@@ -25,6 +25,10 @@ from reasoner.infrastructure.persistence.event_store import persist_all_events
 
 logger = logging.getLogger(__name__)
 
+# One per process, so subscribing it again (headless.ask() wires the defaults
+# on every run) finds the same bound method and adds nothing.
+_notification_subscriber = None
+
 
 async def init_default_subscribers(bus: EventBus | None = None) -> None:
     """Register the default subscribers. Call once at startup, never at import.
@@ -115,7 +119,10 @@ def _register_notification_subscriber(bus: EventBus) -> None:
     try:
         from reasoner.application.services.notification_subscriber import NotificationSubscriber
 
-        subscriber = NotificationSubscriber(email_adapter=adapter)
+        global _notification_subscriber
+        if _notification_subscriber is None:
+            _notification_subscriber = NotificationSubscriber(email_adapter=adapter)
+        subscriber = _notification_subscriber
         for event_type in (
             SaaSEventType.WEBHOOK_PROCESSING_FAILED,
             SaaSEventType.SPEND_CAP_EXCEEDED,

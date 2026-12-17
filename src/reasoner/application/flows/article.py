@@ -60,7 +60,7 @@ async def _adapter_bridge(
         except Exception:
             pass
 
-    deps = AdapterDeps(services=services)
+    deps = AdapterDeps(services=services, state=state)
     try:
         result = await adapter_fn(ctx, deps)
     except Exception as exc:
@@ -94,8 +94,8 @@ async def _adapter_bridge(
             state.writing_state["editorial_audit"] = new_ctx.editorial_audit
         if new_ctx.structural_critique is not None:
             state.writing_state["structural_critique"] = new_ctx.structural_critique
-        if new_ctx.errors:
-            state.errors.extend(new_ctx.errors)
+        # No copy of new_ctx.errors: the phase ran on this state, so its errors
+        # are already in state.errors, and new_ctx.errors repeats them.
     elif isinstance(result, Err):
         if critical:
             # _run_phase_adapter already logged the underlying exception.
@@ -170,7 +170,6 @@ class ArticleFlow(WorkflowStrategy):
             adapter_structural_review,
             adapter_style_copy_edit,
             adapter_surface_signals,
-            adapter_synthesis,
         )
 
         def step(num, name, adapter_fn, serializer, critical=False):
@@ -190,5 +189,7 @@ class ArticleFlow(WorkflowStrategy):
             step(6,   "Style + Copy Edit",         adapter_style_copy_edit,    _ser_5),
             step(7,   "Final Audit",               adapter_final_audit,        _ser_5),
             step(7.5, "Surface Signals",           adapter_surface_signals,    _ser_5),
-            step(8,   "Synthesis",                 adapter_synthesis,          _ser_5, critical=True),
+            # Synthesis writes state.final_solution, so it runs on the state
+            # itself, as in the legacy sequence (method audit 4, E1).
+            PhaseStep(8, "Synthesis", run_synthesis_phase, _ser_5, critical=True),
         ]

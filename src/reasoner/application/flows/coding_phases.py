@@ -9,6 +9,7 @@ from typing import Any
 import reasoner.phases as phases
 from reasoner.application.flows.base import WorkflowServices, require_survivors
 from reasoner.core.constants_limits import MAX_CODING_FILES
+from reasoner.core.exceptions import PhaseError
 from reasoner.domain.core_types import SolutionCandidate
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.infrastructure.search.discovery import get_search_client_for_method
@@ -34,7 +35,7 @@ async def run_coding_library_search_phase(state: PipelineState, services: Workfl
             state=state
         )
         plan = extract_json(raw_plan)
-        queries = plan.get("queries", [])[:3]
+        queries = coerce_list(plan.get("queries"))[:3]
 
         import asyncio as _asyncio
         async def _search(q):
@@ -143,12 +144,20 @@ async def run_coding_spec_phase(state: PipelineState, services: WorkflowServices
         spec = f if isinstance(f, dict) else {"path": str(f)} if f else {}
         path = spec.get("path") or spec.get("file") or spec.get("filename") or spec.get("name")
         if path:
-            files.append({**spec, "path": str(path)})
+            entry = {**spec, "path": str(path)}
+            # "dependencies": null would crash every later prompt that joins them
+            # (audit 4, finding 17); normalise once, where the spec is stored.
+            for key in ("dependencies", "public_interface", "key_decisions"):
+                if key in entry:
+                    entry[key] = [str(x) for x in coerce_list(entry[key])]
+            files.append(entry)
     if not files:
         # Spec parse failed or returned no files. Synthesize a single default
         # file spec so the generate phase can still produce code from the request.
         services.log("CODING", "spec produced no files; using single-file fallback spec", state)
-        files = [{"path": "solution.py", "purpose": state.problem[:300]}]
+        # The generate prompt carries the whole request in its user-input
+        # fence; a copy here would repeat it inside the spec's external fence.
+        files = [{"path": "solution.py", "purpose": "Implement the request above in full."}]
     state.coding_state["files_to_generate"] = files
 
 async def run_coding_generate_phase(state: PipelineState, services: WorkflowServices) -> None:
@@ -180,7 +189,16 @@ async def run_coding_generate_phase(state: PipelineState, services: WorkflowServ
         if not result.get("content"):
             # On JSON-parse failure the raw model output is preserved under "raw";
             # use it as the file content rather than discarding the generated code.
-            result["content"] = result.get("raw") or f"# Generation failed for {file_spec.get('path', '?')}"
+            # With neither, the file failed: a placeholder here shipped as code
+            # (method audit 4, finding 10); gather() records the raised error.
+            if not result.get("raw"):
+                raise PhaseError(
+                    f"no content for {result['path']}", phase=3, phase_name="Code Generation"
+                )
+            result["content"] = result["raw"]
+        # A dict or number "content" crashed the review prompt's slice.
+        result["content"] = str(result["content"])
+        result["key_decisions"] = [str(x) for x in coerce_list(result.get("key_decisions"))]
 
         # Strip verbalized-sampling <think> tags from generated code
         if "<think>" in str(result.get("content", "")):
@@ -223,6 +241,14 @@ async def run_coding_review_phase(state: PipelineState, services: WorkflowServic
         state=state,
     )
     data = _safe_extract_json(raw, services, state, "review")
+    # Issues arrive as null or as bare strings; every reader wants dicts
+    # (audit 4, finding 17).
+    for key in ("critical_issues", "high_issues"):
+        if key in data:
+            data[key] = [
+                i if isinstance(i, dict) else {"issue": str(i)}
+                for i in coerce_list(data[key]) if i
+            ]
     state.coding_state["review"] = data
 
 async def run_coding_tests_phase(state: PipelineState, services: WorkflowServices) -> None:

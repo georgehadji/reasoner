@@ -210,6 +210,14 @@ class ResilientReasoning:
         }
 
 
+def _non_empty(vector: list[float]) -> list[float]:
+    # A 200 with no data came back as [] and counted as success: the entry was
+    # stored but never searchable, and no fallback was tried (E-1).
+    if not vector:
+        raise ValueError("provider returned an empty embedding")
+    return vector
+
+
 class ResilientEmbedding:
     """Embedding provider with circuit-breaker fallback chain."""
 
@@ -222,9 +230,13 @@ class ResilientEmbedding:
         self.failed_over = False
 
     async def embed(self, text: str) -> list[float]:
+        if not text.strip():
+            # Nothing to embed. Asking a provider counted its empty reply as a
+            # failure, and a few blank recalls opened the breaker for every tenant.
+            return []
         if not self.breaker.should_skip():
             try:
-                result = await self.primary.embed(text)
+                result = _non_empty(await self.primary.embed(text))
                 await self.breaker.record_success()
                 self.active_label = self.primary.label
                 self.failed_over = False
@@ -237,7 +249,7 @@ class ResilientEmbedding:
 
         for i, fb in enumerate(self.fallbacks):
             try:
-                result = await fb.embed(text)
+                result = _non_empty(await fb.embed(text))
                 self.active_label = fb.label
                 self.failed_over = True
                 log.info(f"Embedding served by fallback [{i}]: {fb.label}")

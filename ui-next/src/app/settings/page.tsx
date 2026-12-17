@@ -95,7 +95,18 @@ export default function SettingsPage() {
 
     try {
       // Phase 0.2b: Call backend first (atomic DB deletion + external cleanup)
-      await deleteAccount();
+      const result = await deleteAccount();
+      if (result.status !== 'deleted') {
+        // Some data is still stored and the sign-in was kept for the retry:
+        // signing out here told the user their data was gone. The account is
+        // closed all the same: every route but this delete now refuses it.
+        setMessage({
+          type: 'error',
+          text: 'Your account is closed, but some of your data could not be deleted yet. Select Delete account again to finish. If this keeps happening, contact support.',
+        });
+        setLoading(false);
+        return;
+      }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to delete account. Please contact support.';
       setMessage({ type: 'error', text: msg });

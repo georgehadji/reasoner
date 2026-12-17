@@ -18,6 +18,7 @@ import json
 
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.phases._shared import (
+    _followup_context,
     _wrap_external_content,
     _wrap_user_input,
     get_language_instruction,
@@ -95,7 +96,9 @@ JEV_CRITIC_QUESTIONS: dict[str, dict] = {
 
 def generator_initial_prompt(state: PipelineState) -> str:
     return (
-        f'{get_language_instruction(state)}\n\n'
+        f'{get_language_instruction(state)}\n'
+        # Earlier turns of the conversation (audit 4, S3); "" on a first turn.
+        f'{_followup_context(state)}\n'
         f'Problem: {_wrap_user_input(state.problem)}\n\n'
         f'Decomposition:\n{_wrap_external_content(json.dumps(state.decomposition, indent=2))}\n\n'
         f'Produce a complete, well-reasoned solution.\n\n'
@@ -196,7 +199,8 @@ def synthesis_prompt(state: PipelineState) -> str:
         )
 
     msg = (
-        f'{get_language_instruction(state)}\n\n'
+        f'{get_language_instruction(state)}\n'
+        f'{_followup_context(state)}\n'
         f'Problem: {_wrap_user_input(state.problem)}\n\n'
         f'Debate Trail ({len(state.adversarial_rounds)} rounds, '
         f'converged: {getattr(state, "adversarial_converged", False)}, '
@@ -233,6 +237,19 @@ def _get_best_answer(state: PipelineState) -> str:
     # A degraded round carries placeholder scores of 5; no critic reviewed it.
     reviewed = [r for r in state.adversarial_rounds if not getattr(r, "degraded", False)]
     if not reviewed:
-        return state.adversarial_rounds[-1].answer or state.adversarial_rounds[-1].revised_answer
-    best = max(reviewed, key=lambda r: r.critic_score.total if r.critic_score else 0.0)
+        # The critic failed every round, so no score can rank them. The latest
+        # answer is still the generator's: a round whose generator failed keeps
+        # the previous answer, and a failed first round raises instead.
+        last = state.adversarial_rounds[-1]
+        latest: str = last.answer or last.revised_answer
+        return latest
+    # The critic accepted the last round: it is the answer, whatever an earlier
+    # round scored. Otherwise the highest total, the latest round on a tie.
+    last = reviewed[-1]
+    if last.verdict == "ACCEPT":
+        return last.answer or last.revised_answer
+    _, best = max(
+        enumerate(reviewed),
+        key=lambda p: (p[1].critic_score.total if p[1].critic_score else 0.0, p[0]),
+    )
     return best.answer or best.revised_answer

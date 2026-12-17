@@ -74,9 +74,17 @@ async def run_delphi_round1_phase(state: PipelineState, services: WorkflowServic
             data = extract_json(raw)
         except ParseError as e:
             state.errors.append(f"Delphi: Expert {i+1} Round 1 parse error: {e}")
+            failures.append(state.errors[-1])
             continue
         if not isinstance(data, dict):
             state.errors.append(f"Delphi: Expert {i+1} Round 1 returned non-dict, skipping.")
+            continue
+        # extract_json("") is {}: an empty reply must not count as an estimate
+        # (audit 4, finding 7).
+        if data.get("estimate_value") is None and not str(data.get("estimate_label") or "").strip():
+            msg = f"Delphi: Expert {i+1} Round 1 returned no estimate."
+            state.errors.append(msg)
+            failures.append(msg)
             continue
         data["expert_id"] = f"expert_{i+1}"
         estimates.append(data)
@@ -170,6 +178,12 @@ async def _run_revision_round(
         if not isinstance(data, dict):
             state.errors.append(f"Delphi: {eid} Round {round_num} returned non-dict, skipping.")
             continue
+        # An answer in the round-1 shape is still an answer: _value and
+        # _anonymous_view read both shapes.
+        label = str(data.get("revised_label") or data.get("estimate_label") or "").strip()
+        if _value(data) is None and not label:
+            state.errors.append(f"Delphi: {eid} Round {round_num} returned no estimate.")
+            continue
         data["expert_id"] = eid
         revised.append(data)
     state.delphi_state[f"round_{round_num}_estimates"] = revised
@@ -196,7 +210,19 @@ async def run_delphi_convergence_phase(state: PipelineState, services: WorkflowS
     # The latest revision round; round 1 is independent by design, never checked.
     round_num = max(_latest_round(state)[0], 2)
     estimates = state.delphi_state.get(f"round_{round_num}_estimates", [])
-    values = [e.get("revised_estimate") for e in estimates if isinstance(e.get("revised_estimate"), (int, float))]
+    # A panel that lost experts between rounds agrees only because the dissenters
+    # dropped out, so it is not a consensus (method audit 4, finding 8).
+    panel = len(state.delphi_state.get("round_1_estimates", []))
+    reason = (
+        f"Delphi: round {round_num} has {len(estimates)} of {panel} estimates; "
+        "no quorum, not converged."
+    )
+    if not estimates:
+        state.errors.append(reason)
+        state.delphi_state["converged"] = False
+        state.delphi_state["consensus"] = {"converged": False, "round": round_num, "reason": reason}
+        return
+    values = [v for e in estimates if isinstance(v := _value(e), (int, float))]
     if len(values) >= 2:
         values_sorted = sorted(values)
         n = len(values_sorted)
@@ -232,6 +258,11 @@ async def run_delphi_convergence_phase(state: PipelineState, services: WorkflowS
         data["round"] = round_num
         state.delphi_state["converged"] = converged
         state.delphi_state["consensus"] = data
+    if len(estimates) < panel:
+        # The stats stay: the next round's prompt and the dissent read them.
+        state.errors.append(reason)
+        state.delphi_state["converged"] = False
+        state.delphi_state["consensus"].update(converged=False, reason=reason)
 
 async def run_delphi_dissent_phase(state: PipelineState, services: WorkflowServices) -> None:
     # The skip used to live in DelphiFlow.execute(), which only the CLI called,
@@ -256,7 +287,13 @@ async def run_delphi_dissent_phase(state: PipelineState, services: WorkflowServi
         # Qualitative: only the round-1 aggregation names an outlier; use that
         # expert's latest answer.
         oid = state.delphi_state.get("aggregated_stats", {}).get("outlier_expert")
-        outlier = next((e for e in latest if e.get("expert_id") == oid), {"expert_id": oid})
+        outlier = next((e for e in latest if e.get("expert_id") == oid), None)
+        if outlier is None:
+            # No outlier named, or it gave no answer in the latest round: nothing
+            # to ask about. A skip, not an error.
+            why = f"{oid} has no answer in the last round" if oid else "no outlier was named"
+            services.log("DELPHI", f"Dissent skipped: {why}.", state)
+            return
     role = outlier.get("expert_id") if outlier.get("expert_id") in _EXPERT_ROLES else "expert_1"
     raw, _ = await services.call_llm(
         role=role,

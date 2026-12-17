@@ -37,6 +37,34 @@ BILLING_STORE_NAMES = frozenset(
 )
 
 
+async def refuse_while_runs_live(user_id: str) -> None:
+    """409 while any run of this user's is in flight, on any worker.
+
+    A live run kept writing after the erase: its events, history file and run
+    cache came back, and its events, with no owner row left, were out of reach
+    of a second erase. The count is the in-flight slots admission took
+    (``owner_key`` is the user id); a crashed run's slot expires at its TTL.
+    """
+    from fastapi import HTTPException
+
+    from reasoner.infrastructure.redis.run_state import _run_state_manager as runs
+
+    # When Redis cannot answer the count covers this worker only; production
+    # refuses rather than miss a run on another one, as _refuse_if_running does.
+    if settings.ENVIRONMENT == "production" and not await runs.is_authoritative():
+        raise HTTPException(
+            status_code=503,
+            detail="Run state is unavailable. Retry shortly.",
+            headers={"Retry-After": "10"},
+        )
+    if await runs.count_run_slots(user_id):
+        raise HTTPException(
+            status_code=409,
+            detail="A run of yours is still in progress. Stop it, or wait for it "
+                   "to finish, then retry.",
+        )
+
+
 async def _pg_pool():
     from reasoner.infrastructure.persistence.quota_repo_postgres import PostgresQuotaRepository
 
@@ -44,11 +72,26 @@ async def _pg_pool():
     return await PostgresQuotaRepository(dsn)._get_pool()
 
 
+class _AugmentationCacheStore:
+    """Article pre-research cached in this worker's memory for up to a day."""
+
+    name = "augmentation_cache"
+
+    async def export(self, user_id: str) -> None:
+        return None  # derived from the user's questions, which history exports
+
+    async def erase(self, user_id: str) -> None:
+        from reasoner.application.flows.augmentation import erase_owner_augmentations
+
+        erase_owner_augmentations(user_id)
+
+
 class _IdentityStore:
     """The sign-in identity. Left in place, its JWT kept working, and a worker
     that had cached the id kept serving it (audit-remediation-2 BIL-18)."""
 
     name = "identity"
+    requires = "*"
 
     async def export(self, user_id: str) -> None:
         return None  # the provider's record of the account, not data we hold
@@ -95,6 +138,7 @@ def user_data_stores() -> list[UserDataStore]:
         NeuroStore(get_memory_port),
         RunCacheStore(export_owner_cache, erase_owner_cache),
         TokenCacheStore(existing_token_cache),
+        _AugmentationCacheStore(),
         ValkeyStore(get_valkey_pool, extra_patterns=(gate_allowance_key_pattern,)),
         UnsettledRunsStore(),
         ErrorLogStore(_get_error_store),

@@ -88,6 +88,31 @@ async def test_m1_stripe_upsert_does_not_adopt_a_paypal_tombstone():
     assert status == "cancelled"  # the tombstone must keep guarding the PayPal id
 
 
+async def test_only_a_row_that_was_live_counts_as_live():
+    """Defect audit 2026-12-16: a refund claws back only what a once-live row bought."""
+    async with _fresh_database() as dsn:
+        _alembic_upgrade(dsn)
+        uid = await _user(dsn)
+        repo = _subscription_repo(dsn)
+        tomb = replace(
+            _sub(uid, "x", SubscriptionStatus.CANCELLED),
+            stripe_subscription_id=None, paypal_subscription_id="I-dup",
+        )
+        try:
+            await repo.record_paypal_cancel_tombstone(tomb, T1)
+            await repo.upsert_subscription(_sub(uid, "sub_1"), T1)
+            await repo.set_subscription_status("sub_1", "cancelled", T2)
+            seen = (
+                await repo.subscription_was_live(paypal_sub_id="I-dup"),
+                await repo.subscription_was_live(stripe_sub_id="sub_1"),
+                await repo.subscription_was_live(stripe_sub_id="sub_unknown"),
+            )
+        finally:
+            await close_shared_pools()
+    # Cancelling keeps the mark: the refund of a once-live plan still claws back.
+    assert seen == (False, True, None)
+
+
 # -- M2 ---------------------------------------------------------------------
 
 async def test_m2_stale_worker_release_cannot_delete_a_done_row():

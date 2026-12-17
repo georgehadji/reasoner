@@ -37,8 +37,12 @@ def _render_delphi(state: PipelineState) -> None:
     stats = d.get("aggregated_stats", {})
     if stats:
         content = Text()
-        median = stats.get("median", stats.get("central_theme", "N/A"))
-        iqr = stats.get("iqr", stats.get("spread", "N/A"))
+        # A qualitative panel has "median": null beside the real central_theme.
+        def first(*keys):
+            return next((stats[k] for k in keys if stats.get(k) is not None), "N/A")
+
+        median = first("median", "central_theme")
+        iqr = first("iqr", "spread")
         outlier = stats.get("outlier_expert", "N/A")
         content.append("Median: ", style="bold")
         content.append(f"{median}\n")

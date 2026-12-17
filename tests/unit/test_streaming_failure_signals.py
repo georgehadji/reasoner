@@ -76,7 +76,7 @@ async def test_a_bad_event_does_not_stop_the_ones_after_it(
     monkeypatch.setattr(streaming, "_save_cache", _capture)
 
     with caplog.at_level(logging.WARNING):
-        await _drain(streaming.run_stream_cached(_req()))
+        await _drain(streaming.run_stream_cached(_req(), user_id="u1"))
 
     assert saved, "the run was never cached despite reaching a done event"
     assert saved[0] == [{"type": "done"}]
@@ -94,7 +94,7 @@ async def test_a_failed_cache_write_is_reported(monkeypatch, caplog, no_cache_re
     monkeypatch.setattr(streaming, "_save_cache", _boom)
 
     with caplog.at_level(logging.WARNING):
-        await _drain(streaming.run_stream_cached(_req()))
+        await _drain(streaming.run_stream_cached(_req(), user_id="u1"))
 
     assert any("streaming.cache_save" in r.message for r in caplog.records), (
         f"the cache write failed silently: {[r.message for r in caplog.records]}"

@@ -103,6 +103,7 @@ class EventBus:
         # up to ~15s per event. A lane keeps each handler's events in order
         # while isolating its failures.
         self._lanes: dict[EventHandler, tuple[asyncio.Queue[DomainEvent], asyncio.Task]] = {}
+        self._dead_letter_tasks: set[asyncio.Task] = set()
 
     def subscribe(
         self,
@@ -116,7 +117,9 @@ class EventBus:
             event_type: Type of event to subscribe to
             handler: Async function to call when event occurs
         """
-        self._handlers[event_type].append(handler)
+        # Idempotent: the defaults are wired on every headless run.
+        if handler not in self._handlers[event_type]:
+            self._handlers[event_type].append(handler)
         logger.debug(f"Subscribed handler to {event_type.value}")
 
     def subscribe_all(
@@ -129,7 +132,8 @@ class EventBus:
         Args:
             handler: Async function to call for every event
         """
-        self._global_handlers.append(handler)
+        if handler not in self._global_handlers:
+            self._global_handlers.append(handler)
         logger.debug("Subscribed global handler")
 
     def on_error(
@@ -146,8 +150,17 @@ class EventBus:
 
     async def start(self) -> None:
         """Start the background queue consumer."""
-        if self._running:
+        loop = asyncio.get_running_loop()
+        worker = getattr(self, "_worker_task", None)
+        if self._running and worker is not None and not worker.done() and worker.get_loop() is loop:
             return
+        # A stop() that never ran (a host that calls asyncio.run() per
+        # request) left the worker and lanes on a closed loop: nothing reads
+        # their queues, so every later event was lost without a log line.
+        self._lanes = {
+            h: lane for h, lane in self._lanes.items()
+            if not lane[1].done() and lane[1].get_loop() is loop
+        }
         try:
             dead_letter_dir().mkdir(parents=True, exist_ok=True)
             self._dead_letter_enabled = True
@@ -179,9 +192,10 @@ class EventBus:
         consumer exit its loop, so ``drain()`` waited on a queue nobody read
         and every queued event was dropped.
         """
-        if not self._running:
-            return
-        await self.drain(timeout=5.0)
+        # A crashed worker has already cleared _running; the lanes still need
+        # cancelling, or their tasks leak.
+        if self._running:
+            await self.drain(timeout=5.0)
         self._running = False
         tasks = [t for _, t in self._lanes.values()]
         if hasattr(self, "_worker_task"):
@@ -221,7 +235,9 @@ class EventBus:
 
     def _lane(self, handler: EventHandler) -> asyncio.Queue[DomainEvent]:
         if handler not in self._lanes:
-            queue: asyncio.Queue[DomainEvent] = asyncio.Queue(maxsize=self._max_queue_size)
+            # Unbounded: _queue_worker caps non-critical events itself, so a
+            # critical one never has to wait for room in the one dispatcher.
+            queue: asyncio.Queue[DomainEvent] = asyncio.Queue()
             self._lanes[handler] = (queue, asyncio.create_task(self._lane_worker(handler, queue)))
         return self._lanes[handler][0]
 
@@ -230,6 +246,11 @@ class EventBus:
             event = await queue.get()
             try:
                 await self._safe_execute(handler, event)
+            except asyncio.CancelledError:
+                # Shutdown cancelled it mid-handler (often asleep in a retry).
+                self._dropped_event_count += 1
+                await self._log_to_dead_letter(event, "Cancelled during shutdown")
+                raise
             finally:
                 queue.task_done()
 
@@ -238,12 +259,19 @@ class EventBus:
         while self._running:
             try:
                 event, handler = await self._task_queue.get()
+                lane = self._lane(handler)
                 try:
-                    self._lane(handler).put_nowait(event)
-                except asyncio.QueueFull:
-                    # This subscriber is the slow one; the others keep flowing.
-                    self._dropped_event_count += 1
-                    await self._log_to_dead_letter(event, "Subscriber lane full")
+                    # A critical event always goes in: waiting for room here
+                    # held every other lane, and then every run's publish().
+                    # shortcut: no cap for critical events, so a dead subscriber
+                    # holds them in memory (a handful per run); add a per-lane
+                    # spill to the dead-letter log if outages last for hours.
+                    if event.is_critical or lane.qsize() < self._max_queue_size:
+                        lane.put_nowait(event)
+                    else:
+                        # This subscriber is the slow one; the others keep flowing.
+                        self._dropped_event_count += 1
+                        await self._log_to_dead_letter(event, "Subscriber lane full")
                 finally:
                     self._task_queue.task_done()
             except asyncio.CancelledError:
@@ -284,7 +312,11 @@ class EventBus:
                         event.event_id,
                         self._dropped_event_count,
                     )
-                    asyncio.create_task(self._log_to_dead_letter(event, "Queue full"))
+                    # Held until done: the loop keeps only a weak reference to
+                    # a task, so an unheld one can be collected before it writes.
+                    task = asyncio.create_task(self._log_to_dead_letter(event, "Queue full"))
+                    self._dead_letter_tasks.add(task)
+                    task.add_done_callback(self._dead_letter_tasks.discard)
             return
 
         # Execute all handlers concurrently with bounded concurrency

@@ -14,6 +14,10 @@ class UserDataStore(Protocol):
     name: str
     """Stable key in export documents and erasure receipts."""
 
+    # Optional ``requires``: names of stores that must be erased first, or "*" for
+    # every store before it. The eraser skips a store whose requirement failed:
+    # erasing it would remove what a retry needs to find the rest.
+
     async def export(self, user_id: str) -> Any:
         """The user's data in this store: JSON-serialisable, or None when the
         store holds nothing exportable. Raises on failure."""
