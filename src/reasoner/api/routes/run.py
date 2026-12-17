@@ -339,7 +339,9 @@ async def stop_pipeline(
         active, run_owner = await _run_store.lookup(run_id)
         if not active:
             return {"status": "not found", "cancelled": []}
-        # If the run has an owner, only that owner (or admin) can cancel it
+        # If the run has an owner, only that owner (or admin) can cancel it.
+        # An anonymous run has no owner to check, so its id is the credential:
+        # the UI makes it with crypto.randomUUID(), and only that tab knows it.
         if run_owner and (not is_authenticated or str(user.id) != run_owner):
             user_scopes = getattr(user, "scopes", None) or []
             if "admin" not in user_scopes:

@@ -197,5 +197,10 @@ async def maintenance_loop() -> None:
     # Every worker starts at once, and a restarted one would run at once again.
     await asyncio.sleep(secrets.randbelow(MAINTENANCE_START_JITTER_SECONDS + 1))
     while True:
-        await run_maintenance_once()
+        try:
+            await run_maintenance_once()
+        except Exception as exc:
+            # _jobs() itself (its imports) sits outside each job's guard; an
+            # error there ended this task, and maintenance, for the worker's life.
+            degraded("maintenance.run", None, exc=exc)
         await asyncio.sleep(MAINTENANCE_INTERVAL_SECONDS)
