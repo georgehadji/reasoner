@@ -35,6 +35,21 @@ _MAX_INFLIGHT_STORE_TASKS = 100
 _MAX_LOGGED_PATH_CHARS = 200
 
 
+# Set once a Sentry report has failed and been logged with its traceback.
+_sentry_failure_logged = False
+
+
+def _sentry_report_failed() -> None:
+    """Log the first failed Sentry report in full and later ones at debug, so an SDK
+    that fails on every call cannot bury the errors it failed to report."""
+    global _sentry_failure_logged
+    if _sentry_failure_logged:
+        logger.debug("Could not report an error to Sentry", exc_info=True)
+        return
+    _sentry_failure_logged = True
+    logger.warning("Could not report an error to Sentry", exc_info=True)
+
+
 class _StoreSaturatedError(Exception):
     """Too many error-store inserts are in flight; this error is logged, not stored."""
 
@@ -81,8 +96,12 @@ def _log_error(
     status_code: int | None = None,
     traceback: str | None = None,
     extra: dict[str, Any] | None = None,
+    exc: BaseException | None = None,
 ) -> None:
-    """Log an error to structured logger and ErrorStore."""
+    """Log an error to structured logger and ErrorStore.
+
+    Sentry gets one event: the exception when ``exc`` is given, else ``message``.
+    """
     # `message` is usually str(exc) and `traceback` the formatted stack, and
     # either can carry a key or a DSN an upstream client echoed back. Both go
     # to the durable ErrorStore and to Sentry, which the logging record factory
@@ -169,11 +188,14 @@ def _log_error(
                 if extra:
                     for key, value in extra.items():
                         scope.set_extra(key, value)
-                sentry_sdk.capture_message(message, level=level)
+                if exc is not None:
+                    sentry_sdk.capture_exception(exc)
+                else:
+                    sentry_sdk.capture_message(message, level=level)
     except ImportError:
         pass
     except Exception:
-        logger.warning("Could not report an error to Sentry", exc_info=True)
+        _sentry_report_failed()
 
 
 def _count_client_error(status_code: int | None) -> None:
@@ -322,17 +344,10 @@ async def generic_exception_handler(request: Request, exc: Exception) -> JSONRes
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         traceback=traceback_str,
         extra={"exception_type": exc_type},
+        # One Sentry event, the exception, carrying the scope's tags. A message
+        # event here as well split every 500 into two issues.
+        exc=exc,
     )
-
-    # Report to Sentry as exception (not just message)
-    try:
-        import sentry_sdk
-        if sentry_sdk.is_initialized():
-            sentry_sdk.capture_exception(exc)
-    except ImportError:
-        pass
-    except Exception:
-        logger.warning("Could not report an exception to Sentry", exc_info=True)
 
     return _safe_json_response(
         status.HTTP_500_INTERNAL_SERVER_ERROR,

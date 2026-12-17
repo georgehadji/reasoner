@@ -187,6 +187,45 @@ async def test_store_inserts_in_flight_are_capped_but_sentry_still_hears(sinks, 
     assert REASONER_ERROR_STORE_DROPPED_TOTAL._value.get() == before + 1
 
 
+@pytest.mark.asyncio
+async def test_an_unhandled_exception_is_one_sentry_event(sinks):
+    """The exception alone: a message event as well split each 500 into two issues."""
+    from reasoner.api import error_handler
+
+    await error_handler.generic_exception_handler(_request(), RuntimeError("kaput"))
+    await _drain()
+
+    assert sinks.sent == ["kaput"]
+    assert len(sinks.stored) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_failing_sentry_is_logged_once_with_its_traceback(sinks, monkeypatch, caplog):
+    import logging
+    import sys
+
+    from starlette.exceptions import HTTPException as StarletteHTTPException
+
+    from reasoner.api import error_handler
+
+    def broken(*_a, **_k):
+        raise RuntimeError("sdk broke")
+
+    monkeypatch.setattr(sys.modules["sentry_sdk"], "capture_message", broken)
+    monkeypatch.setattr(error_handler, "_sentry_failure_logged", False)
+
+    with caplog.at_level(logging.DEBUG, logger=error_handler.logger.name):
+        for _ in range(3):
+            await error_handler.http_exception_handler(
+                _request(), StarletteHTTPException(status_code=500, detail="boom")
+            )
+    await _drain()
+
+    failed = [r for r in caplog.records if r.getMessage() == "Could not report an error to Sentry"]
+    assert [r.levelno for r in failed] == [logging.WARNING, logging.DEBUG, logging.DEBUG]
+    assert failed[0].exc_info is not None
+
+
 def test_the_sentry_stand_in_matches_the_installed_sdk():
     """Every call the stand-in above models must exist on the SDK that ships."""
     sentry_sdk = pytest.importorskip("sentry_sdk")
