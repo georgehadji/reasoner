@@ -785,6 +785,9 @@ class EventStore:
                 # never matches. An aggregate untouched since the cutoff is done:
                 # a live run updates its row on every event, so one still
                 # "running" there crashed, and its history outlived retention.
+                # Every aggregate type is in scope, not only pipelines: saas,
+                # widget and memory rows are never replayed, and their events
+                # fall under the same EVENT_RETENTION_DAYS.
                 # Version-0 audit rows are left to prune_audit_events_before.
                 if deleted < batch_size:
                     deleted += conn.execute(
