@@ -58,6 +58,8 @@ describe('delete account', () => {
 
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('could not be deleted yet');
+    // Every route but the delete refuses the account now; it is not open.
+    expect(alert.textContent).toContain('account is closed');
     expect(mocked.logout).not.toHaveBeenCalled();
     expect(mocked.signOut).not.toHaveBeenCalled();
     expect(mocked.deleteHistory).not.toHaveBeenCalled();
