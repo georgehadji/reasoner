@@ -322,13 +322,18 @@ class RunStateManager:
         return int(granted) == 1
 
     async def count_run_slots(self, owner: str) -> int:
-        """In-flight runs ``owner`` holds on every worker (this one when Redis is down)."""
+        """In-flight runs ``owner`` holds on every worker (this one when Redis is down).
+
+        A slot taken while Redis was down lives only in this worker's memory, so
+        the local count is always added: a slot is in one place, never both.
+        """
+        local = self._store().count_owner_slots(owner)
         try:
-            return int(await self._redis_op(
+            return local + int(await self._redis_op(
                 lambda: self._get_redis().eval(_COUNT_SLOTS_LUA, 1, f"{INFLIGHT_PREFIX}{owner}")
             ))
         except _RedisUnavailable:
-            return self._store().count_owner_slots(owner)
+            return local
 
     async def release_run_slot(self, owner: str, member: str) -> None:
         """Give back the slot ``acquire_run_slot`` took. Safe to call twice (ZREM)."""

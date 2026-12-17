@@ -687,10 +687,12 @@ class EventStore:
                 """, (aggregate_id,))
 
                 # Events that failed to save sit here as their repr, which can
-                # carry the problem text; the quoted id matches both repr forms.
+                # carry the problem text. The payload is either vars(event) as a
+                # dict or the dataclass repr; match the aggregate_id field in each.
                 conn.execute("""
-                    DELETE FROM dead_letter_queue WHERE instr(raw_payload, ?) > 0
-                """, (f"'{aggregate_id}'",))
+                    DELETE FROM dead_letter_queue
+                    WHERE instr(raw_payload, ?) > 0 OR instr(raw_payload, ?) > 0
+                """, (f"'aggregate_id': {aggregate_id!r}", f"aggregate_id={aggregate_id!r}"))
 
                 conn.commit()
                 logger.info(f"Aggregate {aggregate_id} and all related data deleted")

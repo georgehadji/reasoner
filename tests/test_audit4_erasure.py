@@ -148,17 +148,59 @@ async def test_audit_copy_drops_error_and_option_text(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_deleting_a_pipeline_removes_its_dead_letters(tmp_path):
+    """Both payload forms the DLQ writes, an id with a quote in it, and no
+    over-match: deleting pipeline "p" keeps another run whose preset is 'p'."""
+    def event(agg):
+        return make_event(T.PIPELINE_STARTED, aggregate_id=agg, version=1,
+                          problem="SECRET", preset="p")
+
+    payloads = [
+        str(vars(event("run-1"))),   # the serialization-error path
+        str(event("bob's-run")),     # the unexpected-error path (dataclass repr)
+        str(event("p")),
+        str(vars(event("run-2"))),   # another pipeline, preset 'p'
+    ]
     store = es_mod.EventStore(tmp_path / "events.db")
     conn = store._get_connection()
-    for agg in ("run-1", "run-2"):
+    for payload in payloads:
         conn.execute(
             "INSERT INTO dead_letter_queue (event_id, event_type, raw_payload, error) "
             "VALUES (?, ?, ?, ?)",
-            ("e", "pipeline_started", str({"aggregate_id": agg, "problem": "SECRET"}), "x"),
+            ("e", "pipeline_started", payload, "x"),
         )
     conn.commit()
 
-    await store.delete_aggregate("run-1")
+    for agg in ("run-1", "bob's-run", "p"):
+        await store.delete_aggregate(agg)
 
     left = [r[0] for r in conn.execute("SELECT raw_payload FROM dead_letter_queue")]
-    assert len(left) == 1 and "run-2" in left[0]
+    assert left == [payloads[3]]
+
+
+class _FakeRedis:
+    """Just enough of Redis for the slot scripts: one set of members per key."""
+
+    def __init__(self):
+        self.sets: dict[str, set] = {}
+
+    async def eval(self, script, nkeys, key, *args):
+        from reasoner.infrastructure.redis import run_state
+
+        if script == run_state._COUNT_SLOTS_LUA:
+            return len(self.sets.get(key, ()))
+        self.sets.setdefault(key, set()).add(args[-1])  # the acquire script's member
+        return 1
+
+
+@pytest.mark.asyncio
+async def test_in_flight_count_reads_the_key_admission_writes_plus_local_slots():
+    from reasoner.infrastructure.redis.run_state import RunStateManager
+
+    runs = RunStateManager()
+    runs._redis = _FakeRedis()
+    await runs.acquire_run_slot("u1", "ref-a", limit=5, worker_limit=50)
+    assert await runs.count_run_slots("u1") == 1
+
+    # A slot taken while Redis was down lives only in this worker's memory.
+    runs._store().acquire_owner_slot("u1", "ref-b", limit=5, ttl=60)
+    assert await runs.count_run_slots("u1") == 2

@@ -261,7 +261,9 @@ async def delete_account(
         str(user.id), status.value, ", ".join(f["store"] for f in receipt["failed"]) or None,
     )
     return {
-        "status": "deleted",
+        # "partial" matches the deletion log: a store failed or was skipped, and
+        # a repeat DELETE resumes the erase.
+        "status": "partial" if receipt["failed"] else "deleted",
         "user_id": str(user.id),
         "erased": receipt["erased"],
         # Empty on a clean run. Non-empty means the account is closed but some
