@@ -53,4 +53,25 @@ def build_mcp_server(*, stdio: bool = False):
     return server
 
 
-__all__ = ["build_mcp_server"]
+def serve_http_transport(app):
+    """Serve the Streamable-HTTP transport at ``/mcp`` on ``app`` (ENABLE_MCP_HTTP).
+
+    Its routes are added, not mounted: the transport app serves at /mcp itself,
+    so ``app.mount("/mcp", ...)`` put the endpoint at /mcp/mcp. A mounted app's
+    lifespan never runs either, and that lifespan starts the session manager, so
+    every call was a 500: the app is kept on ``app.state.mcp_http_app`` and the
+    api lifespan enters it. The SDK's DNS-rebinding guard pins Host to localhost
+    unless told otherwise, which refused every hosted call; callers authenticate
+    with the bearer header, as on the REST API.
+    """
+    from mcp.server.transport_security import TransportSecuritySettings
+
+    mcp_app = build_mcp_server().streamable_http_app(
+        transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
+    )
+    app.router.routes.extend(mcp_app.routes)
+    app.state.mcp_http_app = mcp_app
+    return mcp_app
+
+
+__all__ = ["build_mcp_server", "serve_http_transport"]

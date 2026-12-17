@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 import asyncio
 import logging
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -222,7 +222,9 @@ async def lifespan(app: FastAPI):
 
         _maintenance_task = asyncio.create_task(maintenance_loop())
 
-    yield
+    mcp_app = getattr(app.state, "mcp_http_app", None)  # its session manager runs in its lifespan
+    async with mcp_app.router.lifespan_context(mcp_app) if mcp_app else nullcontext():
+        yield
 
     # Cancel background tasks on shutdown (reverse order). A task that already
     # died with an error re-raised it here and skipped every close below.
@@ -496,8 +498,8 @@ app.include_router(billing_router.router)
 # must not take the whole app down -- log and continue without it.
 if settings.ENABLE_MCP_HTTP:
     try:
-        from reasoner.api.mcp import build_mcp_server
-        app.mount("/mcp", build_mcp_server().streamable_http_app())
+        from reasoner.api.mcp import serve_http_transport
+        serve_http_transport(app)
     except ImportError as exc:
         logger.warning("ENABLE_MCP_HTTP is set but could not be mounted: %s", exc)
 

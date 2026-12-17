@@ -69,6 +69,8 @@ class RunStream:
         self.run_id = run_id
         self.broadcast = broadcast
         self.event_version = 1
+        # Set once `done` is stored: a disconnect after it is not a cancellation.
+        self.completed = False
         # Wrapped here so every caller gets the idle detection, including the
         # frames emitted before the phases start and after they finish.
         self.emit, self.keepalive = keepalive_ticker(sse_emit)
@@ -206,6 +208,7 @@ class RunStream:
             total_duration_seconds=duration,
             phases_completed=len(state.phase_durations),
         )
+        self.completed = True
 
     async def cancelled(self, state: PipelineState | None, reason: str) -> None:
         """Store that the run was stopped from outside; the client frame is sent by the caller.
@@ -250,8 +253,11 @@ class RunStream:
     async def disconnected(self, state: PipelineState | None) -> None:
         """The stream was cancelled mid-run (client gone, or the absolute timeout).
 
-        Nobody is reading, so only the store hears of it.
+        Nobody is reading, so only the store hears of it. After `done` the run
+        has finished, and its PIPELINE_COMPLETED stands.
         """
+        if self.completed:
+            return
         await self.cancelled(
             state, "client_disconnected: the stream was cancelled (disconnect or absolute timeout)"
         )

@@ -103,3 +103,63 @@ async def test_finish_run_saves_fallback_events(monkeypatch, early):
     )
 
     assert seen["events"] == [EVENT]
+
+
+async def test_a_disconnect_after_done_does_not_cut_the_postflight(monkeypatch):
+    """The client may hang up once it has `done` (the UI does when the next
+    question starts). That cancel used to land inside postflight and drop the
+    Neuro write the follow-up needs."""
+    import asyncio
+
+    state = PipelineState(problem="p")
+    released = asyncio.Event()
+    sent_done = asyncio.Event()
+    finished: list[str] = []
+
+    async def postflight(st, req, user_id=None, run_id=None, router=None):
+        await released.wait()
+        finished.append(run_id)
+
+    async def done(*_a, **_k):
+        sent_done.set()
+
+    async def no_history(*_a, **_k):
+        return None
+
+    monkeypatch.setattr(web, "_record_history", no_history)
+    task = asyncio.create_task(web._finish_run(
+        SimpleNamespace(postflight=postflight), SimpleNamespace(), state, None,
+        "run-1", 0.0, SimpleNamespace(done=done), SimpleNamespace(),
+    ))
+    await sent_done.wait()
+    await asyncio.sleep(0)
+    task.cancel()  # what run_stream's finally does when the consumer is gone
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    released.set()
+    for _ in range(5):
+        await asyncio.sleep(0)
+
+    assert finished == ["run-1"]
+
+
+async def test_a_disconnect_after_done_stores_no_cancellation(monkeypatch):
+    """PIPELINE_COMPLETED stands: no PIPELINE_CANCELLED is written after it."""
+    from reasoner.api.execution.sse_observer import RunStream
+    from reasoner.core.events.domain_events import EventType
+
+    async def emit(_frame):
+        return None
+
+    stream = RunStream("run-1", emit, lambda _ev: None)
+    stored: list = []
+
+    async def persist(event_type, **_fields):
+        stored.append(event_type)
+
+    monkeypatch.setattr(stream, "persist", persist)
+    state = PipelineState(problem="p")
+    await stream.done(state, {"input": 1, "output": 1}, 1.0)
+    await stream.disconnected(state)
+
+    assert stored == [EventType.PIPELINE_COMPLETED]
