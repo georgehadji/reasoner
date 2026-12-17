@@ -541,6 +541,7 @@ async def test_a_failed_search_model_falls_back_to_search_results(monkeypatch):
 
     async def _results(problem, run_id, cancel_event=None):
         yield _frame({"type": "start"})
+        yield _frame({"type": "phase_start", "phase": 0, "name": "Web Search"})
         yield _frame({"type": "phase_complete", "phase": 0, "data": {"solution": "1. [a](u)"}})
         yield _frame({"type": "done", "errors": []})
 
@@ -554,6 +555,7 @@ async def test_a_failed_search_model_falls_back_to_search_results(monkeypatch):
 
     router.call.assert_not_awaited()
     assert [f["type"] for f in frames].count("start") == 1
+    assert [f["type"] for f in frames].count("phase_start") == 1  # one phase 0, not two
     assert frames[-1] == {"type": "done", "errors": []}
     assert frames[-2]["data"]["solution"] == "1. [a](u)"
 

@@ -179,6 +179,36 @@ async def test_a_deleted_accounts_key_is_refused(monkeypatch, lookup, status):
 
 
 @pytest.mark.asyncio
+async def test_a_failed_owner_lookup_is_unavailable_not_revoked(monkeypatch):
+    """The lookup swallowed a database error and returned None, so a valid key
+    got 401 "Invalid or revoked" and its client could discard it."""
+    from reasoner.domain.api_keys import ApiKey
+
+    record = ApiKey(
+        id=uuid4(), user_id=uuid4(), name="k", key_hash="h", key_prefix="p",
+        scopes=frozenset(DEFAULT_SCOPES),
+    )
+
+    class _Service:
+        async def authenticate(self, token):
+            return record
+
+    class _DownPool:
+        async def fetchrow(self, *_a):
+            raise OSError("db down")
+
+    async def down_pool():
+        return _DownPool()
+
+    monkeypatch.setattr(deps, "_get_api_key_service", lambda: _Service())
+    monkeypatch.setattr(deps, "_get_provision_pool", down_pool)
+
+    with pytest.raises(HTTPException) as exc:
+        await deps._resolve_api_key("rsn_live_x")
+    assert exc.value.status_code == 503
+
+
+@pytest.mark.asyncio
 async def test_memory_repo_records_last_run():
     from reasoner.infrastructure.persistence.api_key_repo_memory import InMemoryApiKeyRepository
 

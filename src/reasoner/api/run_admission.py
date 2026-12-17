@@ -130,6 +130,9 @@ class Admission:
     exclusive_claim: str | None = None
     #: Whose in-flight slot admission took (audit 8 WS5-2); ``metered()`` gives it back.
     inflight_owner: str | None = None
+    #: The run id whose anonymous owner record admission created: given back if the
+    #: stream never starts, or the retry with the same id is a 409.
+    anonymous_owner: str | None = None
 
     def run_context(self, *, tier: str = "anonymous", interface: str = "web") -> RunContext:
         return RunContext(
@@ -394,6 +397,7 @@ async def _hold_run(
         anon_charge=anon_charge,
         exclusive_claim=exclusive_claim,
         inflight_owner=owner_key,
+        anonymous_owner=client_run_id if user_id is None else None,
     )
 
 
@@ -650,9 +654,15 @@ class MeteredSSEResponse(StreamingResponse):
 
             ctx = self._admission.run_context()
             await release_unstarted(CreditSink(), ctx)
-            if not self._admission.started.is_set():
-                await refund_anonymous_trial(self._admission.anon_charge)
+            # Shielded like the rest: a cancel re-delivered here skipped the refund.
             with anyio.CancelScope(shield=True):
+                if not self._admission.started.is_set():
+                    with anyio.move_on_after(SETTLE_TIMEOUT_SECONDS):
+                        await refund_anonymous_trial(self._admission.anon_charge)
+                        if self._admission.anonymous_owner:
+                            await get_pipeline_ownership_repo().delete_owner(
+                                self._admission.anonymous_owner
+                            )
                 await release_run(self._admission.exclusive_claim)
 
 

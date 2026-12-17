@@ -139,3 +139,35 @@ async def test_save_uploaded_file_hashes_off_the_loop(tmp_path, monkeypatch):
     monkeypatch.setattr(uploader, "_MAGIC_AVAILABLE", False)
     await uploader.save_uploaded_file(b"hello", "a.txt", user_id="u1")
     assert "<lambda>" in seen and "_reserve_upload_id" in seen
+
+
+@pytest.mark.asyncio
+async def test_a_long_answer_is_still_cached(monkeypatch):
+    """Each synthesis sentence is a text_chunk frame. Counted against the 200-event
+    buffer, a long article set ``truncated`` and the run was never cached."""
+    import json
+    from unittest.mock import AsyncMock
+
+    from reasoner.api import streaming
+    from reasoner.api.schemas import RunRequest
+
+    async def _fake_run_stream(*a, **k):
+        yield "data: " + json.dumps({"type": "phase_start", "phase": 5}) + "\n\n"
+        for i in range(400):
+            yield "data: " + json.dumps({"type": "text_chunk", "text": f"s{i}."}) + "\n\n"
+        yield "data: " + json.dumps({"type": "done"}) + "\n\n"
+
+    save = AsyncMock()
+    monkeypatch.setattr(streaming, "SSE_FLUSH_INTERVAL", 0)
+    monkeypatch.setattr(streaming, "run_stream", _fake_run_stream)
+    monkeypatch.setattr(streaming, "_load_cache", AsyncMock(return_value=None))
+    monkeypatch.setattr(streaming, "_save_cache", save)
+    async for _ in streaming.run_stream_cached(
+        RunRequest(problem="a perfectly normal problem"), user_id="u1",
+        preset_service=object(), pipeline_service=object(),
+    ):
+        pass
+
+    saved = save.await_args.args[1]
+    assert len(saved) == 402 and saved[-1]["type"] == "done"
+

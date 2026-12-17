@@ -249,3 +249,39 @@ async def test_a_stream_that_never_started_refunds_the_anonymous_charge():
         await resp({}, None, None)
 
     refund.assert_awaited_once_with(charge)
+
+
+async def test_the_never_started_refund_survives_a_redelivered_cancel():
+    """Starlette's anyio scope re-delivers a disconnect's cancel at every await;
+    the refund was the one release in that ``finally`` left unshielded."""
+    from unittest.mock import patch
+
+    import anyio
+
+    from reasoner.api import run_admission as ra
+    from reasoner.application.services.anonymous_trial_policy import AnonymousTrialCharge
+
+    charge = AnonymousTrialCharge(key="k", credits=10)
+    adm = ra.Admission(
+        user_id=None, preset="p", reference_id="r", reserved_credits=0, anon_charge=charge
+    )
+    refunded: list = []
+
+    async def refund(c):
+        await anyio.sleep(0)  # a real Valkey round trip suspends here
+        refunded.append(c)
+
+    async def gone():
+        return
+        yield ""
+
+    async def fake_super_call(self, scope, receive, send):
+        return None
+
+    with patch.object(ra, "refund_anonymous_trial", refund), \
+         patch.object(ra.StreamingResponse, "__call__", fake_super_call):
+        with anyio.CancelScope() as cancelled:
+            cancelled.cancel()
+            await ra.MeteredSSEResponse(gone(), adm)({}, None, None)
+
+    assert refunded == [charge]
