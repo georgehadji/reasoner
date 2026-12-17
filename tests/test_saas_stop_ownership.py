@@ -196,10 +196,13 @@ def test_http_stop_records_user_stopped_once(
     assert _run(store.is_cancelled("run-a"))
 
 
-def test_stop_anonymous_run_requires_auth(
+def test_stop_ownerless_run_is_refused_without_a_token(
     stop_client, user_a_token
 ):
-    """Any authenticated user can cancel an anonymous (no owner) run."""
+    """A run with no owner and no stop token cannot be stopped by naming its id.
+
+    It used to be: any caller who knew the id could cancel it.
+    """
     client, store, sign_csrf = stop_client
     _run(store.add("run-anon"))
 
@@ -211,8 +214,8 @@ def test_stop_anonymous_run_requires_auth(
             "X-CSRF-Token": csrf,
         },
     )
-    assert resp.status_code == 200
-    assert resp.json()["cancelled"] == ["run-anon"]
+    assert resp.status_code == 403
+    assert not _run(store.is_cancelled("run-anon"))
 
 
 def test_stop_nonexistent_run_returns_not_found(

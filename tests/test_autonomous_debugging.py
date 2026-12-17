@@ -132,12 +132,14 @@ class TestStopPipelineScope:
     @pytest.mark.asyncio
     async def test_valid_run_id_cancels_only_that_run(self):
         from reasoner.api.routes.run import _run_store, stop_pipeline
+        from reasoner.api.stop_token import new_anonymous_owner
 
         await _run_store.reset()
-        await _run_store.add("run-a")
+        token, owner = new_anonymous_owner()
+        await _run_store.add("run-a", user_id=owner)
         await _run_store.add("run-b")
 
-        result = await stop_pipeline(run_id="run-a")
+        result = await stop_pipeline(run_id="run-a", x_stop_token=token)
 
         event_a = await _run_store.get_cancel_event("run-a")
         event_b = await _run_store.get_cancel_event("run-b")
