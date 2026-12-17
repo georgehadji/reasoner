@@ -86,12 +86,16 @@ class TestEventBus:
         async def good_handler(event):
             received.append("good")
 
+        async def other_good_handler(event):
+            received.append("good")
+
         async def bad_handler(event):
             raise ValueError("Handler error")
 
+        # Distinct handlers: subscribing the same one twice is a no-op.
         event_bus.subscribe(EventType.PHASE_COMPLETED, good_handler)
         event_bus.subscribe(EventType.PHASE_COMPLETED, bad_handler)
-        event_bus.subscribe(EventType.PHASE_COMPLETED, good_handler)
+        event_bus.subscribe(EventType.PHASE_COMPLETED, other_good_handler)
 
         event = make_event(
             EventType.PHASE_COMPLETED,

@@ -50,6 +50,8 @@ logger = logging.getLogger(__name__)
 
 # ask() calls running on the shared event bus right now.
 _bus_users = 0
+# Whether ask() started the bus, and so stops it.
+_bus_owned = False
 
 
 @dataclass
@@ -211,7 +213,10 @@ async def _ask(
     # Shared by concurrent calls: the last one out stops it, and stops it
     # even when the run raised. A per-call stop() ended the bus under a
     # call still running; a skipped one left it bound to a closed loop.
+    global _bus_owned
     if _bus_users == 0:
+        # A bus the host already runs (an embedded API) is not ours to stop.
+        _bus_owned = not bus.stats()["running"]
         await bus.start()
     _bus_users += 1
     try:
@@ -262,7 +267,7 @@ async def _ask(
 
     finally:
         _bus_users -= 1
-        if _bus_users == 0:
+        if _bus_users == 0 and _bus_owned:
             await bus.stop()
 
 
