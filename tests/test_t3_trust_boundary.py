@@ -99,6 +99,10 @@ class TestGateRouteIsRateLimited:
         from reasoner.api.rate_limit_deps import _get_rate_limiter_instance
 
         limiter = _get_rate_limiter_instance()
+        assert limiter.config.burst_size == settings.RATE_LIMIT_BURST, (
+            f"the shared limiter has burst {limiter.config.burst_size}, settings say "
+            f"{settings.RATE_LIMIT_BURST}: something configured the singleton differently"
+        )
         monkeypatch.setattr(limiter, "_clock", _FakeClock())
 
         token = client.post("/api/csrf").json()["token"]

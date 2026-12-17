@@ -134,10 +134,10 @@ def test_rate_limiter_token_bucket_imports() -> None:
     """Verify rate_limiter module has expected API."""
     from reasoner.rate_limiter import RateLimitConfig, RateLimiter, get_rate_limiter
 
-    # A limiter of its own. get_rate_limiter(config) creates the process-wide
-    # singleton the API routes use, keeping whichever config reaches it first:
-    # called here, it left every later test on this xdist worker with a burst of 3,
-    # and the /api/gate flood test saw its 429 on request 4 instead of 11.
+    # A limiter of its own. get_rate_limiter() is the process-wide singleton the
+    # API routes use; when it still took a config, calling it here left every
+    # later test in this process with a burst of 3, and the /api/gate flood test
+    # saw its 429 on request 4 instead of 11.
     rate_limiter = RateLimiter(
         RateLimitConfig(
             requests_per_minute=10,
@@ -147,6 +147,26 @@ def test_rate_limiter_token_bucket_imports() -> None:
     )
     assert rate_limiter.config.burst_size == 3
     assert callable(get_rate_limiter)
+
+
+def test_the_shared_rate_limiter_takes_its_limits_from_settings(monkeypatch) -> None:
+    """Whoever creates the shared limiter first, it enforces the configured limits.
+    It used to keep the first caller's config, or RateLimitConfig() defaults when
+    called without one."""
+    import inspect
+
+    from reasoner.infrastructure import rate_limiter
+    from reasoner.core.settings import settings
+
+    monkeypatch.setattr(rate_limiter, "_rate_limiter", None)
+    monkeypatch.setattr(settings, "RATE_LIMIT_PER_MINUTE", 77)
+    monkeypatch.setattr(settings, "RATE_LIMIT_PER_HOUR", 777)
+    monkeypatch.setattr(settings, "RATE_LIMIT_BURST", 7)
+
+    config = rate_limiter.get_rate_limiter().config
+
+    assert (config.requests_per_minute, config.requests_per_hour, config.burst_size) == (77, 777, 7)
+    assert inspect.signature(rate_limiter.get_rate_limiter).parameters == {}
 
 
 def test_circuit_breaker_imports() -> None:
