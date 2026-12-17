@@ -92,7 +92,7 @@ async def test_an_upload_store_failure_is_returned_to_the_caller(wired):
     result = await saas_router.delete_account(_request(), _user(), None)
 
     assert "INSERT" in pool.executed, "the deletion log is written"
-    assert result["status"] == "deleted"
+    assert result["status"] == "partial", "a store failed, so the erase is not finished"
     assert any("uploads" in f and "upload store unreachable" in f for f in result["failed"]), (
         f"expected the uploads failure to be reported, got: {result['failed']}"
     )
