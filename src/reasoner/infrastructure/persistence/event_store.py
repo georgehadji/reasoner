@@ -782,8 +782,9 @@ class EventStore:
                 deleted = cursor.rowcount
 
                 # Nothing saves snapshots, so the snapshot-covered pass above
-                # never matches. Terminal aggregates past the cutoff are done
-                # (no resume), so their versioned history is expendable.
+                # never matches. An aggregate untouched since the cutoff is done:
+                # a live run updates its row on every event, so one still
+                # "running" there crashed, and its history outlived retention.
                 # Version-0 audit rows are left to prune_audit_events_before.
                 if deleted < batch_size:
                     deleted += conn.execute(
@@ -793,8 +794,7 @@ class EventStore:
                             SELECT e.id
                             FROM events e
                             INNER JOIN aggregates a ON a.aggregate_id = e.aggregate_id
-                            WHERE a.status IN ('completed', 'failed', 'cancelled')
-                              AND a.updated_at < ?
+                            WHERE a.updated_at < ?
                               AND e.version > 0
                             ORDER BY e.created_at ASC
                             LIMIT ?
@@ -803,12 +803,11 @@ class EventStore:
                         (cutoff_str, batch_size - deleted),
                     ).rowcount
 
-                # Clean up terminal aggregates with no remaining events
+                # Then aggregates past the cutoff with no events left
                 conn.execute(
                     """
                     DELETE FROM aggregates
-                    WHERE status IN ('completed', 'failed', 'cancelled')
-                      AND updated_at < ?
+                    WHERE updated_at < ?
                       AND NOT EXISTS (
                           SELECT 1 FROM events
                           WHERE events.aggregate_id = aggregates.aggregate_id

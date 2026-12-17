@@ -18,6 +18,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from reasoner.core.constants_limits import COMPACTION_BATCH_SIZE
+from reasoner.core.degrade import degraded
 from reasoner.core.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -77,14 +78,15 @@ class CompactionService:
     async def _drain(
         self, prune: Callable[..., Awaitable[int]], cutoff: datetime
     ) -> tuple[int, int]:
-        """Call *prune* in batches until a partial batch. Stops on error, never raises."""
+        """Call *prune* in batches until a partial batch. Stops on error, never raises;
+        the error is counted, so a pass that keeps failing shows up in metrics."""
         total_deleted = 0
         batches = 0
         while True:
             try:
                 deleted = await prune(cutoff=cutoff, batch_size=COMPACTION_BATCH_SIZE)
             except Exception as exc:
-                logger.error("Compaction batch %d failed: %s", batches + 1, exc)
+                degraded("compaction.batch", None, exc=exc, detail=f"batch {batches + 1}")
                 break
 
             batches += 1
