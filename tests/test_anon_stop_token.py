@@ -124,3 +124,13 @@ async def test_the_run_cache_never_stores_a_stop_token(monkeypatch):
     saved = save.await_args.args[1]
     assert [e["type"] for e in saved] == ["connecting", "done"]
     assert all("stop_token" not in e for e in saved)
+
+
+def test_a_cross_origin_browser_may_send_the_stop_token_header():
+    """A preflight refuses any header CORS does not list, so the stop never left."""
+    from starlette.middleware.cors import CORSMiddleware
+
+    from reasoner.api import app
+
+    cors = next(m for m in app.user_middleware if m.cls is CORSMiddleware)
+    assert "x-stop-token" in cors.kwargs["allow_headers"]
