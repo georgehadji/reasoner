@@ -43,8 +43,9 @@ numpy>=2.5.5,<3.0.0 # neuro/cache.py embedding search
 
 # Observability. Imported behind try/except, so a missing package fails silently:
 # no error tracking, and /metrics answers with an empty body (audit 8 WS10-4, WS8-2).
-# sentry-sdk stays on 2.x: api/error_handler.py uses sentry_sdk.Hub, removed in 3.0.
-sentry-sdk[fastapi]>=3.1.0,<4.0.0
+# sentry-sdk 3 has no [fastapi] extra; its FastAPI and Starlette integrations ship in
+# the base package. 3.0 removed Hub, push_scope and profiles_sample_rate.
+sentry-sdk>=3.1.0,<4.0.0
 prometheus-client>=0.26.0,<0.27.0
 
 # File Processing
