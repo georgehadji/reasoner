@@ -287,6 +287,7 @@ async def run_stream_cached(
 
     MAX_COLLECTED_EVENTS = 200  # cap in-memory buffer (v3.4)
     collected: list[dict] = []
+    counted = 0  # events against the cap: every one but a synthesis sentence
     _collect_failed = False
     truncated = False
     gen = run_stream(
@@ -313,7 +314,10 @@ async def run_stream_cached(
                         degraded("streaming.cache_collect", None, exc=exc)
                     continue
                 ev.pop("stop_token", None)  # this caller's secret; a replay must not carry it
-                if len(collected) < MAX_COLLECTED_EVENTS:
+                # A synthesis sentence is not counted: a long answer streams hundreds,
+                # and counting them left every long run uncached. The synthesis bounds them.
+                if ev.get("type") == "text_chunk" or counted < MAX_COLLECTED_EVENTS:
+                    counted += ev.get("type") != "text_chunk"
                     collected.append(ev)
                 else:
                     truncated = True  # a replay missing events (incl. done) is worse than no cache

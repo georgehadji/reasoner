@@ -109,3 +109,29 @@ def test_cache_clear_still_frictionless_when_no_key_configured(monkeypatch):
     response = client.delete("/api/cache")
 
     assert response.status_code == 200
+
+
+@pytest.mark.parametrize("body", [
+    {"query": "x" * 10_001},
+    {"query": "q", "chat_history": [["a", "b"]] * 51},
+    {"query": "q", "max_suggestions": 10_000},
+])
+def test_suggestion_request_is_bounded(body):
+    """Unbounded fields were limited only by the 256 KiB body cap."""
+    from pydantic import ValidationError
+
+    from reasoner.api.schemas import SuggestionRequestModel
+
+    with pytest.raises(ValidationError):
+        SuggestionRequestModel(**body)
+
+
+def test_calculation_request_is_bounded_at_the_schema():
+    from pydantic import ValidationError
+
+    from reasoner.api.schemas import CalculationRequest
+
+    with pytest.raises(ValidationError):
+        CalculationRequest(expression="1+" * 5001)
+    assert CalculationRequest(expression="2*3").expression == "2*3"
+

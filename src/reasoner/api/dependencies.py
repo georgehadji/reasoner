@@ -183,19 +183,15 @@ async def _load_user_by_id(user_id: UUID) -> User | None:
     """Load a canonical User from the local users table.
 
     Used by the API-key path, which authenticates against a stored key hash and
-    therefore has no identity provider payload to build a User from.
+    therefore has no identity provider payload to build a User from. None means
+    no such user; a failed lookup raises, so callers can tell the two apart.
     """
-    try:
-        pool = await _get_provision_pool()
-        row = await pool.fetchrow(
-            "SELECT id, email, display_name, auth_provider, avatar_url, created_at, "
-            "email_verified FROM users WHERE id = $1",
-            user_id,
-        )
-    except Exception as exc:
-        logger.warning("User lookup failed for %s: %s", user_id, exc)
-        return None
-
+    pool = await _get_provision_pool()
+    row = await pool.fetchrow(
+        "SELECT id, email, display_name, auth_provider, avatar_url, created_at, "
+        "email_verified FROM users WHERE id = $1",
+        user_id,
+    )
     if row is None:
         return None
     created_at = row["created_at"]
@@ -227,7 +223,12 @@ async def _resolve_api_key(token: str) -> User:
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    owner = await _load_user_by_id(record.user_id)
+    try:
+        owner = await _load_user_by_id(record.user_id)
+    except Exception as exc:
+        # A database blip, not a revoked key: a 401 told a valid key's client to drop it.
+        logger.warning("User lookup failed for key owner %s: %s", record.user_id, exc)
+        raise HTTPException(status_code=503, detail="Account status unavailable") from exc
     if owner is None:
         # The key outlived its owner (deleted account) — treat as revoked.
         raise HTTPException(status_code=401, detail="Invalid or revoked API key")

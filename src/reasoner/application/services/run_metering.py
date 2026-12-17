@@ -351,12 +351,17 @@ async def release_unstarted(sink: SettlementSink, ctx: RunContext) -> None:
     if ctx.started is None or ctx.started.is_set():
         return
     with anyio.CancelScope(shield=True):
+        # The ledger write last, each step bounded on its own: under one timeout a
+        # stalled true-up skipped the rest, and the quota slot stayed taken until
+        # the monthly reset (the replay below gives back credits only).
+        await _release_inflight(ctx)
+        with anyio.move_on_after(SETTLE_TIMEOUT_SECONDS):
+            await _release_quota_slot(sink, ctx)
+        with anyio.move_on_after(SETTLE_TIMEOUT_SECONDS):
+            await _release_claim(ctx)
         with anyio.move_on_after(SETTLE_TIMEOUT_SECONDS) as scope:
             if ctx.user_id and ctx.reserved_credits > 0:
                 await _true_up(sink, ctx, 0.0)
-            await _release_quota_slot(sink, ctx)
-            await _release_claim(ctx)
-            await _release_inflight(ctx)
         _unstarted_released.add(ctx.started)
         if scope.cancelled_caught:
             # A timed-out release left the hold debited with no record of it;
