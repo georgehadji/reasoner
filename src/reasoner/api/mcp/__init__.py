@@ -16,22 +16,22 @@ from __future__ import annotations
 
 
 def build_mcp_server():
-    """Construct the FastMCP server with every tool registered.
+    """Construct the MCPServer (mcp 2) with every tool registered.
 
     Raises ImportError with a clear message if the ``mcp`` extra is not
     installed, rather than a bare traceback from a nested import.
     """
     try:
-        from mcp.server.fastmcp import FastMCP
+        from mcp.server.mcpserver import MCPServer
     except ImportError as exc:
         raise ImportError(
             "The MCP server requires the 'mcp' package. Install it with "
-            "`pip install reasoner[mcp]` (or `pip install mcp>=1.2,<2`)."
+            "`pip install reasoner[mcp]` (or `pip install 'mcp>=2.3,<3'`)."
         ) from exc
 
     from reasoner.api.mcp.tools import register_tools
 
-    server = FastMCP(
+    server = MCPServer(
         name="reasoner",
         instructions=(
             "Delegate judgement calls -- decisions with more than one defensible "

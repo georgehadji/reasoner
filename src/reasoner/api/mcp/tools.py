@@ -12,21 +12,46 @@ Deliberately: keep it that way. tests/test_mcp_tools.py pins the tool list.
 
 from __future__ import annotations
 
+import functools
 import re
 from typing import Any
 
-from mcp.server.fastmcp import Context
+from fastapi import HTTPException
+from mcp.server.mcpserver import Context
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
-from reasoner.api.mcp.context import resolve_caller
+from reasoner.api.mcp.context import McpAuthError, resolve_caller
 from reasoner.core.logging_utils import redacted_errors
 
 # build_mcp_server() in api/mcp/__init__.py already verifies `mcp` is
 # installed before importing this module, so these top-level imports are
 # safe -- and required: with `from __future__ import annotations`, every
-# type hint below is a lazily-evaluated string, and FastMCP's tool
+# type hint below is a lazily-evaluated string, and MCPServer's tool
 # introspection resolves it from this module's globals. A name imported
 # only inside register_tools() would not be visible to that resolution.
+
+
+
+def _caller_facing(fn):
+    """Re-raise the refusals meant for the caller as ToolError.
+
+    mcp 2 passes only a ToolError's text to the client; any other exception
+    becomes a bare "Error executing tool <name>", its text kept on the server.
+    Auth, validation (ValueError, pydantic's included), the rate limit and the
+    admission HTTPExceptions (402, 409, 429) are what the caller must read to
+    act, as v1 showed them. Anything else is a crash and stays hidden.
+    functools.wraps keeps the signature and hints MCPServer reads.
+    """
+
+    @functools.wraps(fn)
+    async def wrapper(*args, **kwargs):
+        try:
+            return await fn(*args, **kwargs)
+        except (McpAuthError, ValueError, HTTPException) as exc:
+            raise ToolError(str(exc)) from exc
+
+    return wrapper
 
 
 def _summary_to_dict(summary) -> dict[str, Any]:
@@ -177,6 +202,7 @@ def register_tools(mcp) -> None:
     @mcp.tool(
         annotations=ToolAnnotations(title="Run a reasoning pipeline"),
     )
+    @_caller_facing
     async def reasoner_run(
         problem: str,
         ctx: Context,
@@ -217,8 +243,9 @@ def register_tools(mcp) -> None:
         )
 
     @mcp.tool(
-        annotations=ToolAnnotations(title="Continue a conversation", readOnlyHint=False),
+        annotations=ToolAnnotations(title="Continue a conversation", read_only_hint=False),
     )
+    @_caller_facing
     async def reasoner_followup(
         question: str,
         conversation_id: str,
@@ -280,8 +307,9 @@ def register_tools(mcp) -> None:
         return _summary_to_dict(summarise(events, preset=preset))
 
     @mcp.tool(
-        annotations=ToolAnnotations(title="Preview routing", readOnlyHint=True),
+        annotations=ToolAnnotations(title="Preview routing", read_only_hint=True),
     )
+    @_caller_facing
     async def reasoner_gate(
         problem: str, ctx: Context, preset: str = "auto-budget"
     ) -> dict[str, Any]:
@@ -316,8 +344,9 @@ def register_tools(mcp) -> None:
         return await decide_route(req.problem, req.preset)
 
     @mcp.tool(
-        annotations=ToolAnnotations(title="Estimate cost", readOnlyHint=True),
+        annotations=ToolAnnotations(title="Estimate cost", read_only_hint=True),
     )
+    @_caller_facing
     async def reasoner_estimate(problem: str, preset: str = "auto-budget") -> dict[str, Any]:
         """Estimate tokens, USD cost, and duration for a problem and preset.
 
@@ -329,7 +358,7 @@ def register_tools(mcp) -> None:
         return await estimate_cost(problem, preset)
 
     @mcp.tool(
-        annotations=ToolAnnotations(title="List presets", readOnlyHint=True),
+        annotations=ToolAnnotations(title="List presets", read_only_hint=True),
     )
     async def reasoner_presets() -> dict[str, Any]:
         """List available presets with method, description, and primary model.
@@ -351,7 +380,7 @@ def register_tools(mcp) -> None:
         }
 
     @mcp.tool(
-        annotations=ToolAnnotations(title="Health check", readOnlyHint=True),
+        annotations=ToolAnnotations(title="Health check", read_only_hint=True),
     )
     async def reasoner_health() -> dict[str, Any]:
         """Check that Reasoner is reachable and its dependencies are healthy.
