@@ -238,7 +238,10 @@ async def test_mcp_stdio_calls_are_not_throttled(monkeypatch):
         dependencies, "_token_check_limiter",
         RateLimiter(RateLimitConfig(requests_per_minute=2, requests_per_hour=2, burst_size=2)),
     )
-    stdio = SimpleNamespace(request_context=SimpleNamespace(request=None))
+    stdio = SimpleNamespace(
+        request_context=SimpleNamespace(request=None),
+        mcp_server=SimpleNamespace(reasoner_stdio=True),
+    )
     for i in range(4):
         monkeypatch.setenv("REASONER_API_KEY", _token(3600 + i))
         await mctx.resolve_caller(stdio)

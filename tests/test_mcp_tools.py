@@ -1,9 +1,9 @@
 """MCP server contract and behaviour tests.
 
-Exercises the FastMCP server through a real in-memory client session
-(mcp.shared.memory.create_connected_server_and_client_session) rather than
-calling server.call_tool() directly -- the latter skips the request/session
-layer FastMCP tools depend on for Context.request_context, so it cannot
+Exercises the MCPServer through a real in-process client (mcp.Client,
+which takes the server itself) rather than calling server.call_tool()
+directly -- the latter skips the request/session layer the tools depend on
+for Context.request_context, so it cannot
 exercise auth, quota, credits, or progress reporting, all of which read
 that context.
 
@@ -15,9 +15,10 @@ from __future__ import annotations
 
 import pytest
 
-mcp_sdk = pytest.importorskip("mcp", reason="mcp extra not installed")
+# mcp.server.mcpserver exists only in mcp 2: a v1 install skips rather than errors.
+pytest.importorskip("mcp.server.mcpserver", reason="mcp extra (v2) not installed")
 
-from mcp.shared.memory import create_connected_server_and_client_session  # noqa: E402
+from mcp import Client  # noqa: E402
 
 # Import before any test patches idempotency.register_run: this module binds that
 # name at import time, so a first import mid-test would keep the fake for the session.
@@ -42,7 +43,7 @@ FORBIDDEN_NAME_SUBSTRINGS = ("admin", "key", "delete", "gdpr", "billing", "revok
 
 @pytest.fixture
 def mcp_server():
-    return build_mcp_server()
+    return build_mcp_server(stdio=True)
 
 
 DONE_FRAME = 'data: {"type": "done", "total_cost_usd": 0.0191, "errors": []}\n\n'
@@ -109,7 +110,7 @@ def _patch_billable_run(monkeypatch):
 
 
 async def test_tool_list_is_exactly_the_expected_set(mcp_server):
-    async with create_connected_server_and_client_session(mcp_server) as session:
+    async with Client(mcp_server) as session:
         result = await session.list_tools()
     assert {t.name for t in result.tools} == EXPECTED_TOOLS
 
@@ -119,7 +120,7 @@ async def test_no_admin_or_key_management_tool_is_ever_registered(mcp_server):
     reaches this surface. Checked by substring so a future addition named
     unexpectedly (not just the six above) still trips this.
     """
-    async with create_connected_server_and_client_session(mcp_server) as session:
+    async with Client(mcp_server) as session:
         result = await session.list_tools()
     for tool in result.tools:
         lowered = tool.name.lower()
@@ -128,17 +129,17 @@ async def test_no_admin_or_key_management_tool_is_ever_registered(mcp_server):
 
 
 async def test_read_only_tools_are_marked_and_run_tools_are_not(mcp_server):
-    async with create_connected_server_and_client_session(mcp_server) as session:
+    async with Client(mcp_server) as session:
         result = await session.list_tools()
     by_name = {t.name: t for t in result.tools}
 
     for name in ("reasoner_gate", "reasoner_estimate", "reasoner_presets", "reasoner_health"):
         assert by_name[name].annotations is not None
-        assert by_name[name].annotations.readOnlyHint is True
+        assert by_name[name].annotations.read_only_hint is True
 
     for name in ("reasoner_run", "reasoner_followup"):
         annotations = by_name[name].annotations
-        assert annotations is None or annotations.readOnlyHint is not True
+        assert annotations is None or annotations.read_only_hint is not True
 
 
 # ── Auth ───────────────────────────────────────────────────────────
@@ -150,10 +151,10 @@ async def test_reasoner_run_without_credentials_errors_cleanly(mcp_server, monke
     """
     monkeypatch.delenv("REASONER_API_KEY", raising=False)
 
-    async with create_connected_server_and_client_session(mcp_server) as session:
+    async with Client(mcp_server) as session:
         result = await session.call_tool("reasoner_run", {"problem": "Should we migrate?"})
 
-    assert result.isError is True
+    assert result.is_error is True
     text = result.content[0].text if result.content else ""
     assert "credentials" in text.lower()
     assert "Traceback" not in text
@@ -169,10 +170,10 @@ async def test_reasoner_run_with_invalid_key_errors_cleanly(mcp_server, monkeypa
 
     monkeypatch.setattr(deps, "_resolve_auth_token", raise_invalid)
 
-    async with create_connected_server_and_client_session(mcp_server) as session:
+    async with Client(mcp_server) as session:
         result = await session.call_tool("reasoner_run", {"problem": "test"})
 
-    assert result.isError is True
+    assert result.is_error is True
     text = result.content[0].text if result.content else ""
     assert "Traceback" not in text
 
@@ -181,21 +182,21 @@ async def test_reasoner_run_with_invalid_key_errors_cleanly(mcp_server, monkeypa
 
 
 async def test_reasoner_presets_returns_the_real_catalogue(mcp_server):
-    async with create_connected_server_and_client_session(mcp_server) as session:
+    async with Client(mcp_server) as session:
         result = await session.call_tool("reasoner_presets", {})
 
-    assert result.isError is not True
-    payload = result.structuredContent or {}
+    assert result.is_error is not True
+    payload = result.structured_content or {}
     assert "presets" in payload
     assert len(payload["presets"]) > 0
 
 
 async def test_reasoner_health_returns_a_status(mcp_server):
-    async with create_connected_server_and_client_session(mcp_server) as session:
+    async with Client(mcp_server) as session:
         result = await session.call_tool("reasoner_health", {})
 
-    assert result.isError is not True
-    payload = result.structuredContent or {}
+    assert result.is_error is not True
+    payload = result.structured_content or {}
     assert payload.get("status") in ("healthy", "degraded", "unhealthy")
 
 
@@ -205,17 +206,17 @@ async def test_reasoner_health_returns_a_status(mcp_server):
 async def test_reasoner_run_settles_credits_exactly_once(mcp_server, monkeypatch):
     settled = _patch_billable_run(monkeypatch)
 
-    async with create_connected_server_and_client_session(mcp_server) as session:
+    async with Client(mcp_server) as session:
         result = await session.call_tool(
             "reasoner_run", {"problem": "Should we migrate off our monolith?"}
         )
 
-    assert result.isError is not True
+    assert result.is_error is not True
     assert len(settled) == 1
     assert settled[0]["cost_usd"] == 0.0191
     assert settled[0]["user_id"] == "mcp-test-user"
 
-    payload = result.structuredContent or {}
+    payload = result.structured_content or {}
     assert payload.get("synthesis") == "Migrate incrementally, starting with billing."
     assert payload.get("critical_insights") == ["The deploy pipeline is the real bottleneck."]
 
@@ -227,14 +228,14 @@ async def test_reasoner_run_reports_progress_per_phase(mcp_server, monkeypatch):
     async def on_progress(progress, total, message):
         progress_calls.append((progress, total, message))
 
-    async with create_connected_server_and_client_session(mcp_server) as session:
+    async with Client(mcp_server) as session:
         result = await session.call_tool(
             "reasoner_run",
             {"problem": "Should we migrate?"},
             progress_callback=on_progress,
         )
 
-    assert result.isError is not True
+    assert result.is_error is not True
     # PHASE_START_FRAME and SYNTHESIS_FRAME are both phase_start/phase_complete;
     # the done frame is not, so exactly two progress notifications fire.
     assert len(progress_calls) == 2
@@ -258,12 +259,12 @@ async def test_reasoner_run_is_idempotent_on_client_run_id(mcp_server, monkeypat
 
     monkeypatch.setattr(idempotency_http, "register_run", raise_duplicate)
 
-    async with create_connected_server_and_client_session(mcp_server) as session:
+    async with Client(mcp_server) as session:
         result = await session.call_tool(
             "reasoner_run", {"problem": "test", "client_run_id": "dup-1"}
         )
 
-    assert result.isError is True
+    assert result.is_error is True
     text = result.content[0].text if result.content else ""
     assert "dup-1" in text
 
@@ -282,13 +283,13 @@ async def test_a_rejected_problem_reserves_no_credits(mcp_server, monkeypatch):
 
     monkeypatch.setattr(credit_deps, "reserve_or_402", fake_reserve)
 
-    async with create_connected_server_and_client_session(mcp_server) as session:
+    async with Client(mcp_server) as session:
         # RunRequest.problem rejects this (it mentions `subprocess`).
         result = await session.call_tool(
             "reasoner_run", {"problem": "What does the subprocess module do?"}
         )
 
-    assert result.isError is True
+    assert result.is_error is True
     assert reserved == [], "credits were held for a request that never ran"
 
 
@@ -318,10 +319,10 @@ async def test_reasoner_gate_is_rate_limited(mcp_server, monkeypatch):
     )
     monkeypatch.setattr(gate_service, "decide_route", fake_decide)
 
-    async with create_connected_server_and_client_session(mcp_server) as session:
+    async with Client(mcp_server) as session:
         result = await session.call_tool("reasoner_gate", {"problem": "q"})
 
-    assert result.isError is True
+    assert result.is_error is True
     assert decided == []
 
 
@@ -340,10 +341,10 @@ async def test_reasoner_run_refuses_key_without_run_scope(mcp_server, monkeypatc
 
     monkeypatch.setattr(deps, "_resolve_auth_token", fake_resolve)
 
-    async with create_connected_server_and_client_session(mcp_server) as session:
+    async with Client(mcp_server) as session:
         result = await session.call_tool("reasoner_run", {"problem": "Should we migrate?"})
 
-    assert result.isError is True
+    assert result.is_error is True
     assert "lacks the 'run' scope" in (result.content[0].text if result.content else "")
 
 
@@ -358,10 +359,10 @@ async def test_reasoner_run_is_rate_limited(mcp_server, monkeypatch):
 
     monkeypatch.setattr(rate_limit_deps, "_get_rate_limiter_instance", lambda: _Limiter())
 
-    async with create_connected_server_and_client_session(mcp_server) as session:
+    async with Client(mcp_server) as session:
         result = await session.call_tool("reasoner_run", {"problem": "Should we migrate?"})
 
-    assert result.isError is True
+    assert result.is_error is True
     assert "Rate limit exceeded" in (result.content[0].text if result.content else "")
     assert settled == []
 
@@ -381,13 +382,13 @@ async def test_reasoner_run_applies_the_preset_tier_gate(mcp_server, monkeypatch
 
     monkeypatch.setattr(quota_deps, "check_preset_access", fake_gate)
 
-    async with create_connected_server_and_client_session(mcp_server) as session:
+    async with Client(mcp_server) as session:
         result = await session.call_tool(
             "reasoner_run", {"problem": "Should we migrate?", "preset": "debate-premium"}
         )
 
     assert seen == ["debate-premium"]
-    assert result.isError is True
+    assert result.is_error is True
 
 
 async def test_a_rejected_followup_reserves_no_credits(mcp_server, monkeypatch):
@@ -404,13 +405,13 @@ async def test_a_rejected_followup_reserves_no_credits(mcp_server, monkeypatch):
 
     monkeypatch.setattr(credit_deps, "reserve_or_402", fake_reserve)
 
-    async with create_connected_server_and_client_session(mcp_server) as session:
+    async with Client(mcp_server) as session:
         result = await session.call_tool(
             "reasoner_followup",
             {"question": "   ", "conversation_id": "c1", "previous_synthesis": "s"},
         )
 
-    assert result.isError is True
+    assert result.is_error is True
     assert reserved == [], "credits were held for a follow-up that never ran"
 
 
@@ -451,12 +452,12 @@ async def test_a_refused_reservation_releases_the_claim_and_inflight_slot(
     monkeypatch.setattr("reasoner.api.run_admission.release_run", fake_release_run)
     monkeypatch.setattr(credit_deps, "reserve_or_402", refuse)
 
-    async with create_connected_server_and_client_session(mcp_server) as session:
+    async with Client(mcp_server) as session:
         result = await session.call_tool(
             "reasoner_run", {"problem": "test", "client_run_id": "ws38-a"}
         )
 
-    assert result.isError is True
+    assert result.is_error is True
     assert "402" in result.content[0].text
     # Taken in order, released newest first.
     assert events == ["slot+ws38-a", "slot-ws38-a", "release claim:ws38-a"]
@@ -480,12 +481,12 @@ async def test_an_inflight_cap_refuses_before_any_reservation(mcp_server, monkey
     monkeypatch.setattr(idem, "acquire_run_slot", full)
     monkeypatch.setattr(credit_deps, "reserve_or_402", fake_reserve)
 
-    async with create_connected_server_and_client_session(mcp_server) as session:
+    async with Client(mcp_server) as session:
         result = await session.call_tool("reasoner_followup", {
             "question": "and then?", "conversation_id": "c1", "previous_synthesis": "s",
         })
 
-    assert result.isError is True
+    assert result.is_error is True
     assert "429" in result.content[0].text
     assert reserved == []
 
@@ -503,10 +504,120 @@ async def test_a_pipeline_id_owned_by_another_caller_is_a_409(mcp_server, monkey
         "reasoner.api.run_admission.get_pipeline_ownership_repo", lambda: _Repo()
     )
 
-    async with create_connected_server_and_client_session(mcp_server) as session:
+    async with Client(mcp_server) as session:
         result = await session.call_tool(
             "reasoner_run", {"problem": "test", "client_run_id": "someone-elses"}
         )
 
-    assert result.isError is True
+    assert result.is_error is True
     assert "409" in result.content[0].text
+
+
+# ── Which errors reach the caller (mcp 2 shows only ToolError text) ──
+
+
+async def test_a_crash_inside_the_run_keeps_its_text_on_the_server(mcp_server, monkeypatch):
+    """Only refusals before a run starts are shown; a ValueError from the
+    pipeline is a crash, and its text may carry upstream detail."""
+    _patch_billable_run(monkeypatch)
+
+    async def crashing_stream(req, request=None, user_id=None, **kwargs):
+        raise ValueError("internal-detail-from-the-pipeline")
+        yield  # pragma: no cover
+
+    import reasoner.api.streaming as streaming_mod
+
+    monkeypatch.setattr(streaming_mod, "run_stream_cached", crashing_stream)
+
+    async with Client(mcp_server) as session:
+        result = await session.call_tool("reasoner_run", {"problem": "Should we migrate?"})
+
+    assert result.is_error is True
+    assert "internal-detail-from-the-pipeline" not in result.content[0].text
+
+
+async def test_an_unexpected_error_during_admission_stays_hidden(mcp_server, monkeypatch):
+    _patch_billable_run(monkeypatch)
+    from reasoner.api import quota_deps
+
+    async def broken_quota(user):
+        raise RuntimeError("secret-internal-state")
+
+    monkeypatch.setattr(quota_deps, "check_quota", broken_quota)
+
+    async with Client(mcp_server) as session:
+        result = await session.call_tool("reasoner_run", {"problem": "Should we migrate?"})
+
+    assert result.is_error is True
+    assert "secret-internal-state" not in result.content[0].text
+
+
+async def test_a_402_with_a_structured_detail_reads_as_its_message(mcp_server, monkeypatch):
+    _patch_billable_run(monkeypatch)
+    from fastapi import HTTPException
+
+    from reasoner.api import credit_deps
+
+    async def refuse(user):
+        raise HTTPException(
+            status_code=402,
+            detail={"error": "Insufficient credits", "message": "You need 20 credits; you have 3."},
+        )
+
+    monkeypatch.setattr(credit_deps, "require_credits", refuse)
+
+    async with Client(mcp_server) as session:
+        result = await session.call_tool("reasoner_run", {"problem": "Should we migrate?"})
+
+    assert result.is_error is True
+    text = result.content[0].text
+    assert "402: You need 20 credits; you have 3." in text
+    assert "{" not in text
+
+
+# ── Transport: the env key stands in only for stdio ──
+
+
+async def test_a_non_stdio_server_never_authenticates_as_the_env_key(monkeypatch):
+    """The hosted mount is built without stdio=True. A call that carries no
+    HTTP request there must be refused, not signed in as REASONER_API_KEY."""
+    _patch_billable_run(monkeypatch)  # sets REASONER_API_KEY and accepts any token
+
+    async with Client(build_mcp_server()) as session:
+        result = await session.call_tool("reasoner_run", {"problem": "Should we migrate?"})
+
+    assert result.is_error is True
+    assert "credentials" in result.content[0].text.lower()
+
+
+async def test_the_http_transport_authenticates_the_bearer_header(monkeypatch):
+    """Drives a tool call through streamable_http_app(), as the ENABLE_MCP_HTTP
+    mount serves it: the caller's header must be the token checked, never the
+    server's own key, and the request must reach the resolver for throttling."""
+    import httpx2
+    from mcp.client.streamable_http import streamable_http_client
+
+    from reasoner.api import dependencies as deps
+
+    _patch_billable_run(monkeypatch)
+    seen: list[tuple[str, bool]] = []
+
+    async def record(token, request=None):
+        seen.append((token, request is not None))
+        raise deps.HTTPException(status_code=401, detail="Invalid or revoked API key")
+
+    monkeypatch.setattr(deps, "_resolve_auth_token", record)
+
+    app = build_mcp_server().streamable_http_app()
+    async with app.router.lifespan_context(app):
+        http = httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=app),
+            base_url="http://127.0.0.1:8003",
+            headers={"Authorization": "Bearer rsn_live_caller_key"},
+        )
+        transport = streamable_http_client("http://127.0.0.1:8003/mcp", http_client=http)
+        async with http, Client(transport) as session:
+            result = await session.call_tool("reasoner_run", {"problem": "Should we migrate?"})
+
+    assert result.is_error is True
+    assert seen == [("rsn_live_caller_key", True)]
