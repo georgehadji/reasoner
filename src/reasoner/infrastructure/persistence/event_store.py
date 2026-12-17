@@ -7,6 +7,7 @@ Supports aggregate reconstruction and temporal queries.
 
 from __future__ import annotations
 
+import dataclasses
 import inspect
 import json
 import logging
@@ -116,8 +117,13 @@ class EventStore:
                         payload,
                     ))
 
-                    # Update aggregate snapshot
-                    self._update_aggregate(conn, event, aggregate_type)
+                    # The aggregates row is the read model of the replayed
+                    # stream (version > 0). Version-0 records are audit copies
+                    # and refused runs' failures, outside replay: they made
+                    # phantom "unknown" rows and marked another caller's live
+                    # run failed while replay said running.
+                    if event.version > 0:
+                        self._update_aggregate(conn, event, aggregate_type)
 
                 conn.commit()
             except sqlite3.IntegrityError as e:
@@ -266,7 +272,13 @@ class EventStore:
                 updates.append("method = ?")
                 values.append(method)
             if status:
-                updates.append("status = ?")
+                # Terminal is absorbing, as in RunLifecycle: the bus's audit
+                # copies land in any order, and a late PipelineStarted copy
+                # flipped a completed run back to running.
+                updates.append(
+                    "status = CASE WHEN status IN ('completed', 'failed', 'cancelled')"
+                    " THEN status ELSE ? END"
+                )
                 values.append(status)
 
         conn.execute(f"""
@@ -333,7 +345,7 @@ class EventStore:
 
     def _deserialize_event(self, row: sqlite3.Row) -> DomainEvent | None:
         """Deserialize database row to domain event."""
-        from reasoner.core.events.domain_events import make_event
+        from reasoner.core.events.domain_events import event_from_payload
 
         try:
             payload = json.loads(row["payload"])
@@ -346,12 +358,7 @@ class EventStore:
                     event_type_str, row["aggregate_id"], row["version"],
                 )
                 return None
-            event = make_event(
-                event_type,
-                aggregate_id=row["aggregate_id"],
-                version=row["version"],
-                **payload,
-            )
+            event = event_from_payload(event_type, row["aggregate_id"], row["version"], payload)
 
             # Override fields from row
             object.__setattr__(event, 'event_id', row["event_id"])
@@ -360,13 +367,11 @@ class EventStore:
             return event
 
         except Exception as e:
-            logger.warning(
-                "Failed to deserialize event (aggregate %s v%s): %s",
-                row["aggregate_id"] if row else "?",
-                row["version"] if row else "?",
-                e,
-            )
-            return None
+            # Raise, not skip: a dropped event makes replay rebuild a shorter,
+            # wrong-but-plausible history (P-1, same rule as postgres_store).
+            raise RuntimeError(
+                f"Cannot read event (aggregate {row['aggregate_id']} v{row['version']}): {e}"
+            ) from e
 
     async def list_pipelines(
         self,
@@ -681,6 +686,14 @@ class EventStore:
                     DELETE FROM pipeline_owners WHERE pipeline_id = ?
                 """, (aggregate_id,))
 
+                # Events that failed to save sit here as their repr, which can
+                # carry the problem text. The payload is either vars(event) as a
+                # dict or the dataclass repr; match the aggregate_id field in each.
+                conn.execute("""
+                    DELETE FROM dead_letter_queue
+                    WHERE instr(raw_payload, ?) > 0 OR instr(raw_payload, ?) > 0
+                """, (f"'aggregate_id': {aggregate_id!r}", f"aggregate_id={aggregate_id!r}"))
+
                 conn.commit()
                 logger.info(f"Aggregate {aggregate_id} and all related data deleted")
             except sqlite3.Error as e:
@@ -769,8 +782,12 @@ class EventStore:
                 deleted = cursor.rowcount
 
                 # Nothing saves snapshots, so the snapshot-covered pass above
-                # never matches. Terminal aggregates past the cutoff are done
-                # (no resume), so their versioned history is expendable.
+                # never matches. An aggregate untouched since the cutoff is done:
+                # a live run updates its row on every event, so one still
+                # "running" there crashed, and its history outlived retention.
+                # Every aggregate type is in scope, not only pipelines: saas,
+                # widget and memory rows are never replayed, and their events
+                # fall under the same EVENT_RETENTION_DAYS.
                 # Version-0 audit rows are left to prune_audit_events_before.
                 if deleted < batch_size:
                     deleted += conn.execute(
@@ -780,8 +797,7 @@ class EventStore:
                             SELECT e.id
                             FROM events e
                             INNER JOIN aggregates a ON a.aggregate_id = e.aggregate_id
-                            WHERE a.status IN ('completed', 'failed', 'cancelled')
-                              AND a.updated_at < ?
+                            WHERE a.updated_at < ?
                               AND e.version > 0
                             ORDER BY e.created_at ASC
                             LIMIT ?
@@ -790,12 +806,11 @@ class EventStore:
                         (cutoff_str, batch_size - deleted),
                     ).rowcount
 
-                # Clean up terminal aggregates with no remaining events
+                # Then aggregates past the cutoff with no events left
                 conn.execute(
                     """
                     DELETE FROM aggregates
-                    WHERE status IN ('completed', 'failed', 'cancelled')
-                      AND updated_at < ?
+                    WHERE updated_at < ?
                       AND NOT EXISTS (
                           SELECT 1 FROM events
                           WHERE events.aggregate_id = aggregates.aggregate_id
@@ -944,7 +959,20 @@ async def reset_event_store() -> None:
     await close_event_store()
 
 
-_UNPERSISTED_TEXT_FIELDS = ("system_prompt", "user_prompt", "raw_response")
+# Fields stored as their default. They carry the user's question, the model's
+# answer, or text derived from them (errors, queries, options): kept, they sat
+# under aggregate "unknown" (or a caller-chosen conversation id) beyond erasure.
+_UNPERSISTED_TEXT_FIELDS = frozenset({
+    "system_prompt", "user_prompt", "raw_response", "problem", "solution", "result",
+    "error", "error_message", "context", "config", "options", "metadata",
+    "query", "plan", "queries", "scenario", "failure_mode",
+})
+
+
+def _field_default(f: dataclasses.Field) -> Any:
+    if f.default_factory is not dataclasses.MISSING:
+        return f.default_factory()
+    return None if f.default is dataclasses.MISSING else f.default
 
 
 async def persist_all_events(event: DomainEvent) -> None:
@@ -969,7 +997,14 @@ async def persist_all_events(event: DomainEvent) -> None:
         # tenant appended them, often under aggregate "unknown", which erasure
         # never reaches. Model, tokens and cost stay; live subscribers (tracing)
         # still get the full event (PER-3).
-        stripped = {f: "" for f in _UNPERSISTED_TEXT_FIELDS if hasattr(event, f)}
+        stripped = {
+            f.name: _field_default(f)
+            for f in dataclasses.fields(event)
+            if f.name in _UNPERSISTED_TEXT_FIELDS and f.init
+        }
         await store.save_events([dataclasses.replace(event, version=0, **stripped)])
     except Exception as exc:
+        # Raise, not swallow: the bus retries, then calls its error handlers
+        # and writes the dead-letter log. Swallowed, a lost copy left no trace.
         logger.warning("EventStore persistence failed for %s: %s", event.event_type.value, exc)
+        raise

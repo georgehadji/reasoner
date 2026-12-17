@@ -192,7 +192,9 @@ class MethodClassifierSubAgent(BaseSubAgent):
                 "confidence": confidence,
                 "rationale": rationale,
             }]
-            for alt in data.get("alternatives", []) or []:
+            # A malformed optional field must not cost the confident primary.
+            alternatives = data.get("alternatives")
+            for alt in alternatives if isinstance(alternatives, list) else []:
                 if not isinstance(alt, dict):
                     continue
                 alt_category = str(alt.get("category", "")).strip().upper()

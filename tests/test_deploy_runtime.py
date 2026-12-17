@@ -370,6 +370,16 @@ def test_production_refuses_per_process_state_with_several_workers(monkeypatch):
     assert any("RATE_LIMITER_MODE=memory" in p for p in production_settings_problems(s, _PROD_ENV))
 
 
+def test_production_refuses_a_valkey_connect_timeout_of_zero(monkeypatch):
+    """At 0 every Valkey connection fails at once; refuse it at boot, not per request."""
+    from reasoner.core.settings import production_settings_problems
+
+    s = _valid_production(monkeypatch)
+    assert "VALKEY_CONNECT" not in " ".join(production_settings_problems(s, _PROD_ENV))
+    monkeypatch.setattr(s, "VALKEY_CONNECT_TIMEOUT_SECONDS", 0.0)
+    assert "VALKEY_CONNECT_TIMEOUT_SECONDS" in " ".join(production_settings_problems(s, _PROD_ENV))
+
+
 def test_production_requires_langfuse_and_encryption_keys(monkeypatch):
     from reasoner.core.settings import production_settings_problems
 

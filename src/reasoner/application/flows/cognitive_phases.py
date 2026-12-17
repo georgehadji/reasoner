@@ -37,6 +37,9 @@ COVE_ANSWER_CONCURRENCY = 4
 MAX_COVE_QUESTIONS = 20
 # Share of the "Evaluate" timeout the ToT search may use before it stops.
 TOT_TIME_BUDGET_FRACTION = 0.9
+# One PoT repair round: the repair LLM call plus a sandbox run at its worst
+# (30 s job + 15 s client slack, container_sandbox.py).
+POT_REPAIR_ESTIMATE_S = 60.0
 _clock = time.monotonic
 
 # --- CoVE (Chain-of-Verification) ---
@@ -145,7 +148,7 @@ async def run_cove_revise_phase(state: PipelineState, services: WorkflowServices
     # Feed revised answer into candidates for synthesis
     state.candidates.append(SolutionCandidate(
         perspective=PerspectiveType.CONSTRUCTIVE,
-        content=state.cove_state.get("revised_answer", ""),
+        content=str(state.cove_state.get("revised_answer") or ""),
         key_insights=state.cove_state.get("changes_made", []),
         model_used="unknown", # We don't have phase_models here, but it's okay
     ))
@@ -228,7 +231,7 @@ async def run_sot_assemble_phase(state: PipelineState, services: WorkflowService
     state.sot_state["resolved_conflicts"] = data.get("resolved_conflicts", [])
     state.candidates.append(SolutionCandidate(
         perspective=PerspectiveType.CONSTRUCTIVE,
-        content=state.sot_state.get("assembled_answer", ""),
+        content=str(state.sot_state.get("assembled_answer") or ""),
         key_insights=state.sot_state.get("transitions", []),
         model_used="unknown",
     ))
@@ -521,6 +524,7 @@ async def run_pot_execute_phase(state: PipelineState, services: WorkflowServices
         state.pot_state["execution_error"] = reason
         return
 
+    started = _clock()
     result = await _pot_run(state, executor, code)
     outcome = "OK" if result.success else "failed"
     services.log("PoT", f"Execution {outcome}: {result.summary}", state)
@@ -529,7 +533,12 @@ async def run_pot_execute_phase(state: PipelineState, services: WorkflowServices
     if result.success or result.blocked or result.timed_out or not result.stderr:
         return
 
-    # One repair: show the model its error, run the fixed code once.
+    # One repair: show the model its error, run the fixed code once. Only if
+    # it can finish: the phase timeout would cancel it and lose the result.
+    budget = get_phase_timeout("Execute")
+    if not next_round_fits([POT_REPAIR_ESTIMATE_S], _clock() - started, budget):
+        services.log("PoT", "No time left in the phase for a repair.", state)
+        return
     services.log("PoT", "Asking the model to repair the code once.", state)
     try:
         raw, _ = await services.call_llm(
@@ -544,9 +553,11 @@ async def run_pot_execute_phase(state: PipelineState, services: WorkflowServices
         return
     if not fixed:
         return
-    state.pot_state["repair"] = {"original_code": code, "original_error": result.stderr}
-    state.pot_state["code"] = fixed
+    original_error = result.stderr
     result = await _pot_run(state, executor, fixed)
+    # After the run: a cancelled repair leaves the first run's code and output together.
+    state.pot_state["repair"] = {"original_code": code, "original_error": original_error}
+    state.pot_state["code"] = fixed
     outcome = "OK" if result.success else "failed"
     services.log("PoT", f"Repaired code {outcome}: {result.summary}", state)
 
@@ -595,7 +606,9 @@ async def run_pot_interpret_phase(state: PipelineState, services: WorkflowServic
     )
     data = extract_json(raw)
     state.pot_state["interpretation"] = data.get("interpretation", "")
-    state.pot_state["computed_answer"] = data.get("answer", "")
+    # A computed answer is often a number; 0 must stay "0" (audit 4, finding 5).
+    answer = data.get("answer")
+    state.pot_state["computed_answer"] = "" if answer is None else str(answer)
     state.pot_state["caveats"] = data.get("caveats", [])
     state.candidates.append(SolutionCandidate(
         perspective=PerspectiveType.CONSTRUCTIVE,
@@ -711,7 +724,7 @@ async def run_sd_implement_phase(state: PipelineState, services: WorkflowService
     state.self_discover_state["module_attribution"] = data.get("module_attribution", {})
     state.candidates.append(SolutionCandidate(
         perspective=PerspectiveType.CONSTRUCTIVE,
-        content=state.self_discover_state.get("final_answer", ""),
+        content=str(state.self_discover_state.get("final_answer") or ""),
         key_insights=[m.get("output", "") for m in state.self_discover_state.get("module_outputs", []) if isinstance(m, dict)],
         model_used=str((model or {}).get("model", "")),  # call_llm returns its meta dict (FLOW-11)
     ))

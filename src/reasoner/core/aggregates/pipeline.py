@@ -29,6 +29,7 @@ from reasoner.core.events.domain_events import (
     PipelineStarted,
     StressTestCompleted,
 )
+from reasoner.core.exceptions import EventStoreCorruptionError
 from reasoner.core.ports.metrics_port import count_illegal_transition
 from reasoner.core.state_machine import Machine
 
@@ -136,7 +137,17 @@ class Aggregate:
         
         This is how aggregates are reconstructed from storage.
         """
-        for event in sorted(history, key=lambda e: e.version):
+        events = sorted(history, key=lambda e: e.version)
+        # A gap (an event a store skipped as an unknown type, or lost) is
+        # corrupt history, not a concurrency conflict: apply()'s ValueError
+        # reached the resume route, which returned its text as a 200.
+        expected = list(range(self.version + 1, self.version + 1 + len(events)))
+        if [e.version for e in events] != expected:
+            raise EventStoreCorruptionError(
+                f"Event gap in aggregate {self.aggregate_id}: expected versions "
+                f"{expected}, got {[e.version for e in events]}"
+            )
+        for event in events:
             self.apply(event)
 
     @property

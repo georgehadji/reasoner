@@ -188,6 +188,8 @@ class PostgreSQLEventStore:
 
         self._pool = None
         self._read_pool = None
+        # The loop initialize() took _pool on. None for a pool set from outside.
+        self._pool_loop: asyncio.AbstractEventLoop | None = None
         self._init_lock = asyncio.Lock()
         self._encryption: EncryptionPort = get_encryption_service()
 
@@ -212,26 +214,32 @@ class PostgreSQLEventStore:
 
         # Primary pool (read-write): the shared per-worker pool, sized by
         # DB_POOL_SIZE (pool_size is kept for compatibility). It is closed by
-        # close_shared_pools(), not by close().
-        self._pool = await get_shared_pool(self.connection_string)
+        # close_shared_pools(), not by close(). It is published in _pool only
+        # once the schema exists: _ready() hands out a set _pool without the
+        # lock, so publishing it earlier let a concurrent first save write to
+        # tables not yet created.
+        pool = await get_shared_pool(self.connection_string)
 
-        # Read replica pool (optional)
+        # Read replica pool (optional). A failure propagates so callers can
+        # retry; the shared primary pool stays open for the other adapters.
         if self.use_read_replica and self.read_replica_url:
-            try:
-                self._read_pool = await asyncpg.create_pool(
-                    dsn=self.read_replica_url,
-                    min_size=2,
-                    max_size=self.pool_size,
-                    command_timeout=DEFAULT_DB_COMMAND_TIMEOUT,
-                )
-            except Exception as exc:
-                # Re-raise so callers can retry; the shared primary pool stays
-                # open for the other adapters.
-                self._pool = None
-                raise exc
+            self._read_pool = await asyncpg.create_pool(
+                dsn=self.read_replica_url,
+                min_size=2,
+                max_size=self.pool_size,
+                command_timeout=DEFAULT_DB_COMMAND_TIMEOUT,
+            )
 
-        # Initialize schema
-        await self._init_schema()
+        # Initialize schema. On failure _pool stays None, so the next call
+        # retries instead of leaving the schema unbuilt until restart.
+        try:
+            await self._init_schema(pool)
+        except Exception:
+            if self._read_pool is not None:
+                await self._read_pool.close()
+                self._read_pool = None
+            raise
+        self._pool, self._pool_loop = pool, asyncio.get_running_loop()
 
     async def _ready(self) -> Any:
         """The primary pool, initialized on first use.
@@ -242,12 +250,24 @@ class PostgreSQLEventStore:
         Initializing here covers every entry point: API, CLI, headless and the
         event bus.
         """
+        if self._pool_loop is not None and self._pool_loop is not asyncio.get_running_loop():
+            # A pool belongs to the loop it was opened on: one store used across
+            # asyncio.run() calls must take the shared pool for the new loop.
+            # pg_pool terminates the old shared pool; the read pool is ours.
+            # terminate() is synchronous, so it works with the old loop gone.
+            if self._read_pool is not None:
+                try:
+                    self._read_pool.terminate()
+                except Exception as exc:
+                    logger.warning("Could not terminate the old read-replica pool: %s", exc)
+            self._pool = self._read_pool = self._pool_loop = None
+            self._init_lock = asyncio.Lock()
         if self._pool is None:
             async with self._init_lock:
                 await self.initialize()
         return self._pool
 
-    async def _init_schema(self) -> None:
+    async def _init_schema(self, pool: Any) -> None:
         """Create the schema on a database Alembic has not built.
 
         Alembic owns the schema (audit 8 WS6-1). A database with ``alembic_version``
@@ -256,7 +276,7 @@ class PostgreSQLEventStore:
         race each other ("tuple concurrently updated"). Anything else (a development
         or test database) is built once at a time, under an advisory lock.
         """
-        async with self._pool.acquire(timeout=10.0) as conn:
+        async with pool.acquire(timeout=10.0) as conn:
             if await conn.fetchval("SELECT to_regclass('alembic_version') IS NOT NULL"):
                 return
             await conn.execute("SELECT pg_advisory_lock($1)", _SCHEMA_LOCK_KEY)
@@ -368,8 +388,10 @@ class PostgreSQLEventStore:
                             json.dumps(final_payload),
                         )
 
-                        # Update aggregate
-                        await self._update_aggregate(conn, event, aggregate_type)
+                        # Read model of the replayed stream only; see
+                        # EventStore.save_events for why version 0 is skipped.
+                        if event.version > 0:
+                            await self._update_aggregate(conn, event, aggregate_type)
         except _UniqueViolation as e:
             # The partial unique index on (aggregate, type, version); the event_id
             # key is handled by ON CONFLICT DO NOTHING, so this one is the version.
@@ -428,7 +450,9 @@ class PostgreSQLEventStore:
         # carries a status ($8) changes it. EXCLUDED.status is never NULL (an
         # insert writes "running"), so the old COALESCE let any late phase
         # event flip a completed run back to running at a lower version. The
-        # SQLite store already did this right (PER-4).
+        # SQLite store already did this right (PER-4). A terminal status is
+        # absorbing, as in RunLifecycle: the bus's audit copies land in any
+        # order, and a late PipelineStarted copy reopened a finished run.
         await conn.execute("""
             INSERT INTO aggregates 
             (aggregate_id, aggregate_type, current_version, status, 
@@ -436,7 +460,8 @@ class PostgreSQLEventStore:
             VALUES ($1, $2, $3, $4, $5, $6, $7, '{}', NOW(), NOW())
             ON CONFLICT (aggregate_id) DO UPDATE SET
                 current_version = GREATEST(aggregates.current_version, EXCLUDED.current_version),
-                status = COALESCE($8, aggregates.status),
+                status = CASE WHEN aggregates.status IN ('completed', 'failed', 'cancelled')
+                              THEN aggregates.status ELSE COALESCE($8, aggregates.status) END,
                 problem = COALESCE(EXCLUDED.problem, aggregates.problem),
                 preset = COALESCE(EXCLUDED.preset, aggregates.preset),
                 method = COALESCE(EXCLUDED.method, aggregates.method),
@@ -499,7 +524,7 @@ class PostgreSQLEventStore:
 
     async def _deserialize_event(self, row: Any) -> DomainEvent | None:
         """Deserialize database row to event. Decrypts payload if necessary (Phase 3)."""
-        from reasoner.core.events.domain_events import PipelineEventType, make_event
+        from reasoner.core.events.domain_events import event_from_payload
 
         try:
             payload = json.loads(row["payload"])
@@ -517,12 +542,7 @@ class PostgreSQLEventStore:
                     event_type_str, row["aggregate_id"], row["version"],
                 )
                 return None
-            event = make_event(
-                event_type,
-                aggregate_id=row["aggregate_id"],
-                version=row["version"],
-                **payload,
-            )
+            event = event_from_payload(event_type, row["aggregate_id"], row["version"], payload)
 
             # Override fields
             object.__setattr__(event, 'event_id', row["event_id"])
@@ -539,48 +559,15 @@ class PostgreSQLEventStore:
                 f"ENCRYPTION_KEY does not match the key this event was written with. "
                 f"Append the original key to the ENCRYPTION_KEY list to decrypt it."
             ) from exc
-        except json.JSONDecodeError as exc:
-            logger.error(
-                "Data integrity failure (JSONDecodeError): event %s (aggregate %s v%s): %s",
-                row.get("event_id"),
-                row.get("aggregate_id"),
-                row.get("version"),
-                exc,
-            )
-            error_event = make_event(
-                PipelineEventType.ERROR_OCCURRED,
-                aggregate_id=row.get("aggregate_id", "unknown"),
-                version=row.get("version", 0),
-                message=f"JSONDecodeError in event deserialization: {exc}",
-                details={
-                    "event_id": str(row.get("event_id", "unknown")),
-                    "event_type": row.get("event_type", "unknown"),
-                    "payload_sample": str(row.get("payload", ""))[:200],
-                }
-            )
-            await self._publish_error_or_persist(error_event, "postgres_store _deserialize_event JSONDecodeError")
-            return None
         except Exception as exc:
-            logger.error(
-                "Data integrity failure (Generic Exception): event %s (aggregate %s v%s): %s",
-                row.get("event_id"),
-                row.get("aggregate_id"),
-                row.get("version"),
-                exc,
-            )
-            error_event = make_event(
-                PipelineEventType.ERROR_OCCURRED,
-                aggregate_id=row.get("aggregate_id", "unknown"),
-                version=row.get("version", 0),
-                message=f"Generic error in event deserialization: {exc}",
-                details={
-                    "event_id": str(row.get("event_id", "unknown")),
-                    "event_type": row.get("event_type", "unknown"),
-                    "payload_sample": str(row.get("payload", ""))[:200],
-                }
-            )
-            await self._publish_error_or_persist(error_event, "postgres_store _deserialize_event Exception")
-            return None
+            # Same policy as InvalidToken above: dropping the event made replay
+            # rebuild a shorter, wrong-but-plausible history, and the error
+            # event written here landed at the bad row's version, so the
+            # aggregate held two events at one version (P-1).
+            raise RuntimeError(
+                f"Cannot read event {row.get('event_id')} "
+                f"(aggregate {row.get('aggregate_id')} v{row.get('version')}): {exc}"
+            ) from exc
 
     async def list_pipelines(
         self,
@@ -1018,8 +1005,11 @@ class PostgreSQLEventStore:
             deleted = int(result.split()[-1]) if result else 0
 
             # Nothing saves snapshots, so the pass above never matches. Delete
-            # versioned history of terminal aggregates past the cutoff; version-0
-            # audit rows are left to prune_audit_events_before.
+            # versioned history of aggregates untouched since the cutoff, crashed
+            # runs included (a live run updates its row on every event); version-0
+            # audit rows are left to prune_audit_events_before. Every aggregate
+            # type is in scope: saas, widget and memory rows are never replayed,
+            # and their events fall under the same EVENT_RETENTION_DAYS.
             if deleted < batch_size:
                 result = await conn.execute(
                     """
@@ -1027,8 +1017,7 @@ class PostgreSQLEventStore:
                         SELECT e.id
                         FROM events e
                         INNER JOIN aggregates a ON a.aggregate_id = e.aggregate_id
-                        WHERE a.status IN ('completed', 'failed', 'cancelled')
-                          AND a.updated_at < $1
+                        WHERE a.updated_at < $1
                           AND e.version > 0
                         ORDER BY e.created_at ASC
                         LIMIT $2
@@ -1041,12 +1030,11 @@ class PostgreSQLEventStore:
                 )
                 deleted += int(result.split()[-1]) if result else 0
 
-            # Clean up terminal aggregates with no remaining events
+            # Then aggregates past the cutoff with no events left
             await conn.execute(
                 """
                 DELETE FROM aggregates
-                WHERE status IN ('completed', 'failed', 'cancelled')
-                  AND updated_at < $1
+                WHERE updated_at < $1
                   AND NOT EXISTS (
                       SELECT 1 FROM events
                       WHERE events.aggregate_id = aggregates.aggregate_id

@@ -19,6 +19,7 @@ import re
 import time  # Ensure time is imported once
 from typing import Any, ClassVar
 
+from reasoner.core import cache_scope
 from reasoner.core.constants import (
     TRUNCATION_RETRY_MAX_TOKENS,
     get_token_budget,
@@ -72,6 +73,24 @@ def _raise_provider_cause(raw: Any) -> None:
 
 # Regex for fenced code blocks inside prompts
 _CODE_FENCE_RE = re.compile(r"```(\w+)?\n(.*?)\n```", re.DOTALL)
+
+
+def _fold_spend(into: dict[str, Any], *others: dict[str, Any]) -> None:
+    """Add other billed calls' spend to *into*, pricing each call on its own.
+
+    Summing raw cost_usd lost any call that reported none: the total was > 0,
+    so its tokens were never estimated. Each call's discarded_* spend is priced
+    into its own cost here, then dropped so call_cost_usd does not add it again.
+    """
+    from reasoner.infrastructure.llm.pricing_resolver import call_cost_usd
+
+    calls = [into, *(m for m in others if m)]
+    cost = sum(call_cost_usd(m) for m in calls)
+    for key in ("input_tokens", "output_tokens"):
+        into[key] = sum(m.get(key, 0) or 0 for m in calls)
+    for key in ("discarded_cost_usd", "discarded_input_tokens", "discarded_output_tokens"):
+        into.pop(key, None)
+    into["cost_usd"] = cost
 
 
 def _record_truncation(role: str, model: str) -> None:
@@ -139,11 +158,17 @@ class LLMExecutor:
 
         ``bypass_cache_read=True`` skips the lookup but still stores the fresh
         response. A quality-gate retry sets it: the cached entry for its prompt
-        is the answer that just failed, and the lookup also matches on Jaccard
-        similarity, so a changed prompt alone does not guarantee a miss.
+        is the answer that just failed.
         """
         # Popped here so it never reaches router.call as a provider kwarg.
-        bypass_cache_read = bool(kwargs.pop("bypass_cache_read", False))
+        # A no_cache run (state._no_cache, set from the request) never replays.
+        bypass_cache_read = bool(kwargs.pop("bypass_cache_read", False)) or bool(
+            getattr(state, "_no_cache", False)
+        )
+        # The prompt to store the answer under, when it differs from the one
+        # sent: a quality retry stores under the plain prompt, replacing the
+        # answer that failed the gate.
+        cache_as_prompt = kwargs.pop("cache_as_prompt", None)
 
         # ── Temperature resolution (with retry-aware strategy) ──────────
         if "temperature" not in kwargs:
@@ -203,7 +228,7 @@ class LLMExecutor:
         # coding roles had been exempted from one by one. The key also carries
         # the tenant, so one user's cached critique is never served to another
         # (docs/plans/audit-remediation-2026-10-20.md DAT-3).
-        cache_prompt = user_prompt
+        cache_prompt = cache_as_prompt or user_prompt
         cache_tenant = getattr(state, "billing_subject", "") or state.conversation_id or ""
 
         # The cache key must include the system prompt. Without it, two calls
@@ -231,6 +256,12 @@ class LLMExecutor:
             )
             if cached_response:
                 logger.info(f"[CACHE] HIT for {role} (saved ~{len(cached_response)//4} tokens)")
+                # A replayed reply the phase then raises on is as bad as a fresh one.
+                self._record_cache_undo(
+                    {"problem": state.problem, "phase": cache_phase, "model_id": model_id_for_cache,
+                     "prompt": cache_prompt, "agent_id": cache_tenant},
+                    cached_response,
+                )
                 estimated_input = len(user_prompt) // 4
                 estimated_output = len(cached_response) // 4
                 await self._accumulate_tokens(state, role, estimated_input, estimated_output, model_id_for_cache)
@@ -303,16 +334,33 @@ class LLMExecutor:
                 try:
                     logger.info(f"[CASCADING] Trying model '{model_id}' for role '{role}'...")
                     from reasoner.infrastructure.llm.registry import build_provider
-                    temp_router = ProviderRouter(primary=build_provider(model_id), verbose=False)
-
-                    raw, metadata = await temp_router.call(
-                        role="primary",
-                        system_prompt=system_prompt,
-                        user_prompt=user_prompt,
-                        **kwargs,
+                    temp_router = ProviderRouter(
+                        primary=build_provider(model_id), verbose=False, direct_fallback=False,
                     )
-                    # Billed whether or not the checks below reject it.
+
+                    try:
+                        raw, metadata = await temp_router.call(
+                            role="primary",
+                            system_prompt=system_prompt,
+                            user_prompt=user_prompt,
+                            **kwargs,
+                        )
+                    except asyncio.CancelledError:
+                        await self._book_cancelled_call(
+                            state, role, model_id, system_prompt, user_prompt,
+                        )
+                        raise
+                    if isinstance(raw, str) and metadata.get("finish_reason") == "length":
+                        raw, metadata = await self._retry_after_truncation(
+                            role, system_prompt, user_prompt, kwargs, raw, metadata,
+                            router=temp_router, call_role="primary", state=state,
+                        )
+                    # Billed and counted whether or not the checks below reject it.
                     await self._account_call_cost(state, role, metadata)
+                    await self._accumulate_tokens(
+                        state, role, metadata.get("input_tokens", 0),
+                        metadata.get("output_tokens", 0), model_id,
+                    )
                     llm_call_end_time = time.monotonic() # Capture end time for LLM call
                     duration_seconds = llm_call_end_time - llm_call_start_time
 
@@ -344,17 +392,19 @@ class LLMExecutor:
                             raise RuntimeError(f"Quality check failed: {reason}")
 
                     logger.info(f"[CASCADING] Model '{model_id}' succeeded for role '{role}'.")
-                    if self._token_cache and self._caching_enabled:
-                        await self._token_cache.set(
+                    # Stored under the first model, the one the lookup above
+                    # uses; a truncated answer is not stored (DAT-3).
+                    if (self._token_cache and self._caching_enabled
+                            and metadata.get("finish_reason") != "length"):
+                        await self._cache_store(
                             problem=state.problem,
                             phase=cache_phase,
-                            model_id=model_id,
+                            model_id=cascading_models[0],
                             prompt=cache_prompt,
                             response=raw,
                             tokens_used=metadata.get("input_tokens", 0) + metadata.get("output_tokens", 0),
                             agent_id=cache_tenant,
                         )
-                    await self._accumulate_tokens(state, role, metadata.get("input_tokens", 0), metadata.get("output_tokens", 0), model_id)
 
                     # Emit LLMGenerationCompleted event for successful cascading call
                     bus = self._event_publisher or _get_event_bus()
@@ -449,16 +499,10 @@ class LLMExecutor:
                         **kwargs,
                     )
                 except asyncio.CancelledError:
-                    # Timeout/Stop cancels a call the provider may already bill:
-                    # count the prompt side so spend caps and credit true-up do not
-                    # under-count. Output is unknown, so it is not estimated.
-                    try:
-                        await self._account_call_cost(state, role, {
-                            "model": getattr(self.router.resolve(role), "model", "unknown"),
-                            "input_tokens": (len(system_prompt) + len(user_prompt)) // 4,
-                        })
-                    except Exception as exc:  # the cancellation must still propagate
-                        logger.warning("Cancelled-call cost not booked for %s: %s", role, exc)
+                    await self._book_cancelled_call(
+                        state, role, getattr(self.router.resolve(role), "model", "unknown"),
+                        system_prompt, user_prompt,
+                    )
                     raise
             llm_call_end_time = time.monotonic() # Capture end time for LLM call
             duration_seconds = llm_call_end_time - llm_call_start_time
@@ -517,7 +561,7 @@ class LLMExecutor:
 
             if isinstance(raw, str) and metadata.get("finish_reason") == "length":
                 raw, metadata = await self._retry_after_truncation(
-                    role, system_prompt, user_prompt, kwargs, raw, metadata,
+                    role, system_prompt, user_prompt, kwargs, raw, metadata, state=state,
                 )
 
             cost_usd = await self._account_call_cost(state, role, metadata)
@@ -532,7 +576,7 @@ class LLMExecutor:
             if (self._token_cache and self._caching_enabled and raw and raw.strip()
                     and not truncated):
                 model_id = self.router.get(role).model if hasattr(self.router, "get") else "unknown"
-                await self._token_cache.set(
+                await self._cache_store(
                     problem=state.problem,
                     phase=cache_phase,
                     model_id=model_id,
@@ -573,6 +617,9 @@ class LLMExecutor:
         kwargs: dict[str, Any],
         raw: str,
         metadata: dict[str, Any],
+        router: Any = None,
+        call_role: str | None = None,
+        state: PipelineState | None = None,
     ) -> tuple[str, dict[str, Any]]:
         """One-shot retry at a doubled budget when finish_reason="length".
 
@@ -611,32 +658,73 @@ class LLMExecutor:
         )
         from reasoner.infrastructure.llm.ports import DegradedLLMResponse
         retry_kwargs = {**kwargs, "max_tokens": retry_budget}
-        retried_raw, retried_metadata = await self.router.call(
-            role=role, system_prompt=system_prompt, user_prompt=user_prompt, **retry_kwargs,
-        )
+        try:
+            retried_raw, retried_metadata = await (router or self.router).call(
+                role=call_role or role, system_prompt=system_prompt, user_prompt=user_prompt,
+                **retry_kwargs,
+            )
+        except asyncio.CancelledError:
+            # The first call is already paid for and its cost is known; the
+            # caller books it only after this returns, which it now never does.
+            if state is not None:
+                await self._book_cancelled_call(
+                    state, role, model, system_prompt, user_prompt, spent=metadata,
+                )
+            raise
         if not isinstance(retried_raw, str) or not retried_raw.strip():
             # Retry degraded (timeout, provider error) or came back empty —
             # the truncated original is still the best answer available. An
             # empty-but-billed retry still cost money: add it to the original.
-            if isinstance(retried_metadata, dict):
-                for key in ("cost_usd", "input_tokens", "output_tokens"):
-                    metadata[key] = metadata.get(key, 0) + (retried_metadata.get(key, 0) or 0)
+            others = [retried_metadata] if isinstance(retried_metadata, dict) else []
             if isinstance(retried_raw, DegradedLLMResponse):
-                for key in ("cost_usd", "input_tokens", "output_tokens"):
-                    retried = (retried_raw.metadata or {}).get(key, 0) or 0
-                    metadata[key] = metadata.get(key, 0) + retried
+                others.append(retried_raw.metadata or {})
+            _fold_spend(metadata, *others)
             return raw, metadata
 
         # Fold the wasted first attempt's spend into the total so cost/spend-cap
         # accounting (below, in the caller) reflects what was actually charged,
         # not just the retry's numbers.
-        for key in ("cost_usd", "input_tokens", "output_tokens"):
-            retried_metadata[key] = retried_metadata.get(key, 0) + metadata.get(key, 0)
+        _fold_spend(retried_metadata, metadata)
         retried_metadata["truncated_retry"] = True
         retried_metadata["truncated"] = retried_metadata.get("finish_reason") == "length"
         if retried_metadata["truncated"]:
             _record_truncation(role, retried_metadata.get("model", model))
         return retried_raw, retried_metadata
+
+    async def _cache_store(self, **entry: Any) -> None:
+        """Store a reply; a phase attempt that then raises deletes it (core.cache_scope)."""
+        cache = self._token_cache
+        if cache is None:
+            return
+        await cache.set(**entry)
+        key = {k: entry[k] for k in ("problem", "phase", "model_id", "prompt", "agent_id")}
+        self._record_cache_undo(key, entry["response"])
+
+    def _record_cache_undo(self, key: dict[str, Any], response: str) -> None:
+        """Let a failing phase attempt delete this entry, if it still holds ``response``."""
+        cache = self._token_cache
+        if cache is not None and hasattr(cache, "delete"):
+            cache_scope.record(lambda: cache.delete(**key, response=response))
+
+    async def _book_cancelled_call(
+        self, state: PipelineState, role: str, model: str, system_prompt: str, user_prompt: str,
+        spent: dict[str, Any] | None = None,
+    ) -> None:
+        """Book the prompt side of a call that Timeout/Stop cancelled.
+
+        The provider may already bill it, so spend caps and credit true-up must
+        see it. Output is unknown, so it is not estimated. *spent* is an earlier
+        call in the same request that completed before the cancel.
+        """
+        try:
+            if spent:
+                await self._account_call_cost(state, role, spent)
+            await self._account_call_cost(state, role, {
+                "model": model,
+                "input_tokens": (len(system_prompt) + len(user_prompt)) // 4,
+            })
+        except Exception as exc:  # the cancellation must still propagate
+            logger.warning("Cancelled-call cost not booked for %s: %s", role, exc)
 
     async def _account_call_cost(
         self, state: PipelineState, role: str, metadata: dict[str, Any]

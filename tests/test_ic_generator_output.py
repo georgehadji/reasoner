@@ -112,9 +112,11 @@ async def test_malformed_generator_json_keeps_previous_answer_and_marks_degraded
 @pytest.mark.asyncio
 async def test_generator_degraded_round_is_flagged_on_the_round():
     state = PipelineState(problem="p")
-    services = _Services(["garbage", "garbage"], [_REVISE, _REVISE])
+    services = _Services([json.dumps({"answer": "v1 answer"}), "garbage", "garbage"],
+                         [_REVISE, _REVISE, _REVISE])
 
     await IterativeCritiqueFlow()._run_debate_loop(state, services)
 
-    assert all(r.degraded for r in state.adversarial_rounds)
+    assert not state.adversarial_rounds[0].degraded
+    assert all(r.degraded for r in state.adversarial_rounds[1:])
     assert state.adversarial_convergence_reason == "critic_unavailable"

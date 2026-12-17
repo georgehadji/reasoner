@@ -13,7 +13,10 @@ import time
 from collections.abc import Callable
 from typing import Any, TypeVar
 
-from reasoner.application.services.run_steps import drain_fallback_events, record_answerability
+from reasoner.application.services.run_steps import (
+    drain_fallback_events,
+    record_answerability,
+)
 
 T = TypeVar("T")
 
@@ -58,9 +61,6 @@ logger = logging.getLogger(__name__)
 from reasoner.core.settings import settings
 
 TOKEN_OPTIMIZATION = {
-    "dynamic_budgets":     settings.TOKEN_DYNAMIC_BUDGETS,
-    "context_compression": settings.TOKEN_CONTEXT_COMPRESSION,
-    "prompt_compression":  settings.TOKEN_PROMPT_COMPRESSION,
     "neuro_compression":   settings.TOKEN_NEURO_COMPRESSION,
     "caching":             settings.TOKEN_CACHING,
 }
@@ -113,6 +113,8 @@ class ReasonerPipeline:
         self.augmentation_methods = augmentation_methods
         self.user_id = user_id
         self.phase_configs = phase_configs or self._PHASE_CONFIGS
+        # Set by _finish_answer: the web driver may reach it twice.
+        self._answer_finished = False
 
         from reasoner.application.flows.factory import WorkflowFactory
         self.flow_factory = WorkflowFactory()
@@ -273,6 +275,16 @@ class ReasonerPipeline:
             **kwargs
         )
 
+    async def _add_cost(self, state: PipelineState, cost_usd: float) -> None:
+        """Add a cost billed outside the executor, under the executor's spend caps.
+
+        Translation bills through the router, so its cost used to escape the
+        per-run and monthly ceilings (method audit 4, D10).
+        """
+        if cost_usd > 0:
+            state.total_cost_usd += cost_usd
+            await self._executor._enforce_spend_caps(state, cost_usd)
+
     def _get_method_from_preset(self) -> str:
         if not self.preset_name: return "multi_perspective"
         from reasoner.presets import get_method_from_preset
@@ -285,6 +297,7 @@ class ReasonerPipeline:
         start_time = time.monotonic()
         if not method:
             method = self._get_method_from_preset()
+        self._answer_finished = False
 
         from reasoner.application.event_bus.bus import get_event_bus
         from reasoner.core.events.domain_events import EventType, make_event
@@ -316,29 +329,12 @@ class ReasonerPipeline:
 
         self._log("ORCHESTRATOR", f"Routing to '{method}' method pipeline.", state)
 
-        # ── Optional: Cross-Language Translate In ──
-        # Fusion sets state.language after this check, so a fresh run never
-        # pivots: it reasons in the question's language, as the web driver
-        # (which never calls run()) does. Only a resumed state can pivot.
-        from reasoner.core.constants_limits import NATIVE_LANGUAGE_METHODS
-        from reasoner.core.settings import settings as _settings
-        _pivot_eligible = (
-            _settings.LANGUAGE_PIVOT_ENABLED
-            and state.language
-            and state.language != "English"
-            and method not in NATIVE_LANGUAGE_METHODS
-        )
-        if _pivot_eligible:
-            await self._phase_cross_language_translate_in(state)
+        # The one place the run's method is written; serializers, the egress
+        # rewrite and the research context read it (method audit 4, D3).
+        state.method = method
 
-        # ── B1: Sensitivity classification (regex fast path) ──────────
-        if state.output_language != "English":
-            from reasoner.application.services.sensitivity_service import classify_sensitivity
-            _sensitive, _axis = classify_sensitivity(state.problem)
-            state.language_sensitive = _sensitive
-            if _sensitive:
-                state.language_divergence = {"axis": _axis}
-                self._log("LANG-PROBE", f"Sensitive axis detected: {_axis}", state)
+        # ── Optional: Cross-Language Translate In (+ B1 sensitivity) ──
+        await self._phase_pivot_in(state, method)
 
         # ── Optional: Prompt Enhancement ──
         if self.enhance_prompt:
@@ -351,34 +347,6 @@ class ReasonerPipeline:
 
         # ── Mandatory: Fusion (Classification + Decomposition) ──
         await self._phase_fusion(state)
-
-        # ── E3: Context compression after fusion, gated by flag ──
-        if TOKEN_OPTIMIZATION.get("context_compression") and state.candidates:
-            try:
-                import dataclasses as _dc
-
-                from reasoner.neuro.compression import smart_compress
-                compressed = []
-                for c in state.candidates:
-                    content = getattr(c, "content", None) or (c.get("content") if isinstance(c, dict) else None)
-                    if not content:
-                        compressed.append(c)
-                        continue
-                    compressed_content = smart_compress(content, level="minimal")
-                    if hasattr(c, "model_copy"):  # Pydantic v2
-                        compressed.append(c.model_copy(update={"content": compressed_content}))
-                    elif _dc.is_dataclass(c) and not isinstance(c, type):  # stdlib dataclass
-                        compressed.append(_dc.replace(c, content=compressed_content))
-                    elif isinstance(c, dict):  # plain dict
-                        compressed.append({**c, "content": compressed_content})
-                    else:
-                        compressed.append(c)
-                state.candidates = compressed
-                logger.debug("E3: Compressed %d candidates after fusion", len(compressed))
-            except Exception as exc:
-                logger.debug("E3: Context compression skipped: %s", exc)
-        else:
-            logger.debug("E3: Context compression disabled or no candidates")
 
         # --- DYNAMIC METHOD DISPATCH ---
         if self.flow_factory.is_migrated(method):
@@ -417,23 +385,9 @@ class ReasonerPipeline:
             self._log("ORCHESTRATOR", f"FATAL: Method '{method}' not migrated to Strategy pattern.", state)
             state.errors.append(f"Unmigrated method: {method}")
 
-        # ── Optional: Post-Synthesis Verification ──
-        await self._phase_post_synthesis_verify(state)
-        # Re-run: synthesis already recorded it, but verification_audit (an
-        # input) only exists after the verify phase above.
-        record_answerability(state)
-        drain_fallback_events(state, self.router)
-
-        # ── Optional: B2-B4 Cross-Lingual Probe ─────────────────────────
-        if state.language_sensitive and state.pivot_active:
-            from reasoner.application.flows.language_probe_phase import run_language_probe_phase
-            from reasoner.application.flows.services import PipelineWorkflowServices
-            _probe_services = PipelineWorkflowServices(self)
-            await run_language_probe_phase(state, _probe_services)
-
-        # ── Optional: Cross-Language Translate Out ──
-        if state.pivot_active:
-            await self._phase_cross_language_translate_out(state)
+        # As the web driver: a run the runner stopped is not finished.
+        if not getattr(state, "_run_fatal", False):
+            await self._finish_answer(state)
 
         # ── Publish Pipeline Completed Event ──
         # Not for a run the runner stopped: the command handler publishes that
@@ -508,7 +462,7 @@ class ReasonerPipeline:
     @timed
     async def _phase_fusion(self, state: PipelineState):
         self._log("PHASE-FUSION", "Classifying task and decomposing problem...", state)
-        from reasoner.phases._shared import detect_language
+        from reasoner.phases._shared import NON_LATIN_LANGUAGES, detect_language
         problem = state.enhanced_problem or state.problem
         lang = detect_language(problem)
 
@@ -525,7 +479,10 @@ class ReasonerPipeline:
             data = {}
         state.task_type = TaskType.coerce(data.get("task_type"))
         detected_lang = data.get("language") or lang
-        if detected_lang == "English" and lang != "English":
+        # The heuristic overrules the model only on a non-Latin script, which it
+        # reads reliably; a Latin-letter guess yields to the model (audit 4,
+        # finding 4).
+        if detected_lang == "English" and lang in NON_LATIN_LANGUAGES:
             detected_lang = lang
         state.language = detected_lang
         state.decomposition = {
@@ -562,6 +519,53 @@ class ReasonerPipeline:
         except Exception as exc:
             logger.debug("W2 premise audit event skipped: %s", exc)
 
+    async def _finish_answer(self, state: PipelineState) -> None:
+        """The steps after the phases, in one order for both drivers.
+
+        The CLI runs them after the phases; the web driver runs them when
+        Synthesis completes, before it streams the answer, or after the phases
+        for a flow without Synthesis. Once per run.
+        """
+        if self._answer_finished:
+            return
+        self._answer_finished = True
+        # Its own phase key: call_llm books these calls there, not under
+        # whichever phase ran last (Synthesis on the web driver).
+        phase_key = getattr(state, "_current_phase_key", "")
+        state._current_phase_key = "Run: Finish Answer"
+        try:
+            # The steps below bill too, so a run past its spend cap stops here
+            # (method audit 4, D10); getattr each time, as any of them can trip it.
+            # ── Optional: Post-Synthesis Verification ──
+            if not getattr(state, "_spend_cap_exceeded", False):
+                await self._phase_post_synthesis_verify(state)
+            # Re-run: synthesis already recorded it, but verification_audit (an
+            # input) only exists after the verify phase above.
+            record_answerability(state)
+            drain_fallback_events(state, self.router)
+
+            # ── Optional: B2-B4 Cross-Lingual Probe ─────────────────────────
+            if (
+                state.language_sensitive and state.pivot_active
+                and not getattr(state, "_spend_cap_exceeded", False)
+            ):
+                from reasoner.application.flows.language_probe_phase import run_language_probe_phase
+                from reasoner.application.flows.services import PipelineWorkflowServices
+                _probe_services = PipelineWorkflowServices(self)
+                await run_language_probe_phase(state, _probe_services)
+
+            # ── Optional: Cross-Language Translate Out ──
+            if state.pivot_active:
+                if not getattr(state, "_spend_cap_exceeded", False):
+                    await self._phase_cross_language_translate_out(state)
+                elif state.output_language and state.output_language != "English":
+                    # Say so: the web driver streams this answer as it is.
+                    message = f"Answer not translated to {state.output_language}: spend cap reached"
+                    self._log("CROSS-LANG", message, state)
+                    state.phase_warnings.append(message)
+        finally:
+            state._current_phase_key = phase_key
+
     @timed
     async def _phase_post_synthesis_verify(self, state: PipelineState) -> None:
         if not state.final_solution: return
@@ -582,6 +586,40 @@ class ReasonerPipeline:
         except Exception as e:
             self._log("POST-SYNTHESIS", f"Verification failed: {e}", state)
 
+    async def _phase_pivot_in(self, state: PipelineState, method: str) -> None:
+        """Translate a non-English question to English before fusion.
+
+        Both drivers call this first, before enhancement and attachments
+        (method audit 4, D1), so the translator sees the question only.
+        Methods in NATIVE_LANGUAGE_METHODS reason in the question's language.
+        The language is detected here because fusion, which also sets it,
+        runs later. The B1 sensitivity classification follows the pivot here
+        so both drivers run it.
+        """
+        if state.pivot_active:  # a resumed run that already pivoted
+            return
+        from reasoner.core.constants_limits import NATIVE_LANGUAGE_METHODS
+        from reasoner.core.settings import settings as _settings
+        from reasoner.phases._shared import detect_language
+
+        state.language = detect_language(state.problem)
+        if (
+            _settings.LANGUAGE_PIVOT_ENABLED
+            and state.language
+            and state.language != "English"
+            and method not in NATIVE_LANGUAGE_METHODS
+        ):
+            await self._phase_cross_language_translate_in(state)
+
+        # ── B1: Sensitivity classification (regex fast path) ──────────
+        if state.output_language != "English":
+            from reasoner.application.services.sensitivity_service import classify_sensitivity
+            _sensitive, _axis = classify_sensitivity(state.problem)
+            state.language_sensitive = _sensitive
+            if _sensitive:
+                state.language_divergence = {"axis": _axis}
+                self._log("LANG-PROBE", f"Sensitive axis detected: {_axis}", state)
+
     async def _phase_cross_language_translate_in(self, state: PipelineState) -> None:
         from reasoner.infrastructure.translation import get_composite_translator
         source_lang = state.language
@@ -600,13 +638,13 @@ class ReasonerPipeline:
             result = await translator.translate(original_problem, target_lang="EN", source_lang=source_lang)
             # The LLM fallback bills outside the executor, so its cost is added
             # here or the run under-reports it (audit 8, WS3-2).
-            state.total_cost_usd += result.cost_usd
+            await self._add_cost(state, result.cost_usd)
             if result.degraded:
                 # The composite never raises -- it falls back to identity. Without
                 # this branch a failed pivot looked identical to a successful one:
                 # state.problem kept its source-language text, pivot_active was set,
                 # and every downstream phase reasoned in the wrong language with
-                # nothing in state.errors to show for it.
+                # nothing in state.phase_warnings to show for it.
                 raise RuntimeError(result.degraded_reason or "all translators failed")
             translated = result.text or original_problem
             # The translation is still the user's instruction, now in the
@@ -620,7 +658,12 @@ class ReasonerPipeline:
             state.problem = translated
             if original_enhanced and original_enhanced != original_problem:
                 enh_result = await translator.translate(original_enhanced, target_lang="EN", source_lang=source_lang)
-                state.total_cost_usd += enh_result.cost_usd
+                await self._add_cost(state, enh_result.cost_usd)
+                if enh_result.degraded:
+                    # Same rule as the problem text above: an identity fallback
+                    # would leave the enhanced problem in the source language
+                    # under an English pivot.
+                    raise RuntimeError(enh_result.degraded_reason or "all translators failed")
                 enhanced = enh_result.text or original_enhanced
                 state.enhanced_problem = neutralize_for_replay(enhanced)[0]
             else:
@@ -641,7 +684,13 @@ class ReasonerPipeline:
             }
         except Exception as e:
             self._log("CROSS-LANG", f"Translate-in failed ({e}); pivot aborted — reasoning in {source_lang}.", state)
-            state.errors.append(f"translation-in error: {e}")
+            # The problem may already hold its translation (the enhanced text
+            # fails after it); reasoning in the source language needs both back.
+            state.problem = original_problem
+            state.enhanced_problem = original_enhanced
+            # A warning: the run goes on in the question's language. state.errors
+            # would mark a finished web run as failed in its history.
+            state.phase_warnings.append(f"translation-in error: {e}")
         if blocked is not None:
             raise blocked
 
@@ -668,7 +717,7 @@ class ReasonerPipeline:
                 if not text or not text.strip():
                     return text
                 res = await translator.translate(text, target_lang=target_lang_iso, source_lang="EN")
-                state.total_cost_usd += res.cost_usd
+                await self._add_cost(state, res.cost_usd)
                 if res.degraded:
                     # Fail the whole translate-out rather than emitting a solution
                     # half in English and half in the target language.
@@ -717,4 +766,4 @@ class ReasonerPipeline:
                 state.cross_language_state["translated_synthesis"] = fs.core_solution
         except Exception as e:
             self._log("CROSS-LANG", f"Translate-out failed ({e}); output stays in English.", state)
-            state.errors.append(f"translation-out error: {e}")
+            state.phase_warnings.append(f"translation-out error: {e}")

@@ -29,9 +29,10 @@ async def erase_user_data(user: User = Depends(require_key_scope("history:delete
     row and the sign-in identity), which needs the account-delete scope.
     This operation is **irreversible**.
     """
-    from reasoner.api.user_data import data_stores
+    from reasoner.api.user_data import data_stores, refuse_while_runs_live
     from reasoner.application.services.data_eraser import UserDataEraser
 
+    await refuse_while_runs_live(str(user.id))
     receipt = await UserDataEraser(data_stores()).erase(str(user.id))
 
     if receipt["status"] != "completed":

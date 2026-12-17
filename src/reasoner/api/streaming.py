@@ -259,7 +259,11 @@ async def run_stream_cached(
         pipeline_service = PipelineService()
 
     key = _cache_key(req, user_id=user_id)
-    if not req.no_cache:
+    # Anonymous callers all share one key, so they only use the cache when
+    # sharing is switched on; otherwise one visitor would replay another's run.
+    from reasoner.core.settings import settings
+    use_cache = not req.no_cache and (user_id is not None or settings.CACHE_SHARE_ANONYMOUS)
+    if use_cache:
         cached = await _load_cache(key, user_id=user_id)
         if cached:
             has_fatal_error = any(ev.get("type") == "done" and ev.get("errors") for ev in cached)
@@ -312,7 +316,7 @@ async def run_stream_cached(
                     collected.append(ev)
                 else:
                     truncated = True  # a replay missing events (incl. done) is worse than no cache
-                if ev.get("type") == "done" and not req.no_cache and not truncated:
+                if ev.get("type") == "done" and use_cache and not truncated:
                     try:
                         await _save_cache(key, collected, user_id=user_id)
                     except Exception as exc:

@@ -18,6 +18,11 @@ class McpAuthError(Exception):
     """No usable credentials for this MCP call."""
 
 
+def _http_request(ctx):
+    """The Starlette request behind a streamable-HTTP call; None over stdio."""
+    return getattr(getattr(ctx, "request_context", None), "request", None)
+
+
 def _bearer_token_from_context(ctx) -> str | None:
     """Pull a bearer token from wherever this transport carries one.
 
@@ -26,8 +31,7 @@ def _bearer_token_from_context(ctx) -> str | None:
     from the server process's own environment stands in for it -- the whole
     process is the one authenticated caller.
     """
-    request_context = ctx.request_context
-    request = getattr(request_context, "request", None)
+    request = _http_request(ctx)
     if request is not None:
         header = request.headers.get("authorization", "")
         if header.lower().startswith("bearer "):
@@ -55,14 +59,24 @@ async def resolve_caller(ctx, *, scope: str | None = None) -> User:
             "No credentials. Set REASONER_API_KEY in the server environment "
             "(stdio transport), or send Authorization: Bearer <key> (HTTP transport)."
         )
+    # The request throttles provider token checks per address, as over HTTP: without
+    # it, forged tokens rotated against /mcp each queued a provider call. stdio has
+    # no request and one local caller, so it is not throttled.
+    from fastapi import HTTPException
+
     try:
-        user = await _resolve_auth_token(token)
+        user = await _resolve_auth_token(token, _http_request(ctx))
+    except HTTPException as exc:
+        if exc.status_code == 429:
+            # MCP has no headers: carry HTTP's Retry-After in the message.
+            wait = (exc.headers or {}).get("Retry-After")
+            message = f"{exc.detail}; retry after {wait}s" if wait else str(exc.detail)
+            raise McpAuthError(message) from exc
+        raise McpAuthError("Invalid or expired API key") from exc
     except Exception as exc:
         raise McpAuthError("Invalid or expired API key") from exc
     if not looks_like_api_key(token):
         # Same deleted-account refusal as HTTP: a JWT outlives the deletion.
-        from fastapi import HTTPException
-
         try:
             await _ensure_user_in_db(user)
         except HTTPException as exc:

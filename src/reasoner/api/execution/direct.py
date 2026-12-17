@@ -79,7 +79,10 @@ async def _call_with_model_fallback(
     wasted_usd = 0.0
     for model_id in models:
         try:
-            temp_router = ProviderRouter(primary=build_provider(model_id), verbose=False)
+            # A failure moves to the next listed model, not to the direct vendor lane.
+            temp_router = ProviderRouter(
+                primary=build_provider(model_id), verbose=False, direct_fallback=False,
+            )
             response, meta = await temp_router.call(
                 role="primary",
                 system_prompt=system_prompt,
@@ -147,7 +150,14 @@ async def _stream_direct_answer(
     try:
         if web_search:
             from reasoner.core.settings import settings
-            models = (settings.PERPLEXITY_SEARCH_TIER,)
+            from reasoner.infrastructure.llm.registry import build_provider
+
+            # The search model alone: falling back to the run's router answered a
+            # real-time question from model memory (method audit 4, D7).
+            router = ProviderRouter(
+                primary=build_provider(settings.PERPLEXITY_SEARCH_TIER), verbose=False
+            )
+            models: tuple[str, ...] = ()
         else:
             models = profile.models
         # A Stop from another worker only sets the event; without the race the
@@ -165,6 +175,16 @@ async def _stream_direct_answer(
         response, meta = result
     except Exception as exc:
         logger.error("Direct answer failed: %s", exc)
+        if web_search:
+            # The search results stand in for the search model; if the search
+            # fails too, it raises and the driver sends the error frame.
+            from reasoner.api.execution.web_search import _stream_web_search_results
+
+            results = _stream_web_search_results(problem, run_id, cancel_event=cancel_event)
+            async for chunk in results:
+                if chunk != _event({"type": "start"}):  # already sent above
+                    yield chunk
+            return
         err_msg = redact_capped(f"{type(exc).__name__}: {exc}")[:120]
         yield _event({"type": "phase_error", "phase": 0, "error": err_msg})
         yield _event({

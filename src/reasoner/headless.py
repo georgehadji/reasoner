@@ -48,6 +48,11 @@ from reasoner.domain.pipeline_state import PipelineState
 
 logger = logging.getLogger(__name__)
 
+# ask() calls running on the shared event bus right now.
+_bus_users = 0
+# Whether ask() started the bus, and so stops it.
+_bus_owned = False
+
 
 @dataclass
 class HeadlessResult:
@@ -202,57 +207,68 @@ async def _ask(
     # ── Start EventBus & Initialize Subscribers ──
     from reasoner.application.event_bus.bus import get_event_bus
     from reasoner.bootstrap import init_default_subscribers
+    global _bus_users
     bus = get_event_bus()
-    await init_default_subscribers()
-    await bus.start()
+    await init_default_subscribers(bus)
+    # Shared by concurrent calls: the last one out stops it, and stops it
+    # even when the run raised. A per-call stop() ended the bus under a
+    # call still running; a skipped one left it bound to a closed loop.
+    global _bus_owned
+    if _bus_users == 0:
+        # A bus the host already runs (an embedded API) is not ours to stop.
+        _bus_owned = not bus.stats()["running"]
+        await bus.start()
+    _bus_users += 1
+    try:
+        # ── Compile CQRS Command ──
+        import time
+        import uuid
 
-    # ── Compile CQRS Command ──
-    import time
-    import uuid
+        from reasoner.application.commands import RunPipelineCommand
+        from reasoner.application.handlers.handlers import RunPipelineCommandHandler
+        from reasoner.infrastructure.persistence.event_store import get_event_store
 
-    from reasoner.application.commands import RunPipelineCommand
-    from reasoner.application.handlers.handlers import RunPipelineCommandHandler
-    from reasoner.infrastructure.persistence.event_store import get_event_store
+        command_id = str(uuid.uuid4())
+        command = RunPipelineCommand(
+            command_id=command_id,
+            timestamp=time.time(),
+            problem=sanitized_problem,
+            preset=effective_preset_name,
+            method=preflight.auto_selected_method,
+            top_k=args.top_k,
+            source_type=args.source_type,
+            domain=args.domain or None,
+            parallel=not args.sequential,
+            metadata={
+                "initial_state": None,
+                "enhance_prompt": args.enhance_prompt,
+                "augmentation_methods": preflight.augmentation_methods,
+            }
+        )
 
-    command_id = str(uuid.uuid4())
-    command = RunPipelineCommand(
-        command_id=command_id,
-        timestamp=time.time(),
-        problem=sanitized_problem,
-        preset=effective_preset_name,
-        method=preflight.auto_selected_method,
-        top_k=args.top_k,
-        source_type=args.source_type,
-        domain=args.domain or None,
-        parallel=not args.sequential,
-        metadata={
-            "initial_state": None,
-            "enhance_prompt": args.enhance_prompt,
-            "augmentation_methods": preflight.augmentation_methods,
-        }
-    )
+        # ── Execute via Command Handler ──
+        handler = RunPipelineCommandHandler(
+            llm_router=router,
+            event_store=get_event_store()
+        )
+        aggregate = await handler.handle(command)
+        state = aggregate.pipeline_state
 
-    # ── Execute via Command Handler ──
-    handler = RunPipelineCommandHandler(
-        llm_router=router,
-        event_store=get_event_store()
-    )
-    aggregate = await handler.handle(command)
-    state = aggregate.pipeline_state
+        return HeadlessResult(
+            action="pipeline",
+            state=state,
+            auto_selected_method=preflight.auto_selected_method,
+            effective_preset_name=effective_preset_name,
+            error=(
+                (state.errors[-1] if state.errors else "run stopped on a fatal phase error")
+                if getattr(state, "_run_fatal", False) else None
+            ),
+        )
 
-    # ── Stop EventBus ──
-    await bus.stop()
-
-    return HeadlessResult(
-        action="pipeline",
-        state=state,
-        auto_selected_method=preflight.auto_selected_method,
-        effective_preset_name=effective_preset_name,
-        error=(
-            (state.errors[-1] if state.errors else "run stopped on a fatal phase error")
-            if getattr(state, "_run_fatal", False) else None
-        ),
-    )
+    finally:
+        _bus_users -= 1
+        if _bus_users == 0 and _bus_owned:
+            await bus.stop()
 
 
 async def shutdown() -> None:

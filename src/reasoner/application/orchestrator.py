@@ -347,6 +347,11 @@ class PipelineOrchestrator:
         )
 
         # ── Act on HyperGate decision (or fallback) ──
+        # A direct or web-search answer never reads uploads, so a request with
+        # any runs the pipeline (method audit 4, D6). Not written onto the
+        # decision: run_gate_cached shares it with later requests.
+        has_uploads = bool(getattr(req, "attachments", None) or getattr(req, "file_ids", None))
+
         if gate_decision_fb is not None:
             # Carry augmentation methods from gate decision (depth-detected pre-processing)
             decision.augmentation_methods = (
@@ -358,7 +363,7 @@ class PipelineOrchestrator:
             decision.gate_reasoning = gate_decision_fb.reasoning
             decision.gate_alternatives = gate_decision_fb.alternatives
 
-            if gate_decision_fb.action == "direct":
+            if gate_decision_fb.action == "direct" and not has_uploads:
                 decision.action = "direct"
                 history = getattr(initial_state, "conversation_history", None)
                 decision.conversation_history = history
@@ -366,7 +371,7 @@ class PipelineOrchestrator:
                 decision.turn_number = getattr(initial_state, "turn_number", 1)
                 return decision
 
-            if gate_decision_fb.action == "web_search":
+            if gate_decision_fb.action == "web_search" and not has_uploads:
                 decision.action = "web_search"
                 return decision
 

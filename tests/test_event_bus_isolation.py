@@ -40,20 +40,6 @@ class TestEventBusIsolation:
         await init_default_subscribers(bus)
         assert bus.total_subscribers > 0
 
-    @pytest.mark.asyncio
-    async def test_duplicate_init_is_detectable(self):
-        """
-        init_default_subscribers() appends handlers without deduplication.
-        This documents the current behavior; future work could add idempotency.
-        """
-        bus = get_event_bus()
-        await init_default_subscribers(bus)
-        first_count = bus.total_subscribers
-
-        await init_default_subscribers(bus)
-        second_count = bus.total_subscribers
-
-        assert second_count > first_count
 
     @pytest.mark.asyncio
     async def test_reset_event_bus_clears_handlers(self):

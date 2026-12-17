@@ -7,7 +7,7 @@ something that happened in the domain.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from enum import Enum
 from typing import Any
 
@@ -547,3 +547,20 @@ EVENT_CLASSES: dict[_AllEventType, type[DomainEvent]] = {
     )
     for event_type, event_cls in group.items()
 }
+
+
+_SET_BY_MAKE_EVENT = frozenset({"event_id", "event_type", "timestamp", "aggregate_id", "version"})
+
+
+def event_from_payload(
+    event_type: _AllEventType, aggregate_id: str, version: int, payload: dict[str, Any]
+) -> DomainEvent:
+    """Rebuild a stored event, dropping payload keys its class no longer declares.
+
+    A field renamed or removed after the event was written made make_event raise
+    TypeError, which failed replay of the whole aggregate. Every subclass field
+    has a default, so a dropped key leaves that field at its default.
+    """
+    known = {f.name for f in fields(EVENT_CLASSES.get(event_type, DomainEvent))}
+    kept = {k: v for k, v in payload.items() if k in known and k not in _SET_BY_MAKE_EVENT}
+    return make_event(event_type, aggregate_id=aggregate_id, version=version, **kept)

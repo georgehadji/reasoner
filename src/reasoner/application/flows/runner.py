@@ -16,9 +16,11 @@ from reasoner.application.flows.base import (
     WorkflowServices,
     WorkflowStrategy,
 )
+from reasoner.application.flows.services import error_retry_phase
+from reasoner.core import cache_scope
 from reasoner.core.constants import get_phase_retry_budget, get_phase_timeout
 from reasoner.core.events.domain_events import EventType, make_event
-from reasoner.core.exceptions import classify_error, is_retryable, is_run_fatal
+from reasoner.core.exceptions import ProviderError, classify_error, is_retryable, is_run_fatal
 from reasoner.core.logging_utils import redact_capped
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.quality import PhaseMonitor, reset_phase_state
@@ -51,15 +53,67 @@ def resolve_phases(strategy: WorkflowStrategy, state: PipelineState) -> list[Pha
     if phases and resolve_egress_policy().layer_b_enabled:
         from reasoner.application.flows.egress_rewrite_phase import run_egress_rewrite_phase
         from reasoner.application.services.serializers import _ser_egress_rewrite
+
+        rewrite_fn: Callable = run_egress_rewrite_phase
+        rewrite_num = phases[-1].num + 0.5
+        for i, step in enumerate(phases):
+            if step.name == "Synthesis":
+                # The web driver translates and streams the answer when
+                # Synthesis completes, so a rewrite in a later step changed the
+                # stored answer after the user had read it, and saw translated
+                # text (audit 4, S5). Inside Synthesis it runs on the English
+                # text, before anything is sent. The step below then only
+                # reports, so the client's frames are unchanged.
+                phases[i] = _with_egress_rewrite(
+                    step, run_egress_rewrite_phase, f"Phase {rewrite_num}: Egress Rewrite"
+                )
+                rewrite_fn = _rewrite_ran_in_synthesis
+                break
         phases.append(
             PhaseStep(
-                phases[-1].num + 0.5,
+                rewrite_num,
                 "Egress Rewrite",
-                run_egress_rewrite_phase,
+                rewrite_fn,
                 _ser_egress_rewrite,
             )
         )
     return phases
+
+
+# Left for the Synthesis step's own deadline after the rewrite.
+_REWRITE_MARGIN_S = 10.0
+
+
+def _with_egress_rewrite(
+    synthesis: PhaseStep, egress_rewrite: Callable, rewrite_phase_key: str
+) -> PhaseStep:
+    """The Synthesis step, then the rewrite in what is left of its deadline."""
+
+    async def fn(state: PipelineState, services: WorkflowServices, **kwargs: Any) -> None:
+        started = time.monotonic()
+        await synthesis.fn(state, services, **kwargs)
+        left = get_phase_timeout(synthesis.name) - (time.monotonic() - started)
+        budget = min(left - _REWRITE_MARGIN_S, get_phase_timeout("Egress Rewrite"))
+        # Under its own phase key: call_llm books the tokens there, and does not
+        # add a Synthesis quality-retry hint to the rewrite prompt.
+        synthesis_key = getattr(state, "_current_phase_key", "")
+        state._current_phase_key = rewrite_phase_key
+        try:
+            await egress_rewrite(state, services, budget_s=budget)
+        except Exception as exc:
+            # A rewrite bug must not fail Synthesis and lose its answer.
+            from reasoner.application.flows.egress_rewrite_phase import _record
+
+            services.log("EGRESS_REWRITE", f"Rewrite failed, keeping original: {exc}", state)
+            _record(state, {"rewritten": False, "rejected_reason": f"rewrite failed: {exc}"})
+        finally:
+            state._current_phase_key = synthesis_key
+
+    return PhaseStep(synthesis.num, synthesis.name, fn, synthesis.serializer, synthesis.critical)
+
+
+async def _rewrite_ran_in_synthesis(state: PipelineState, services: WorkflowServices) -> None:
+    """The rewrite already ran inside Synthesis; this step only reports it."""
 
 
 class WorkflowRunner:
@@ -178,6 +232,7 @@ class WorkflowRunner:
         # Set instead of returning from inside the loop, so the hint below is
         # always popped, whichever way the loop ends.
         stop_run = False
+        error_retrying = False
         for attempt in range(max_retries + 1):
             # Scoped to this attempt: a retryable failure that a later attempt
             # recovers from must not still mark the phase failed
@@ -186,9 +241,23 @@ class WorkflowRunner:
             try:
                 timeout = get_phase_timeout(name)
                 deadline = asyncio.timeout(timeout)
+                # Read by services.call_llm: an error retry sends the same prompt,
+                # and the token cache may hold the reply that just failed (an empty
+                # thesis is cached like any other answer). Reset however fn exits.
+                retry_mark = error_retry_phase.set(name) if error_retrying else None
+                # A reply this attempt cached and then raised on would be replayed
+                # by the next run with the same prompt; take it back.
+                cache_writes = cache_scope.begin()
                 try:
-                    async with self.span_factory(step, state), deadline:
-                        await fn(state, self.services, **kwargs)
+                    try:
+                        async with self.span_factory(step, state), deadline:
+                            await fn(state, self.services, **kwargs)
+                    except Exception as exc:
+                        # A provider fault, dropped connection or timeout says
+                        # nothing about the replies already stored; keep them.
+                        if not isinstance(exc, (ProviderError, ConnectionError, TimeoutError)):
+                            await cache_scope.discard()
+                        raise
                 except TimeoutError as exc:
                     # Only our own deadline is a phase timeout. A TimeoutError
                     # raised inside the phase (an HTTP client, a lock) is an
@@ -196,6 +265,10 @@ class WorkflowRunner:
                     if deadline.expired():
                         raise _PhaseTimeout from exc
                     raise
+                finally:
+                    cache_scope.end(cache_writes)
+                    if retry_mark is not None:
+                        error_retry_phase.reset(retry_mark)
 
                 quality_result = await self.monitor.evaluate(name, state, attempt=attempt + 1)
 
@@ -300,6 +373,7 @@ class WorkflowRunner:
                     break
 
                 self.services.log(name, f"Error: {err_msg}. Retrying...", state)
+                error_retrying = True
                 # The failed attempt may have appended partial output; the
                 # retry must not add to it (as the quality retry already does).
                 reset_phase_state(name, state)

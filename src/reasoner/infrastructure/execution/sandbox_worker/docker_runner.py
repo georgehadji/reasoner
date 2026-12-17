@@ -37,6 +37,8 @@ _SANDBOX_GID = 65532
 _PIDS_LIMIT = 64
 _TMPFS_SIZE_MB = 64
 _DOCKER_CLI_OVERHEAD_SEC = 10.0  # grace period beyond the job timeout for docker CLI startup
+_FORCE_KILL_WAIT_SEC = 10.0
+_MAX_ARG_BYTES = 120_000  # under Linux MAX_ARG_STRLEN (128 KiB)
 _READ_CHUNK = 64 * 1024
 
 # Every job container carries this label, so a worker that restarts after a
@@ -73,6 +75,9 @@ def _build_docker_argv(
         "--memory-swap", f"{limits.memory_limit_mb}m",  # no swap beyond the memory cap
         "--cpus", "1",
         "--tmpfs", f"/tmp:rw,noexec,nosuid,size={_TMPFS_SIZE_MB}m",
+        # Output comes back over the pipe; a flood must not also fill the
+        # daemon's log file on the host.
+        "--log-driver", "none",
         "-i",
     ]
     if seccomp_profile:
@@ -112,6 +117,15 @@ async def run_in_container(
         )
 
     spec = runner.build_command(code, stdin, limits)
+    # Linux caps one argv string at 128 KiB (MAX_ARG_STRLEN); past it docker
+    # run fails with E2BIG, which is no fault of the code.
+    if any(len(arg.encode("utf-8")) > _MAX_ARG_BYTES for arg in spec.argv):
+        return ExecutionResult(
+            success=False,
+            blocked=True,
+            blocked_reason="code_too_large",
+            policy_version=POLICY_VERSION,
+        )
     job_id = f"reasoner-sandbox-{uuid.uuid4().hex[:12]}"
     cmd = _build_docker_argv(
         job_id, spec.image, spec.argv, limits=limits, seccomp_profile=seccomp_profile
@@ -174,9 +188,13 @@ async def run_in_container(
             duration_ms=min(elapsed, limits.timeout_ms) if timed_out else elapsed,
             policy_version=POLICY_VERSION,
         )
+    # Infrastructure failures are blocked, not failed runs: the code never
+    # ran, so it must not reach the model as a bug to repair, nor as evidence.
     except FileNotFoundError:
         return ExecutionResult(
             success=False,
+            blocked=True,
+            blocked_reason="sandbox_infrastructure_error",
             stderr="docker binary not found on the sandbox worker host",
             exit_code=-1,
             policy_version=POLICY_VERSION,
@@ -185,6 +203,8 @@ async def run_in_container(
         logger.error("Container sandbox execution error: %s", exc)
         return ExecutionResult(
             success=False,
+            blocked=True,
+            blocked_reason="sandbox_infrastructure_error",
             stderr=f"Sandbox infrastructure error: {exc}",
             exit_code=-1,
             policy_version=POLICY_VERSION,
@@ -278,8 +298,13 @@ async def _force_kill(job_id: str, proc: asyncio.subprocess.Process) -> None:
             stdout=asyncio.subprocess.DEVNULL,
             stderr=asyncio.subprocess.DEVNULL,
         )
-        await rm.wait()
-        if rm.returncode != 0:
+        try:
+            # A hung daemon must not hold this job's concurrency slot forever.
+            await asyncio.wait_for(rm.wait(), _FORCE_KILL_WAIT_SEC)
+        except TimeoutError:
+            rm.kill()
+            logger.warning("Container %s may still be running: docker rm -f hung", job_id)
+        if rm.returncode not in (0, None):
             logger.warning(
                 "Container %s may still be running: docker rm -f exited %s",
                 job_id, rm.returncode,

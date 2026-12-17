@@ -62,12 +62,18 @@ class PipelineOwnershipPort(Protocol):
         """
         ...
 
-    async def set_owner(self, pipeline_id: str, user_id: str | None, run_id: str) -> None:
+    async def set_owner(
+        self, pipeline_id: str, user_id: str | None, run_id: str, *, exclusive: bool = False
+    ) -> None:
         """Record *user_id* as the owner of *pipeline_id* if it has none yet.
 
         First writer wins: calling again with the same owner is a no-op, and a
         different owner (``None`` included) raises OwnershipConflictError and
         leaves the record unchanged.
+
+        ``exclusive`` also raises when the record already existed. Every
+        anonymous owner is ``None``, so the owner comparison cannot tell two
+        anonymous callers apart; admission passes it for them (SEC-7).
         """
         ...
 

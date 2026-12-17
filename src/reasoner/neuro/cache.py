@@ -9,7 +9,6 @@ import json
 import logging
 import os
 import time
-from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import NamedTuple
 
@@ -20,14 +19,6 @@ from reasoner.neuro.config import CacheConfig, PersonaConfig
 from reasoner.utils.atomic_file import atomic_write_text, locked, read_json_or_quarantine
 
 log = logging.getLogger("neuro.cache")
-
-
-def cosine_similarity(a: list[float], b: list[float]) -> float:
-    a_arr = np.array(a, dtype=np.float32)
-    b_arr = np.array(b, dtype=np.float32)
-    dot = np.dot(a_arr, b_arr)
-    norm = np.linalg.norm(a_arr) * np.linalg.norm(b_arr)
-    return float(dot / norm) if norm > 0 else 0.0
 
 
 class ContextChunk:
@@ -53,26 +44,44 @@ class _Snapshot(NamedTuple):
 
     stamp: object  # what the backing file(s) looked like when read; any write changes it
     items: list[dict]  # every entry, in eviction order
-    rows: list[dict]  # items that carry an embedding, in matrix row order
-    unit: np.ndarray  # rows' embeddings scaled to length 1, so cosine is one mat-vec
+    rows: list[dict]  # items that carry an embedding
+    # Per dimension: the indexes into rows and those rows' embeddings scaled to
+    # length 1, so cosine is one mat-vec. An embedder fallback writes vectors of
+    # another size into the same tenant; one matrix of mixed rows raised on
+    # every load, and the tenant's memory went dark for good.
+    unit: dict[int, tuple[np.ndarray, np.ndarray]]
     lines: int = 0  # L2 only: records in index.jsonl, superseded ones included
 
 
 def _snapshot(stamp: object, items: list[dict], lines: int = 0) -> _Snapshot:
     rows = [i for i in items if i.get("embedding")]
-    unit = np.asarray([r["embedding"] for r in rows], dtype=np.float32)
-    if rows:
-        unit /= np.maximum(np.linalg.norm(unit, axis=1, keepdims=True), 1e-12)
+    by_dim: dict[int, list[int]] = {}
+    for n, row in enumerate(rows):
+        by_dim.setdefault(len(row["embedding"]), []).append(n)
+    unit = {}
+    for dim, idx in by_dim.items():
+        m = np.asarray([rows[i]["embedding"] for i in idx], dtype=np.float32)
+        m /= np.maximum(np.linalg.norm(m, axis=1, keepdims=True), 1e-12)
+        unit[dim] = (np.asarray(idx), m)
     return _Snapshot(stamp, items, rows, unit, lines)
 
 
 def _cosines(snap: _Snapshot, query: list[float]) -> np.ndarray:
-    """cosine_similarity(query, row) for every row, without a Python loop (LI-01)."""
-    if not snap.rows:
-        return np.zeros(0, dtype=np.float32)
+    """cosine_similarity(query, row) for every row, without a Python loop (LI-01).
+
+    A row of another dimension came from another embedder and gets NaN, which
+    no threshold keeps.
+    shortcut: two embedders of the same dimension still compare as one space;
+    tag entries with the model if the fallback chain ever has one.
+    """
+    sims = np.full(len(snap.rows), np.nan, dtype=np.float32)
     q = np.asarray(query, dtype=np.float32)
+    group = snap.unit.get(q.shape[0]) if q.ndim == 1 else None
     norm = float(np.linalg.norm(q))
-    return snap.unit @ (q / norm) if norm > 0 else np.zeros(len(snap.rows), dtype=np.float32)
+    if group is not None and norm > 0:
+        idx, m = group
+        sims[idx] = m @ (q / norm)
+    return sims
 
 
 def _best(
@@ -353,55 +362,3 @@ class L2Index:
     def size(self) -> int:
         return len(self.entries)
 
-
-async def l3_scan(
-    memory_dir: Path,
-    query_embedding: list[float],
-    embed_fn: Callable[[str], Awaitable[list[float]]],
-    threshold: float = 0.4,
-    top_k: int = 3,
-) -> list[ContextChunk]:
-    """
-    Scan L3 (cold) memory files for relevant context.
-
-    Embeddings are cached as sidecar .emb.json files alongside each memory file
-    so that repeated scans never re-call the embedding provider for unchanged content.
-    """
-    memory_dir.mkdir(parents=True, exist_ok=True)
-    sidecar_dir = memory_dir / ".emb_cache"
-    sidecar_dir.mkdir(exist_ok=True)
-
-    results = []
-    for mem_file in sorted(memory_dir.glob("*.json")):
-        try:
-            mem = json.loads(await asyncio.to_thread(mem_file.read_text))
-            content = mem.get("summary", "") + "\n" + "\n".join(mem.get("key_facts", []))
-            if not content.strip():
-                continue
-
-            content_hash = hashlib.sha256(content.encode()).hexdigest()[:16]
-            sidecar = sidecar_dir / f"{mem_file.stem}.emb.json"
-
-            content_embedding = None
-            if sidecar.exists():
-                try:
-                    cached = json.loads(await asyncio.to_thread(sidecar.read_text))
-                    if cached.get("hash") == content_hash:
-                        content_embedding = cached["embedding"]
-                except Exception:
-                    pass
-
-            if content_embedding is None:
-                content_embedding = await embed_fn(content)
-                try:
-                    await asyncio.to_thread(sidecar.write_text, json.dumps({"hash": content_hash, "embedding": content_embedding}))
-                except Exception as e:
-                    log.debug(f"L3 sidecar write failed for {mem_file.stem}: {e}")
-
-            sim = cosine_similarity(query_embedding, content_embedding)
-            if sim > threshold:
-                results.append(ContextChunk(content, f"l3-scan:{mem_file.stem}", sim, "L3"))
-        except Exception as e:
-            log.warning(f"L3 error {mem_file}: {e}")
-    results.sort(key=lambda x: x.relevance, reverse=True)
-    return results[:top_k]

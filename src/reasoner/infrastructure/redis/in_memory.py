@@ -92,6 +92,11 @@ class RunStateStore:
         self._owner_slots[owner] = held
         return True
 
+    def count_owner_slots(self, owner: str) -> int:
+        """Unexpired in-flight runs ``owner`` holds in this process."""
+        now = _time.monotonic()
+        return sum(1 for exp in self._owner_slots.get(owner, {}).values() if exp > now)
+
     def release_slot(self, owner: str, member: str) -> None:
         """Give back both counts of one run. Safe to call twice."""
         self._worker_slots.pop(member, None)

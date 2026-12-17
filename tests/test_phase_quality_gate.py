@@ -118,6 +118,10 @@ def harness(monkeypatch):
                 _get_method_from_preset=lambda: "multi-perspective",
                 router=router,
                 _log=lambda phase, message, state: None,
+                # The pivot, and the steps after the phases (verify, probe,
+                # translate out); the questions here are English.
+                _phase_pivot_in=lambda *a, **k: asyncio.sleep(0),
+                _finish_answer=lambda *a, **k: asyncio.sleep(0),
             )
 
     class _RunStore:
@@ -449,6 +453,7 @@ async def test_web_driver_attaches_uploads_before_the_phases_run(harness, monkey
                 router=MagicMock(),
                 _log=lambda phase, message, state: None,
                 _attach_files=_attach_files,
+                _phase_pivot_in=lambda *a, **k: asyncio.sleep(0),
             )
 
     monkeypatch.setattr(mod, "PipelineService", _PipelineService)

@@ -7,6 +7,7 @@ import os
 import valkey.asyncio as aioredis
 
 from reasoner.core.constants_limits import VALKEY_POOL_WAIT_SECONDS
+from reasoner.core.settings import settings
 
 _pool: aioredis.Redis | None = None
 
@@ -32,7 +33,7 @@ def get_valkey_pool() -> aioredis.Redis:
             connection_pool=aioredis.BlockingConnectionPool.from_url(
                 url,
                 decode_responses=True,
-                socket_connect_timeout=2.0,
+                socket_connect_timeout=settings.VALKEY_CONNECT_TIMEOUT_SECONDS,
                 socket_timeout=2.0,
                 max_connections=max_conn,
                 timeout=VALKEY_POOL_WAIT_SECONDS,

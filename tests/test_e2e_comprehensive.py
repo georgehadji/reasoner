@@ -103,7 +103,27 @@ def _make_perspective_response(perspective="constructive"):
     return json.dumps({
         "perspective": perspective,
         "core_analysis": f"analysis from {perspective}",
-        "key_insights": ["insight 1"]
+        "key_insights": ["insight 1"],
+        # The deliberation methods' first phases are critical and refuse a reply
+        # with none of their primary field (audit 4, finding 7); a superset keeps
+        # one canned reply valid for every role.
+        "content": f"statement from {perspective}",
+        "rebuttal_content": f"rebuttal from {perspective}",
+        "solution": f"solution from {perspective}",
+        "hypotheses": [{"id": "h1", "statement": "s", "prior_probability": 0.5}],
+        "questions": [{"id": "q1", "question": "why?", "target_claim": "c"}],
+        "thesis": f"thesis from {perspective}",
+        "what_happened": "the plan failed",
+        "abstract_structure": "a hub with spokes",
+    })
+
+
+def _make_expert_response():
+    return json.dumps({
+        "estimate_value": 4, "estimate_label": "four", "confidence": "high",
+        "revised_estimate": 4, "revised_label": "four", "position": "maintained",
+        # The Iterative Critique generator reads its answer from the expert role.
+        "answer": "Four.",
     })
 
 
@@ -155,6 +175,7 @@ def _build_fake_router(language="English", enhanced_problem: str | None = None):
         "synthesis": synth,
         "context_vetting": "{}",
         "generator_1": _make_perspective_response("constructive"),
+        **{f"expert_{i}": _make_expert_response() for i in range(1, 5)},
         "critic_1": _make_critique_response(),
         "verifier": json.dumps({"verifications": []}),
         "meta_evaluator": json.dumps({"critic_reliability": {}, "meta_insight": ""}),

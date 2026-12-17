@@ -1,8 +1,8 @@
 # CODEBASE_MINDMAP.md — Reasoner
 
 > Short orientation. The long hand-written body this file used to carry had drifted from the tree and was cut in audit 8 (WS11-6).
-> **Last updated:** 2026-12-12
-> **Python source files:** 539 | **Models:** 203 | **Presets:** 90 | **Methods:** 22 | **Source of truth:** `scripts/update_mindmap_meta.py`
+> **Last updated:** 2026-12-17
+> **Python source files:** 540 | **Models:** 203 | **Presets:** 90 | **Methods:** 22 | **Source of truth:** `scripts/update_mindmap_meta.py`
 
 The counts on the line above are patched by `scripts/update_mindmap_meta.py`. The same numbers, plus the routable-model count, are in `ui-next/src/lib/capabilities.generated.ts`.
 

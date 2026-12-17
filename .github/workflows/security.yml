@@ -46,7 +46,7 @@ jobs:
       # which carried two findings.
       # 88: audit 8 Phase 6 replaced the event bus try/except/pass around the
       # dead-letter metric with metrics_port.count_dead_letter.
-      - run: python scripts/bandit_ratchet.py --max 84
+      - run: python scripts/bandit_ratchet.py --max 83
       - run: python scripts/scan-secrets.py
 
   frontend:
@@ -110,14 +110,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Generate SBOM (backend)
-        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0.24.0
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           path: .
           format: cyclonedx-json
           output-file: sbom-backend.cdx.json
 
       - name: Generate SBOM (frontend)
-        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0.24.0
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           path: ./ui-next
           format: cyclonedx-json

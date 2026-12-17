@@ -221,10 +221,7 @@ Verbalized Sampling stage flags are set in code (`VSFeatureFlags`, `core/vs_cons
 | `TAVILY_API_KEY` | — | `core/settings.py` | Tavily Search API key. |
 | `TAVILY_SEARCH_ENABLED` | `true` | `core/settings.py` | Enable the Tavily adapter. |
 | `TOKEN_CACHING` | `true` | `core/settings.py` | Enable token caching. |
-| `TOKEN_CONTEXT_COMPRESSION` | `true` | `core/settings.py` | Compress context to save tokens. |
-| `TOKEN_DYNAMIC_BUDGETS` | `true` | `core/settings.py` | Scale token budgets with problem complexity. |
 | `TOKEN_NEURO_COMPRESSION` | `false` | `core/settings.py` | Compress recalled Neuro memory. |
-| `TOKEN_PROMPT_COMPRESSION` | `true` | `core/settings.py` | Compress prompts to save tokens. |
 | `TRUSTED_PROXIES` | — | `core/settings.py` | Comma-separated proxy IPs/CIDRs whose `X-Forwarded-For` is believed. Required when `ENVIRONMENT=production`: startup is refused when empty, because every client behind the proxy would share one rate-limit and anonymous-trial bucket |
 | `UPLOAD_MAX_FILES` | `10` | `core/settings.py` | Maximum files per upload request. |
 | `UPLOAD_REQUIRE_MIME_VALIDATION` | `true` | `core/settings.py` | Reject uploads whose content does not match the declared MIME type. |
@@ -233,6 +230,7 @@ Verbalized Sampling stage flags are set in code (`VSFeatureFlags`, `core/vs_cons
 | `USE_SUBAGENT_SYNTHESIS` | `false` | `core/settings.py` | Run synthesis through sub-agents. |
 | `UVICORN_HOST` | `127.0.0.1` | `core/settings.py` | Uvicorn bind host |
 | `UVICORN_WORKERS` | `1` | `core/settings.py` | Uvicorn worker processes. |
+| `VALKEY_CONNECT_TIMEOUT_SECONDS` | `2.0` | `core/settings.py` | Valkey connect timeout (seconds). The test suite sets it low: its default lane runs without Valkey. |
 | `VALKEY_MAX_CONNECTIONS` | (computed in code) | `core/settings.py`, `infrastructure/valkey/client.py` | Valkey pool size. Defaults to `REDIS_MAX_CONNECTIONS`. |
 | `VALKEY_URL` | (computed in code) | `application/services/health_service.py`, `core/settings.py` +3 | Valkey URL. Defaults to `REDIS_URL`. |
 | `WATERMARK_EGRESS_LAYER_A` | `true` | `core/settings.py` | Apply watermark layer A to output. |

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from reasoner.core.parsing import coerce_list
 from reasoner.phases._shared import (
     JSON_ONLY_FOOTER,
     TRUNCATION,
@@ -9,6 +10,7 @@ from reasoner.phases._shared import (
     _wrap_external_content,
     _wrap_user_input,
     build_memory_context,
+    get_language_instruction,
     build_web_sources_block,
 )
 
@@ -71,10 +73,11 @@ CODING_SPEC_SYSTEM = (
 
 
 def coding_spec_prompt(state: PipelineState) -> str:
-    # BUG-FIX: TRUNCATION is a TruncationLimits object, not a dict. Use dot notation.
-    problem = _wrap_user_input(state.problem[:TRUNCATION.PROBLEM])
+    # The whole request, fenced once: a 500-char cap dropped the requirements
+    # that came last (audit 4, finding 1).
+    request = _wrap_user_input(state.problem[:TRUNCATION.LARGE_CONTENT])
     return (
-        f"Coding request:\n{_wrap_user_input(problem)}\n\n"
+        f"Coding request:\n{request}\n\n"
         "Produce a technical specification as JSON:\n"
         "{\n"
         '  "language": "<primary programming language>",\n'
@@ -108,8 +111,7 @@ CODING_GENERATE_SYSTEM = (
 
 
 def coding_generate_prompt(state: PipelineState, file_spec: dict) -> str:
-    # BUG-FIX: TRUNCATION is a TruncationLimits object, not a dict. Use dot notation.
-    problem = _wrap_user_input(state.problem[:TRUNCATION.PROBLEM])
+    request = _wrap_user_input(state.problem[:TRUNCATION.LARGE_CONTENT])
     spec = state.coding_state.get("spec", {})
     arch = spec.get("architecture_summary", "")
     lang = spec.get("language", "")
@@ -119,8 +121,10 @@ def coding_generate_prompt(state: PipelineState, file_spec: dict) -> str:
     if framework:
         stack_line += f" | Framework: {framework}"
 
-    deps = ", ".join(file_spec.get("dependencies", [])) or "none"
-    interface = ", ".join(file_spec.get("public_interface", [])) or "as needed"
+    deps = ", ".join(str(d) for d in coerce_list(file_spec.get("dependencies"))) or "none"
+    interface = ", ".join(
+        str(i) for i in coerce_list(file_spec.get("public_interface"))
+    ) or "as needed"
 
     # Include library search context if available
     lib_context = ""
@@ -130,14 +134,19 @@ def coding_generate_prompt(state: PipelineState, file_spec: dict) -> str:
         ) + build_memory_context(state)
 
     return (
-        f"Original request:\n{_wrap_user_input(problem)}\n\n"
-        f"Architecture: {arch}\n"
-        f"{stack_line}\n\n"
-        f"File to implement: {file_spec['path']}\n"
-        f"Purpose: {file_spec.get('purpose', '')}\n"
-        f"Public interface to expose: {interface}\n"
-        f"Imports/dependencies: {deps}\n"
-        f"Error strategy: {spec.get('error_strategy', 'raise specific exceptions')}\n\n"
+        f"Original request:\n{request}\n\n"
+        # The spec is model output: fenced as such (audit 4, S2).
+        "Specification for this file:\n"
+        + _wrap_external_content(
+            f"Architecture: {arch}\n"
+            f"{stack_line}\n"
+            f"File to implement: {file_spec['path']}\n"
+            f"Purpose: {file_spec.get('purpose', '')}\n"
+            f"Public interface to expose: {interface}\n"
+            f"Imports/dependencies: {deps}\n"
+            f"Error strategy: {spec.get('error_strategy', 'raise specific exceptions')}"
+        )
+        + "\n\n"
         "Return JSON:\n"
         "{\n"
         '  "path": "<file path>",\n'
@@ -170,7 +179,7 @@ def coding_review_prompt(state: PipelineState) -> str:
     for f in files:
         path = f.get("path", "unknown")
         content_preview = f.get("content", "")[:800]
-        decisions = "; ".join(f.get("key_decisions", []))
+        decisions = "; ".join(str(d) for d in coerce_list(f.get("key_decisions")))
         files_summary += (
             f"\n--- {path} ---\n"
             f"{content_preview}\n"
@@ -192,10 +201,13 @@ def coding_review_prompt(state: PipelineState) -> str:
             )
 
     return (
-        f"Architecture: {spec.get('architecture_summary', 'N/A')}\n"
-        f"Error strategy: {spec.get('error_strategy', 'N/A')}\n"
-        f"{cve_context}\n"
-        f"Generated files (content preview):{files_summary}\n\n"
+        "Specification:\n"
+        + _wrap_external_content(
+            f"Architecture: {spec.get('architecture_summary', 'N/A')}\n"
+            f"Error strategy: {spec.get('error_strategy', 'N/A')}"
+        )
+        + f"\n{cve_context}\n"
+        f"Generated files (content preview):\n{_wrap_external_content(files_summary)}\n\n"
         "Return JSON with your adversarial findings:\n"
         "{\n"
         '  "critical_issues": [\n'
@@ -253,7 +265,7 @@ def coding_tests_prompt(state: PipelineState) -> str:
         f"Test strategy: {test_strategy}\n"
         f"Language: {spec.get('language', 'unknown')}\n\n"
         f"Files to test:\n{files_list}\n"
-        f"{issues_text}\n"
+        f"{_wrap_external_content(issues_text) if issues_text else ''}\n"
         "Return JSON:\n"
         "{\n"
         '  "test_files": [\n'
@@ -309,10 +321,16 @@ def coding_assemble_prompt(state: PipelineState) -> str:
     )
 
     return (
-        f"Architecture: {spec.get('architecture_summary', 'N/A')}\n"
-        f"Review verdict: {verdict} | Security: {security_posture}\n"
-        f"{fixes_needed}\n"
-        f"Generated files:\n{files_json}\n"
+        # The README and limitations are prose for the user: in their language.
+        # File names and code stay as they are (audit 4, S1).
+        f"{get_language_instruction(state)} This applies to the README and the "
+        "limitations, not to code, file names or commands.\n\n"
+        + _wrap_external_content(
+            f"Architecture: {spec.get('architecture_summary', 'N/A')}\n"
+            f"Review verdict: {verdict} | Security: {security_posture}\n"
+            f"{fixes_needed}"
+        )
+        + f"\n\nGenerated files:\n{files_json}\n"
         f"Test files:\n{test_files_list or '  (none)'}\n\n"
         "Return JSON:\n"
         "{\n"

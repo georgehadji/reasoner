@@ -145,6 +145,40 @@ async def test_resolved_key_user_carries_its_key_id(monkeypatch):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(("lookup", "status"), [("deleted", 401), ("down", 503)])
+async def test_a_deleted_accounts_key_is_refused(monkeypatch, lookup, status):
+    """Defect audit 2026-12-16: erasure removes keys last, so a key of an account
+    being (or partly) erased still authenticated, unlike its JWT."""
+    from reasoner.domain.api_keys import ApiKey
+
+    owner = User(id=uuid4(), email="o@example.com")
+    record = ApiKey(
+        id=uuid4(), user_id=owner.id, name="k", key_hash="h", key_prefix="p",
+        scopes=frozenset(DEFAULT_SCOPES),
+    )
+
+    class _Service:
+        async def authenticate(self, token):
+            return record
+
+    async def fake_load(user_id):
+        return owner
+
+    async def fake_deleted(user_id):
+        if lookup == "down":
+            raise OSError("db down")
+        return True
+
+    monkeypatch.setattr(deps, "_get_api_key_service", lambda: _Service())
+    monkeypatch.setattr(deps, "_load_user_by_id", fake_load)
+    monkeypatch.setattr(deps, "account_is_deleted", fake_deleted)
+
+    with pytest.raises(HTTPException) as exc:
+        await deps._resolve_api_key("rsn_live_x")
+    assert exc.value.status_code == status
+
+
+@pytest.mark.asyncio
 async def test_memory_repo_records_last_run():
     from reasoner.infrastructure.persistence.api_key_repo_memory import InMemoryApiKeyRepository
 

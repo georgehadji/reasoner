@@ -8,6 +8,7 @@ from typing import Any
 
 import reasoner.phases as phases
 from reasoner.application.flows.base import WorkflowServices, require_survivors
+from reasoner.core.exceptions import PhaseError, is_retryable, is_run_fatal
 from reasoner.domain.core_types import (
     CriticDimensionScore,
     CriticScore,
@@ -17,7 +18,7 @@ from reasoner.domain.core_types import (
 )
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.models import ClaimLabel
-from reasoner.parsing import coerce_list, extract_json, safe_float
+from reasoner.parsing import ParseError, coerce_list, extract_json, safe_float
 
 logger = logging.getLogger(__name__)
 
@@ -49,10 +50,10 @@ def _create_generation_candidate(data: dict[str, Any] | str | list[Any], generat
     return GenerationCandidate(
         generator_id=generator_id,
         model_used=model_used,
-        solution=str(data.get("solution", "")),
+        solution=str(data.get("solution") or ""),
         confidence=safe_float(data.get("confidence"), 0.0, 0.0, 1.0),
         key_claims=[str(c) for c in coerce_list(data.get("key_claims"))],
-        approach_summary=str(data.get("approach_summary", ""))
+        approach_summary=str(data.get("approach_summary") or "")
     )
 
 # Routing roles, read by tests/unit/test_flow_roles_are_routed.py: every jury
@@ -73,7 +74,12 @@ async def run_jury_generate_phase(state: PipelineState, services: WorkflowServic
             user_prompt=phases.jury_generator_prompt(state, gen_id),
             state=state
         )
-        data = extract_json(raw)
+        # A prose reply raises ParseError; the rescue call below must run for it
+        # as it does for an empty one (audit 4, finding 7).
+        try:
+            data = extract_json(raw)
+        except ParseError:
+            data = {}
 
         # Rescue loop: If data is empty or malformed (empty dict after extraction), try one more time
         if not data:
@@ -87,7 +93,13 @@ async def run_jury_generate_phase(state: PipelineState, services: WorkflowServic
             data = extract_json(raw)
 
         # call_llm returns its metadata dict, not a model name (FLOW-11).
-        return _create_generation_candidate(data, gen_id, str((meta or {}).get("model", "")))
+        candidate = _create_generation_candidate(data, gen_id, str((meta or {}).get("model", "")))
+        if not candidate.solution.strip():
+            raise PhaseError(
+                f"Jury generator '{gen_id}' returned no solution.",
+                phase=2, phase_name="Generation Pool",
+            )
+        return candidate
 
     tasks = [_get_generator(role) for role in gen_roles]
     results = await asyncio.gather(*tasks, return_exceptions=True)
@@ -215,33 +227,52 @@ async def run_jury_verify_and_meta_eval_phase(state: PipelineState, services: Wo
                 meta_insight="",
             )
 
+    # The two calls are independent: one failing must not cost the other's
+    # result (method audit 4, finding 20). Credits/auth stop the run, and a
+    # transient error goes back to the runner, which retries the phase.
     # 1. Verification
-    raw_v, _ = await services.call_llm(
-        role="verifier",
-        system_prompt=phases.JURY_VERIFIER_SYSTEM,
-        user_prompt=phases.jury_verifier_prompt(state),
-        state=state
-    )
-    v_data = extract_json(raw_v)
-    state.verification_results = _parse_verification_results(
-        coerce_list(v_data.get("verifications"))
-    )
+    try:
+        raw_v, _ = await services.call_llm(
+            role="verifier",
+            system_prompt=phases.JURY_VERIFIER_SYSTEM,
+            user_prompt=phases.jury_verifier_prompt(state),
+            state=state
+        )
+        v_data = extract_json(raw_v)
+        state.verification_results = _parse_verification_results(
+            coerce_list(v_data.get("verifications"))
+        )
+    except Exception as exc:
+        if is_run_fatal(exc) or is_retryable(exc):
+            raise
+        state.errors.append(f"Jury: verification failed: {exc}")
 
     # 2. Meta Evaluation
-    raw_m, _ = await services.call_llm(
-        role="meta_evaluator",
-        system_prompt=phases.JURY_META_EVAL_SYSTEM,
-        user_prompt=phases.jury_meta_eval_prompt(state),
-        state=state
-    )
-    m_data = extract_json(raw_m)
-    state.meta_evaluation = _parse_meta_evaluation(m_data)
+    try:
+        raw_m, _ = await services.call_llm(
+            role="meta_evaluator",
+            system_prompt=phases.JURY_META_EVAL_SYSTEM,
+            user_prompt=phases.jury_meta_eval_prompt(state),
+            state=state
+        )
+        m_data = extract_json(raw_m)
+        state.meta_evaluation = _parse_meta_evaluation(m_data)
+    except Exception as exc:
+        if is_run_fatal(exc) or is_retryable(exc):
+            raise
+        state.errors.append(f"Jury: meta-evaluation failed: {exc}")
 
 async def run_jury_weighted_ranking_phase(state: PipelineState, services: WorkflowServices) -> None:
-    services.log("JURY", "Computing reliability-weighted ranking...", state)
     reliability: dict[str, float] = {}
     if state.meta_evaluation:
         reliability = state.meta_evaluation.critic_reliability or {}
+    # Without a meta-evaluation every critic weighs the same, so say so.
+    services.log(
+        "JURY",
+        "Computing reliability-weighted ranking..." if reliability
+        else "No critic reliability; ranking by unweighted mean...",
+        state,
+    )
 
     # A weighted mean, not a sum: summing ranked a generator scored by fewer
     # critics below an equal one scored by more (audit 8, WS2-7).
