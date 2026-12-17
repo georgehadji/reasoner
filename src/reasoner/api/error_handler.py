@@ -153,11 +153,13 @@ def _log_error(
     except Exception as store_exc:
         logger.warning("Failed to persist error to ErrorStore: %s", store_exc)
 
-    # Report to Sentry if available
+    # Report to Sentry if available. sentry-sdk 3 removed Hub and push_scope; calling
+    # them raised AttributeError here, which the except below hid, so nothing reached
+    # Sentry at all.
     try:
         import sentry_sdk
-        if sentry_sdk.Hub.current.client is not None:
-            with sentry_sdk.push_scope() as scope:
+        if sentry_sdk.is_initialized():
+            with sentry_sdk.new_scope() as scope:
                 scope.set_tag("correlation_id", correlation_id)
                 scope.set_tag("source", source)
                 if path:
@@ -168,8 +170,10 @@ def _log_error(
                     for key, value in extra.items():
                         scope.set_extra(key, value)
                 sentry_sdk.capture_message(message, level=level)
-    except Exception:
+    except ImportError:
         pass
+    except Exception:
+        logger.warning("Could not report an error to Sentry", exc_info=True)
 
 
 def _count_client_error(status_code: int | None) -> None:
@@ -323,10 +327,12 @@ async def generic_exception_handler(request: Request, exc: Exception) -> JSONRes
     # Report to Sentry as exception (not just message)
     try:
         import sentry_sdk
-        if sentry_sdk.Hub.current.client is not None:
+        if sentry_sdk.is_initialized():
             sentry_sdk.capture_exception(exc)
-    except Exception:
+    except ImportError:
         pass
+    except Exception:
+        logger.warning("Could not report an exception to Sentry", exc_info=True)
 
     return _safe_json_response(
         status.HTTP_500_INTERNAL_SERVER_ERROR,

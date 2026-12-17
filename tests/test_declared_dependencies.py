@@ -103,3 +103,23 @@ def test_production_refuses_to_boot_with_dsn_but_no_sentry_sdk(monkeypatch):
 
     monkeypatch.setattr(sentry.settings, "ENVIRONMENT", "development")
     sentry.init_sentry()  # warns, does not raise
+
+
+def test_init_sentry_passes_only_options_the_installed_sdk_accepts(monkeypatch):
+    """sentry-sdk 3 raises TypeError on an unknown init option, and init_sentry runs
+    when reasoner.api is imported: profiles_sample_rate (removed in 3.0) stopped the
+    app from starting whenever SENTRY_DSN was set."""
+    import pytest
+
+    pytest.importorskip("sentry_sdk")
+    from sentry_sdk.consts import DEFAULT_OPTIONS
+
+    from reasoner.api import sentry
+
+    seen: dict = {}
+    monkeypatch.setattr(sentry.sentry_sdk, "init", lambda **kw: seen.update(kw))
+    monkeypatch.setattr(sentry.settings, "SENTRY_DSN", "https://k@o0.ingest.sentry.io/1")
+    sentry.init_sentry()
+
+    assert seen, "init_sentry did not call sentry_sdk.init"
+    assert set(seen) - set(DEFAULT_OPTIONS) == set()
