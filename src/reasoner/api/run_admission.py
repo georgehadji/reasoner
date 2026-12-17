@@ -293,7 +293,7 @@ async def admit_mcp_run(
     stay in ``api/mcp/tools.py``. Everything that holds something is shared: the
     id claim, the pipeline owner, the in-flight slot, the quota slot and the
     reservation, released newest first and shielded on any refusal or cancel.
-    Refusals are ``HTTPException``s; FastMCP reports them as tool errors.
+    Refusals are ``HTTPException``s; the MCP tools re-raise them as ToolError.
     """
     return await _hold_run(
         None,

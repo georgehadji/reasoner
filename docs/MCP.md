@@ -14,7 +14,7 @@ The MCP server needs the optional `mcp` extra:
 pip install reasoner[mcp]
 ```
 
-(or `pip install -e ".[mcp]"` from a source checkout, or `pip install mcp>=1.2,<2` directly if you manage dependencies yourself).
+(or `pip install -e ".[mcp]"` from a source checkout, or `pip install 'mcp>=2.3,<3'` directly if you manage dependencies yourself).
 
 ## Run it
 

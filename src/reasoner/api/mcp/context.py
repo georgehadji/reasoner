@@ -47,7 +47,8 @@ async def resolve_caller(ctx, *, scope: str | None = None) -> User:
     over HTTP; session tokens pass, because scopes only narrow keys.
 
     Raises McpAuthError -- never HTTPException, since this module has no
-    FastAPI dependency -- so FastMCP surfaces a clean tool-call error instead
+    FastAPI dependency -- so the tools' ``_caller_facing`` wrapper hands its text
+    to the caller as a ToolError instead
     of a stack trace.
     """
     from reasoner.api.dependencies import _ensure_user_in_db, _looks_like_jwt, _resolve_auth_token

@@ -18,14 +18,9 @@ updates:
     # - pydantic-core: pydantic 2.13.5 pins pydantic-core==2.46.5.
     # - websockets: realtime 2.31.0 requires websockets<16.
     # They move when their parents do, at the next lock regeneration.
-    # - mcp: api/mcp/ is written against the v1 SDK (mcp.server.fastmcp);
-    #   v2 renamed FastMCP to MCPServer, so a 2.x pin installs a server that
-    #   cannot start. Lift once api/mcp/ and tests/test_mcp_tools.py migrate.
     ignore:
       - dependency-name: "pydantic-core"
       - dependency-name: "websockets"
-      - dependency-name: "mcp"
-        update-types: ["version-update:semver-major"]
       # google-genai 3.x requires tenacity<9.2.0; #295 bumped it to 9.2.1 and
       # no resolve was possible. Lift when google-genai raises its cap.
       - dependency-name: "tenacity"
