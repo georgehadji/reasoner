@@ -13,6 +13,8 @@ export interface RunTicket {
   abort: AbortController;
   /** Set once the id exists (after the gate check). stop() sends it to the server. */
   clientRunId: string | null;
+  /** An anonymous run's stop token, from its stream's `connecting` frame. stop() sends it too. */
+  stopToken: string | null;
   /** The thread this run saves into, fixed once at start. */
   conversationId: string | null;
   /** History owner at start: a sign-out mid-run must not move the save into another user's (or the anonymous) database. */
@@ -40,7 +42,7 @@ export function useRunController(sendWsStop: (runId: string) => void) {
 
   const begin = useCallback((): RunTicket | null => {
     if (ticketRef.current) return null;
-    const ticket: RunTicket = { abort: new AbortController(), clientRunId: null, conversationId: null, historyOwner: getHistoryOwner() };
+    const ticket: RunTicket = { abort: new AbortController(), clientRunId: null, stopToken: null, conversationId: null, historyOwner: getHistoryOwner() };
     ticketRef.current = ticket;
     return ticket;
   }, []);
@@ -57,7 +59,7 @@ export function useRunController(sendWsStop: (runId: string) => void) {
     ticket.abort.abort();
     if (ticket.clientRunId) {
       sendWsStopRef.current(ticket.clientRunId);
-      void stopPipeline(ticket.clientRunId);
+      void stopPipeline(ticket.clientRunId, ticket.stopToken);
     }
   }, []);
 

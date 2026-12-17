@@ -613,6 +613,9 @@ export default function ChatPage() {
     const onEvent = (ev: PhaseEvent) => {
       // Dispatch actions to the reducer based on event type
       switch (ev.type) {
+        case 'connecting':
+          if (ev.stop_token) ticket.stopToken = ev.stop_token;
+          break;
         case 'start': {
           if (ev.auto_selected_method) {
             runMethod = ev.auto_selected_method;

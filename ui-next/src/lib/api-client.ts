@@ -73,9 +73,13 @@ export async function clearCache() {
 }
 
 /** Stop one run. Never call /api/stop without a run_id: that is the admin
- *  "stop every user's run", and a 403 for anyone else (UI-4). */
-export async function stopPipeline(runId: string) {
-  await fetchWithCsrf(`${API.STOP}?run_id=${encodeURIComponent(runId)}`, { method: 'POST' }).catch(() => {});
+ *  "stop every user's run", and a 403 for anyone else (UI-4). An anonymous
+ *  run is stopped with the token its stream sent; it goes in a header, never the URL. */
+export async function stopPipeline(runId: string, stopToken?: string | null) {
+  await fetchWithCsrf(`${API.STOP}?run_id=${encodeURIComponent(runId)}`, {
+    method: 'POST',
+    headers: stopToken ? { 'X-Stop-Token': stopToken } : undefined,
+  }).catch(() => {});
 }
 
 export async function fetchPresets() {
