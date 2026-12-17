@@ -18,6 +18,7 @@ from reasoner.api.execution.sse_observer import RunStream
 from reasoner.api.execution.web_search import _stream_web_search_results
 from reasoner.api.history import HistoryEntry, history_repo
 from reasoner.api.schemas import RunRequest
+from reasoner.api.stop_token import new_anonymous_owner
 from reasoner.application.commands import RunPipelineCommand
 from reasoner.application.orchestrator import PipelineOrchestrator
 from reasoner.application.ports.run_outcome import RunOutcome
@@ -615,7 +616,10 @@ class PipelineExecutionService:
         state: PipelineState | None = None
         keepalive: asyncio.Future | None = None
         cancel_relay: asyncio.Future | None = None
-        cancel_event = await _run_store.add(run_id, user_id=user_id)
+        # An anonymous run has no account to authorise a stop, so its owner is the
+        # hash of a token only this caller receives (on the connecting frame).
+        stop_token, run_owner = (None, user_id) if user_id else new_anonymous_owner()
+        cancel_event = await _run_store.add(run_id, user_id=run_owner)
         try:
             await stream.continue_history()
 
@@ -623,7 +627,10 @@ class PipelineExecutionService:
             # (HyperGate LLM calls) completes.
             # Also the WS run-opening frame: a Stop during preflight on a reused
             # id must not be dropped as a late event of the previous run.
-            await stream.both({"type": "connecting", "message": "Running system check…"})
+            await stream.both(
+                {"type": "connecting", "message": "Running system check…"},
+                sse_only={"stop_token": stop_token} if stop_token else None,
+            )
             keepalive = asyncio.ensure_future(stream.keepalive())
             # Covers preflight, direct answers and the phases alike.
             cancel_relay = asyncio.ensure_future(_relay_remote_cancel(run_id, cancel_event))

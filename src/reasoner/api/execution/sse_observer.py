@@ -90,10 +90,13 @@ class RunStream:
         if state and (state.get("version") or 0) >= self.event_version:
             self.event_version = int(state["version"]) + 1
 
-    async def both(self, payload: dict) -> None:
-        """A client-visible frame goes to the SSE stream and the WS fan-out."""
+    async def both(self, payload: dict, *, sse_only: dict | None = None) -> None:
+        """A client-visible frame goes to the SSE stream and the WS fan-out.
+
+        ``sse_only`` fields go to the caller's own stream and nowhere else.
+        """
         self.broadcast(payload)
-        await self.emit(payload)
+        await self.emit({**payload, **sse_only} if sse_only else payload)
 
     async def persist(self, event_type: EventType, **fields: Any) -> None:
         for attempt in (1, 2):
