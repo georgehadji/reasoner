@@ -11,6 +11,7 @@ needs both the application services and the infrastructure adapters.
 from __future__ import annotations
 
 import logging
+import weakref
 
 from reasoner.application.event_bus.bus import (
     EventBus,
@@ -25,6 +26,11 @@ from reasoner.infrastructure.persistence.event_store import persist_all_events
 
 logger = logging.getLogger(__name__)
 
+# Buses that already have the defaults. headless.ask() calls this on every
+# run; each call added every subscriber again, so each event was persisted,
+# counted and mailed once per earlier run.
+_initialized: weakref.WeakSet[EventBus] = weakref.WeakSet()
+
 
 async def init_default_subscribers(bus: EventBus | None = None) -> None:
     """Register the default subscribers. Call once at startup, never at import.
@@ -33,6 +39,9 @@ async def init_default_subscribers(bus: EventBus | None = None) -> None:
     """
     if bus is None:
         bus = get_event_bus()
+    if bus in _initialized:
+        return
+    _initialized.add(bus)
     bus.subscribe_all(log_all_events)
     bus.subscribe_all(track_pipeline_metrics)
     bus.subscribe_all(persist_all_events)
