@@ -28,7 +28,7 @@ def new_anonymous_owner() -> tuple[str, str]:
 
 
 def is_anonymous_owner(owner: str | None) -> bool:
-    return bool(owner) and owner.startswith(ANON_OWNER_PREFIX)
+    return owner is not None and owner.startswith(ANON_OWNER_PREFIX)
 
 
 def stop_token_matches(owner: str, token: str | None) -> bool:

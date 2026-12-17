@@ -324,13 +324,19 @@ async def stop_pipeline(
     user: User | None = Depends(get_optional_user),
     rate_limit_checked = Depends(check_rate_limit),
     csrf_checked = Depends(require_csrf),
-    x_stop_token: str | None = Header(None, alias="X-Stop-Token"),
+    x_stop_token: str | None = Header(
+        None,
+        alias="X-Stop-Token",
+        description="An anonymous run's stop token: the `stop_token` field of the "
+        "`connecting` frame on that run's own SSE stream.",
+    ),
 ):
     """Cancel a running pipeline.
 
-    Authenticated users can only cancel their own runs; an anonymous run needs
-    the stop token its stream sent (``X-Stop-Token``). Global stop (no run_id)
-    requires admin scope.
+    Authenticated users can only cancel their own runs. An anonymous run needs
+    the stop token its stream sent: the ``connecting`` frame of ``POST /api/run``
+    carries ``stop_token`` for an anonymous caller only, and this endpoint takes
+    it in the ``X-Stop-Token`` header. Global stop (no run_id) requires admin scope.
     """
     # Detect whether we're in a real FastAPI call or a direct function call.
     # In direct calls, Depends() objects are passed through instead of resolved.

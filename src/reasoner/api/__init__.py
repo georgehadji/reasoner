@@ -328,6 +328,7 @@ app.add_middleware(
         "accept-language",
         "x-csrf-token",
         "x-requested-with",
+        "x-stop-token",  # an anonymous run's stop token (POST /api/stop)
     ],
     max_age=CORS_MAX_AGE_SECONDS,
 )
