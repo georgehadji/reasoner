@@ -188,6 +188,8 @@ class PostgreSQLEventStore:
 
         self._pool = None
         self._read_pool = None
+        # The loop initialize() took _pool on. None for a pool set from outside.
+        self._pool_loop: asyncio.AbstractEventLoop | None = None
         self._init_lock = asyncio.Lock()
         self._encryption: EncryptionPort = get_encryption_service()
 
@@ -212,35 +214,32 @@ class PostgreSQLEventStore:
 
         # Primary pool (read-write): the shared per-worker pool, sized by
         # DB_POOL_SIZE (pool_size is kept for compatibility). It is closed by
-        # close_shared_pools(), not by close().
-        self._pool = await get_shared_pool(self.connection_string)
+        # close_shared_pools(), not by close(). It is published in _pool only
+        # once the schema exists: _ready() hands out a set _pool without the
+        # lock, so publishing it earlier let a concurrent first save write to
+        # tables not yet created.
+        pool = await get_shared_pool(self.connection_string)
 
-        # Read replica pool (optional)
+        # Read replica pool (optional). A failure propagates so callers can
+        # retry; the shared primary pool stays open for the other adapters.
         if self.use_read_replica and self.read_replica_url:
-            try:
-                self._read_pool = await asyncpg.create_pool(
-                    dsn=self.read_replica_url,
-                    min_size=2,
-                    max_size=self.pool_size,
-                    command_timeout=DEFAULT_DB_COMMAND_TIMEOUT,
-                )
-            except Exception as exc:
-                # Re-raise so callers can retry; the shared primary pool stays
-                # open for the other adapters.
-                self._pool = None
-                raise exc
+            self._read_pool = await asyncpg.create_pool(
+                dsn=self.read_replica_url,
+                min_size=2,
+                max_size=self.pool_size,
+                command_timeout=DEFAULT_DB_COMMAND_TIMEOUT,
+            )
 
-        # Initialize schema. On failure, forget the pools so the next call
-        # retries: with _pool kept, _ready() never ran initialize() again and
-        # the schema stayed unbuilt until restart.
+        # Initialize schema. On failure _pool stays None, so the next call
+        # retries instead of leaving the schema unbuilt until restart.
         try:
-            await self._init_schema()
+            await self._init_schema(pool)
         except Exception:
-            self._pool = None
             if self._read_pool is not None:
                 await self._read_pool.close()
                 self._read_pool = None
             raise
+        self._pool, self._pool_loop = pool, asyncio.get_running_loop()
 
     async def _ready(self) -> Any:
         """The primary pool, initialized on first use.
@@ -251,12 +250,24 @@ class PostgreSQLEventStore:
         Initializing here covers every entry point: API, CLI, headless and the
         event bus.
         """
+        if self._pool_loop is not None and self._pool_loop is not asyncio.get_running_loop():
+            # A pool belongs to the loop it was opened on: one store used across
+            # asyncio.run() calls must take the shared pool for the new loop.
+            # pg_pool terminates the old shared pool; the read pool is ours.
+            # terminate() is synchronous, so it works with the old loop gone.
+            if self._read_pool is not None:
+                try:
+                    self._read_pool.terminate()
+                except Exception as exc:
+                    logger.warning("Could not terminate the old read-replica pool: %s", exc)
+            self._pool = self._read_pool = self._pool_loop = None
+            self._init_lock = asyncio.Lock()
         if self._pool is None:
             async with self._init_lock:
                 await self.initialize()
         return self._pool
 
-    async def _init_schema(self) -> None:
+    async def _init_schema(self, pool: Any) -> None:
         """Create the schema on a database Alembic has not built.
 
         Alembic owns the schema (audit 8 WS6-1). A database with ``alembic_version``
@@ -265,7 +276,7 @@ class PostgreSQLEventStore:
         race each other ("tuple concurrently updated"). Anything else (a development
         or test database) is built once at a time, under an advisory lock.
         """
-        async with self._pool.acquire(timeout=10.0) as conn:
+        async with pool.acquire(timeout=10.0) as conn:
             if await conn.fetchval("SELECT to_regclass('alembic_version') IS NOT NULL"):
                 return
             await conn.execute("SELECT pg_advisory_lock($1)", _SCHEMA_LOCK_KEY)
