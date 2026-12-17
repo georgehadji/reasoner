@@ -12,9 +12,8 @@ from fastapi.security import HTTPAuthorizationCredentials
 # patches one there reaches every caller.
 from reasoner.api import dependencies as deps
 from reasoner.api.client_ip import get_client_ip
-from reasoner.core.settings import settings
 from reasoner.domain.saas import User
-from reasoner.rate_limiter import RateLimitConfig, get_rate_limiter
+from reasoner.rate_limiter import get_rate_limiter
 
 if TYPE_CHECKING:
     from reasoner.rate_limiter import RateLimiter
@@ -28,13 +27,7 @@ def _get_rate_limiter_instance() -> RateLimiter:
     """Factory for RateLimiter instance."""
     global _rate_limiter_instance
     if _rate_limiter_instance is None:
-        _rate_limiter_instance = get_rate_limiter(
-            RateLimitConfig(
-                requests_per_minute=settings.RATE_LIMIT_PER_MINUTE,
-                requests_per_hour=settings.RATE_LIMIT_PER_HOUR,
-                burst_size=settings.RATE_LIMIT_BURST,
-            )
-        )
+        _rate_limiter_instance = get_rate_limiter()
     return _rate_limiter_instance
 
 

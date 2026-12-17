@@ -152,7 +152,7 @@ jobs:
           # 1838: its review fixes shortened one more (-1).
           # 1837: package B wrapped over-long lines it touched, net of two it added (-1).
           # 1836: package E's review fixes replaced an over-long line (-1).
-          python scripts/ruff_ratchet.py --max 1830
+          python scripts/ruff_ratchet.py --max 1829
 
       - name: Security scan (bandit)
         run: |

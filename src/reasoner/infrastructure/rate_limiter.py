@@ -579,11 +579,22 @@ def user_bucket_patterns(user_id: str) -> tuple[str, ...]:
     return tuple(f"rate_limit:{prefix}user:{user_id}:*" for prefix in ("", "strict:"))
 
 
-def get_rate_limiter(config: RateLimitConfig | None = None) -> RateLimiter:
-    """Get or create global rate limiter."""
+def get_rate_limiter() -> RateLimiter:
+    """The process-wide limiter the API routes share, configured from settings.
+
+    It took a config once and kept whichever reached it first, so any caller
+    (a test, in practice) could set the limits every route then enforced. A
+    limiter with other limits is built with RateLimiter(config) directly.
+    """
     global _rate_limiter
-    if _rate_limiter is None: # Removed conditional for _REDIS_RATE_LIMITER_ENABLED as RateLimiter handles it internally
-        _rate_limiter = RateLimiter(config)
+    if _rate_limiter is None:
+        _rate_limiter = RateLimiter(
+            RateLimitConfig(
+                requests_per_minute=settings.RATE_LIMIT_PER_MINUTE,
+                requests_per_hour=settings.RATE_LIMIT_PER_HOUR,
+                burst_size=settings.RATE_LIMIT_BURST,
+            )
+        )
     return _rate_limiter
 
 
