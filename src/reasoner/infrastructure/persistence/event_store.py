@@ -7,6 +7,7 @@ Supports aggregate reconstruction and temporal queries.
 
 from __future__ import annotations
 
+import dataclasses
 import inspect
 import json
 import logging
@@ -685,6 +686,12 @@ class EventStore:
                     DELETE FROM pipeline_owners WHERE pipeline_id = ?
                 """, (aggregate_id,))
 
+                # Events that failed to save sit here as their repr, which can
+                # carry the problem text; the quoted id matches both repr forms.
+                conn.execute("""
+                    DELETE FROM dead_letter_queue WHERE instr(raw_payload, ?) > 0
+                """, (f"'{aggregate_id}'",))
+
                 conn.commit()
                 logger.info(f"Aggregate {aggregate_id} and all related data deleted")
             except sqlite3.Error as e:
@@ -948,13 +955,20 @@ async def reset_event_store() -> None:
     await close_event_store()
 
 
-# Field -> the empty value stored in its place. problem, solution and result
-# carry the user's question and the model's answer: kept, they sat under
-# aggregate "unknown" (or a caller-chosen conversation id) beyond erasure.
-_UNPERSISTED_TEXT_FIELDS: dict[str, Any] = {
-    "system_prompt": "", "user_prompt": "", "raw_response": "",
-    "problem": "", "solution": {}, "result": None,
-}
+# Fields stored as their default. They carry the user's question, the model's
+# answer, or text derived from them (errors, queries, options): kept, they sat
+# under aggregate "unknown" (or a caller-chosen conversation id) beyond erasure.
+_UNPERSISTED_TEXT_FIELDS = frozenset({
+    "system_prompt", "user_prompt", "raw_response", "problem", "solution", "result",
+    "error", "error_message", "context", "config", "options", "metadata",
+    "query", "plan", "queries", "scenario", "failure_mode",
+})
+
+
+def _field_default(f: dataclasses.Field) -> Any:
+    if f.default_factory is not dataclasses.MISSING:
+        return f.default_factory()
+    return None if f.default is dataclasses.MISSING else f.default
 
 
 async def persist_all_events(event: DomainEvent) -> None:
@@ -979,7 +993,11 @@ async def persist_all_events(event: DomainEvent) -> None:
         # tenant appended them, often under aggregate "unknown", which erasure
         # never reaches. Model, tokens and cost stay; live subscribers (tracing)
         # still get the full event (PER-3).
-        stripped = {f: empty for f, empty in _UNPERSISTED_TEXT_FIELDS.items() if hasattr(event, f)}
+        stripped = {
+            f.name: _field_default(f)
+            for f in dataclasses.fields(event)
+            if f.name in _UNPERSISTED_TEXT_FIELDS and f.init
+        }
         await store.save_events([dataclasses.replace(event, version=0, **stripped)])
     except Exception as exc:
         # Raise, not swallow: the bus retries, then calls its error handlers
