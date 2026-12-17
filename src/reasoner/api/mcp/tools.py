@@ -13,20 +13,51 @@ Deliberately: keep it that way. tests/test_mcp_tools.py pins the tool list.
 from __future__ import annotations
 
 import re
+from contextlib import contextmanager
 from typing import Any
 
-from mcp.server.fastmcp import Context
+from fastapi import HTTPException
+from mcp.server.mcpserver import Context
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
-from reasoner.api.mcp.context import resolve_caller
+from reasoner.api.mcp.context import McpAuthError, resolve_caller
 from reasoner.core.logging_utils import redacted_errors
 
 # build_mcp_server() in api/mcp/__init__.py already verifies `mcp` is
 # installed before importing this module, so these top-level imports are
 # safe -- and required: with `from __future__ import annotations`, every
-# type hint below is a lazily-evaluated string, and FastMCP's tool
+# type hint below is a lazily-evaluated string, and MCPServer's tool
 # introspection resolves it from this module's globals. A name imported
 # only inside register_tools() would not be visible to that resolution.
+
+
+
+def _refusal_text(exc: Exception) -> str:
+    """The caller-readable text of a refusal; a dict detail gives its message."""
+    if isinstance(exc, HTTPException):
+        detail = exc.detail
+        if isinstance(detail, dict):
+            detail = detail.get("message") or detail.get("error") or detail
+        return f"{exc.status_code}: {detail}"
+    return str(exc)
+
+
+@contextmanager
+def _caller_refusals():
+    """Re-raise a refusal meant for the caller as ToolError.
+
+    mcp 2 passes only a ToolError's text to the client; any other exception
+    becomes a bare "Error executing tool <name>", its text kept on the server.
+    Auth, validation (ValueError, pydantic's included), the rate limit and the
+    admission HTTPExceptions (402, 409, 429) are what the caller must read to
+    act, as v1 showed them. Wrap only the steps before a run starts: an error
+    from inside the pipeline is a crash, and its text stays on the server.
+    """
+    try:
+        yield
+    except (McpAuthError, ValueError, HTTPException) as exc:
+        raise ToolError(_refusal_text(exc)) from exc
 
 
 def _summary_to_dict(summary) -> dict[str, Any]:
@@ -119,29 +150,30 @@ async def _run_and_bill(
     from reasoner.application.services.preset_service import PresetService
     from reasoner.application.services.run_metering import metered
 
-    # Checked before anything is reserved: RunRequest rejects a bad id too, but
-    # only after credits are held and the id has been used as a reference.
-    client_run_id = client_run_id or None  # "" has always meant "generate one"
-    if client_run_id is not None and not re.fullmatch(CLIENT_RUN_ID_PATTERN, client_run_id):
-        raise ValueError(f"client_run_id must match {CLIENT_RUN_ID_PATTERN}")
+    with _caller_refusals():
+        # Checked before anything is reserved: RunRequest rejects a bad id too, but
+        # only after credits are held and the id has been used as a reference.
+        client_run_id = client_run_id or None  # "" has always meant "generate one"
+        if client_run_id is not None and not re.fullmatch(CLIENT_RUN_ID_PATTERN, client_run_id):
+            raise ValueError(f"client_run_id must match {CLIENT_RUN_ID_PATTERN}")
 
-    user, tier = await _admit_mcp_caller(ctx, preset=preset)
+        user, tier = await _admit_mcp_caller(ctx, preset=preset)
 
-    # Validate before anything is held: a reservation taken before a RunRequest
-    # validation error was never released, so the caller lost the credits (BIL-7).
-    req = RunRequest(
-        problem=problem,
-        preset=preset,
-        top_k=top_k,
-        web_search=web_search,
-        source_type=source_type,
-        client_run_id=client_run_id,
-    )
-    # The same holding sequence as the HTTP routes (audit 8 WS3-8): a refusal or
-    # a cancel releases everything held so far, shielded.
-    adm = await admit_mcp_run(
-        user, tier=tier, problem=problem, preset=preset, client_run_id=client_run_id,
-    )
+        # Validate before anything is held: a reservation taken before a RunRequest
+        # validation error was never released, so the caller lost the credits (BIL-7).
+        req = RunRequest(
+            problem=problem,
+            preset=preset,
+            top_k=top_k,
+            web_search=web_search,
+            source_type=source_type,
+            client_run_id=client_run_id,
+        )
+        # The same holding sequence as the HTTP routes (audit 8 WS3-8): a refusal or
+        # a cancel releases everything held so far, shielded.
+        adm = await admit_mcp_run(
+            user, tier=tier, problem=problem, preset=preset, client_run_id=client_run_id,
+        )
     run_ctx = adm.run_context(tier=tier, interface=interface)
     stream = run_stream_cached(
         req,
@@ -217,7 +249,7 @@ def register_tools(mcp) -> None:
         )
 
     @mcp.tool(
-        annotations=ToolAnnotations(title="Continue a conversation", readOnlyHint=False),
+        annotations=ToolAnnotations(title="Continue a conversation", read_only_hint=False),
     )
     async def reasoner_followup(
         question: str,
@@ -244,21 +276,22 @@ def register_tools(mcp) -> None:
         from reasoner.application.services.agent_results import summarise
         from reasoner.application.services.run_metering import metered
 
-        user, tier = await _admit_mcp_caller(ctx, preset=preset)
+        with _caller_refusals():
+            user, tier = await _admit_mcp_caller(ctx, preset=preset)
 
-        # Validate before reserving: a rejected question used to keep its hold,
-        # which nothing released (docs/plans/audit-remediation-5-2026-10-29.md
-        # BIL-27; the BIL-7 fix for reasoner_run).
-        req = FollowupRequest(
-            question=question,
-            conversation_id=conversation_id,
-            previous_synthesis=previous_synthesis,
-            history=[],
-            preset=preset,
-        )
-        adm = await admit_mcp_run(
-            user, tier=tier, problem=req.question, preset=preset, kind="followup",
-        )
+            # Validate before reserving: a rejected question used to keep its hold,
+            # which nothing released (docs/plans/audit-remediation-5-2026-10-29.md
+            # BIL-27; the BIL-7 fix for reasoner_run).
+            req = FollowupRequest(
+                question=question,
+                conversation_id=conversation_id,
+                previous_synthesis=previous_synthesis,
+                history=[],
+                preset=preset,
+            )
+            adm = await admit_mcp_run(
+                user, tier=tier, problem=req.question, preset=preset, kind="followup",
+            )
         run_ctx = adm.run_context(tier=tier, interface="mcp")
         stream = run_followup_stream(req, user_id=str(user.id))
 
@@ -280,7 +313,7 @@ def register_tools(mcp) -> None:
         return _summary_to_dict(summarise(events, preset=preset))
 
     @mcp.tool(
-        annotations=ToolAnnotations(title="Preview routing", readOnlyHint=True),
+        annotations=ToolAnnotations(title="Preview routing", read_only_hint=True),
     )
     async def reasoner_gate(
         problem: str, ctx: Context, preset: str = "auto-budget"
@@ -301,22 +334,25 @@ def register_tools(mcp) -> None:
         from reasoner.application.services.gate_service import decide_route
         from reasoner.application.services.spend_limit_service import resolve_user_tier
 
-        # Same length cap and prompt sanitizers as POST /api/gate, checked before
-        # any allowance is spent; the raw text otherwise reached HyperGate's prompts.
-        req = RunRequest(problem=problem, preset=preset)
-        user = await resolve_caller(ctx)
-        # Five LLM calls per new problem with no limit made this an open spend
-        # tap for any key holder. Same per-user bucket as the HTTP routes (BIL-7).
-        tier = (await resolve_user_tier(str(user.id))).value
-        await _enforce_user_rate_limit(user, tier)
-        from reasoner.api.run_admission import within_gate_allowance
+        with _caller_refusals():
+            # Same length cap and prompt sanitizers as POST /api/gate, checked before
+            # any allowance is spent; the raw text otherwise reached HyperGate's prompts.
+            req = RunRequest(problem=problem, preset=preset)
+            user = await resolve_caller(ctx)
+            # Five LLM calls per new problem with no limit made this an open spend
+            # tap for any key holder. Same per-user bucket as the HTTP routes (BIL-7).
+            tier = (await resolve_user_tier(str(user.id))).value
+            await _enforce_user_rate_limit(user, tier)
+            from reasoner.api.run_admission import within_gate_allowance
 
-        if not await within_gate_allowance(str(user.id)):
-            raise ValueError("Daily free routing-preview allowance used; retry after UTC midnight")
+            if not await within_gate_allowance(str(user.id)):
+                raise ValueError(
+                    "Daily free routing-preview allowance used; retry after UTC midnight"
+                )
         return await decide_route(req.problem, req.preset)
 
     @mcp.tool(
-        annotations=ToolAnnotations(title="Estimate cost", readOnlyHint=True),
+        annotations=ToolAnnotations(title="Estimate cost", read_only_hint=True),
     )
     async def reasoner_estimate(problem: str, preset: str = "auto-budget") -> dict[str, Any]:
         """Estimate tokens, USD cost, and duration for a problem and preset.
@@ -326,10 +362,11 @@ def register_tools(mcp) -> None:
         """
         from reasoner.application.services.estimate_service import estimate_cost
 
-        return await estimate_cost(problem, preset)
+        with _caller_refusals():
+            return await estimate_cost(problem, preset)
 
     @mcp.tool(
-        annotations=ToolAnnotations(title="List presets", readOnlyHint=True),
+        annotations=ToolAnnotations(title="List presets", read_only_hint=True),
     )
     async def reasoner_presets() -> dict[str, Any]:
         """List available presets with method, description, and primary model.
@@ -351,7 +388,7 @@ def register_tools(mcp) -> None:
         }
 
     @mcp.tool(
-        annotations=ToolAnnotations(title="Health check", readOnlyHint=True),
+        annotations=ToolAnnotations(title="Health check", read_only_hint=True),
     )
     async def reasoner_health() -> dict[str, Any]:
         """Check that Reasoner is reachable and its dependencies are healthy.

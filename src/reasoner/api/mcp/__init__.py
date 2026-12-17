@@ -15,23 +15,27 @@ optional HTTP-transport mount in api/__init__.py behind ENABLE_MCP_HTTP.
 from __future__ import annotations
 
 
-def build_mcp_server():
-    """Construct the FastMCP server with every tool registered.
+def build_mcp_server(*, stdio: bool = False):
+    """Construct the MCPServer (mcp 2) with every tool registered.
 
     Raises ImportError with a clear message if the ``mcp`` extra is not
     installed, rather than a bare traceback from a nested import.
+
+    ``stdio=True`` only from mcp_server.py: such a server authenticates a call
+    with no Authorization header as REASONER_API_KEY from its environment. The
+    hosted /mcp mount keeps the default and refuses such a call.
     """
     try:
-        from mcp.server.fastmcp import FastMCP
+        from mcp.server.mcpserver import MCPServer
     except ImportError as exc:
         raise ImportError(
             "The MCP server requires the 'mcp' package. Install it with "
-            "`pip install reasoner[mcp]` (or `pip install mcp>=1.2,<2`)."
+            "`pip install reasoner[mcp]` (or `pip install 'mcp>=2.3,<3'`)."
         ) from exc
 
     from reasoner.api.mcp.tools import register_tools
 
-    server = FastMCP(
+    server = MCPServer(
         name="reasoner",
         instructions=(
             "Delegate judgement calls -- decisions with more than one defensible "
@@ -43,6 +47,8 @@ def build_mcp_server():
             "say so if you are unsure. Runs cost real money and take 20-90s."
         ),
     )
+    # Read by context._serves_stdio on every call.
+    server.reasoner_stdio = stdio
     register_tools(server)
     return server
 
