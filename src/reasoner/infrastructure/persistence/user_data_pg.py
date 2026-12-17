@@ -100,8 +100,10 @@ class PgUserDataStore:
         *,
         one_row: bool = False,
         order_by: str | None = None,
+        requires: frozenset[str] | str = frozenset(),
     ) -> None:
         self.name = name
+        self.requires = requires
         self._table = table
         self._key = key_column
         self._get_pool = get_pool
@@ -144,8 +146,16 @@ def pg_user_data_stores(get_pool: Callable[[], Awaitable[Any]]) -> list[Any]:
         PgUserDataStore(
             "auth_audit_log", "auth_audit_log", "user_id", get_pool, order_by="created_at"
         ),
-        PgUserDataStore("api_keys", "api_keys", "user_id", get_pool, order_by="created_at"),
+        # The account itself goes only once everything else did: without the keys
+        # and the users row the user cannot sign in to repeat a partial delete.
+        PgUserDataStore(
+            "api_keys", "api_keys", "user_id", get_pool, order_by="created_at", requires="*"
+        ),
         PgUserDataStore("quota", "usage_quotas", "user_id", get_pool, one_row=True),
-        PgUserDataStore("subscriptions", "subscriptions", "user_id", get_pool),
-        PgUserDataStore("profile", "users", "id", get_pool, one_row=True),
+        # webhook_dead_letter finds its rows through these two.
+        PgUserDataStore(
+            "subscriptions", "subscriptions", "user_id", get_pool,
+            requires=frozenset({"webhook_dead_letter"}),
+        ),
+        PgUserDataStore("profile", "users", "id", get_pool, one_row=True, requires="*"),
     ]

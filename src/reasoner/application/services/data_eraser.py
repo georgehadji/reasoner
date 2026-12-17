@@ -72,6 +72,13 @@ class UserDataEraser:
         erased: list[str] = []
         failed: list[dict[str, str]] = []
         for store in self._stores:
+            requires = getattr(store, "requires", ())
+            blocked = [f["store"] for f in failed if requires == "*" or f["store"] in requires]
+            if blocked:
+                # Erasing it now would remove what the retry needs: the rows a
+                # failed store finds its data by, or the sign-in a retry needs.
+                failed.append({"store": store.name, "error": f"skipped: {blocked[0]} not erased"})
+                continue
             try:
                 await store.erase(str(user_id))
                 erased.append(store.name)
