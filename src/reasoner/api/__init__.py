@@ -300,6 +300,32 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Reasoner v2.0", lifespan=lifespan)
 register_exception_handlers(app)
 
+# ─────────────────────────────────────────────────────────────────────
+# MEMORY LIMITS & REQUEST TIMEOUT MIDDLEWARE
+# ─────────────────────────────────────────────────────────────────────
+# Memory limits use psutil: the 'resource' module is Unix-only.
+from reasoner.api.middleware import MemoryLimitMiddleware, RequestTimeoutMiddleware
+
+# Add memory and timeout middleware (using centralized settings)
+MEMORY_LIMIT_MB = settings.MEMORY_LIMIT_MB
+MEMORY_WARNING_MB = settings.MEMORY_WARNING_MB
+REQUEST_TIMEOUT_SECONDS = settings.REQUEST_TIMEOUT_SECONDS
+
+app.add_middleware(
+    MemoryLimitMiddleware,
+    memory_limit_mb=MEMORY_LIMIT_MB,
+    warning_mb=MEMORY_WARNING_MB,
+)
+app.add_middleware(
+    RequestTimeoutMiddleware,
+    timeout_seconds=REQUEST_TIMEOUT_SECONDS,
+)
+
+# Outermost of the three: nothing reads a body over its cap. All three are added
+# before CORS and the security headers, which wrap them, so a 413, 503 or 504
+# still carries both (a browser saw an opaque CORS error).
+app.add_middleware(BodySizeLimitMiddleware, **BodySizeLimitMiddleware.app_limits())
+
 # Add security middleware
 app.add_middleware(SecurityHeadersMiddleware)
 
@@ -516,35 +542,6 @@ async def _metrics_ip_restricted(request: Request):
 
 app.add_api_route("/api/metrics", metrics_endpoint, methods=["GET"], dependencies=[Depends(_metrics_ip_restricted)])
 
-
-# ─────────────────────────────────────────────────────────────────────
-# MEMORY LIMITS & REQUEST TIMEOUT MIDDLEWARE
-# ─────────────────────────────────────────────────────────────────────
-
-
-# Note: 'resource' module is Unix-only, not available on Windows
-# Memory limits use psutil instead
-
-
-from reasoner.api.middleware import MemoryLimitMiddleware, RequestTimeoutMiddleware
-
-# Add memory and timeout middleware (using centralized settings)
-MEMORY_LIMIT_MB = settings.MEMORY_LIMIT_MB
-MEMORY_WARNING_MB = settings.MEMORY_WARNING_MB
-REQUEST_TIMEOUT_SECONDS = settings.REQUEST_TIMEOUT_SECONDS
-
-app.add_middleware(
-    MemoryLimitMiddleware,
-    memory_limit_mb=MEMORY_LIMIT_MB,
-    warning_mb=MEMORY_WARNING_MB,
-)
-app.add_middleware(
-    RequestTimeoutMiddleware,
-    timeout_seconds=REQUEST_TIMEOUT_SECONDS,
-)
-
-# Added last, so it runs first: nothing reads a body over its cap.
-app.add_middleware(BodySizeLimitMiddleware, **BodySizeLimitMiddleware.app_limits())
 
 # ─────────────────────────────────────────────────────────────────────
 # ROOT ENDPOINT

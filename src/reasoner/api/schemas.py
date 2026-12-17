@@ -549,15 +549,16 @@ class ContextAnalysisRequest(BaseModel):
 
 
 class SuggestionRequestModel(BaseModel):
-    query: str
-    chat_history: list[list[str]] | None = None
-    max_suggestions: int = 5
+    query: str = Field(..., max_length=DEFAULT_SANITIZER_MAX_LENGTH)
+    chat_history: list[list[str]] | None = Field(default=None, max_length=50)
+    max_suggestions: int = Field(default=5, ge=1, le=20)
 
     model_config = {"extra": "forbid"}
 
 
 class CalculationRequest(BaseModel):
-    expression: str
+    # The calculator refuses longer input too, but only after the body is parsed.
+    expression: str = Field(..., max_length=DEFAULT_SANITIZER_MAX_LENGTH)
 
     model_config = {"extra": "forbid"}
 

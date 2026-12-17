@@ -263,7 +263,12 @@ class MemoryLimitMiddleware(BaseHTTPMiddleware):
             except Exception:
                 pass
 
-            if memory_mb > self.memory_limit_mb:
+            # Stop and health stay reachable: shedding /api/stop kept a run spending.
+            from reasoner.core.constants_limits import RATE_LIMIT_FAIL_OPEN_PATHS
+
+            if memory_mb > self.memory_limit_mb and not request.url.path.startswith(
+                RATE_LIMIT_FAIL_OPEN_PATHS
+            ):
                 logger.error(
                     f"Memory limit exceeded: {memory_mb:.1f}MB > {self.memory_limit_mb}MB"
                 )

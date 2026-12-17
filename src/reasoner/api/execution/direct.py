@@ -10,6 +10,7 @@ every other LLM call in the pipeline.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import time
 from collections.abc import AsyncGenerator
@@ -182,8 +183,13 @@ async def _stream_direct_answer(
 
             results = _stream_web_search_results(problem, run_id, cancel_event=cancel_event)
             async for chunk in results:
-                if chunk != _event({"type": "start"}):  # already sent above
-                    yield chunk
+                frame = json.loads(chunk[6:]) if chunk.startswith("data: ") else {}
+                # Both already sent above: a second phase 0 start gave the UI two phases.
+                if frame.get("type") == "start" or (
+                    frame.get("type") == "phase_start" and frame.get("phase") == 0
+                ):
+                    continue
+                yield chunk
             return
         err_msg = redact_capped(f"{type(exc).__name__}: {exc}")[:120]
         yield _event({"type": "phase_error", "phase": 0, "error": err_msg})
