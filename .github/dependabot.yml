@@ -30,6 +30,10 @@ updates:
       # no resolve was possible. Lift when google-genai raises its cap.
       - dependency-name: "tenacity"
         versions: [">=9.2.0"]
+      # postgrest (via supabase) requires httpx<0.29 (2.34.3 still does); #337
+      # bumped it to 0.29.0 and no resolve was possible. Lift when it raises the cap.
+      - dependency-name: "httpx"
+        versions: [">=0.29.0"]
     # The sandbox worker's input names packages only, and its lock takes every
     # version from requirements.lock.txt (-c). Edited in place like the main
     # lock, the worker lock would leave that constraint and fail
