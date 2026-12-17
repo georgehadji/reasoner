@@ -117,7 +117,9 @@ class EventBus:
             event_type: Type of event to subscribe to
             handler: Async function to call when event occurs
         """
-        self._handlers[event_type].append(handler)
+        # Idempotent: the defaults are wired on every headless run.
+        if handler not in self._handlers[event_type]:
+            self._handlers[event_type].append(handler)
         logger.debug(f"Subscribed handler to {event_type.value}")
 
     def subscribe_all(
@@ -130,7 +132,8 @@ class EventBus:
         Args:
             handler: Async function to call for every event
         """
-        self._global_handlers.append(handler)
+        if handler not in self._global_handlers:
+            self._global_handlers.append(handler)
         logger.debug("Subscribed global handler")
 
     def on_error(
@@ -232,7 +235,9 @@ class EventBus:
 
     def _lane(self, handler: EventHandler) -> asyncio.Queue[DomainEvent]:
         if handler not in self._lanes:
-            queue: asyncio.Queue[DomainEvent] = asyncio.Queue(maxsize=self._max_queue_size)
+            # Unbounded: _queue_worker caps non-critical events itself, so a
+            # critical one never has to wait for room in the one dispatcher.
+            queue: asyncio.Queue[DomainEvent] = asyncio.Queue()
             self._lanes[handler] = (queue, asyncio.create_task(self._lane_worker(handler, queue)))
         return self._lanes[handler][0]
 
@@ -256,16 +261,17 @@ class EventBus:
                 event, handler = await self._task_queue.get()
                 lane = self._lane(handler)
                 try:
-                    if event.is_critical:
-                        # Wait for room, as publish() does: losing a critical
-                        # event is worse than holding the other lanes.
-                        await lane.put(event)
-                    else:
+                    # A critical event always goes in: waiting for room here
+                    # held every other lane, and then every run's publish().
+                    # shortcut: no cap for critical events, so a dead subscriber
+                    # holds them in memory (a handful per run); add a per-lane
+                    # spill to the dead-letter log if outages last for hours.
+                    if event.is_critical or lane.qsize() < self._max_queue_size:
                         lane.put_nowait(event)
-                except asyncio.QueueFull:
-                    # This subscriber is the slow one; the others keep flowing.
-                    self._dropped_event_count += 1
-                    await self._log_to_dead_letter(event, "Subscriber lane full")
+                    else:
+                        # This subscriber is the slow one; the others keep flowing.
+                        self._dropped_event_count += 1
+                        await self._log_to_dead_letter(event, "Subscriber lane full")
                 finally:
                     self._task_queue.task_done()
             except asyncio.CancelledError:
