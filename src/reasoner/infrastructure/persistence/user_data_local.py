@@ -55,6 +55,7 @@ class UploadsStore:
     """Uploaded files, including ones whose write crashed half way."""
 
     name = "uploads"
+    requires = frozenset({"vectors"})  # vectors are found through the upload list
 
     def __init__(self, files: Any, usage_repo: Callable[[], Any]) -> None:
         self._files = files
