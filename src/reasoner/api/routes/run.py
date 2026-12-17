@@ -340,8 +340,11 @@ async def stop_pipeline(
         if not active:
             return {"status": "not found", "cancelled": []}
         # If the run has an owner, only that owner (or admin) can cancel it.
-        # An anonymous run has no owner to check, so its id is the credential:
-        # the UI makes it with crypto.randomUUID(), and only that tab knows it.
+        # An anonymous run has no owner to check, so anyone who knows its id can
+        # stop it. The UI makes the id with crypto.randomUUID() where the browser
+        # has it, else from the clock and Math.random(); agent and MCP callers
+        # choose their own. shortcut: the id is not a secret; bind anonymous runs
+        # to a per-session token if stopping other people's runs becomes a problem.
         if run_owner and (not is_authenticated or str(user.id) != run_owner):
             user_scopes = getattr(user, "scopes", None) or []
             if "admin" not in user_scopes:

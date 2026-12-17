@@ -165,3 +165,30 @@ async def test_audit_rows_pruned_and_versioned_rows_kept():
 
         assert await store.count_eligible_audit_events(future) == 0
         assert [e.version for e in await store.get_events(run)] == [1]
+
+
+@pytest.mark.asyncio
+async def test_prune_removes_a_crashed_runs_history_and_keeps_a_live_one():
+    """A run still "running" long past retention crashed; one active now is kept."""
+    from datetime import UTC, datetime, timedelta
+
+    async with _store() as store:
+        from reasoner.core.events.domain_events import PipelineEventType as T
+
+        crashed, live = (f"run-{uuid.uuid4().hex[:8]}" for _ in range(2))
+        for run in (crashed, live):
+            started = _event(T.PIPELINE_STARTED, run, 1, problem="p", preset="x")
+            await store.save_events([started])
+        pool = await store._ready()
+        await pool.execute(
+            "UPDATE aggregates SET updated_at = '2000-01-01' WHERE aggregate_id = $1", crashed
+        )
+
+        cutoff = datetime.now(tz=UTC) - timedelta(days=1)
+        while await store.prune_events_before(cutoff, batch_size=500):
+            pass
+
+        assert await store.get_events(crashed) == []
+        assert await _aggregate_row(store, crashed) is None
+        assert [e.version for e in await store.get_events(live)] == [1]
+        assert (await _aggregate_row(store, live))["status"] == "running"
