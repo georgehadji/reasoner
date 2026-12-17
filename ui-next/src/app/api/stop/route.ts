@@ -29,6 +29,9 @@ export async function POST(req: NextRequest) {
     if (!runId) throw new ValidationError('run_id is required');
     const apiBase = validateUpstreamUrl(getApiBaseUrl());
     const headers = sanitizeRequestHeaders(req.headers);
+    // Only this route forwards it: an anonymous run's stop token (backend /api/stop).
+    const stopToken = req.headers.get('x-stop-token');
+    if (stopToken) headers['X-Stop-Token'] = stopToken;
     const upstream = await upstreamFetch(req, `${apiBase}${API.STOP}?run_id=${encodeURIComponent(runId)}`, {
       method: 'POST',
       headers,

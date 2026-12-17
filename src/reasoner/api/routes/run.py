@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 
 from reasoner.api import components
 from reasoner.api.auth_deps import require_csrf
@@ -35,6 +35,7 @@ from reasoner.api.schemas import (
     RunRequest,
     SearchRequest,
 )
+from reasoner.api.stop_token import is_anonymous_owner, stop_token_matches
 from reasoner.api.streaming import (
     run_followup_stream,
     run_stream_cached,
@@ -323,11 +324,19 @@ async def stop_pipeline(
     user: User | None = Depends(get_optional_user),
     rate_limit_checked = Depends(check_rate_limit),
     csrf_checked = Depends(require_csrf),
+    x_stop_token: str | None = Header(
+        None,
+        alias="X-Stop-Token",
+        description="An anonymous run's stop token: the `stop_token` field of the "
+        "`connecting` frame on that run's own SSE stream.",
+    ),
 ):
     """Cancel a running pipeline.
 
-    Authenticated users can only cancel their own runs.
-    Global stop (no run_id) requires admin scope.
+    Authenticated users can only cancel their own runs. An anonymous run needs
+    the stop token its stream sent: the ``connecting`` frame of ``POST /api/run``
+    carries ``stop_token`` for an anonymous caller only, and this endpoint takes
+    it in the ``X-Stop-Token`` header. Global stop (no run_id) requires admin scope.
     """
     # Detect whether we're in a real FastAPI call or a direct function call.
     # In direct calls, Depends() objects are passed through instead of resolved.
@@ -339,19 +348,23 @@ async def stop_pipeline(
         active, run_owner = await _run_store.lookup(run_id)
         if not active:
             return {"status": "not found", "cancelled": []}
-        # If the run has an owner, only that owner (or admin) can cancel it.
-        # An anonymous run has no owner to check, so anyone who knows its id can
-        # stop it. The UI makes the id with crypto.randomUUID() where the browser
-        # has it, else from the clock and Math.random(); agent and MCP callers
-        # choose their own. shortcut: the id is not a secret; bind anonymous runs
-        # to a per-session token if stopping other people's runs becomes a problem.
-        if run_owner and (not is_authenticated or str(user.id) != run_owner):
-            user_scopes = getattr(user, "scopes", None) or []
-            if "admin" not in user_scopes:
+        is_admin = "admin" in (getattr(user, "scopes", None) or [])
+        if not run_owner or is_anonymous_owner(run_owner):
+            # An anonymous run is stopped with the token its stream gave the caller:
+            # its id is not a secret. A run with no owner at all (registered before
+            # tokens existed) has no token, so only an admin can stop it here; its
+            # own caller still stops it by closing the stream.
+            token = x_stop_token if isinstance(x_stop_token, str) else None
+            if not is_admin and not stop_token_matches(run_owner or "", token):
                 raise HTTPException(
                     status_code=403,
-                    detail="Cannot cancel another user's run",
+                    detail="Cannot cancel this run: send the stop token its stream gave you",
                 )
+        elif (not is_authenticated or str(user.id) != run_owner) and not is_admin:
+            raise HTTPException(
+                status_code=403,
+                detail="Cannot cancel another user's run",
+            )
         targets = [run_id]
     else:
         # Global stop: admin only

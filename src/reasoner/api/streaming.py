@@ -312,6 +312,7 @@ async def run_stream_cached(
                         _collect_failed = True
                         degraded("streaming.cache_collect", None, exc=exc)
                     continue
+                ev.pop("stop_token", None)  # this caller's secret; a replay must not carry it
                 if len(collected) < MAX_COLLECTED_EVENTS:
                     collected.append(ev)
                 else:

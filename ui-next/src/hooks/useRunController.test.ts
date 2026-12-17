@@ -48,6 +48,19 @@ describe('useRunController', () => {
     expect(result.current.isActive()).toBe(false);
   });
 
+  it("sends an anonymous run's stop token in a header, never the URL", () => {
+    const { result } = renderHook(() => useRunController(vi.fn()));
+    const ticket = result.current.begin()!;
+    ticket.clientRunId = 'run-1';
+    ticket.stopToken = 'tok-secret';
+
+    result.current.stop();
+
+    const [url, init] = mocked.fetchWithCsrf.mock.calls[0];
+    expect(url).toBe('/api/stop?run_id=run-1');
+    expect(init.headers).toEqual({ 'X-Stop-Token': 'tok-secret' });
+  });
+
   it('never posts a bare /api/stop', () => {
     const { result } = renderHook(() => useRunController(vi.fn()));
     result.current.stop(); // nothing running
