@@ -1007,7 +1007,9 @@ class PostgreSQLEventStore:
             # Nothing saves snapshots, so the pass above never matches. Delete
             # versioned history of aggregates untouched since the cutoff, crashed
             # runs included (a live run updates its row on every event); version-0
-            # audit rows are left to prune_audit_events_before.
+            # audit rows are left to prune_audit_events_before. Every aggregate
+            # type is in scope: saas, widget and memory rows are never replayed,
+            # and their events fall under the same EVENT_RETENTION_DAYS.
             if deleted < batch_size:
                 result = await conn.execute(
                     """

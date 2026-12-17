@@ -234,7 +234,10 @@ export async function deleteAccount(): Promise<{
   const resp = await fetchWithCsrf(API.ACCOUNT_DELETE, { method: 'POST' });
   const data = await resp.json();
   if (!resp.ok) {
-    const detail = typeof data.detail === 'string' ? data.detail : (typeof data.error === 'string' ? data.error : `HTTP ${resp.status}`);
+    // A failed subscription cancel (502) nests its message: detail = {error, subscriptions}.
+    const detail = typeof data.detail === 'string' ? data.detail
+      : typeof data.detail?.error === 'string' ? data.detail.error
+      : typeof data.error === 'string' ? data.error : `HTTP ${resp.status}`;
     throw new Error(detail);
   }
   return data;
