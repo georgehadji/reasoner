@@ -98,10 +98,11 @@ export default function SettingsPage() {
       const result = await deleteAccount();
       if (result.status !== 'deleted') {
         // Some data is still stored and the sign-in was kept for the retry:
-        // signing out here told the user their data was gone.
+        // signing out here told the user their data was gone. The account is
+        // closed all the same: every route but this delete now refuses it.
         setMessage({
           type: 'error',
-          text: 'Some of your data could not be deleted yet. Your account is still open, so you can try again. If this keeps happening, contact support.',
+          text: 'Your account is closed, but some of your data could not be deleted yet. Select Delete account again to finish. If this keeps happening, contact support.',
         });
         setLoading(false);
         return;
