@@ -292,6 +292,59 @@ async def test_failed_schema_init_is_retried(monkeypatch):
     assert store._pool is None, "the next _ready() call must initialize again"
 
 
+def test_pool_is_taken_again_on_a_new_loop(monkeypatch):
+    """A pool is bound to its loop: a store reused across asyncio.run() calls
+    must take the shared pool for the new loop, not keep the dead loop's."""
+    from reasoner.infrastructure.persistence import postgres_store
+
+    monkeypatch.setattr(
+        postgres_store, "get_shared_pool", AsyncMock(side_effect=lambda dsn: object())
+    )
+    store = postgres_store.PostgreSQLEventStore("postgresql://x", circuit_breaker_enabled=False)
+    store._init_schema = AsyncMock()
+
+    first = asyncio.run(store._ready())
+    old_read, old_lock = MagicMock(), store._init_lock
+    store._read_pool = old_read
+    second = asyncio.run(store._ready())
+    assert first is not second
+    old_read.terminate.assert_called_once()
+    assert store._read_pool is None
+    assert store._init_lock is not old_lock, "the old lock may be bound to the dead loop"
+
+    injected = object()
+    store._pool, store._pool_loop = injected, None
+    assert asyncio.run(store._ready()) is injected, "a pool set from outside is kept"
+
+
+@pytest.mark.asyncio
+async def test_pool_is_not_handed_out_before_the_schema_exists(monkeypatch):
+    """A second caller during first use waits for the schema instead of
+    writing to tables that do not exist yet."""
+    from reasoner.infrastructure.persistence import postgres_store
+
+    pool = object()
+    monkeypatch.setattr(postgres_store, "get_shared_pool", AsyncMock(return_value=pool))
+    store = postgres_store.PostgreSQLEventStore("postgresql://x", circuit_breaker_enabled=False)
+    gate = asyncio.Event()
+
+    async def init_schema(p):
+        await gate.wait()
+
+    store._init_schema = init_schema
+    first = asyncio.create_task(store._ready())
+    for _ in range(5):
+        await asyncio.sleep(0)
+    second = asyncio.create_task(store._ready())
+    for _ in range(5):
+        await asyncio.sleep(0)
+    assert not second.done(), "the pool was handed out before the schema existed"
+
+    gate.set()
+    assert await first is pool
+    assert await second is pool
+
+
 # F8
 def test_replaced_pool_is_terminated(monkeypatch):
     from reasoner.infrastructure.persistence import pg_pool
