@@ -224,7 +224,13 @@ export async function generateImage(
   return data;
 }
 
-export async function deleteAccount(): Promise<{ status: string; user_id?: string; deleted?: Record<string, unknown> }> {
+/** "partial": a store failed, and the sign-in was kept so a repeat request can finish the erase. */
+export async function deleteAccount(): Promise<{
+  status: 'deleted' | 'partial';
+  user_id?: string;
+  erased?: string[];
+  failed?: string[];
+}> {
   const resp = await fetchWithCsrf(API.ACCOUNT_DELETE, { method: 'POST' });
   const data = await resp.json();
   if (!resp.ok) {
