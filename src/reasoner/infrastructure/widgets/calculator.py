@@ -112,6 +112,10 @@ def _safe_eval_expr(node: ast.AST, depth: int = 0) -> Any:
             if func_name not in SAFE_FUNCTIONS:
                 raise SafeExpressionError(f"Unsafe function: {func_name}")
             args = [_safe_eval_expr(arg, depth + 1) for arg in node.args]
+            # round(5, -3*10**6) builds 10**3000000 inside int.__round__, holding
+            # the GIL as pow did; no real rounding needs more than a few hundred digits.
+            if func_name == 'round' and len(args) > 1 and abs(args[1]) > 1000:
+                raise SafeExpressionError("Rounding precision too large")
             return SAFE_FUNCTIONS[func_name](*args)
         raise SafeExpressionError("Function calls must be simple names")
     elif isinstance(node, ast.Name):

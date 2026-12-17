@@ -47,6 +47,10 @@ from reasoner.quality import PhaseMonitor
 
 logger = logging.getLogger(__name__)
 
+# Postflights a disconnect no longer waits on. Held here, as the loop keeps only
+# a weak reference to a task, so one could be collected before it finished.
+_DETACHED_POSTFLIGHTS: set[asyncio.Task] = set()
+
 
 def _request_from_command(command: RunPipelineCommand) -> RunRequest:
     """The rest of this module predates RunPipelineCommand and reads a RunRequest.
@@ -572,8 +576,16 @@ async def _finish_run(
     tokens = _token_totals(state)
     await _record_history(req, state, user_id, tokens)
     await stream.done(state, tokens, time.monotonic() - run_start)
-    # Postflight: neuro persist.
-    await orchestrator.postflight(state, req, user_id=user_id, run_id=run_id, router=router)
+    # Postflight: neuro persist. The client may hang up as soon as it has `done`,
+    # and the UI does when the next question starts; that cancel cut the memory
+    # write the follow-up needs. anyio's shield does not stop a native
+    # task.cancel(), so the postflight runs as its own task and outlives it.
+    postflight = asyncio.ensure_future(
+        orchestrator.postflight(state, req, user_id=user_id, run_id=run_id, router=router)
+    )
+    _DETACHED_POSTFLIGHTS.add(postflight)
+    postflight.add_done_callback(_DETACHED_POSTFLIGHTS.discard)
+    await asyncio.shield(postflight)
 
 
 class PipelineExecutionService:

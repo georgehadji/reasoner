@@ -16,7 +16,9 @@ import logging
 from datetime import UTC, datetime
 
 from reasoner.core.ports.credit_repository import CreditRepository
+from reasoner.core.ports.unsettled_run_port import UnsettledRun
 from reasoner.domain.credits import (
+    REFUND_SUFFIX,
     TIERED_ALLOWANCE_FROM,
     CreditBalance,
     CreditLedgerEntry,
@@ -222,6 +224,27 @@ class CreditService:
         if not writes:
             return []
         return await self._repository.record_batch(user_id, writes)
+
+    async def settle_recorded(self, run: UnsettledRun) -> None:
+        """Replay one recorded settlement, idempotent on its ``reference_id``.
+
+        A flat charge's hold is the charge itself, so an unserved one whose refund
+        failed is recorded under ``<ref>:refund`` and gives its credits back here;
+        a true-up would find no ``:reserve`` row and give back nothing.
+        """
+        if run.reference_id.endswith(REFUND_SUFFIX):
+            await self.refund(
+                run.user_id, run.reserved_credits, reference_id=run.reference_id,
+                description="Unserved call refunded",
+            )
+            return
+        await self.true_up_run(
+            run.user_id,
+            reserved_credits=run.reserved_credits,
+            cost_usd=run.cost_usd,
+            reference_id=run.reference_id,
+            preset=run.preset,
+        )
 
     async def release_orphaned_reservations(self, older_than: datetime, limit: int = 100) -> int:
         """Give back reservations whose run died before settling; returns how many.
