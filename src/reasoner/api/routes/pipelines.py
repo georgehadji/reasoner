@@ -257,14 +257,17 @@ async def resume_pipeline_stream(
     )
 
     await _refuse_if_running(pipeline_id)
-    # The run is recorded under the pipeline's owner. An admin resuming another
-    # user's pipeline ran it under the admin's id, so the run's ownership claim
-    # conflicted with the owner mid-stream, after admission had held credits.
+    # Only the owner resumes. An admin may read any pipeline, but a resume of
+    # another user's ran under the admin's id: its ownership claim conflicted
+    # mid-stream, after admission had held the admin's credits. Running it
+    # under the owner's id instead applied the owner's plan and monthly spend
+    # to a run the admin paid for.
     from reasoner.infrastructure.persistence.pipeline_ownership_repo import (
         get_pipeline_ownership_repo,
     )
     record = await get_pipeline_ownership_repo().get_owner(pipeline_id)
-    run_user_id = record.user_id if record is not None else str(user.id)
+    if record is not None and record.user_id != str(user.id):
+        raise HTTPException(status_code=403, detail="Only the pipeline's owner can resume it")
     # No client_run_id claim: the pipeline id is not a fresh idempotency key,
     # and each resume gets its own ledger reference under this prefix.
     adm = await admit_run(
@@ -281,7 +284,7 @@ async def resume_pipeline_stream(
             "phases_completed": result.get("phases_completed", []),
             "previous_synthesis": result.get("previous_synthesis", ""),
         })
-        async for chunk in run_stream(req, user_id=run_user_id):
+        async for chunk in run_stream(req, user_id=str(user.id)):
             yield chunk
 
     tier = await run_tier_label(user, request)

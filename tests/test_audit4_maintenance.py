@@ -12,7 +12,7 @@ from __future__ import annotations
 import asyncio
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -87,18 +87,13 @@ async def test_compaction_removes_a_crashed_runs_history_past_retention(tmp_path
 
 
 @pytest.mark.asyncio
-async def test_admin_resume_runs_under_the_pipelines_owner(monkeypatch):
-    from reasoner.api import streaming
+async def test_admin_resume_of_another_users_pipeline_is_refused_before_admission(monkeypatch):
+    from fastapi import HTTPException
+
     from reasoner.api.routes import pipelines
     from reasoner.infrastructure.persistence import pipeline_ownership_repo
 
-    seen: list = []
-
-    async def _run_stream(req, user_id=None, **kwargs):
-        seen.append(user_id)
-        yield "data: {}\n\n"
-
-    monkeypatch.setattr(streaming, "run_stream", _run_stream)
+    admit = AsyncMock()
     monkeypatch.setattr(pipelines, "_check_pipeline_ownership", AsyncMock(return_value=True))
     monkeypatch.setattr(pipelines, "_refuse_if_running", AsyncMock())
     monkeypatch.setattr(pipelines.components, "get_architecture_components", lambda: (
@@ -106,18 +101,13 @@ async def test_admin_resume_runs_under_the_pipelines_owner(monkeypatch):
         SimpleNamespace(handle_command=AsyncMock(
             return_value={"problem": "p", "preset": "auto-budget"})),
     ))
-    monkeypatch.setattr(pipelines, "admit_run", AsyncMock(
-        return_value=SimpleNamespace(run_context=lambda **k: None)))
-    monkeypatch.setattr(pipelines, "run_tier_label", AsyncMock(return_value="free"))
-    monkeypatch.setattr(pipelines, "metered", lambda stream, *a, **k: stream)
-    monkeypatch.setattr(pipelines, "MeteredSSEResponse", lambda gen, adm: gen)
-    monkeypatch.setattr(pipelines, "CreditSink", MagicMock())
-    monkeypatch.setattr(pipelines, "PrometheusObserver", MagicMock())
-    monkeypatch.setattr(pipeline_ownership_repo, "get_pipeline_ownership_repo", lambda: SimpleNamespace(
-        get_owner=AsyncMock(return_value=SimpleNamespace(user_id="owner-1"))))
+    monkeypatch.setattr(pipelines, "admit_run", admit)
+    repo = SimpleNamespace(get_owner=AsyncMock(return_value=SimpleNamespace(user_id="owner-1")))
+    monkeypatch.setattr(pipeline_ownership_repo, "get_pipeline_ownership_repo", lambda: repo)
 
     admin = SimpleNamespace(id="admin-1", scopes=["admin"])
-    body = await pipelines.resume_pipeline_stream("pipe-1", request=SimpleNamespace(), user=admin)
-    [chunk async for chunk in body]
+    with pytest.raises(HTTPException) as err:
+        await pipelines.resume_pipeline_stream("pipe-1", request=SimpleNamespace(), user=admin)
 
-    assert seen == ["owner-1"]
+    assert err.value.status_code == 403
+    admit.assert_not_awaited()  # no credits held for a run that cannot be claimed
