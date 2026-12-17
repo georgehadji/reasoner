@@ -168,6 +168,10 @@ async def delete_account(
     Critical Enhancement 6.2: cancels active Stripe subscription first.
     Phase 0.2 fix: atomic transaction with no-FK deletion-log audit.
     """
+    from reasoner.api.user_data import refuse_while_runs_live
+
+    # Before anything is cancelled or logged: a live run writes on after the erase.
+    await refuse_while_runs_live(str(user.id))
     from reasoner.infrastructure.persistence.quota_repo_postgres import PostgresQuotaRepository
     dsn = settings.DATABASE_URL.replace("+asyncpg", "")
     repo = PostgresQuotaRepository(dsn)
