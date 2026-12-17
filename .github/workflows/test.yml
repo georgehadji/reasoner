@@ -364,7 +364,7 @@ jobs:
           # went with yfinance; a failed yahooquery lookup is now logged.
           # 86: method audit 4, section 8 review. A failed E3 compression is
           # recorded through degraded() instead of a debug line.
-          python scripts/silent_failure_ratchet.py --max 84
+          python scripts/silent_failure_ratchet.py --max 82
 
       - name: Dead-code ratchet (vulture)
         # Blocking since audit 8 WS8-13. It was advisory from P-5 on, and while

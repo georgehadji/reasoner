@@ -55,7 +55,7 @@ if want python; then
     gate "bandit" bandit -r src/ -t B307,B308,B102 -f txt -q
     gate "mypy-strict-domain-auth" mypy --strict src/reasoner/domain/auth.py --ignore-missing-imports
     gate "mypy-ratchet" python scripts/mypy_ratchet.py --max 423
-    gate "silent-failure-ratchet" python scripts/silent_failure_ratchet.py --max 84
+    gate "silent-failure-ratchet" python scripts/silent_failure_ratchet.py --max 82
     gate "dead-code-ratchet" python scripts/vulture_ratchet.py --max 250
     # -n/--dist used to come from pytest.ini addopts; it is set per invocation
     # now. --dist loadscope must accompany -n: see requirements-dev.txt.

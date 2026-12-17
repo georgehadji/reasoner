@@ -72,15 +72,18 @@ def sinks(monkeypatch):
             stored.append(entry)
 
     @contextlib.contextmanager
-    def push_scope():
+    def new_scope():
         yield SimpleNamespace(
             set_tag=lambda *a: None, set_user=lambda *a: None, set_extra=lambda *a: None
         )
 
     # A stand-in module: the real SDK is optional and absent from some environments.
+    # It models sentry-sdk 3; test_the_sentry_stand_in_matches_the_installed_sdk keeps
+    # it honest. A 2.x stand-in (Hub, push_scope) let these tests pass while the real
+    # SDK raised AttributeError and reported nothing.
     fake = ModuleType("sentry_sdk")
-    fake.Hub = SimpleNamespace(current=SimpleNamespace(client=object()))
-    fake.push_scope = push_scope
+    fake.is_initialized = lambda: True
+    fake.new_scope = new_scope
     fake.capture_message = lambda msg, level=None: sent.append(msg)
     fake.capture_exception = lambda exc: sent.append(str(exc))
     monkeypatch.setitem(sys.modules, "sentry_sdk", fake)
@@ -182,3 +185,53 @@ async def test_store_inserts_in_flight_are_capped_but_sentry_still_hears(sinks, 
     assert sinks.stored == []
     assert sinks.sent == ["boom"]
     assert REASONER_ERROR_STORE_DROPPED_TOTAL._value.get() == before + 1
+
+
+@pytest.mark.asyncio
+async def test_an_unhandled_exception_is_one_sentry_event(sinks):
+    """The exception alone: a message event as well split each 500 into two issues."""
+    from reasoner.api import error_handler
+
+    await error_handler.generic_exception_handler(_request(), RuntimeError("kaput"))
+    await _drain()
+
+    assert sinks.sent == ["kaput"]
+    assert len(sinks.stored) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_failing_sentry_is_logged_once_with_its_traceback(sinks, monkeypatch, caplog):
+    import logging
+    import sys
+
+    from starlette.exceptions import HTTPException as StarletteHTTPException
+
+    from reasoner.api import error_handler
+
+    def broken(*_a, **_k):
+        raise RuntimeError("sdk broke")
+
+    monkeypatch.setattr(sys.modules["sentry_sdk"], "capture_message", broken)
+    monkeypatch.setattr(error_handler, "_sentry_failure_logged", False)
+
+    with caplog.at_level(logging.DEBUG, logger=error_handler.logger.name):
+        for _ in range(3):
+            await error_handler.http_exception_handler(
+                _request(), StarletteHTTPException(status_code=500, detail="boom")
+            )
+    await _drain()
+
+    failed = [r for r in caplog.records if r.getMessage() == "Could not report an error to Sentry"]
+    assert [r.levelno for r in failed] == [logging.WARNING, logging.DEBUG, logging.DEBUG]
+    assert failed[0].exc_info is not None
+
+
+def test_the_sentry_stand_in_matches_the_installed_sdk():
+    """Every call the stand-in above models must exist on the SDK that ships."""
+    sentry_sdk = pytest.importorskip("sentry_sdk")
+
+    for name in ("is_initialized", "new_scope", "capture_message", "capture_exception"):
+        assert callable(getattr(sentry_sdk, name, None)), name
+    scope = sentry_sdk.get_current_scope()
+    for name in ("set_tag", "set_user", "set_extra"):
+        assert callable(getattr(scope, name, None)), name
