@@ -112,6 +112,12 @@ class CreditSink:
             preset=preset,
         )
 
+    async def settle_recorded(self, run: UnsettledRun) -> None:
+        """Replay a recorded run's settlement, or a flat charge's refund."""
+        from reasoner.api.credit_deps import _get_credit_service
+
+        await _get_credit_service().settle_recorded(run)
+
     async def release_quota_slot(
         self, *, user_id: str, claimed_at: datetime | None = None
     ) -> None:
@@ -199,13 +205,7 @@ async def _drain_pending() -> None:
 async def _settle_or_record(run: UnsettledRun) -> bool:
     """Bill ``run`` if the ledger is back, else record it if Valkey is; True once done."""
     try:
-        await CreditSink().true_up(
-            user_id=run.user_id,
-            reserved_credits=run.reserved_credits,
-            cost_usd=run.cost_usd,
-            reference_id=run.reference_id,
-            preset=run.preset,
-        )
+        await CreditSink().settle_recorded(run)
     except Exception as settle_exc:
         try:
             await ValkeyUnsettledRunStore().record(run)

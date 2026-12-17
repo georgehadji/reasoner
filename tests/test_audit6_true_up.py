@@ -227,17 +227,17 @@ async def test_credit_sink_logs_when_the_store_is_down_too(monkeypatch, caplog):
 
 
 def _down_ledger(monkeypatch, failures: int):
-    """CreditSink.true_up that fails ``failures`` times, then records its calls."""
+    """CreditSink.settle_recorded that fails ``failures`` times, then records its calls."""
     settled: list[str] = []
     left = [failures]
 
-    async def true_up(self, **kw):
+    async def settle_recorded(self, run):
         if left[0] > 0:
             left[0] -= 1
             raise ConnectionError("ledger down")
-        settled.append(kw["reference_id"])
+        settled.append(run.reference_id)
 
-    monkeypatch.setattr(CreditSink, "true_up", true_up)
+    monkeypatch.setattr(CreditSink, "settle_recorded", settle_recorded)
     monkeypatch.setattr(run_observability, "_RETRY_SECONDS", 0)
     return settled
 

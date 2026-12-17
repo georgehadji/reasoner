@@ -40,3 +40,23 @@ async def test_unserved_flat_charge_leaves_lifetime_spent_unchanged(monkeypatch)
     assert bal.balance == 100
     assert bal.lifetime_spent == 0
     assert bal.lifetime_granted == 100
+
+
+
+@pytest.mark.asyncio
+async def test_a_recorded_flat_charge_refund_replays_once():
+    """A true-up of the record finds no ``:reserve`` row and gives back nothing."""
+    from reasoner.core.ports.unsettled_run_port import UnsettledRun
+
+    repo = InMemoryCreditRepository()
+    svc = CreditService(repo)
+    uid = str(uuid4())
+    await repo.record(uid, 100, CreditReason.PURCHASE, "seed", allow_overdraft=True)
+    ref = f"search:{uuid4()}"
+    await svc.charge(uid, 12, reference_id=ref, description="flat charge")
+    run = UnsettledRun(uid, f"{ref}:refund", 0.0, 12, "search", "ledger down", 1.0)
+
+    await svc.settle_recorded(run)
+    await svc.settle_recorded(run)
+
+    assert (await repo.get_balance(uid)).balance == 100

@@ -621,3 +621,49 @@ async def test_the_http_transport_authenticates_the_bearer_header(monkeypatch):
 
     assert result.is_error is True
     assert seen == [("rsn_live_caller_key", True)]
+
+
+_MOUNTED_APP_PROBE = """
+import asyncio, json, httpx
+from reasoner.api import app
+
+async def main():
+    body = {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": {"protocolVersion": "2025-06-18", "capabilities": {},
+                       "clientInfo": {"name": "probe", "version": "0"}}}
+    headers = {"Accept": "application/json, text/event-stream"}
+    out = {}
+    async with app.router.lifespan_context(app):
+        for base in ("http://127.0.0.1:8003", "https://reasoner.example"):
+            transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
+            async with httpx.AsyncClient(transport=transport, base_url=base) as c:
+                out[base] = (await c.post("/mcp", json=body, headers=headers)).status_code
+    print(json.dumps(out))
+
+asyncio.run(main())
+"""
+
+
+@pytest.mark.timeout(120)
+async def test_the_enable_mcp_http_mount_serves_initialize_at_mcp():
+    """The mount as the app builds it, through the app's own lifespan.
+
+    The test above drives streamable_http_app() directly with its own lifespan,
+    so it missed both faults of the real mount: the endpoint sat at /mcp/mcp,
+    and the session manager never started, so every call was a 500. A public
+    Host must work too, or the hosted mount refuses every real client.
+    A subprocess, because the flag is read once, when reasoner.api is imported.
+    """
+    import json
+    import os
+    import subprocess
+    import sys
+
+    env = {**os.environ, "ENABLE_MCP_HTTP": "true"}
+    proc = subprocess.run(
+        [sys.executable, "-c", _MOUNTED_APP_PROBE],
+        env=env, capture_output=True, text=True, timeout=110,
+    )
+    assert proc.returncode == 0, proc.stderr[-2000:]
+    statuses = json.loads(proc.stdout.strip().splitlines()[-1])
+    assert statuses == {"http://127.0.0.1:8003": 200, "https://reasoner.example": 200}

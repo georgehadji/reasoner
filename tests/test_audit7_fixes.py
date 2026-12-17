@@ -89,6 +89,21 @@ async def test_unserved_flat_charge_is_released(sink):
     ]
 
 
+async def test_a_failed_flat_charge_refund_is_recorded_for_replay(sink):
+    """The failure was only logged, and the orphan sweep skips flat references,
+    so the caller paid for good for a call it never got."""
+
+    async def down(**_kwargs):
+        raise ConnectionError("ledger down")
+
+    sink["sink"].release = down
+    await close_flat_charge(FlatCharge("u1", "search:abc", 7, 0.007), served=False)
+
+    [record] = sink["sink"].unsettled
+    assert record["reference_id"] == "search:abc:refund"
+    assert record["reserved_credits"] == 7 and record["cost_usd"] == 0.0
+
+
 async def test_served_flat_charge_during_ledger_outage_is_recorded(sink):
     """Fail-open used to make the call free for good: no settlement follows."""
     sink["sink"] = _FakeSink(reserve=RuntimeError("ledger down"))
@@ -221,6 +236,18 @@ def test_calculator_keeps_normal_powers():
     from reasoner.infrastructure.widgets.calculator import calculate_expression
 
     assert calculate_expression("2**10")["result"] == 1024
+
+
+def test_calculator_rejects_huge_rounding_precision():
+    """round()'s ndigits bypassed the ** guard: round(5, -3*10**6) took 1.5s holding the GIL."""
+    import time
+
+    from reasoner.infrastructure.widgets.calculator import calculate_expression
+
+    start = time.perf_counter()
+    assert calculate_expression("round(5, -3*10**6)")["valid"] is False
+    assert time.perf_counter() - start < 0.5
+    assert calculate_expression("round(3.14159, 2)")["result"] == 3.14
 
 
 # ── Finding 2: Stop reaches a run on another worker ─────────────────────────
