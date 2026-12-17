@@ -43,7 +43,7 @@ FORBIDDEN_NAME_SUBSTRINGS = ("admin", "key", "delete", "gdpr", "billing", "revok
 
 @pytest.fixture
 def mcp_server():
-    return build_mcp_server()
+    return build_mcp_server(stdio=True)
 
 
 DONE_FRAME = 'data: {"type": "done", "total_cost_usd": 0.0191, "errors": []}\n\n'
@@ -511,3 +511,113 @@ async def test_a_pipeline_id_owned_by_another_caller_is_a_409(mcp_server, monkey
 
     assert result.is_error is True
     assert "409" in result.content[0].text
+
+
+# ── Which errors reach the caller (mcp 2 shows only ToolError text) ──
+
+
+async def test_a_crash_inside_the_run_keeps_its_text_on_the_server(mcp_server, monkeypatch):
+    """Only refusals before a run starts are shown; a ValueError from the
+    pipeline is a crash, and its text may carry upstream detail."""
+    _patch_billable_run(monkeypatch)
+
+    async def crashing_stream(req, request=None, user_id=None, **kwargs):
+        raise ValueError("internal-detail-from-the-pipeline")
+        yield  # pragma: no cover
+
+    import reasoner.api.streaming as streaming_mod
+
+    monkeypatch.setattr(streaming_mod, "run_stream_cached", crashing_stream)
+
+    async with Client(mcp_server) as session:
+        result = await session.call_tool("reasoner_run", {"problem": "Should we migrate?"})
+
+    assert result.is_error is True
+    assert "internal-detail-from-the-pipeline" not in result.content[0].text
+
+
+async def test_an_unexpected_error_during_admission_stays_hidden(mcp_server, monkeypatch):
+    _patch_billable_run(monkeypatch)
+    from reasoner.api import quota_deps
+
+    async def broken_quota(user):
+        raise RuntimeError("secret-internal-state")
+
+    monkeypatch.setattr(quota_deps, "check_quota", broken_quota)
+
+    async with Client(mcp_server) as session:
+        result = await session.call_tool("reasoner_run", {"problem": "Should we migrate?"})
+
+    assert result.is_error is True
+    assert "secret-internal-state" not in result.content[0].text
+
+
+async def test_a_402_with_a_structured_detail_reads_as_its_message(mcp_server, monkeypatch):
+    _patch_billable_run(monkeypatch)
+    from fastapi import HTTPException
+
+    from reasoner.api import credit_deps
+
+    async def refuse(user):
+        raise HTTPException(
+            status_code=402,
+            detail={"error": "Insufficient credits", "message": "You need 20 credits; you have 3."},
+        )
+
+    monkeypatch.setattr(credit_deps, "require_credits", refuse)
+
+    async with Client(mcp_server) as session:
+        result = await session.call_tool("reasoner_run", {"problem": "Should we migrate?"})
+
+    assert result.is_error is True
+    text = result.content[0].text
+    assert "402: You need 20 credits; you have 3." in text
+    assert "{" not in text
+
+
+# ── Transport: the env key stands in only for stdio ──
+
+
+async def test_a_non_stdio_server_never_authenticates_as_the_env_key(monkeypatch):
+    """The hosted mount is built without stdio=True. A call that carries no
+    HTTP request there must be refused, not signed in as REASONER_API_KEY."""
+    _patch_billable_run(monkeypatch)  # sets REASONER_API_KEY and accepts any token
+
+    async with Client(build_mcp_server()) as session:
+        result = await session.call_tool("reasoner_run", {"problem": "Should we migrate?"})
+
+    assert result.is_error is True
+    assert "credentials" in result.content[0].text.lower()
+
+
+async def test_the_http_transport_authenticates_the_bearer_header(monkeypatch):
+    """Drives a tool call through streamable_http_app(), as the ENABLE_MCP_HTTP
+    mount serves it: the caller's header must be the token checked, never the
+    server's own key, and the request must reach the resolver for throttling."""
+    import httpx2
+    from mcp.client.streamable_http import streamable_http_client
+
+    from reasoner.api import dependencies as deps
+
+    _patch_billable_run(monkeypatch)
+    seen: list[tuple[str, bool]] = []
+
+    async def record(token, request=None):
+        seen.append((token, request is not None))
+        raise deps.HTTPException(status_code=401, detail="Invalid or revoked API key")
+
+    monkeypatch.setattr(deps, "_resolve_auth_token", record)
+
+    app = build_mcp_server().streamable_http_app()
+    async with app.router.lifespan_context(app):
+        http = httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=app),
+            base_url="http://127.0.0.1:8003",
+            headers={"Authorization": "Bearer rsn_live_caller_key"},
+        )
+        transport = streamable_http_client("http://127.0.0.1:8003/mcp", http_client=http)
+        async with http, Client(transport) as session:
+            result = await session.call_tool("reasoner_run", {"problem": "Should we migrate?"})
+
+    assert result.is_error is True
+    assert seen == [("rsn_live_caller_key", True)]

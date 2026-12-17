@@ -23,19 +23,32 @@ def _http_request(ctx):
     return getattr(getattr(ctx, "request_context", None), "request", None)
 
 
+def _serves_stdio(ctx) -> bool:
+    """Whether this call reached a server built for stdio (mcp_server.py)."""
+    try:
+        server = ctx.mcp_server
+    except (AttributeError, ValueError):  # a bare test double, or no request
+        return False
+    return getattr(server, "reasoner_stdio", False) is True
+
+
 def _bearer_token_from_context(ctx) -> str | None:
     """Pull a bearer token from wherever this transport carries one.
 
     Streamable-HTTP: the Authorization header on the underlying Starlette
     request. stdio: there is no per-call HTTP header, so REASONER_API_KEY
     from the server process's own environment stands in for it -- the whole
-    process is the one authenticated caller.
+    process is the one authenticated caller. Only a server built for stdio
+    takes that fallback: a missing request alone is not proof of stdio, and
+    the hosted /mcp mount must never authenticate a caller as its own key.
     """
     request = _http_request(ctx)
     if request is not None:
         header = request.headers.get("authorization", "")
         if header.lower().startswith("bearer "):
             return header[7:].strip() or None
+        return None
+    if not _serves_stdio(ctx):
         return None
     return os.environ.get("REASONER_API_KEY")
 
@@ -47,7 +60,7 @@ async def resolve_caller(ctx, *, scope: str | None = None) -> User:
     over HTTP; session tokens pass, because scopes only narrow keys.
 
     Raises McpAuthError -- never HTTPException, since this module has no
-    FastAPI dependency -- so the tools' ``_caller_facing`` wrapper hands its text
+    FastAPI dependency -- so the tools' ``_caller_refusals`` block hands its text
     to the caller as a ToolError instead
     of a stack trace.
     """

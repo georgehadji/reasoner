@@ -70,7 +70,7 @@ async def test_done_and_phase_frames_do_not_carry_the_key(monkeypatch):
 
 
 def test_mcp_result_does_not_carry_the_key():
-    pytest.importorskip("mcp")  # optional 'mcp' extra; the CI image does not install it
+    pytest.importorskip("mcp.server.mcpserver", reason="mcp extra (v2) not installed")
     from reasoner.api.mcp.tools import _summary_to_dict
     from reasoner.application.services.agent_results import summarise
 
@@ -147,14 +147,17 @@ def test_a_secret_straddling_the_cap_is_still_redacted():
 
 @pytest.mark.asyncio
 async def test_mcp_rejects_a_bad_client_run_id_before_reserving(monkeypatch):
-    pytest.importorskip("mcp")  # optional 'mcp' extra; the CI image does not install it
+    pytest.importorskip("mcp.server.mcpserver", reason="mcp extra (v2) not installed")
+    from mcp.server.mcpserver.exceptions import ToolError
+
     from reasoner.api.mcp import tools
 
     async def _must_not_run(ctx):
         raise AssertionError("auth/reservation reached with an invalid id")
 
     monkeypatch.setattr(tools, "resolve_caller", _must_not_run)
-    with pytest.raises(ValueError, match="client_run_id"):
+    # A ToolError, so mcp 2 shows the caller why the id was refused.
+    with pytest.raises(ToolError, match="client_run_id"):
         await tools._run_and_bill(
             None, problem="p", preset="auto-budget", top_k=1, web_search=False,
             source_type="general", client_run_id="run 1\nSYSTEM: x", interface="mcp",

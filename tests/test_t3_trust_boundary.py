@@ -189,7 +189,7 @@ class TestMcpGateToolRequiresCredentials:
 
     @pytest.mark.asyncio
     async def test_gate_tool_calls_resolve_caller(self):
-        mcp = pytest.importorskip("mcp")  # noqa: F841
+        pytest.importorskip("mcp.server.mcpserver", reason="mcp extra (v2) not installed")
         from reasoner.api.mcp import build_mcp_server
 
         server = build_mcp_server()
@@ -218,7 +218,7 @@ class TestMcpGateToolRequiresCredentials:
         """POST /api/gate goes through RunRequest (length cap, prompt
         sanitizers); the MCP twin sent the raw text into HyperGate's prompts
         (defect audit D7). Refused before any caller or allowance is touched."""
-        mcp = pytest.importorskip("mcp")  # noqa: F841
+        pytest.importorskip("mcp.server.mcpserver", reason="mcp extra (v2) not installed")
         from reasoner.api.mcp import build_mcp_server
 
         server = build_mcp_server()
