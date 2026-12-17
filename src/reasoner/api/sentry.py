@@ -41,5 +41,9 @@ def init_sentry() -> None:
             FastApiIntegration(),
         ],
         traces_sample_rate=settings.SENTRY_TRACES_SAMPLE_RATE,
-        profiles_sample_rate=0.1,
+        # sentry-sdk 3 rejects profiles_sample_rate ("Unknown option"), which made the
+        # app fail to import whenever SENTRY_DSN was set. This is its replacement:
+        # profile 10% of sessions, while a transaction is running.
+        profile_session_sample_rate=0.1,
+        profile_lifecycle="trace",
     )
