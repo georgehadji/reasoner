@@ -30,6 +30,10 @@ from reasoner.domain.api_keys import (
 
 logger = logging.getLogger(__name__)
 
+#: Usage-touch tasks in flight. The loop holds a task only weakly, so one with no
+#: other reference could be collected before it ran and ``last_used_at`` was lost.
+_TOUCH_TASKS: set[asyncio.Task] = set()
+
 API_KEY_MACHINE = Machine("api_key", API_KEY_TRANSITIONS, initial=ApiKeyState.LIVE)
 
 #: Longest lifetime a user may set on a key.
@@ -140,7 +144,9 @@ class ApiKeyService:
 
         # Usage tracking must never delay or fail the request it describes.
         try:
-            asyncio.create_task(self._touch(record.id))
+            task = asyncio.create_task(self._touch(record.id))
+            _TOUCH_TASKS.add(task)
+            task.add_done_callback(_TOUCH_TASKS.discard)
         except RuntimeError:  # no running loop (sync test context)
             pass
         return record

@@ -170,3 +170,47 @@ class TestMemoryLimitMiddleware:
         client = TestClient(app)
         response = client.get("/test")
         assert response.status_code == 200
+
+
+def test_memory_shedding_spares_stop_and_health():
+    """Past the limit every path got 503, /api/stop for a still-spending run included."""
+    app = FastAPI()
+    app.add_middleware(MemoryLimitMiddleware, memory_limit_mb=0, warning_mb=0)
+
+    @app.post("/api/stop")
+    def stop():
+        return {"stopped": True}
+
+    @app.get("/api/health")
+    def health():
+        return {"ok": True}
+
+    @app.get("/test")
+    def other():
+        return {"ok": True}
+
+    client = TestClient(app)
+    assert client.post("/api/stop").status_code == 200
+    assert client.get("/api/health").status_code == 200
+    assert client.get("/test").status_code == 503
+
+
+@pytest.mark.asyncio
+async def test_a_shed_response_carries_cors_and_security_headers():
+    """BodySizeLimit, RequestTimeout and MemoryLimit sat outside CORS and the security
+    headers, so a browser saw their 413/503/504 as an opaque CORS error."""
+    import httpx
+
+    from reasoner.api import app
+    from reasoner.core.constants_limits import DEFAULT_BODY_MAX_BYTES
+    from reasoner.core.settings import settings
+
+    origin = settings.effective_allowed_origins[0]
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://t") as client:
+        r = await client.post(
+            "/api/csrf", content=b"x" * (DEFAULT_BODY_MAX_BYTES + 1), headers={"Origin": origin}
+        )
+    assert r.status_code == 413
+    assert r.headers.get("access-control-allow-origin") == origin
+    assert r.headers.get("x-content-type-options") == "nosniff"

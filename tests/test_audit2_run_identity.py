@@ -171,6 +171,31 @@ async def test_a_refused_anonymous_run_gives_its_id_back():
     assert admission.user_id is None
 
 
+async def test_an_anonymous_stream_that_never_started_gives_its_id_back():
+    """Only the run claim went back, so the documented retry with the same id was a 409."""
+    from reasoner.api import run_admission as ra
+
+    owners, run_id = _Owners(), f"job-{uuid4().hex[:8]}"
+    admission = await _hold_anonymous("192.0.2.45", run_id, owners, AsyncMock(return_value=0))
+
+    async def gone():
+        return
+        yield ""
+
+    async def no_stream(self, scope, receive, send):
+        return None
+
+    with (
+        patch.object(ra.StreamingResponse, "__call__", no_stream),
+        patch.object(ra, "get_pipeline_ownership_repo", return_value=owners),
+    ):
+        await ra.MeteredSSEResponse(gone(), admission)({}, None, None)
+
+    assert run_id not in owners.rows
+    retry = await _hold_anonymous("192.0.2.45", run_id, owners, AsyncMock(return_value=0))
+    assert retry.user_id is None
+
+
 class _Sink:
     async def release(self, **kwargs) -> None: ...
     async def settle(self, **kwargs) -> None: ...

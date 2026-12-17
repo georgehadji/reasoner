@@ -199,6 +199,42 @@ async def test_release_unstarted_timeout_records_unsettled(monkeypatch):
     assert record["reserved_credits"] == 30 and record["cost_usd"] == 0.0
 
 
+async def test_a_stalled_unstarted_true_up_still_frees_the_slots(monkeypatch):
+    """One timeout covered the true-up and the releases after it, so a stalled
+    ledger kept the quota slot until the monthly reset."""
+    from reasoner.application.services import run_metering
+
+    freed: list[str] = []
+
+    class SlowSink:
+        async def true_up(self, **kwargs):
+            await asyncio.sleep(10)
+
+        async def record_unsettled(self, **kwargs):
+            pass
+
+        async def release_quota_slot(self, **kwargs):
+            freed.append("quota")
+
+    async def claim(ctx):
+        freed.append("claim")
+
+    async def inflight(ctx):
+        freed.append("inflight")
+
+    monkeypatch.setattr(run_metering, "SETTLE_TIMEOUT_SECONDS", 0.05)
+    monkeypatch.setattr(run_metering, "_release_claim", claim)
+    monkeypatch.setattr(run_metering, "_release_inflight", inflight)
+    ctx = run_metering.RunContext(
+        preset="p", reference_id="run:2", user_id="u1", reserved_credits=30,
+        started=asyncio.Event(), quota_slot=True,
+    )
+
+    await run_metering.release_unstarted(SlowSink(), ctx)
+
+    assert sorted(freed) == ["claim", "inflight", "quota"]
+
+
 # ── Finding 11: the API key cap holds under parallel creates ────────────────
 
 

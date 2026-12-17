@@ -184,6 +184,24 @@ async def test_created_key_authenticates(service: ApiKeyService, user_id: str):
 
 
 @pytest.mark.unit
+async def test_the_usage_touch_is_held_until_it_runs(service: ApiKeyService, user_id: str):
+    """The loop holds tasks only weakly; an unreferenced touch could be collected
+    before it ran, losing ``last_used_at``."""
+    import asyncio
+    import gc
+
+    from reasoner.application.services import api_key_service
+
+    minted = await service.create(user_id, name="prod")
+    await service.authenticate(minted.plaintext)
+    gc.collect()
+    assert api_key_service._TOUCH_TASKS
+    await asyncio.gather(*api_key_service._TOUCH_TASKS)
+    [listed] = await service.list_keys(user_id)
+    assert listed.last_used_at is not None
+
+
+@pytest.mark.unit
 async def test_unknown_key_does_not_authenticate(service: ApiKeyService):
     assert await service.authenticate("rsn_live_definitelynotreal") is None
 
