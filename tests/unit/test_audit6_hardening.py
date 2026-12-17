@@ -49,7 +49,9 @@ async def test_persist_event_times_out_and_reports_not_stored(monkeypatch):
 
 # ── 2. retention of terminal aggregates ──────────────────────────────
 @pytest.mark.asyncio
-async def test_prune_deletes_terminal_aggregates_only(tmp_path):
+async def test_prune_deletes_aggregates_untouched_since_cutoff(tmp_path):
+    # Status does not matter: a live run refreshes updated_at on every event,
+    # so one still "running" past the cutoff crashed (audit 4 follow-up).
     store = EventStore(tmp_path / "ev.db")
     try:
         for agg in ("done", "cancel", "live"):
@@ -63,12 +65,10 @@ async def test_prune_deletes_terminal_aggregates_only(tmp_path):
         # Not old enough yet.
         assert await store.prune_events_before(datetime.now(tz=UTC) - timedelta(days=1)) == 0
         deleted = await store.prune_events_before(datetime.now(tz=UTC) + timedelta(days=1))
-        assert deleted == 4
-        assert await store.get_events("live")
-        assert not await store.get_events("done")
-        assert not await store.get_events("cancel")
-        assert await store.get_aggregate_state("done") is None
-        assert await store.get_aggregate_state("live")
+        assert deleted == 5
+        for agg in ("done", "cancel", "live"):
+            assert not await store.get_events(agg)
+            assert await store.get_aggregate_state(agg) is None
     finally:
         store.close()
 

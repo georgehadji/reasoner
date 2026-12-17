@@ -1005,7 +1005,8 @@ class PostgreSQLEventStore:
             deleted = int(result.split()[-1]) if result else 0
 
             # Nothing saves snapshots, so the pass above never matches. Delete
-            # versioned history of terminal aggregates past the cutoff; version-0
+            # versioned history of aggregates untouched since the cutoff, crashed
+            # runs included (a live run updates its row on every event); version-0
             # audit rows are left to prune_audit_events_before.
             if deleted < batch_size:
                 result = await conn.execute(
@@ -1014,8 +1015,7 @@ class PostgreSQLEventStore:
                         SELECT e.id
                         FROM events e
                         INNER JOIN aggregates a ON a.aggregate_id = e.aggregate_id
-                        WHERE a.status IN ('completed', 'failed', 'cancelled')
-                          AND a.updated_at < $1
+                        WHERE a.updated_at < $1
                           AND e.version > 0
                         ORDER BY e.created_at ASC
                         LIMIT $2
@@ -1028,12 +1028,11 @@ class PostgreSQLEventStore:
                 )
                 deleted += int(result.split()[-1]) if result else 0
 
-            # Clean up terminal aggregates with no remaining events
+            # Then aggregates past the cutoff with no events left
             await conn.execute(
                 """
                 DELETE FROM aggregates
-                WHERE status IN ('completed', 'failed', 'cancelled')
-                  AND updated_at < $1
+                WHERE updated_at < $1
                   AND NOT EXISTS (
                       SELECT 1 FROM events
                       WHERE events.aggregate_id = aggregates.aggregate_id
