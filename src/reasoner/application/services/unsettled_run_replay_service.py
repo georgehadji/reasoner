@@ -31,13 +31,7 @@ class UnsettledRunReplayService:
         replayed = failed = 0
         for run in await self._store.list_pending(limit):
             try:
-                await self._credits.true_up_run(
-                    run.user_id,
-                    reserved_credits=run.reserved_credits,
-                    cost_usd=run.cost_usd,
-                    reference_id=run.reference_id,
-                    preset=run.preset,
-                )
+                await self._credits.settle_recorded(run)
             except Exception:
                 failed += 1
                 logger.warning(

@@ -542,28 +542,42 @@ async def close_flat_charge(charge: FlatCharge, *, served: bool) -> None:
     """
     from reasoner.api.run_observability import CreditSink
 
-    with anyio.CancelScope(shield=True), anyio.move_on_after(SETTLE_TIMEOUT_SECONDS):
+    kind = charge.reference_id.split(":", 1)[0]
+    with anyio.CancelScope(shield=True):
         if served:
             if charge.unreserved and charge.user_id:
-                await CreditSink().record_unsettled(
-                    user_id=charge.user_id,
-                    reference_id=charge.reference_id,
-                    cost_usd=charge.cost_usd,
-                    reserved_credits=0,
-                    preset=charge.reference_id.split(":", 1)[0],
-                    error="flat-charge reservation failed",
-                )
+                with anyio.move_on_after(SETTLE_TIMEOUT_SECONDS):
+                    await CreditSink().record_unsettled(
+                        user_id=charge.user_id,
+                        reference_id=charge.reference_id,
+                        cost_usd=charge.cost_usd,
+                        reserved_credits=0,
+                        preset=kind,
+                        error="flat-charge reservation failed",
+                    )
             return
-        await refund_anonymous_trial(charge.anon_charge)
+        with anyio.move_on_after(SETTLE_TIMEOUT_SECONDS):
+            await refund_anonymous_trial(charge.anon_charge)
         if charge.user_id and charge.credits > 0:
+            refund_ref = f"{charge.reference_id}{REFUND_SUFFIX}"
             try:
-                await CreditSink().release(
-                    user_id=charge.user_id,
-                    credits=charge.credits,
-                    reference_id=f"{charge.reference_id}{REFUND_SUFFIX}",
-                )
-            except Exception as exc:
+                with anyio.fail_after(SETTLE_TIMEOUT_SECONDS):
+                    await CreditSink().release(
+                        user_id=charge.user_id, credits=charge.credits, reference_id=refund_ref,
+                    )
+            except Exception as exc:  # TimeoutError included
+                # Only logged, the caller kept paying for a call it never got: the
+                # orphan sweep skips flat references. The replay refunds it.
                 logger.warning("Flat-charge release failed for %s: %s", charge.reference_id, exc)
+                with anyio.move_on_after(SETTLE_TIMEOUT_SECONDS):
+                    await CreditSink().record_unsettled(
+                        user_id=charge.user_id,
+                        reference_id=refund_ref,
+                        cost_usd=0.0,
+                        reserved_credits=charge.credits,
+                        preset=kind,
+                        error=f"flat-charge refund failed: {type(exc).__name__}",
+                    )
 
 
 def gate_allowance_key(user_id: str, day: str) -> str:
