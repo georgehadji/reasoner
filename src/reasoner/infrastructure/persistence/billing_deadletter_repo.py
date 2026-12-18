@@ -113,7 +113,8 @@ class PostgresBillingDeadLetterRepo(BillingDeadLetterPort):
                 id=str(row["id"]),
                 provider=row["provider"],
                 event_type=row["event_type"],
-                payload=dict(row["payload"]),
+                # asyncpg returns jsonb as text: no codec is registered on the pool.
+                payload=json.loads(row["payload"]) if isinstance(row["payload"], str) else dict(row["payload"]),
                 error=row["error"],
                 created_at=row["created_at"],
                 replayed_at=row["replayed_at"],

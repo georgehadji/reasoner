@@ -425,3 +425,73 @@ async def test_cancel_during_truncation_retry_books_the_first_call():
             await task
 
     assert state.total_cost_usd >= 0.2
+
+
+# ── Infrastructure audit I6, I8: run-fatal errors stop every fallback ───────
+
+
+@pytest.mark.asyncio
+async def test_exhausted_credits_on_the_router_fallback_skip_the_direct_lane():
+    """The primary timed out, the router fallback got a 402, and the 402 was then
+    answered on the direct vendors' keys: the guard covered only the lane used
+    when there is no router fallback."""
+    router = ProviderRouter(
+        primary=SimpleNamespace(model="model-a"),
+        fallback_table={"primary": SimpleNamespace(model="model-b")},
+    )
+
+    raw, _meta, walk = await _call_failing_router(
+        router, [TimeoutError("timed out"), ProviderCreditsExhaustedError("402 insufficient credits")],
+    )
+
+    assert isinstance(raw, DegradedLLMResponse)
+    assert is_run_fatal(raw.cause)
+    walk.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_exhausted_credits_on_the_primary_skip_the_router_fallback():
+    router = ProviderRouter(
+        primary=SimpleNamespace(model="model-a"),
+        fallback_table={"primary": SimpleNamespace(model="model-b")},
+    )
+    fell_back = MagicMock()
+    router.on_fallback = fell_back
+
+    raw, _meta, walk = await _call_failing_router(
+        router, ProviderCreditsExhaustedError("402 insufficient credits"),
+    )
+
+    assert is_run_fatal(raw.cause)
+    fell_back.assert_not_called()
+    walk.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_a_run_fatal_cascade_failure_does_not_bill_the_next_model(monkeypatch):
+    """The cascade moved on after a 402, billing every later model, and a later
+    model's RuntimeError then hid the 402 from the runner."""
+    tried: list[str] = []
+
+    class _Failing:
+        def __init__(self, primary=None, **kwargs):
+            self.model = getattr(primary, "model", "m")
+
+        async def call(self, **kwargs):
+            tried.append(self.model)
+            raise ProviderCreditsExhaustedError("402 insufficient credits")
+
+    monkeypatch.setattr(executor_mod, "ProviderRouter", _Failing)
+    monkeypatch.setattr(
+        "reasoner.infrastructure.llm.registry.build_provider",
+        lambda model_id: SimpleNamespace(model=model_id),
+    )
+    ex = LLMExecutor(
+        router=_Failing(), phase_configs={}, token_cache=None, caching_enabled=False,
+        cascading_routing={"perspective": ["model-a", "model-b"]},
+        cascading_quality_check=False,
+    )
+
+    with pytest.raises(ProviderCreditsExhaustedError):
+        await ex.execute("perspective", "s", "u", PipelineState(problem="p"))
+    assert tried == ["model-a"]

@@ -108,29 +108,92 @@ HTML_TAGS_TO_MARKDOWN = {
     '</ol>': '\n',
 }
 
-# Links need their own pattern. As plain replacements, `">` (the end of any
+# The page is attacker-controlled, up to SCRAPE_MAX_BYTES, and this runs on the
+# event loop. A lazy `<!--.*?-->` rescans to the end of the page from every
+# unclosed opener, so a page of bare "<!--" took seconds per 80 KB and stalled the
+# worker. Every pass below scans the page once: openers and closers are literal
+# searches, and no pattern can run past the next `<` it does not own.
+_SPANS = [
+    (re.compile(r"<script", re.IGNORECASE), re.compile(r"</script>", re.IGNORECASE)),
+    (re.compile(r"<style", re.IGNORECASE), re.compile(r"</style>", re.IGNORECASE)),
+    (re.compile(r"<!--"), re.compile(r"-->")),
+]
+# Links need their own pass. As plain replacements, `">` (the end of any
 # attribute) was a table key: it ate the closing `>` of tags like `<div class="x">`,
 # and the tag-stripper below then deleted everything up to the next real `>`.
-_ANCHOR_RE = re.compile(r'<a\s[^>]*?href="([^"]*)"[^>]*>(.*?)</a>', re.DOTALL | re.IGNORECASE)
+_A_OPEN = re.compile(r"<a\s", re.IGNORECASE)
+_A_CLOSE = re.compile(r"</a>", re.IGNORECASE)
+_HREF = re.compile(r'href="([^"]*)"', re.IGNORECASE)
+_TITLE_RE = re.compile(r"<title[^<>]*>([^<]+)</title>", re.IGNORECASE)
+_META_TAG_RE = re.compile(r"<meta\b[^<>]*>", re.IGNORECASE)
+_META_DESCRIPTION = re.compile(r'name=["\']description["\']', re.IGNORECASE)
+_META_CONTENT = re.compile(r'content=["\']([^"\']+)["\']', re.IGNORECASE)
+
+
+def _drop_spans(html: str, start: re.Pattern[str], end: re.Pattern[str]) -> str:
+    """Remove each start..end span. An unclosed start is left as it was: no later span can close."""
+    out, pos = [], 0
+    while (m := start.search(html, pos)) is not None:
+        close = end.search(html, m.end())
+        if close is None:
+            break
+        out.append(html[pos:m.start()])
+        pos = close.end()
+    out.append(html[pos:])
+    return "".join(out)
+
+
+def _links_to_markdown(html: str) -> str:
+    """Rewrite `<a href="u">text</a>` as `[text](u)`, scanning the page once."""
+    out, pos = [], 0
+    while (m := _A_OPEN.search(html, pos)) is not None:
+        tag_end = html.find(">", m.end())
+        if tag_end == -1:
+            break
+        href = _HREF.search(html, m.end(), tag_end)
+        if href is None:
+            out.append(html[pos:tag_end + 1])
+            pos = tag_end + 1
+            continue
+        close = _A_CLOSE.search(html, tag_end + 1)
+        if close is None:
+            break
+        out.append(html[pos:m.start()])
+        out.append(f"[{html[tag_end + 1:close.start()]}]({href.group(1)})")
+        pos = close.end()
+    out.append(html[pos:])
+    return "".join(out)
+
+
+def _page_title(html: str) -> str:
+    title_match = _TITLE_RE.search(html)
+    if title_match:
+        return title_match.group(1).strip()
+    # Meta description as fallback
+    for tag in _META_TAG_RE.finditer(html):
+        if _META_DESCRIPTION.search(tag.group(0)):
+            content = _META_CONTENT.search(tag.group(0))
+            if content:
+                return content.group(1).strip()
+    return ""
 
 
 def _simple_html_to_markdown(html: str) -> str:
-    """Simple HTML to Markdown conversion."""
-    # Remove script and style tags with their content
-    html = re.sub(r'<script[^>]*>.*?</script>', '', html, flags=re.DOTALL | re.IGNORECASE)
-    html = re.sub(r'<style[^>]*>.*?</style>', '', html, flags=re.DOTALL | re.IGNORECASE)
+    """Simple HTML to Markdown conversion, linear in the size of the page."""
+    # Remove script and style tags with their content, then comments
+    for start, end in _SPANS:
+        html = _drop_spans(html, start, end)
 
-    # Remove HTML comments
-    html = re.sub(r'<!--.*?-->', '', html, flags=re.DOTALL)
-
-    html = _ANCHOR_RE.sub(r'[\2](\1)', html)
+    html = _links_to_markdown(html)
 
     # Basic tag replacements
     for tag, md in HTML_TAGS_TO_MARKDOWN.items():
         html = html.replace(tag, md)
 
-    # Remove remaining HTML tags
-    html = re.sub(r'<[^>]+>', '', html)
+    # Remove remaining HTML tags. Past the last `>` no tag can close, so the
+    # tail is kept as is instead of being rescanned from each `<` in it.
+    last = html.rfind(">") + 1
+    html = re.sub(r"<[^>]+>", "", html[:last]) + html[last:]
 
     # Decode HTML entities
     html = html.replace('&nbsp;', ' ')
@@ -171,14 +234,7 @@ async def scrape_url(url: str, max_length: int = 10000) -> dict[str, Any]:
         response, body = await safe_get(client, url, headers=headers, max_bytes=SCRAPE_MAX_BYTES)
         html = body.decode(response.encoding or "utf-8", errors="replace")
 
-        # Extract title
-        title_match = re.search(r'<title[^>]*>([^<]+)</title>', html, re.IGNORECASE)
-        title = title_match.group(1).strip() if title_match else ""
-
-        # Extract meta description as fallback
-        if not title:
-            desc_match = re.search(r'<meta[^>]*name=["\']description["\'][^>]*content=["\']([^"\']+)["\']', html, re.IGNORECASE)
-            title = desc_match.group(1).strip() if desc_match else ""
+        title = _page_title(html)
 
         # Convert to markdown
         markdown_content = _simple_html_to_markdown(html)

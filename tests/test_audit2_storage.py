@@ -365,3 +365,24 @@ def test_budget_truncation_is_flagged():
     result = _chunk_text("x" * 1000, 100, 0, max_chars=300)
     assert result.truncated is True
     assert "".join(result.chunks) == "x" * 300
+
+
+async def test_a_delete_that_lost_the_race_reports_nothing_deleted(upload_dir, monkeypatch):
+    """Two DELETEs both passed the ownership read, each unlinked some path and
+    returned True, and the route released the file's size from the quota twice."""
+    saved = await uploader.save_uploaded_file(b"some text", "a.txt", user_id="u")
+    file_id = saved["file_id"]
+    stale_meta = uploader._get_upload_meta(file_id)
+    # The other request has removed meta.json; this one read it just before.
+    (upload_dir / f"{file_id}.meta.json").unlink()
+    monkeypatch.setattr(uploader, "_get_upload_meta", lambda _fid: stale_meta)
+
+    assert uploader.delete_file(file_id, user_id="u") is False
+
+
+async def test_the_owner_delete_removes_every_file(upload_dir):
+    saved = await uploader.save_uploaded_file(b"some text", "a.txt", user_id="u")
+
+    assert uploader.delete_file(saved["file_id"], user_id="u") is True
+    assert not any(saved["file_id"] in name for name in _upload_files(upload_dir))
+    assert uploader.delete_file(saved["file_id"], user_id="u") is False

@@ -256,7 +256,11 @@ class RunStateManager:
             await self._redis_op(
                 lambda: self._get_redis().eval(
                     _RELEASE_CLAIM_LUA, 1, f"run:{client_run_id}", token
-                )
+                ),
+                # Forced, like release_run_slot and remove: a run ending inside the
+                # cooldown left its claim "in progress" for the active TTL, so the
+                # retry of a failed run got 409. The script is compare-and-set.
+                force=True,
             )
         except _RedisUnavailable:
             if settings.ENVIRONMENT == "production":
@@ -273,7 +277,8 @@ class RunStateManager:
             await self._redis_op(
                 lambda: self._get_redis().eval(
                     _COMPLETE_CLAIM_LUA, 1, f"run:{client_run_id}", token, CLAIM_DONE
-                )
+                ),
+                force=True,
             )
         except _RedisUnavailable:
             if settings.ENVIRONMENT == "production":

@@ -7,6 +7,7 @@ import hashlib
 import json
 import logging
 import random
+import re
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator
 from typing import Any
@@ -45,6 +46,13 @@ class LLMError(ProviderError):
     retryable = False
 
 
+# OpenRouter also answers 403 for a content filter, a moderation flag or a model
+# refusal. Those reject one model's reply, not the account, so they must not fail
+# the run the way an exhausted key limit or a missing permission does; they fall
+# to the caller's residual LLMError, which the router's fallback still answers.
+_PER_MODEL_403 = re.compile(r"content.policy|moderation|flagged|refus|safety", re.IGNORECASE)
+
+
 def translate_http_status(status: int | None, detail: str, model: str) -> ProviderError | None:
     """Map an HTTP status onto the domain error tree, or None if unmapped.
 
@@ -67,6 +75,8 @@ def translate_http_status(status: int | None, detail: str, model: str) -> Provid
         return ProviderCreditsExhaustedError(detail)
     if status == 429:
         return RateLimitError(detail, provider=model)
+    if status == 403 and _PER_MODEL_403.search(detail):
+        return None
     if status in (401, 403):
         return AuthenticationError(detail, provider=model)
     if status == 404:

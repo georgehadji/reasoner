@@ -647,6 +647,38 @@ class PostgreSQLEventStore:
         async with pool.acquire(timeout=10.0) as conn:
             return int(await conn.fetchval(query, *params))
 
+    async def get_aggregate_state(self, aggregate_id: str) -> dict[str, Any] | None:
+        """The aggregate's row, shaped as ``EventStore.get_aggregate_state`` returns it.
+
+        Read from the primary, never the replica: a resumed run numbers its next
+        event from ``version``, and a lagging replica would make every append
+        conflict with an event already stored.
+        """
+        pool = await self._ready()
+        async with pool.acquire(timeout=10.0) as conn:
+            row = await conn.fetchrow(
+                "SELECT * FROM aggregates WHERE aggregate_id = $1", aggregate_id
+            )
+        if row is None:
+            return None
+        return {
+            "aggregate_id": row["aggregate_id"],
+            "type": row["aggregate_type"],
+            "version": row["current_version"],
+            "status": row["status"],
+            "problem": self._encryption.decrypt_optional(row["problem"]),
+            "preset": row["preset"],
+            "method": row["method"],
+        }
+
+    async def count_events(self, aggregate_id: str) -> int:
+        """Count an aggregate's events, as ``EventStore.count_events`` does."""
+        pool = await self._ready()
+        async with pool.acquire(timeout=10.0) as conn:
+            return int(await conn.fetchval(
+                "SELECT COUNT(*) FROM events WHERE aggregate_id = $1", aggregate_id
+            ))
+
     @retry(
         retry=retry_if_exception_type(_TRANSIENT_DB_ERRORS),
         stop=stop_after_attempt(3),
