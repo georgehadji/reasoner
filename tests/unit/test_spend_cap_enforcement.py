@@ -163,13 +163,19 @@ class TestFallbackBehaviour:
         assert spend_tracker.get("conv-1") == 0
 
     @pytest.mark.asyncio
-    async def test_already_halted_run_is_not_double_counted(self, executor, no_global_cap):
-        state = _state(spend_cap_monthly_usd=100.0, billing_subject="u1")
+    async def test_already_halted_run_books_its_spend_but_does_not_halt_again(
+        self, executor, no_global_cap
+    ):
+        # Each call here carries a new cost, billed once: a halted run's in-flight
+        # calls were left off the monthly ledger (infrastructure audit I7).
+        state = _state(spend_cap_monthly_usd=1.0, billing_subject="u1")
         state._spend_cap_exceeded = True
+        state.spend_cap_hit = "per_run"
 
         await executor._enforce_spend_caps(state, 5.0)
 
-        assert spend_tracker.get("u1") == 0.0
+        assert spend_tracker.get("u1") == 5.0
+        assert state.spend_cap_hit == "per_run"
 
     @pytest.mark.asyncio
     async def test_enforcement_failure_never_breaks_a_run(self, executor, monkeypatch):
@@ -267,3 +273,24 @@ class TestDegradationsLeaveEvidence:
         assert any("executor.spend_cap_event" in d for d in state.degradations), (
             f"expected a recorded degradation, got: {state.degradations}"
         )
+
+
+class TestMonthlyLedgerBooksEveryCall:
+    """The per-run halt returned before the monthly ledger was written, and the
+    early return on `_spend_cap_exceeded` skipped every later call: the call that
+    crossed the cap, and every call still in flight, were never booked."""
+
+    @pytest.mark.asyncio
+    async def test_the_crossing_call_and_later_calls_reach_the_monthly_ledger(
+        self, executor, no_global_cap
+    ):
+        state = _state(spend_cap_per_run_usd=0.05, spend_cap_monthly_usd=10.0, billing_subject="u1")
+        state.total_cost_usd = 0.06
+        await executor._enforce_spend_caps(state, 0.06)
+        assert state.spend_cap_hit == "per_run"
+
+        state.total_cost_usd = 0.10
+        await executor._enforce_spend_caps(state, 0.04)  # finished after the halt
+
+        assert spend_tracker.get("u1") == pytest.approx(0.10)
+        assert state.spend_cap_hit == "per_run"

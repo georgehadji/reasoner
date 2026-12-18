@@ -272,3 +272,20 @@ def test_every_store_has_a_stable_name():
         ValkeyStore(lambda: None), NeuroStore(lambda: None),
     ]
     assert [s.name for s in stores] == ["events", "uploads", "vectors", "history", "valkey", "neuro"]
+
+
+def test_the_postgres_event_store_offers_every_coroutine_the_sqlite_one_does():
+    """The export called count_events and a resumed run get_aggregate_state; only
+    the SQLite store had them, so both broke on Postgres, the production store."""
+    import inspect
+
+    from reasoner.infrastructure.persistence.event_store import EventStore
+    from reasoner.infrastructure.persistence.postgres_store import PostgreSQLEventStore
+
+    def public(cls):
+        return {
+            name for name, fn in inspect.getmembers(cls, inspect.iscoroutinefunction)
+            if not name.startswith("_")
+        }
+
+    assert public(EventStore) - public(PostgreSQLEventStore) == set()

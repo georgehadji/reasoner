@@ -146,3 +146,28 @@ async def test_idempotency_still_refuses_the_fallback_in_production(monkeypatch)
     mgr._redis_ok = False
     with pytest.raises(RuntimeError):
         await mgr.try_register("client-1")
+
+
+@pytest.mark.asyncio
+async def test_claim_release_and_complete_reach_redis_during_the_cooldown():
+    """release() and complete() were not forced: a run ending within 5s of any
+    Redis error left its claim "in progress" for the active TTL, so the retry of a
+    failed run got 409 instead of running."""
+    import time
+
+    redis = _FakeRedis()
+    scripts: list[str] = []
+
+    async def eval_(script, numkeys, key, *args):
+        scripts.append(key)
+
+    redis.eval = eval_
+    mgr = _manager(redis)
+    mgr._redis_ok = False
+    mgr._redis_last_fail = time.monotonic()
+    assert not mgr._should_try_redis()
+
+    await mgr.release("k1", "tok")
+    await mgr.complete("k2", "tok")
+
+    assert scripts == ["run:k1", "run:k2"]

@@ -192,3 +192,48 @@ async def test_prune_removes_a_crashed_runs_history_and_keeps_a_live_one():
         assert await _aggregate_row(store, crashed) is None
         assert [e.version for e in await store.get_events(live)] == [1]
         assert (await _aggregate_row(store, live))["status"] == "running"
+
+
+@pytest.mark.asyncio
+async def test_aggregate_state_and_event_count_match_the_sqlite_store():
+    """Neither existed on Postgres: the GDPR export raised, and a resumed run
+    numbered from 1 so every append conflicted (infrastructure audit I3, I5)."""
+    async with _store() as store:
+        from reasoner.core.events.domain_events import PipelineEventType as T
+
+        run = f"run-{uuid.uuid4().hex[:8]}"
+        assert await store.get_aggregate_state(run) is None
+        assert await store.count_events(run) == 0
+        await store.save_events([_event(T.PIPELINE_STARTED, run, 1, problem="p", preset="x")])
+        await store.save_events([_event(T.PHASE_COMPLETED, run, 2, phase_name="Synthesis")])
+
+        state = await store.get_aggregate_state(run)
+        assert state["version"] == 2 and state["problem"] == "p"
+        assert await store.count_events(run) == 2
+
+
+@pytest.mark.asyncio
+async def test_dead_lettered_webhooks_can_be_listed_for_replay():
+    """asyncpg returns jsonb as text and dict() of a str raised ValueError, so the
+    admin replay could never read a failed webhook back (infrastructure audit I2)."""
+    from pathlib import Path
+
+    import asyncpg
+
+    from reasoner.infrastructure.persistence.billing_deadletter_repo import (
+        PostgresBillingDeadLetterRepo,
+    )
+
+    ddl = Path(__file__).resolve().parents[2] / "migrations" / "004_failed_webhook_events.sql"
+    pool = await asyncpg.create_pool(DSN, min_size=1, max_size=1)
+    try:
+        await pool.execute(ddl.read_text(encoding="utf-8"))
+        provider = f"test-{uuid.uuid4().hex[:8]}"
+        repo = PostgresBillingDeadLetterRepo(pool)
+        await repo.record_failure(provider, "checkout.session.completed", {"id": "evt_1", "n": 2}, "boom")
+
+        [row] = await repo.list_failures(provider=provider)
+        assert row.payload == {"id": "evt_1", "n": 2}
+    finally:
+        await pool.execute("DELETE FROM failed_webhook_events WHERE provider LIKE 'test-%'")
+        await pool.close()
