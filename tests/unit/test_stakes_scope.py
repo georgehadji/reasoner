@@ -6,6 +6,8 @@ file covers it; test_high_stakes_policy.py covers the evidence policy only.
 
 from datetime import date
 
+import pytest
+
 from reasoner.application.services.stakes_service import (
     resolve_jurisdiction,
     scope_for,
@@ -98,3 +100,15 @@ def test_sources_ranked_by_authority_only_when_active(monkeypatch):
 
     assert run("active")[0] == "https://who.int/a"
     assert run("shadow")[0] == "https://blog.example/a"
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("Is this legal under U.S. tax law?", "US"),
+    ("Can I do this in the U.S.?", "US"),
+    ("Does the U.S. require this for a German firm?", None),  # two countries
+    ("What is the status quo here?", None),
+])
+def test_the_us_abbreviation_is_a_country(text, expected):
+    """Application audit F5: "u.s." ends in a dot, so the closing \\b never matched
+    and a question naming the U.S. and Germany resolved to Germany."""
+    assert resolve_jurisdiction(text) == expected

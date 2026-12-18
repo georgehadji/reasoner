@@ -123,3 +123,16 @@ def test_degraded_rounds_do_not_contribute_unresolved_flaws():
     state = _state(degraded_last=True)
 
     assert unresolved_flaws(state) == ["no write-ratio data"]
+
+
+@pytest.mark.asyncio
+async def test_unresolved_flaws_pass_the_egress_scrub():
+    """Application audit F14: critic flaws were appended to open_questions after
+    finalize_solution scrubbed, so invisible characters reached the user."""
+    state = _state(last_flaws=("no write\u200b-ratio data",))
+
+    await run_synthesis_phase(state, _Services(_REPLY))
+
+    oq = state.final_solution.open_questions
+    assert any("no write-ratio data" in q for q in oq)
+    assert not any("\u200b" in q for q in oq)

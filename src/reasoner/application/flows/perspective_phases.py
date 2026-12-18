@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from typing import Any
 
 import reasoner.phases as phases
-from reasoner.application.flows.base import WorkflowServices
+from reasoner.application.flows.base import WorkflowServices, require_survivors
 from reasoner.application.flows.search_phases import vet_results
 from reasoner.core.constants import (
     MP_CANDIDATE_CAP,
@@ -15,7 +16,7 @@ from reasoner.core.constants import (
     get_token_budget,
 )
 from reasoner.core.degrade import degraded
-from reasoner.core.exceptions import PhaseError
+from reasoner.core.exceptions import is_run_fatal
 from reasoner.core.ports.model_registry_port import get_model_registry_port
 from reasoner.domain.core_types import (
     ScenarioType,
@@ -181,18 +182,23 @@ async def run_perspectives_phase(
         data = extract_json(raw)
         core_analysis = data.get("core_analysis") or ""
         if not isinstance(core_analysis, str):
-            import json
             core_analysis = json.dumps(core_analysis, ensure_ascii=False) if isinstance(core_analysis, (dict, list)) else str(core_analysis)
 
         if not core_analysis and isinstance(data, dict) and len(data) > 1:
-            import json
             core_analysis = json.dumps(data, ensure_ascii=False)
             key_insights = []
             services.log("PHASE-2", f"Perspective '{p_name}' returned non-standard schema; using full JSON as content.", state)
         else:
             key_insights = data.get("key_insights") or []
             if not isinstance(key_insights, list):
-                key_insights = [str(key_insights)] if key_insights else []
+                key_insights = [key_insights]
+            # A model can put objects or numbers in the list; the hallucination
+            # filter joins them as text outside any try, so one such item failed
+            # the whole parallel fan-out and dropped every sibling's paid answer.
+            key_insights = [
+                x if isinstance(x, str) else json.dumps(x, ensure_ascii=False)
+                for x in key_insights if x
+            ]
 
         return SolutionCandidate(
             perspective=p_enum,
@@ -216,6 +222,7 @@ async def run_perspectives_phase(
     # See docs/adr/006-mutable-pipeline-state.md.
     new_candidates: list[SolutionCandidate] = []
     new_errors: list[str] = []
+    causes: list[BaseException] = []  # a run-fatal one stops the run (require_survivors)
 
     if parallel:
         tasks = [_get_perspective(_perspective_name(p)) for p in perspectives]
@@ -226,6 +233,7 @@ async def run_perspectives_phase(
                 msg = f"Perspective '{p_name}' failed: {r}"
                 services.log("PHASE-2", msg, state)
                 new_errors.append(msg)
+                causes.append(r)
             elif not r.content or not r.content.strip():
                 msg = f"Perspective '{p_name}' returned empty content — skipping"
                 services.log("PHASE-2", msg, state)
@@ -245,6 +253,7 @@ async def run_perspectives_phase(
                         msg = f"Regeneration failed for '{p_name}': {exc}"
                         services.log("PHASE-2", msg, state)
                         new_errors.append(msg)
+                        causes.append(exc)
                 else:
                     new_candidates.append(r)
     else:
@@ -267,6 +276,9 @@ async def run_perspectives_phase(
                 msg = f"Perspective '{p_name}' failed: {e}"
                 services.log("PHASE-2", msg, state)
                 new_errors.append(msg)
+                causes.append(e)
+                if is_run_fatal(e):
+                    break  # every later call fails the same way or bills past the limit
 
     state.candidates.extend(new_candidates)
     state.errors.extend(new_errors)
@@ -297,12 +309,10 @@ async def run_perspectives_phase(
     # Zero survivors is an execution failure, not a low score: the runner
     # treats an exhausted quality gate as a completion, so without this raise
     # the run would reach synthesis with nothing to synthesise from.
-    if not new_candidates:
-        raise PhaseError(
-            "All perspectives failed: " + ("; ".join(new_errors) or "no output"),
-            phase=2,
-            phase_name="Perspectives",
-        )
+    #
+    # A run-fatal cause (exhausted credits, a rejected key) is re-raised even when
+    # other perspectives survived, as every other fan-out does (audit 7, finding 4).
+    require_survivors(new_candidates, new_errors, phase=2, phase_name="Perspectives", causes=causes)
     # Only when the loss was involuntary: a deliberately narrowed set of one
     # perspective has nothing to rank by design and must not warn.
     if len(new_candidates) == 1 and len(perspectives) >= 2:

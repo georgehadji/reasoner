@@ -114,3 +114,26 @@ async def test_jury_ranking_populates_ranking(pipeline, state):
     state.meta_evaluation = type("ME", (), {"critic_reliability": {}})()
     await run_jury_weighted_ranking_phase(state, _svc(pipeline))
     assert isinstance(state.jury_weighted_ranking, list)
+
+
+@pytest.mark.asyncio
+async def test_jury_critique_accepts_list_shaped_scores(pipeline, state):
+    """Application audit F13: a list of per-generator scores raised on .items()
+    and the paid critic was dropped."""
+    pipeline._call_llm_cached = AsyncMock(return_value=(
+        json.dumps({
+            "candidate_scores": [{"generator_id": "g1", "factuality": 8, "reasoning": 7,
+                                  "completeness": 6, "helpfulness": 5}],
+            "ranking": ["g1"],
+        }),
+        {}
+    ))
+    state.generation_candidates = [GenerationCandidate(
+        generator_id="g1", model_used="fake", solution="S", confidence=0.8,
+        key_claims=[], approach_summary="A"
+    )]
+
+    await run_jury_critique_phase(state, _svc(pipeline))
+
+    assert state.critic_scores
+    assert all(cs.candidate_scores["g1"].factuality == 8 for cs in state.critic_scores)

@@ -49,7 +49,7 @@ from reasoner.core.parsing import (
 )
 from reasoner.core.protocol import TemperatureStrategy
 from reasoner.core.temperatures import PHASE_REASONING_EFFORT, PHASE_TEMPERATURES
-from reasoner.domain.pipeline_state import PipelineState
+from reasoner.domain.pipeline_state import PipelineState, event_aggregate_id
 from reasoner.infrastructure.llm.executor import LLMExecutor, pipeline_token_cache
 from reasoner.infrastructure.llm.router import ProviderRouter
 from reasoner.models import (
@@ -320,7 +320,7 @@ class ReasonerPipeline:
         # ── Publish Pipeline Started Event ──
         start_evt = make_event(
             EventType.PIPELINE_STARTED,
-            aggregate_id=state.conversation_id or "unknown",
+            aggregate_id=event_aggregate_id(state),
             version=1,
             problem=problem,
             preset=self.preset_name
@@ -403,7 +403,7 @@ class ReasonerPipeline:
         )
         done_evt = make_event(
             EventType.PIPELINE_COMPLETED,
-            aggregate_id=state.conversation_id or "unknown",
+            aggregate_id=event_aggregate_id(state),
             version=1,
             total_duration_seconds=time.monotonic() - start_time if 'start_time' in locals() else 0,
             total_tokens={"total": total_tokens},
@@ -508,7 +508,7 @@ class ReasonerPipeline:
             if premises:
                 audit_evt = make_event(
                     EventType.PREMISES_AUDITED,
-                    aggregate_id=state.conversation_id or "unknown",
+                    aggregate_id=event_aggregate_id(state),
                     version=1,
                     total=len(premises),
                     user_origin=sum(1 for p in premises if p.origin in ("user_stated", "user_implied")),
