@@ -266,3 +266,17 @@ async def test_a_run_fatal_perspective_failure_stops_the_run(parallel):
 
     with pytest.raises(ProviderCreditsExhaustedError):
         await run_perspectives_phase(_state(), services, parallel=parallel)
+
+
+@pytest.mark.asyncio
+async def test_sequential_perspectives_stop_calling_after_a_run_fatal_failure():
+    """PR 379 review: the sequential loop kept billing the remaining perspectives."""
+    from reasoner.application.flows.perspective_phases import run_perspectives_phase
+    from reasoner.core.exceptions import ProviderCreditsExhaustedError
+
+    services = _ShapedServices(raise_for={"constructive": ProviderCreditsExhaustedError("402")})
+
+    with pytest.raises(ProviderCreditsExhaustedError):
+        await run_perspectives_phase(_state(), services, parallel=False)
+
+    assert services.roles_called == ["constructive"]

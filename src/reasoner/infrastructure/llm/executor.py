@@ -860,7 +860,7 @@ class LLMExecutor:
                 SaaSEventType.SPEND_CAP_EXCEEDED,
                 # The run id, never the billing subject: a user id as aggregate id
                 # left the event under a key no erase of the run's owner reaches.
-                aggregate_id=getattr(state, "run_id", "") or event_aggregate_id(state),
+                aggregate_id=event_aggregate_id(state),
                 version=1,
                 metadata={
                     "cap_type": cap_type,

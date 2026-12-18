@@ -141,3 +141,35 @@ async def test_overlapping_replays_publish_each_event_once(tmp_path, bus):
     )
 
     assert sorted(bus.published) == ["a", "b", "c"]
+
+
+async def test_failed_publishes_still_use_up_the_batch(tmp_path, bus):
+    """With the bus down, max_count still bounds the publish attempts (PR 379 review)."""
+    bus.fail_on = {"a", "b", "c"}
+    _write(tmp_path, [_entry(i) for i in "abc"])
+
+    result = await EventBusReplayService(dead_letter_dir=tmp_path).replay_events(max_count=2)
+
+    assert (result["replayed"], result["failed"]) == (0, 2)
+
+
+async def test_a_cancelled_wait_does_not_keep_the_replay_lock(tmp_path, bus):
+    """A request cancelled while waiting for the lock must not hold it for good."""
+    import asyncio
+
+    from reasoner.utils.atomic_file import locked
+
+    _write(tmp_path, [_entry("a")])
+    service = EventBusReplayService(dead_letter_dir=tmp_path)
+    holder = locked(service._replayed_sidecar)
+    holder.__enter__()
+    waiting = asyncio.create_task(service.replay_events())
+    await asyncio.sleep(0.2)
+    waiting.cancel()
+    holder.__exit__(None, None, None)
+    with pytest.raises(asyncio.CancelledError):
+        await waiting
+
+    result = await asyncio.wait_for(service.replay_events(), 15)
+
+    assert result["replayed"] == 1
