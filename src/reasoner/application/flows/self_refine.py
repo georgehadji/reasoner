@@ -60,6 +60,7 @@ from reasoner.core.degrade import degraded
 from reasoner.core.exceptions import PhaseError, is_run_fatal
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.parsing import extract_json
+from reasoner.sanitization import scrub_strings
 
 # Module-level so tests can drive a fake clock.
 _clock = time.monotonic
@@ -323,6 +324,8 @@ class SelfRefineFlow(WorkflowStrategy):
             extra += [f"Unresolved self-identified flaw: {f.get('flaw')}"
                       for f in best["flaws"] if f.get("flaw")]
         known = {q.strip().lower() for q in solution.open_questions}
+        # The self-flaws are model text added after finalize_solution scrubbed its own.
+        extra = scrub_strings(extra)[0]
         solution.open_questions += [q for q in extra if q.strip().lower() not in known]
         state.final_solution = solution
         # As run_synthesis_phase does: the web path never reaches ReasonerPipeline.run,

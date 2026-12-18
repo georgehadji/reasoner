@@ -22,7 +22,7 @@ from reasoner.core.constants import get_phase_retry_budget, get_phase_timeout
 from reasoner.core.events.domain_events import EventType, make_event
 from reasoner.core.exceptions import ProviderError, classify_error, is_retryable, is_run_fatal
 from reasoner.core.logging_utils import redact_capped
-from reasoner.domain.pipeline_state import PipelineState
+from reasoner.domain.pipeline_state import PipelineState, event_aggregate_id
 from reasoner.quality import PhaseMonitor, reset_phase_state
 
 
@@ -217,7 +217,7 @@ class WorkflowRunner:
 
         start_evt = make_event(
             EventType.PHASE_STARTED,
-            aggregate_id=state.conversation_id or "unknown",
+            aggregate_id=event_aggregate_id(state),
             version=1,
             phase_name=name,
             phase_number=num
@@ -286,7 +286,7 @@ class WorkflowRunner:
 
                 quality_evt = make_event(
                     EventType.PHASE_QUALITY_CHECKED,
-                    aggregate_id=state.conversation_id or "unknown",
+                    aggregate_id=event_aggregate_id(state),
                     version=1,
                     phase_name=name,
                     score=quality_result.score,
@@ -327,7 +327,7 @@ class WorkflowRunner:
 
                     retry_evt = make_event(
                         EventType.PHASE_RETRIED,
-                        aggregate_id=state.conversation_id or "unknown",
+                        aggregate_id=event_aggregate_id(state),
                         version=1,
                         phase_name=name,
                         attempt=attempt + 1,
@@ -349,7 +349,12 @@ class WorkflowRunner:
                 err_type = classify_error(exc)
                 err_msg = f"{type(exc).__name__}: {str(exc)}"
                 run_fatal = is_run_fatal(exc)
-                will_retry = not run_fatal and is_retryable(exc) and attempt < max_retries
+                # A retry re-runs, and re-bills, the whole phase: once this attempt
+                # crossed the spend cap there is none, as on the quality-retry path (BIL-9).
+                will_retry = (
+                    not run_fatal and is_retryable(exc) and attempt < max_retries
+                    and not getattr(state, "_spend_cap_exceeded", False)
+                )
                 # Only the attempt that ends the phase can be fatal; an error
                 # that is about to be retried is reported as recoverable.
                 is_fatal = not will_retry and (run_fatal or not is_retryable(exc) or critical)
@@ -400,7 +405,7 @@ class WorkflowRunner:
 
         complete_evt = make_event(
             EventType.PHASE_COMPLETED,
-            aggregate_id=state.conversation_id or "unknown",
+            aggregate_id=event_aggregate_id(state),
             version=1,
             phase_name=name,
             duration_seconds=duration,
@@ -433,7 +438,7 @@ class WorkflowRunner:
 
         fail_evt = make_event(
             EventType.PHASE_FAILED,
-            aggregate_id=state.conversation_id or "unknown",
+            aggregate_id=event_aggregate_id(state),
             version=1,
             phase_name=name,
             error=message,

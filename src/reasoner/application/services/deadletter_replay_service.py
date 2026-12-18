@@ -13,6 +13,10 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
+# The admin routes build a fresh service per request, so the instance lock could
+# not stop two overlapping replays from both publishing every event.
+_REPLAY_LOCK = asyncio.Lock()
+
 
 class EventBusReplayService:
     """Inspect and replay dead-letter events.
@@ -87,6 +91,15 @@ class EventBusReplayService:
         event_ids: list[str] | None = None,
         max_count: int = 50,
     ) -> dict:
+        """Replay dead-letter events, one replay at a time per process (see _replay)."""
+        async with _REPLAY_LOCK:
+            return await self._replay(event_ids, max_count)
+
+    async def _replay(
+        self,
+        event_ids: list[str] | None,
+        max_count: int,
+    ) -> dict:
         """Replay dead-letter events through the EventBus.
 
         Args:
@@ -112,7 +125,10 @@ class EventBusReplayService:
         for line in lines:
             if not line.strip():
                 continue
-            if max_count is not None and results["replayed"] + results["failed"] >= max_count:
+            # Only replays use up the batch: an entry that can never replay (an
+            # unknown type) is never marked, so counting failures let a batch-sized
+            # run of them block every event behind it for ever.
+            if max_count is not None and results["replayed"] >= max_count:
                 break
 
             try:

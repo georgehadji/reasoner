@@ -106,3 +106,14 @@ async def test_a_named_method_is_not_overridden_by_article_detection():
     assert decision.auto_selected_method == "iterative_critique"
     assert decision.effective_preset_name == "iterative_critique-budget"
     assert all(c.args[0] != "article" for c in svc.build_auto_router.call_args_list)
+
+
+@pytest.mark.asyncio
+async def test_the_fallback_buffer_follows_a_rebuilt_router():
+    """Application audit F8: the buffer was attached to the first router and the
+    auto-method rebuild replaced it, so no fallback was ever recorded."""
+    decision, _ = await _preflight("Should we raise VC money?", "debate")
+
+    decision.router.on_fallback("critic", "model-a", "model-b", "429")
+
+    assert [e["actual"] for e in decision.router._fallback_buffer] == ["model-b"]

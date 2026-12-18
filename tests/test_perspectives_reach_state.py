@@ -217,3 +217,52 @@ def test_no_local_vendor_bloc_table_in_flows():
     flows = pathlib.Path(__file__).resolve().parent.parent / "src/reasoner/application/flows"
     offenders = [p.name for p in flows.glob("*.py") if "_CN = {" in p.read_text(encoding="utf-8")]
     assert not offenders, f"duplicate vendor→bloc table in: {offenders}"
+
+
+class _ShapedServices(_FakeServices):
+    """Per-role payloads or exceptions, for the fan-out failure tests."""
+
+    def __init__(self, payload_for=None, raise_for=None):
+        super().__init__()
+        self.payload_for = payload_for or {}
+        self.raise_for = raise_for or {}
+
+    async def call_llm(self, role: str, **kwargs):
+        self.roles_called.append(role)
+        if role in self.raise_for:
+            raise self.raise_for[role]
+        payload = self.payload_for.get(role) or {
+            "core_analysis": f"Analysis from {role}.", "key_insights": [f"{role} insight"],
+        }
+        return json.dumps(payload), {"model": f"fake/{role}"}
+
+
+@pytest.mark.asyncio
+async def test_a_non_text_insight_does_not_cost_the_siblings():
+    """Application audit F1: the hallucination filter joined key_insights as text
+    outside any try, so one object in the list failed the whole parallel fan-out."""
+    from reasoner.application.flows.perspective_phases import run_perspectives_phase
+
+    state = _state()
+    services = _ShapedServices(payload_for={
+        "constructive": {"core_analysis": "x", "key_insights": [{"insight": "y"}, 3]},
+    })
+
+    await run_perspectives_phase(state, services, parallel=True)
+
+    assert len(state.candidates) == len(services.roles_called)
+    assert all(isinstance(i, str) for c in state.candidates for i in c.key_insights)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("parallel", [True, False])
+async def test_a_run_fatal_perspective_failure_stops_the_run(parallel):
+    """Application audit F3: exhausted credits on one perspective were logged and
+    the run kept billing; every other fan-out re-raises a run-fatal cause."""
+    from reasoner.application.flows.perspective_phases import run_perspectives_phase
+    from reasoner.core.exceptions import ProviderCreditsExhaustedError
+
+    services = _ShapedServices(raise_for={"constructive": ProviderCreditsExhaustedError("402")})
+
+    with pytest.raises(ProviderCreditsExhaustedError):
+        await run_perspectives_phase(_state(), services, parallel=parallel)

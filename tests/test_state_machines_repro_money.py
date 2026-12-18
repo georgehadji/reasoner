@@ -180,7 +180,7 @@ async def test_m7_partial_erase_is_recorded_and_a_repeat_delete_finishes_it(monk
 
     monkeypatch.setattr(user_data, "user_data_stores", lambda: [_Store(True)])
     first = await router.delete_account(req, user, None)
-    assert first["failed"] == ["uploads: disk gone"]
+    assert first["failed"] == ["uploads"]  # store names only, no error text
     assert list(pool.table.values()) == ["partial"]
     assert pool.detail[str(user.id)] == "uploads"  # store names only, no error text
 

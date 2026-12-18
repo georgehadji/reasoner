@@ -20,7 +20,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket
 from reasoner.api.admin_auth import verify_admin_key
 from reasoner.api.auth_deps import require_csrf
 from reasoner.api.client_ip import get_client_ip
-from reasoner.api.dependencies import account_is_deleted, get_current_user
+from reasoner.api.dependencies import account_is_deleted, require_key_scope
 from reasoner.application.services.ws_ticket import issue_ticket, redeem_ticket
 from reasoner.domain.saas import User
 from reasoner.infrastructure.websocket import get_websocket_manager, websocket_endpoint
@@ -35,7 +35,9 @@ logger = logging.getLogger(__name__)
 
 @router.post("/api/websocket/ticket")
 async def issue_websocket_ticket(
-    user: User = Depends(get_current_user),
+    # A ticket opens a live feed of the caller's runs, so an API key needs "read"
+    # (SEC-2); without the guard any scoped key could mint one.
+    user: User = Depends(require_key_scope("read")),
     csrf_checked=Depends(require_csrf),
 ) -> dict[str, str]:
     """Issue a short-lived, single-use ticket for the next WebSocket connect.

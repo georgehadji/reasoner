@@ -115,3 +115,29 @@ async def test_concurrent_marks_keep_every_sidecar_line_whole(tmp_path):
 
     lines = (tmp_path / "dead_letter_events.replayed").read_text(encoding="utf-8").splitlines()
     assert sorted(lines) == ids
+
+
+async def test_unreplayable_entries_do_not_block_the_batch(tmp_path, bus):
+    """Application audit F11: unknown-type entries counted toward max_count and
+    were never marked, so a batch of them hid every event behind it for ever."""
+    _write(tmp_path, [_entry(f"p{i}", "no_such_event") for i in range(3)] + [_entry("good")])
+
+    result = await EventBusReplayService(dead_letter_dir=tmp_path).replay_events(max_count=3)
+
+    assert bus.published == ["good"]
+    assert result["replayed"] == 1 and result["failed"] == 3
+
+
+async def test_overlapping_replays_publish_each_event_once(tmp_path, bus):
+    """Application audit F11: each admin request builds its own service, so the
+    instance lock did not serialise two replays."""
+    import asyncio
+
+    _write(tmp_path, [_entry(i) for i in "abc"])
+
+    await asyncio.gather(
+        EventBusReplayService(dead_letter_dir=tmp_path).replay_events(),
+        EventBusReplayService(dead_letter_dir=tmp_path).replay_events(),
+    )
+
+    assert sorted(bus.published) == ["a", "b", "c"]

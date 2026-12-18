@@ -424,6 +424,13 @@ class PipelineOrchestrator:
             tier = get_preset_price_tier(decision.effective_preset_name)
             decision.augmentation_methods = get_tier_augmentation_methods(tier)
 
+        # The auto-method and article branches above build a fresh router; without
+        # this the buffer stayed on the first one and every fallback went unrecorded.
+        final_router: Any = decision.router
+        if final_router is not None:
+            final_router.on_fallback = _record_fallback
+            final_router._fallback_buffer = _fallback_buffer
+
         return decision
 
     async def _recall_neuro_context(
