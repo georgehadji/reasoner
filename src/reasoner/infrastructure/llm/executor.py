@@ -31,7 +31,7 @@ from reasoner.core.events.domain_events import PipelineEventType, make_event
 from reasoner.core.events.ports import EventPublisher
 from reasoner.core.exceptions import ProviderError
 from reasoner.core.temperatures import PHASE_TEMPERATURES
-from reasoner.domain.pipeline_state import PipelineState
+from reasoner.domain.pipeline_state import PipelineState, event_aggregate_id
 from reasoner.infrastructure.llm.caching import user_cache_prefix
 from reasoner.infrastructure.llm.router import ProviderRouter
 from reasoner.infrastructure.llm.utils import _requests_strict_json
@@ -282,7 +282,7 @@ class LLMExecutor:
                 bus = self._event_publisher or _get_event_bus()
                 event = make_event(
                     PipelineEventType.LLM_GENERATION_COMPLETED,
-                    aggregate_id=state.conversation_id or "unknown",
+                    aggregate_id=event_aggregate_id(state),
                     version=1,
                     model_name=model_id_for_cache,
                     system_prompt=system_prompt,
@@ -293,7 +293,7 @@ class LLMExecutor:
                     total_tokens=estimated_input + estimated_output,
                     cost=0.0, # Cache hit has no cost
                     duration_seconds=0.0, # Instantaneous for cache
-                    pipeline_id=state.conversation_id or "unknown",
+                    pipeline_id=event_aggregate_id(state),
                     phase_name=phase_key or role,
                     metadata={"cached": True}
                 )
@@ -410,7 +410,7 @@ class LLMExecutor:
                     bus = self._event_publisher or _get_event_bus()
                     event = make_event(
                         PipelineEventType.LLM_GENERATION_COMPLETED,
-                        aggregate_id=state.conversation_id or "unknown",
+                        aggregate_id=event_aggregate_id(state),
                         version=1,
                         model_name=model_id,
                         system_prompt=system_prompt,
@@ -421,7 +421,7 @@ class LLMExecutor:
                         total_tokens=metadata.get("input_tokens", 0) + metadata.get("output_tokens", 0),
                         cost=metadata.get("cost_usd", 0.0),
                         duration_seconds=duration_seconds,
-                        pipeline_id=state.conversation_id or "unknown",
+                        pipeline_id=event_aggregate_id(state),
                         phase_name=phase_key or role,
                         metadata={"cached": False, "cascading": True}
                     )
@@ -439,7 +439,7 @@ class LLMExecutor:
                 bus = self._event_publisher or _get_event_bus()
                 event = make_event(
                     PipelineEventType.LLM_GENERATION_COMPLETED,
-                    aggregate_id=state.conversation_id or "unknown",
+                    aggregate_id=event_aggregate_id(state),
                     version=1,
                     model_name="unknown", # Model failed, so unknown
                     system_prompt=system_prompt,
@@ -450,7 +450,7 @@ class LLMExecutor:
                     total_tokens=0,
                     cost=0.0,
                     duration_seconds=time.monotonic() - llm_call_start_time,
-                    pipeline_id=state.conversation_id or "unknown",
+                    pipeline_id=event_aggregate_id(state),
                     phase_name=phase_key or role,
                     metadata={"cached": False, "cascading": True, "failed": True, "error": str(last_error)}
                 )
@@ -465,7 +465,7 @@ class LLMExecutor:
                 bus = self._event_publisher or _get_event_bus()
                 event = make_event(
                     PipelineEventType.LLM_GENERATION_COMPLETED,
-                    aggregate_id=state.conversation_id or "unknown",
+                    aggregate_id=event_aggregate_id(state),
                     version=1,
                     model_name="unknown",
                     system_prompt=system_prompt,
@@ -476,7 +476,7 @@ class LLMExecutor:
                     total_tokens=0,
                     cost=0.0,
                     duration_seconds=time.monotonic() - llm_call_start_time,
-                    pipeline_id=state.conversation_id or "unknown",
+                    pipeline_id=event_aggregate_id(state),
                     phase_name=phase_key or role,
                     metadata={"cached": False, "cascading": True, "failed": True, "error": f"Unknown error in cascading for role={role}"}
                 )
@@ -514,7 +514,7 @@ class LLMExecutor:
                 bus = self._event_publisher or _get_event_bus()
                 event = make_event(
                     PipelineEventType.LLM_GENERATION_COMPLETED,
-                    aggregate_id=state.conversation_id or "unknown",
+                    aggregate_id=event_aggregate_id(state),
                     version=1,
                     model_name=metadata.get("model", "unknown"),
                     system_prompt=system_prompt,
@@ -525,7 +525,7 @@ class LLMExecutor:
                     total_tokens=metadata.get("input_tokens", 0) + metadata.get("output_tokens", 0),
                     cost=metadata.get("cost_usd", 0.0),
                     duration_seconds=duration_seconds,
-                    pipeline_id=state.conversation_id or "unknown",
+                    pipeline_id=event_aggregate_id(state),
                     phase_name=phase_key or role,
                     metadata={"cached": False, "degraded": True, "error": raw.error}
                 )
@@ -542,7 +542,7 @@ class LLMExecutor:
                 bus = self._event_publisher or _get_event_bus()
                 event = make_event(
                     PipelineEventType.LLM_GENERATION_COMPLETED,
-                    aggregate_id=state.conversation_id or "unknown",
+                    aggregate_id=event_aggregate_id(state),
                     version=1,
                     model_name=metadata.get("model", "unknown"),
                     system_prompt=system_prompt,
@@ -553,7 +553,7 @@ class LLMExecutor:
                     total_tokens=metadata.get("input_tokens", 0) + metadata.get("output_tokens", 0),
                     cost=metadata.get("cost_usd", 0.0),
                     duration_seconds=duration_seconds,
-                    pipeline_id=state.conversation_id or "unknown",
+                    pipeline_id=event_aggregate_id(state),
                     phase_name=phase_key or role,
                     metadata={"cached": False, "empty_response": True}
                 )
@@ -590,7 +590,7 @@ class LLMExecutor:
             bus = self._event_publisher or _get_event_bus()
             event = make_event(
                 PipelineEventType.LLM_GENERATION_COMPLETED,
-                aggregate_id=state.conversation_id or "unknown",
+                aggregate_id=event_aggregate_id(state),
                 version=1,
                 model_name=model,
                 system_prompt=system_prompt,
@@ -601,7 +601,7 @@ class LLMExecutor:
                 total_tokens=input_tokens + output_tokens,
                 cost=cost_usd,
                 duration_seconds=duration_seconds,
-                pipeline_id=state.conversation_id or "unknown",
+                pipeline_id=event_aggregate_id(state),
                 phase_name=phase_key or role,
                 metadata={"cached": False, "cascading": False}
             )
@@ -860,7 +860,7 @@ class LLMExecutor:
                 SaaSEventType.SPEND_CAP_EXCEEDED,
                 # The run id, never the billing subject: a user id as aggregate id
                 # left the event under a key no erase of the run's owner reaches.
-                aggregate_id=getattr(state, "run_id", "") or state.conversation_id or "unknown",
+                aggregate_id=getattr(state, "run_id", "") or event_aggregate_id(state),
                 version=1,
                 metadata={
                     "cap_type": cap_type,

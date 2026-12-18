@@ -132,7 +132,18 @@ async def run_jury_critique_phase(state: PipelineState, services: WorkflowServic
         data = extract_json(raw)
         # Instantiate nested CriticDimensionScore objects
         candidate_scores = {}
-        for gen_id, dims in (data.get('candidate_scores') or {}).items():
+        raw_scores = data.get('candidate_scores')
+        # Models also answer with a list of {"generator_id": ..., <dims>}; .items()
+        # on it raised and the paid critic was dropped (as IC handles at
+        # iterative_critique_phases._parse_critic_dimensions).
+        if isinstance(raw_scores, list):
+            raw_scores = {
+                str(e.get('generator_id')): e
+                for e in raw_scores if isinstance(e, dict) and e.get('generator_id')
+            }
+        elif not isinstance(raw_scores, dict):
+            raw_scores = {}
+        for gen_id, dims in raw_scores.items():
             if not isinstance(dims, dict):
                 continue
             candidate_scores[gen_id] = CriticDimensionScore(

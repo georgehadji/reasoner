@@ -33,8 +33,11 @@ from reasoner.sanitization import clean_llm_artifacts_with_report, scrub_strings
 logger = logging.getLogger(__name__)
 
 _CODE_SPAN_RE = re.compile(r"(```.*?```|`[^`\n]+`)", re.DOTALL)
-_MD_LINK_RE = re.compile(r"\[([^\]]+)\]\((https?://[^)\s]+)\)")
-_BARE_URL_RE = re.compile(r"https?://[^\s\)\]]+")
+# One level of balanced parentheses is part of a URL (Wikipedia's ``Foo_(bar)``);
+# stopping at the first ")" truncated retrieved links and unlinked them.
+_URL = r"https?://(?:[^\s()\[\]]|\([^\s()]*\))+"
+_MD_LINK_RE = re.compile(rf"\[([^\]]+)\]\(({_URL})\)")
+_BARE_URL_RE = re.compile(_URL)
 _URL_TRAILING_PUNCT = ".,;:!?"
 CITATION_REMOVED = "[citation removed: not in retrieved sources]"
 

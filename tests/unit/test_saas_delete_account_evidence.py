@@ -93,9 +93,11 @@ async def test_an_upload_store_failure_is_returned_to_the_caller(wired):
 
     assert "INSERT" in pool.executed, "the deletion log is written"
     assert result["status"] == "partial", "a store failed, so the erase is not finished"
-    assert any("uploads" in f and "upload store unreachable" in f for f in result["failed"]), (
+    assert result["failed"] == ["uploads"], (
         f"expected the uploads failure to be reported, got: {result['failed']}"
     )
+    # A driver's error text can name hosts or DSNs; it stays in the server log.
+    assert "upload store unreachable" not in str(result)
 
 
 @pytest.mark.asyncio

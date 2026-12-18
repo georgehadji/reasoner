@@ -689,3 +689,12 @@ class PipelineState:
     # application for their bodies, which made domain depend on application
     # (audit 8, WS1-5). Call phases._context.to_context_dict and
     # PipelineSerializationService.to_dict / _from_dict directly.
+
+def event_aggregate_id(state: Any) -> str:
+    """The id every event of one run carries: the run id, else the conversation's.
+
+    ``conversation_id`` is empty on every fresh run, so phase and LLM events went
+    to one shared aggregate, "unknown", and Langfuse mixed concurrent runs into a
+    single trace that was never closed.
+    """
+    return getattr(state, "run_id", "") or getattr(state, "conversation_id", "") or "unknown"

@@ -285,3 +285,22 @@ async def test_the_never_started_refund_survives_a_redelivered_cancel():
             await ra.MeteredSSEResponse(gone(), adm)({}, None, None)
 
     assert refunded == [charge]
+
+
+@pytest.mark.parametrize(("a", "b"), [
+    ("2001:db8::1", "2001:db8::ffff:1"),  # one /64
+    ("::ffff:198.51.100.7", "198.51.100.7"),  # IPv4-mapped
+])
+def test_one_client_shares_one_daily_counter(a, b):
+    """Application audit F6: the key was the raw address, so every address in a
+    customer's /64 had its own daily cap."""
+    from reasoner.application.services.anonymous_trial_policy import _daily_key
+
+    assert _daily_key(a) == _daily_key(b)
+
+
+def test_separate_clients_keep_separate_counters():
+    from reasoner.application.services.anonymous_trial_policy import _daily_key
+
+    assert _daily_key("2001:db8:0:1::1") != _daily_key("2001:db8:0:2::1")
+    assert _daily_key("198.51.100.7") != _daily_key("198.51.100.8")

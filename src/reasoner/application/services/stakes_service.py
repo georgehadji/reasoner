@@ -33,7 +33,10 @@ _COUNTRY_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
     (cc, re.compile(fold_text(p)))
     for cc, p in (
         ("GR", r"\b(greece|greek|ελλαδα\w*|ελλαδ\w*|ελληνικ\w*)"),
-        ("US", r"\b(united states|u\.s\.|usa|american)\b"),
+        # "u.s." ends in a dot, so a closing \b needs a letter after it: "U.S. tax"
+        # never matched and a question naming the U.S. and one other country
+        # resolved to the other one.
+        ("US", r"\b(united states|usa|american)\b|(?<!\w)u\.s\.(?:a\.?)?(?!\w)"),
         ("GB", r"\b(united kingdom|england|british|uk)\b"),
         ("DE", r"\b(germany|german|γερμανι\w*)"),
         ("FR", r"\b(france|french|γαλλι\w*)"),
@@ -97,7 +100,8 @@ _AGE = re.compile(
     r"|age|aged|ηλικια|infant|baby|child|toddler|παιδι\w*|μωρο)\b"
 )
 _WEIGHT = re.compile(r"\b\d+(\.\d+)?\s?(kg|kilos?|lbs?|pounds?|κιλα|κιλ[οό]\w*)\b|\bweigh\w*|βαρος")
-_DOSE = re.compile(r"\b(dose|doses|dosage|mg\b|δοση|δοσολογια)")
+# No \b before "mg": "500mg" has none between the digit and the m.
+_DOSE = re.compile(r"\b(dose|doses|dosage|δοση|δοσολογια)|(?<![a-z])mg\b")
 _YEAR = re.compile(r"\b20\d{2}\b")
 _TAX = re.compile(r"\b(tax|taxes|φορος|φορολογ\w*)")
 

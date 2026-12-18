@@ -17,6 +17,7 @@ caller.
 
 from __future__ import annotations
 
+import ipaddress
 import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -70,9 +71,26 @@ _REFUND_LUA = (
 )
 
 
+def _client_key(client_ip: str) -> str:
+    """One key per client: an IPv6 /64 is one subscriber, and ::ffff:a.b.c.d is a.b.c.d.
+
+    Keyed on the full address, every one of the 2**64 addresses a single customer
+    holds got its own daily cap.
+    """
+    try:
+        addr = ipaddress.ip_address(client_ip)
+    except ValueError:
+        return client_ip
+    if addr.version == 6:
+        if addr.ipv4_mapped is not None:
+            return str(addr.ipv4_mapped)
+        return str(ipaddress.ip_network(f"{addr}/64", strict=False).network_address) + "/64"
+    return str(addr)
+
+
 def _daily_key(client_ip: str) -> str:
     day = datetime.now(UTC).strftime("%Y-%m-%d")
-    return f"{_KEY_PREFIX}:{client_ip}:{day}"
+    return f"{_KEY_PREFIX}:{_client_key(client_ip)}:{day}"
 
 
 @dataclass(frozen=True)

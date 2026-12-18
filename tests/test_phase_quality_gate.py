@@ -476,3 +476,39 @@ async def test_web_driver_attaches_uploads_before_the_phases_run(harness, monkey
     phase_runs_at_call, attachments = seen[0]
     assert phase_runs_at_call == 0
     assert attachments[0]["extracted_text"] == "The launch moved to March."
+
+
+@pytest.mark.asyncio
+async def test_spend_cap_stops_error_retries(harness, monkeypatch):
+    """Application audit F4: the error-retry branch re-ran (and re-billed) a phase
+    whose attempt had crossed the spend cap; the quality branch already stopped."""
+    from reasoner.core.exceptions import ProviderUnavailableError
+
+    # Trips during the attempt, as a multi-call phase does: clear at the
+    # phase-start check, set once the phase body has run.
+    monkeypatch.setattr(PipelineState, "_spend_cap_exceeded",
+                        property(lambda self: harness.phase_runs >= 1), raising=False)
+    harness.phase_error = ProviderUnavailableError("503 upstream")
+
+    await _run(harness)
+
+    assert harness.phase_runs == 1, "no retry once the spend cap has tripped"
+
+
+@pytest.mark.asyncio
+async def test_phase_events_carry_the_run_id(harness, monkeypatch):
+    """Application audit F7: a fresh run has no conversation_id, so every phase
+    event went to aggregate "unknown" and Langfuse mixed concurrent runs."""
+    import reasoner.application.flows.runner as runner
+
+    seen: list[str] = []
+    real = runner.make_event
+
+    def spy(event_type, **kw):
+        seen.append(kw.get("aggregate_id"))
+        return real(event_type, **kw)
+
+    monkeypatch.setattr(runner, "make_event", spy)
+    await _run(harness)
+
+    assert seen and set(seen) == {"quality-gate-test"}
