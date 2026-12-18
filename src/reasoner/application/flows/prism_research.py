@@ -114,6 +114,11 @@ async def run_prism_standalone(
 
         action = data.get("action", "done")
         reasoning = data.get("reasoning", "")
+        # The model picks these: a list action is unhashable for actions.get and a
+        # null reasoning breaks the slice below, either one ending the loop on a TypeError.
+        if not isinstance(action, str):
+            action = "done"
+        reasoning = str(reasoning or "")
         queries = data.get("queries", [])
         urls = data.get("urls", [])
 
@@ -222,6 +227,11 @@ async def run_prism_research_phase(
 
         action = data.get("action", "done")
         reasoning = data.get("reasoning", "")
+        # The model picks these: a list action is unhashable for actions.get and a
+        # null reasoning breaks the slice below, either one ending the loop on a TypeError.
+        if not isinstance(action, str):
+            action = "done"
+        reasoning = str(reasoning or "")
         queries = data.get("queries", [])
         urls = data.get("urls", [])
 

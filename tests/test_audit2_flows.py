@@ -304,3 +304,32 @@ async def test_jury_critic_tolerates_extra_keys_and_records_its_model():
     (score,) = state.critic_scores
     assert score.critic_model == "model-for-critic_1"
     assert score.ranking == ["generator_1"] and score.dissenting_note == ""
+
+
+@pytest.mark.parametrize("plan", [
+    {"action": ["webSearch"], "queries": ["q"]},
+    {"action": "done", "reasoning": None},
+    {"action": {"x": 1}, "reasoning": 7},
+])
+async def test_prism_survives_a_plan_with_wrong_typed_fields(plan):
+    """Application audit F12: a list action is unhashable for actions.get and a
+    null reasoning broke reasoning[:80]; either ended the loop on a TypeError."""
+    from reasoner.application.flows.prism_research import (
+        run_prism_research_phase,
+        run_prism_standalone,
+    )
+
+    class _Svc(_Services):
+        async def call_llm(self, **kwargs):
+            return json.dumps(plan), {}
+
+    class _Search:
+        async def search(self, q, num_results, source_type):
+            return []
+
+    class _Router:
+        async def call(self, **kwargs):
+            return json.dumps(plan), {}
+
+    await run_prism_research_phase(_state(), _Svc(None), _Search(), mode="balanced")
+    await run_prism_standalone("q?", _Router(), _Search(), mode="balanced")

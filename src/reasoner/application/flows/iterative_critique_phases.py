@@ -34,6 +34,7 @@ from reasoner.core.ports.decision_port import get_decision_port, jev_mode
 from reasoner.domain.core_types import CriticDimensionScore
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.parsing import coerce_verdict, extract_json
+from reasoner.sanitization import scrub_strings
 
 logger = logging.getLogger(__name__)
 
@@ -479,7 +480,9 @@ async def run_synthesis_phase(state: PipelineState, services: WorkflowServices) 
     # this guarantees it, so a debate that stopped on a round limit never reads
     # as settled whatever the model did.
     known = {q.strip().lower() for q in solution.open_questions}
-    for flaw in ic_phases.unresolved_flaws(state):
+    # Critic text is user-facing prose too: finalize_solution scrubbed only what
+    # the synthesis model wrote, so these go through the same Layer A scrub.
+    for flaw in scrub_strings(ic_phases.unresolved_flaws(state))[0]:
         question = f"Unresolved critic flaw: {flaw}"
         if question.strip().lower() not in known and flaw.strip().lower() not in known:
             solution.open_questions.append(question)

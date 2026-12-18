@@ -268,6 +268,8 @@ async def delete_account(
         "erased": receipt["erased"],
         # Empty on a clean run. Non-empty means the account is closed but some
         # store still holds this user's data -- which the caller has a right to
-        # know, and an operator has to finish by hand.
-        "failed": [f"{f['store']}: {f['error']}" for f in receipt["failed"]],
+        # know, and an operator has to finish by hand. Store names only, as the
+        # deletion log and routes/gdpr.py: a driver's error text can name hosts,
+        # ports or DSNs (see health_service._failed); it goes to the log.
+        "failed": [f["store"] for f in receipt["failed"]],
     }

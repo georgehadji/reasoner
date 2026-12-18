@@ -106,3 +106,26 @@ def test_prism_citations_count_as_retrieved():
 
     assert "https://prism.example/p" in fs.core_solution
     assert state.meta.provenance_report["citations_removed"] == 0
+
+
+def test_a_retrieved_url_with_parentheses_is_kept():
+    """Application audit F9: the URL pattern stopped at the first ")", so a
+    Wikipedia-style link the run retrieved was truncated and unlinked."""
+    from reasoner.application.flows.synthesis_phase import enforce_citations
+
+    url = "https://en.wikipedia.org/wiki/Foo_(bar)"
+    text = f"See [Foo]({url}) and ({url}) too."
+
+    out, removed = enforce_citations(text, {url})
+
+    assert (out, removed) == (text, [])
+
+
+def test_a_retrieved_url_with_brackets_is_kept():
+    """A query string's ``ids[]=1`` is part of the URL; an unbalanced "]" is prose."""
+    from reasoner.application.flows.synthesis_phase import enforce_citations
+
+    url = "https://api.example.com/q?ids[]=1&ids[]=2"
+    text = f"See [docs]({url}) and [source: {url}]."
+
+    assert enforce_citations(text, {url}) == (text, [])

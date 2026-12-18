@@ -144,3 +144,32 @@ def test_resume_needs_run_scope(monkeypatch):
     finally:
         app.dependency_overrides.pop(deps.get_current_user, None)
     assert resp.status_code == 403 and "lacks the 'run' scope" in resp.text
+
+
+def test_a_websocket_ticket_needs_the_read_scope(monkeypatch):
+    """Application audit F2: any scoped key could mint a ticket, and the ticket
+    opens a live feed of the owner's runs."""
+    monkeypatch.setattr(settings, "CSRF_ENFORCE_BACKEND", False)
+    user = User(
+        id=uuid4(), email="k@example.com", scopes={"history:delete"}, auth_provider="api_key",
+    )
+
+    def as_key(request: Request) -> User:
+        request.state.user = user
+        request.state.auth_method = "api_key"
+        return user
+
+    app.dependency_overrides[deps.get_current_user] = as_key
+    try:
+        resp = TestClient(app, raise_server_exceptions=False).post("/api/websocket/ticket")
+    finally:
+        app.dependency_overrides.pop(deps.get_current_user, None)
+
+    assert resp.status_code == 403, resp.text
+
+
+def test_a_read_key_still_gets_a_websocket_ticket(key_client):
+    resp = key_client.post("/api/websocket/ticket")
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["ticket"]
