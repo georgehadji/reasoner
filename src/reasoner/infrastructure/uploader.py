@@ -780,7 +780,20 @@ def delete_file(file_id: str, user_id: str | None = None) -> bool:
     # instead of leaving an orphan. Works from a bare file_id too, so files
     # orphaned before PER-9 (no meta.json, no content) can still be cleaned.
     deleted = False
-    paths = [UPLOAD_DIR / f"{file_id}.meta.json"]
+    meta_path = UPLOAD_DIR / f"{file_id}.meta.json"
+    if user_id is not None:
+        # The owner's delete is decided by meta.json alone: two concurrent deletes
+        # both pass the ownership read above, and each used to unlink some path and
+        # report success, so the route released the file's size from the quota twice.
+        try:
+            meta_path.unlink()
+        except FileNotFoundError:
+            return False
+        except OSError as e:
+            logger.error(f"Failed to delete {meta_path.name} for {file_id}: {e}")
+            return False
+        deleted = True
+    paths = [] if user_id is not None else [meta_path]
     paths += [UPLOAD_DIR / f"{file_id}{suffix}" for suffix in _STORED_SUFFIXES]
     for path in paths:
         try:
