@@ -11,11 +11,9 @@ import json
 import logging
 from pathlib import Path
 
-logger = logging.getLogger(__name__)
+from reasoner.utils.atomic_file import locked
 
-# The admin routes build a fresh service per request, so the instance lock could
-# not stop two overlapping replays from both publishing every event.
-_REPLAY_LOCK = asyncio.Lock()
+logger = logging.getLogger(__name__)
 
 
 class EventBusReplayService:
@@ -91,9 +89,26 @@ class EventBusReplayService:
         event_ids: list[str] | None = None,
         max_count: int = 50,
     ) -> dict:
-        """Replay dead-letter events, one replay at a time per process (see _replay)."""
-        async with _REPLAY_LOCK:
+        """Replay dead-letter events, one replay at a time across every worker.
+
+        Each admin request builds its own service and gunicorn runs several
+        workers, so only a file lock beside the sidecar stops two overlapping
+        replays from both publishing every event.
+        """
+        lock = locked(self._replayed_sidecar)
+        acquire = asyncio.ensure_future(asyncio.to_thread(lock.__enter__))
+        try:
+            await asyncio.shield(acquire)
+        except asyncio.CancelledError:
+            # The thread still takes the lock; release it then, or it is held for good.
+            acquire.add_done_callback(
+                lambda f: f.exception() is None and lock.__exit__(None, None, None)
+            )
+            raise
+        try:
             return await self._replay(event_ids, max_count)
+        finally:
+            lock.__exit__(None, None, None)
 
     async def _replay(
         self,
@@ -121,14 +136,15 @@ class EventBusReplayService:
             return {"replayed": 0, "failed": 0, "errors": [str(exc)]}
 
         results = {"replayed": 0, "failed": 0, "errors": []}
+        # Publish attempts, made or failed: an unknown type is never marked, so
+        # counting it let a batch-sized run of them block every event behind it,
+        # while a failed publish must count or a down bus makes the batch unbounded.
+        attempts = 0
 
         for line in lines:
             if not line.strip():
                 continue
-            # Only replays use up the batch: an entry that can never replay (an
-            # unknown type) is never marked, so counting failures let a batch-sized
-            # run of them block every event behind it for ever.
-            if max_count is not None and results["replayed"] >= max_count:
+            if max_count is not None and attempts >= max_count:
                 break
 
             try:
@@ -161,6 +177,7 @@ class EventBusReplayService:
                     version=0,
                     metadata={},
                 )
+                attempts += 1
                 await bus.publish(event)
                 results["replayed"] += 1
 

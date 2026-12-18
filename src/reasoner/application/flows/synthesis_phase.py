@@ -33,9 +33,10 @@ from reasoner.sanitization import clean_llm_artifacts_with_report, scrub_strings
 logger = logging.getLogger(__name__)
 
 _CODE_SPAN_RE = re.compile(r"(```.*?```|`[^`\n]+`)", re.DOTALL)
-# One level of balanced parentheses is part of a URL (Wikipedia's ``Foo_(bar)``);
-# stopping at the first ")" truncated retrieved links and unlinked them.
-_URL = r"https?://(?:[^\s()\[\]]|\([^\s()]*\))+"
+# One level of balanced parentheses or brackets is part of a URL (Wikipedia's
+# ``Foo_(bar)``, a query's ``ids[]=1``); stopping at the first ")" or "]"
+# truncated retrieved links and unlinked them. An unbalanced one is prose.
+_URL = r"https?://(?:[^\s()\[\]]|\([^\s()]*\)|\[[^\s\[\]]*\])+"
 _MD_LINK_RE = re.compile(rf"\[([^\]]+)\]\(({_URL})\)")
 _BARE_URL_RE = re.compile(_URL)
 _URL_TRAILING_PUNCT = ".,;:!?"

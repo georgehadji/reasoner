@@ -119,3 +119,13 @@ def test_a_retrieved_url_with_parentheses_is_kept():
     out, removed = enforce_citations(text, {url})
 
     assert (out, removed) == (text, [])
+
+
+def test_a_retrieved_url_with_brackets_is_kept():
+    """A query string's ``ids[]=1`` is part of the URL; an unbalanced "]" is prose."""
+    from reasoner.application.flows.synthesis_phase import enforce_citations
+
+    url = "https://api.example.com/q?ids[]=1&ids[]=2"
+    text = f"See [docs]({url}) and [source: {url}]."
+
+    assert enforce_citations(text, {url}) == (text, [])

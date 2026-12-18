@@ -16,6 +16,7 @@ from reasoner.core.constants import (
     get_token_budget,
 )
 from reasoner.core.degrade import degraded
+from reasoner.core.exceptions import is_run_fatal
 from reasoner.core.ports.model_registry_port import get_model_registry_port
 from reasoner.domain.core_types import (
     ScenarioType,
@@ -276,6 +277,8 @@ async def run_perspectives_phase(
                 services.log("PHASE-2", msg, state)
                 new_errors.append(msg)
                 causes.append(e)
+                if is_run_fatal(e):
+                    break  # every later call fails the same way or bills past the limit
 
     state.candidates.extend(new_candidates)
     state.errors.extend(new_errors)
