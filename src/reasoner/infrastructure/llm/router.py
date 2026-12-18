@@ -72,9 +72,11 @@ async def _try_direct_fallback(
     a single role waiting for minutes after its own deadline (PRV-3).
 
     Caller-side failures (400/422, content policy) would fail identically on
-    every vendor, so they are not re-billed across the chain.
+    every vendor, so they are not re-billed across the chain. A run-fatal error
+    (402 credits, 401 key) must reach the runner, not be answered on another
+    vendor's key: every caller reaches this guard, the router fallback's too.
     """
-    if not is_provider_fault(original_error):
+    if not is_provider_fault(original_error) or is_run_fatal(original_error):
         return None
     if _asks_for_web_search(extra_body) or _asks_for_web_search(
         getattr(assigned, "extra_body", None)
@@ -819,7 +821,9 @@ class ProviderRouter:
                     "Role '%s' provider '%s' failed (%s) — retrying with fallback '%s'",
                     role, provider.model, exc, fallback.model if fallback else "N/A",
                 )
-                if fallback:
+                # A run-fatal error fails the run, not the model: the fallback would
+                # be billed to repeat it, or answer on another vendor's key.
+                if fallback and not is_run_fatal(exc):
                     if self.on_fallback:
                         self.on_fallback(role, assigned.model, fallback.model, "llm_error")
                     return await _execute_call(fallback, is_fallback=True)
@@ -888,7 +892,7 @@ class ProviderRouter:
                     "Role '%s' provider '%s' failed tool call (%s) — retrying with fallback '%s'",
                     role, provider.model, exc, fallback.model if fallback else "N/A",
                 )
-                if fallback:
+                if fallback and not is_run_fatal(exc):
                     if self.on_fallback:
                         self.on_fallback(role, assigned.model, fallback.model, "llm_error")
                     return await _execute_tool_call(fallback, is_fallback=True)

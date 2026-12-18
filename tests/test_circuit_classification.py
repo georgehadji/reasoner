@@ -101,3 +101,36 @@ async def test_five_provider_timeouts_open_the_breaker(monkeypatch) -> None:
     cb = await _fail_n(monkeypatch, ProviderTimeoutError("slow"), 5)
 
     assert cb.state is CircuitState.OPEN
+
+
+# ── Infrastructure audit I11: a per-model 403 is not run-fatal ──────────────
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "Your chosen model requires moderation and your input was flagged",
+        "content_policy_violation: blocked by SAFETY",
+        "refusal: the model refused to respond",
+    ],
+)
+def test_a_403_for_one_models_reply_does_not_fail_the_run(body):
+    """OpenRouter answers 403 for a content filter or a model refusal too. Mapped
+    to AuthenticationError, one phase's model ended the whole run."""
+    from reasoner.core.exceptions import is_run_fatal
+    from reasoner.infrastructure.llm.base import translate_http_status
+
+    assert translate_http_status(403, f"m call failed (HTTP 403): {body}", "m") is None
+    assert not is_run_fatal(LLMError(body))
+
+
+@pytest.mark.parametrize(
+    "body",
+    ["Key limit exceeded: $5 of $5 used", "permission_denied: the key lacks the required permission"],
+)
+def test_an_account_level_403_still_fails_the_run(body):
+    from reasoner.core.exceptions import AuthenticationError, is_run_fatal
+    from reasoner.infrastructure.llm.base import translate_http_status
+
+    err = translate_http_status(403, f"m call failed (HTTP 403): {body}", "m")
+    assert isinstance(err, AuthenticationError) and is_run_fatal(err)

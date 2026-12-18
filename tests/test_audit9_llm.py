@@ -167,3 +167,24 @@ async def test_f7_cron_removes_idle_tenant_only_inside_root(tmp_path):
         result = await run_neuro_maintenance()
     assert not old.exists() and fresh.exists()
     assert result["expired_tenants"] == 1
+
+
+def test_a_reply_larger_than_the_whole_cache_is_skipped_not_spun_on():
+    """set() evicted until the entry fit; with nothing left to evict it looped
+    forever under the cache lock without yielding, freezing the worker. Run in a
+    thread: a spin never yields, so an asyncio timeout could not stop it."""
+    import asyncio
+    import threading
+
+    from reasoner.infrastructure.token_cache import TokenAwareCache
+
+    cache = TokenAwareCache(max_tokens=100)
+    done = threading.Event()
+
+    def run():
+        asyncio.run(cache.set("p", "phase", "m", "prompt", "resp", tokens_used=101))
+        done.set()
+
+    threading.Thread(target=run, daemon=True).start()
+    assert done.wait(5), "set() spun on an entry larger than max_tokens"
+    assert len(cache._entries) == 0

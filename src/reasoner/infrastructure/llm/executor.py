@@ -29,7 +29,7 @@ from reasoner.core.degrade import degraded
 # New imports for event emission
 from reasoner.core.events.domain_events import PipelineEventType, make_event
 from reasoner.core.events.ports import EventPublisher
-from reasoner.core.exceptions import ProviderError
+from reasoner.core.exceptions import ProviderError, is_run_fatal
 from reasoner.core.temperatures import PHASE_TEMPERATURES
 from reasoner.domain.pipeline_state import PipelineState, event_aggregate_id
 from reasoner.infrastructure.llm.caching import user_cache_prefix
@@ -432,6 +432,12 @@ class LLMExecutor:
                 except Exception as exc:
                     last_error = exc
                     logger.warning(f"[CASCADING] Model '{model_id}' failed for role '{role}': {exc}")
+                    # The next model cannot help: a 402 or 401 fails it the same way,
+                    # and a tripped spend cap means it must not be billed at all.
+                    # Stopping here also keeps the 402 as the error the runner sees,
+                    # not a later model's RuntimeError.
+                    if is_run_fatal(exc) or getattr(state, "_spend_cap_exceeded", False):
+                        break
 
             if last_error:
                 logger.error(f"All cascading models failed for role={role}: {last_error}")
@@ -796,9 +802,6 @@ class LLMExecutor:
         remaining phase. Never raises: a failure to enforce must not take down
         a run that is otherwise fine.
         """
-        if getattr(state, "_spend_cap_exceeded", False):
-            return
-
         try:
             from reasoner.core.settings import settings
 
@@ -810,19 +813,27 @@ class LLMExecutor:
             # rather than becoming unbounded.
             subject = getattr(state, "billing_subject", "") or state.conversation_id or "anonymous"
 
+            # Monthly needs a real billing subject. Keyed on a conversation id it
+            # capped nothing (each conversation starts at zero) and left one
+            # ledger entry, plus a 40-day Valkey key, per anonymous conversation.
+            # Every call is booked, before any cap check: booking only until the
+            # first halt left the crossing call, and every call still in flight
+            # after it, off the ledger, so the monthly cap under-counted.
+            monthly_total: float | None = None
+            if monthly > 0 and getattr(state, "billing_subject", ""):
+                from reasoner.infrastructure.llm import spend_tracker
+
+                monthly_total = await spend_tracker.record_shared(subject, cost_usd)
+
+            if getattr(state, "_spend_cap_exceeded", False):
+                return
+
             if per_run > 0 and state.total_cost_usd > per_run:
                 await self._halt_on_cap(state, "per_run", per_run, state.total_cost_usd, subject)
                 return
 
-            # Monthly needs a real billing subject. Keyed on a conversation id it
-            # capped nothing (each conversation starts at zero) and left one
-            # ledger entry, plus a 40-day Valkey key, per anonymous conversation.
-            if monthly > 0 and getattr(state, "billing_subject", ""):
-                from reasoner.infrastructure.llm import spend_tracker
-
-                total = await spend_tracker.record_shared(subject, cost_usd)
-                if total > monthly:
-                    await self._halt_on_cap(state, "monthly", monthly, total, subject)
+            if monthly_total is not None and monthly_total > monthly:
+                await self._halt_on_cap(state, "monthly", monthly, monthly_total, subject)
         except Exception:
             logger.debug("Spend cap enforcement failed", exc_info=True)
 

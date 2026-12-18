@@ -247,13 +247,17 @@ class TokenAwareCache:
         ttl_seconds: int | None = None,
         agent_id: str = "",
     ) -> None:
-        """Store response in cache."""
+        """Store response in cache. A response larger than the whole budget is not stored."""
+        if tokens_used > self.max_tokens:
+            return
         async with self._lock:
             await self._ensure_loaded()
             key = self._compute_key(problem, phase, model_id, prompt, agent_id=agent_id)
 
-            # Check if we need to evict — token budget, max entries, or LRU cap
-            while (self._current_tokens + tokens_used > self.max_tokens
+            # Check if we need to evict — token budget, max entries, or LRU cap.
+            # An empty cache has nothing left to evict: the loop would spin forever
+            # under the lock without yielding, freezing the worker.
+            while self._entries and (self._current_tokens + tokens_used > self.max_tokens
                    or len(self._entries) >= self.max_entries
                    or len(self._entries) >= self._lru_max_entries):
                 await self._evict_lru()
