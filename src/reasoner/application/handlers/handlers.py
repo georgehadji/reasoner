@@ -20,7 +20,7 @@ from reasoner.application.ports.run_outcome import RunOutcome
 from reasoner.application.queries import GetPipelineStatusQuery
 from reasoner.core import model_policy
 from reasoner.core.aggregates.pipeline import PipelineAggregate
-from reasoner.core.events.domain_events import EventType, make_event
+from reasoner.core.events.domain_events import EventType, WidgetEventType, make_event
 from reasoner.core.logging_utils import redacted_errors
 from reasoner.core.ports.pipeline_ownership_port import OwnershipConflictError
 from reasoner.core.ports.run_cancellation_port import request_cancel
@@ -471,7 +471,7 @@ class ExecuteWidgetCommandHandler:
             # Publish event
             if result.success:
                 event = make_event(
-                    EventType.WIDGET_EXECUTED,
+                    WidgetEventType.WIDGET_EXECUTED,
                     aggregate_id=command.command_id,
                     version=1,
                     widget_type=command.widget_type,
@@ -480,7 +480,7 @@ class ExecuteWidgetCommandHandler:
                 )
             else:
                 event = make_event(
-                    EventType.WIDGET_FAILED,
+                    WidgetEventType.WIDGET_FAILED,
                     aggregate_id=command.command_id,
                     version=1,
                     widget_type=command.widget_type,

@@ -104,7 +104,7 @@ class DiscoverWidget(BaseWidget):
                         'url': url,
                         'content': result.get('content', ''),
                         'source': result.get('source', ''),
-                        'published': result.get('publishedDate', ''),
+                        'published': result.get('published_date', ''),
                     })
 
             if len(results) >= 10:

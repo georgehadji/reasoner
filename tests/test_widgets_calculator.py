@@ -111,3 +111,18 @@ class TestCalculatorWidget:
         out = calculate_expression(expr)
         assert out["valid"] is False
         json.dumps(out)
+
+
+@pytest.mark.parametrize("expr", ["1e308*10", "-1e308*10", "1e308*10-1e308*10"])
+def test_a_non_finite_result_is_refused(expr):
+    """JSON has no inf or nan, so /api/calculate answered 500."""
+    from reasoner.infrastructure.widgets.calculator import calculate_expression
+
+    assert calculate_expression(expr) == {"error": "Result too large", "valid": False}
+
+
+@pytest.mark.parametrize("expr,value", [("1e308", 1e308), ("sum(1,2,3)", 6), ("sum()", 0)])
+def test_finite_results_and_sum(expr, value):
+    from reasoner.infrastructure.widgets.calculator import calculate_expression
+
+    assert calculate_expression(expr)["result"] == value

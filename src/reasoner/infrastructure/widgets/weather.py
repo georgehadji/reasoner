@@ -12,6 +12,9 @@ from typing import Any
 from reasoner.core.constants import OPENMETEO_FORECAST_URL, OPENMETEO_GEOCODING_URL, TIMEOUTS
 from reasoner.infrastructure.widgets.protocol import BaseWidget, WidgetType
 
+# A place name: letters of any script, then spaces, dots, apostrophes and hyphens.
+_PLACE = r"([^\W\d_](?:[^\W\d_]|[\s.'-])*)"
+
 
 class WeatherWidget(BaseWidget):
     """
@@ -28,10 +31,10 @@ class WeatherWidget(BaseWidget):
     description = "Real-time weather with 3-day forecast"
 
     trigger_patterns = [
-        re.compile(r'weather(?:\s+in)?\s+([a-z\s]+)', re.I),
-        re.compile(r"(?:what's|tell me) (?:the )?weather(?:\s+in)?\s*([a-z\s]+)?", re.I),
-        re.compile(r'(?:forecast|temperature)\s+(?:for\s+)?([a-z\s]+)', re.I),
-        re.compile(r"how's (?:the )?weather(?:\s+in)?\s+([a-z\s]+)", re.I),
+        re.compile(rf'weather(?:\s+forecast)?(?:\s+(?:in|for))?\s+{_PLACE}', re.I),
+        re.compile(rf"(?:what's|tell me) (?:the )?weather(?:\s+in)?\s*{_PLACE}?", re.I),
+        re.compile(rf'(?:forecast|temperature)\s+(?:(?:for|in)\s+)?{_PLACE}', re.I),
+        re.compile(rf"how's (?:the )?weather(?:\s+in)?\s+{_PLACE}", re.I),
     ]
 
     def _extract_from_match(

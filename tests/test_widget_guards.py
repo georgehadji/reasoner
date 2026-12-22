@@ -9,7 +9,9 @@ See docs/plans/audit-remediation-2026-10-20.md, OPS-6.
 from __future__ import annotations
 
 import asyncio
+import sys
 import time
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -18,7 +20,9 @@ from fastapi import FastAPI
 from reasoner.api import dependencies, rate_limit_deps
 from reasoner.api.auth_deps import require_csrf
 from reasoner.api.routes import legacy_widgets, widgets
+from reasoner.infrastructure.widgets.discover import DiscoverWidget
 from reasoner.infrastructure.widgets.stocks import StockWidget
+from reasoner.infrastructure.widgets.weather import WeatherWidget
 
 
 class _Limiter:
@@ -111,3 +115,66 @@ async def test_a_looping_expression_is_refused_not_run():
     result = await CalculatorWidget()._execute_impl({"expression": "x = 0\nwhile True: x += 1"})
     assert time.monotonic() - start < 3
     assert result["valid"] is False
+
+
+@pytest.fixture
+def yahoo(monkeypatch):
+    class _Ticker:
+        def __init__(self, symbol):
+            self.symbol = symbol
+
+        @property  # as in yahooquery: calling it raises TypeError
+        def price(self):
+            known = self.symbol == "AAPL"
+            return {self.symbol: {"regularMarketPrice": 201.5} if known else "Quote not found"}
+
+    monkeypatch.setitem(sys.modules, "yahooquery", SimpleNamespace(Ticker=_Ticker))
+
+
+@pytest.mark.parametrize("symbol", ["AAPL", "aapl"])
+async def test_a_stock_quote_is_returned(yahoo, symbol):
+    data = await StockWidget()._execute_impl({"symbol": symbol})
+    assert (data["symbol"], data["price"]) == ("AAPL", 201.5)
+
+
+@pytest.mark.parametrize("params,error", [
+    ({"symbol": "ZZZZ"}, "No quote for ZZZZ"),
+    ({"symbol": None}, "Stock symbol not specified"),
+])
+async def test_no_quote_is_an_error(yahoo, params, error):
+    assert await StockWidget()._execute_impl(params) == {"error": error}
+
+
+@pytest.mark.parametrize("query,symbol", [
+    ("stock price for AAPL", "AAPL"),
+    ("AAPL stock price", "AAPL"),
+    ("stock price of TSLA", "TSLA"),
+    ("share price for MSFT", "MSFT"),
+    ("AAPL stock", "AAPL"),
+    ("stock AAPL", "AAPL"),
+    ("$NVDA", "NVDA"),
+])
+def test_the_stock_symbol_is_read_from_the_query(query, symbol):
+    assert StockWidget().extract_params(query)["symbol"] == symbol
+
+
+@pytest.mark.parametrize("query,place", [
+    ("weather in Zürich", "Zürich"),
+    ("weather in Malmö", "Malmö"),
+    ("weather in St. Louis", "St. Louis"),
+    ("weather in Αθήνα", "Αθήνα"),
+    ("weather forecast for Paris", "Paris"),
+    ("forecast for New York", "New York"),
+    ("weather London", "London"),
+])
+def test_the_place_is_read_whole(query, place):
+    assert WeatherWidget().extract_params(query)["location"] == place
+
+
+async def test_discover_keeps_the_published_date(monkeypatch):
+    async def _search(self, query):
+        return [{"title": "t", "url": query, "published_date": "2 days ago"}]
+
+    monkeypatch.setattr(DiscoverWidget, "_search_web", _search)
+    data = await DiscoverWidget()._execute_impl({"topic": "tech"})
+    assert data["results"][0]["published"] == "2 days ago"

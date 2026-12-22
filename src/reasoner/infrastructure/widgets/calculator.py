@@ -38,7 +38,7 @@ SAFE_FUNCTIONS = {
     'round': round,
     'min': min,
     'max': max,
-    'sum': sum,
+    'sum': lambda *args: sum(args),
     'sqrt': math.sqrt,
     'sin': math.sin,
     'cos': math.cos,
@@ -162,6 +162,9 @@ def calculate_expression(expression: str) -> dict[str, Any]:
         # refuses past 4300 digits (~14_280 bits): either one was a 500.
         if isinstance(result, complex):
             return {"error": "Result is not a real number", "valid": False}
+        # Nor has JSON an inf or nan: 1e308*10 evaluates to inf without raising.
+        if isinstance(result, float) and not math.isfinite(result):
+            return {"error": "Result too large", "valid": False}
         if isinstance(result, int) and result.bit_length() > 14_000:
             return {"error": "Result too large", "valid": False}
 
@@ -202,9 +205,9 @@ class CalculatorWidget(BaseWidget):
         # With math functions
         re.compile(r'^(?:calculate|compute|eval)\s*:?\s*(.+)$', re.I),
         # With "what is"
-        re.compile(r"^what'?s?\s+(.+)$", re.I),
+        re.compile(r"^what(?:'?s|\s+is)?\s+(.+?)\??$", re.I),
         # Percentage calculations
-        re.compile(r'(\d+(?:\.\d+)?)\s*%\s*(?:of)?\s*(\d+(?:\.\d+)?)', re.I),
+        re.compile(r'(\d+(?:\.\d+)?\s*%\s*of\s*[\d\s+\-*/.()]+)', re.I),
     ]
 
     def _extract_from_match(
@@ -231,6 +234,11 @@ class CalculatorWidget(BaseWidget):
                 expression,
                 flags=re.I
             ).strip()
+            # "15% of 200" and "2^10" are how people write it, not Python.
+            expression = re.sub(
+                r'(\d+(?:\.\d+)?)\s*%\s*of\s*(\d+(?:\.\d+)?)',
+                r'(\1*\2/100)', expression, flags=re.I,
+            ).replace('^', '**')
 
         return {'expression': expression or ''}
 
