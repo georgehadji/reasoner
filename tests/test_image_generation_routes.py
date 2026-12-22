@@ -123,3 +123,21 @@ async def test_generate_image_endpoint_passes_reference_images(monkeypatch):
 
     assert captured["reference_images"] == ["data:image/png;base64,abc123"]
     assert result["success"] is True
+
+
+@pytest.mark.asyncio
+async def test_a_stalled_prompt_model_does_not_spend_the_image_budget(monkeypatch):
+    import asyncio
+
+    from reasoner.infrastructure.llm import image_generation as ig
+    from reasoner.infrastructure.llm import registry
+
+    class _Stalled:
+        async def complete(self, **_):
+            await asyncio.sleep(30)
+
+    monkeypatch.setattr(registry, "build_provider", lambda *_a, **_k: _Stalled())
+    monkeypatch.setattr(ig, "IMAGE_GEN_ENHANCEMENT_TIMEOUT_SECONDS", 0.05)
+    async with asyncio.timeout(5):
+        assert await ig.enhance_image_prompt("a cat", api_key="k") == "a cat"
+        assert await ig._rewrite_prompt_for_policy_safety("a cat", api_key="k") is None

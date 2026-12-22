@@ -252,3 +252,20 @@ class TestFeedbackEndpoint:
         assert data["downvotes"] >= 1
         assert "downvote_reasons" in data
         assert "avg_comment_length" in data
+
+
+def test_a_repeated_legacy_entry_does_not_stop_startup(tmp_path):
+    import json
+
+    from reasoner.infrastructure.persistence.feedback_store import FeedbackStore
+
+    row = {"conversation_id": "c", "message_id": "m", "rating": "up"}
+    rows = (row, {**row, "rating": "down"}, {**row, "message_id": "n"})
+    legacy = tmp_path / "feedback.jsonl"
+    legacy.write_text("\n".join(json.dumps(r) for r in rows))
+
+    store = FeedbackStore(tmp_path / "feedback.db", legacy)
+    got = store._get_connection().execute(
+        "SELECT message_id, rating FROM feedback_entries ORDER BY id"
+    ).fetchall()
+    assert [tuple(r) for r in got] == [("m", "up"), ("n", "up")]

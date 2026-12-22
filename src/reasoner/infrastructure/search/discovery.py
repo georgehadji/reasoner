@@ -9,7 +9,6 @@ and search flow phases.
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import re
 import time
@@ -177,6 +176,8 @@ def _extract_search_keywords(text: str, max_keywords: int = 8) -> str:
 
 async def _decompose_query(query: str, model_id: str | None = None) -> list[str]:
     """Use a lightweight LLM to break a query into 2-3 focused sub-queries."""
+    from reasoner.core.parsing import extract_json_any
+
     now = time.monotonic()
     cached = _DECOMPOSITION_CACHE.get(query)
     if cached is not None:
@@ -201,14 +202,8 @@ async def _decompose_query(query: str, model_id: str | None = None) -> list[str]
         max_tokens=TRUNCATION.SNIPPET,
         temperature=NON_PHASE_TEMPERATURES["search_query_generation"],
     )
-    text = raw.strip()
-    if text.startswith("```"):
-        text = text.split("```", 2)[-1].strip()
-        if text.lower().startswith("json"):
-            text = text[4:].strip()
-    try:
-        arr = json.loads(text)
-    except json.JSONDecodeError:
+    arr = extract_json_any(raw)
+    if arr is None:
         logger.warning("Decomposition JSON parse failed for query: %s", query)
         arr = []
     if not isinstance(arr, list):
@@ -216,8 +211,9 @@ async def _decompose_query(query: str, model_id: str | None = None) -> list[str]
     result = [str(item).strip() for item in arr if str(item).strip()]
     result = result[:DEFAULT_MAX_DECOMPOSED_QUERIES]
 
-    _DECOMPOSITION_CACHE[query] = (result, now)
-    _prune_decomposition_cache()
+    if result:  # a cached failure would answer for the next model in the chain
+        _DECOMPOSITION_CACHE[query] = (result, now)
+        _prune_decomposition_cache()
     return result
 
 

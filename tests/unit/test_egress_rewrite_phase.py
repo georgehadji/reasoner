@@ -282,3 +282,20 @@ class TestEgressRewritePhase:
         assert report["rewritten"] is True
         assert report["model"] == "claude-sonnet"
         assert state.final_solution.core_solution == "the outcome reached 42 percent completion"
+
+
+@pytest.mark.parametrize("origin,blocs,picked", [
+    ("claude-sonnet", {"US", "EU"}, "EU"),
+    ("mistral-large-3", {"US", "EU"}, "US"),
+    ("claude-sonnet", {"US"}, None),
+    ("claude-sonnet", None, "CN"),
+])
+def test_the_rewrite_model_respects_the_run_policy(origin, blocs, picked):
+    """A western-only run picked a barred model, so its rewrite was always skipped."""
+    from reasoner.core import model_policy
+    from reasoner.infrastructure.llm.registry import bloc_of
+    from reasoner.infrastructure.watermark.rewriter import select_rewrite_model
+
+    with model_policy.restrict_blocs(frozenset(blocs) if blocs else None):
+        model = select_rewrite_model(origin)
+    assert (model and bloc_of(model)) == picked
