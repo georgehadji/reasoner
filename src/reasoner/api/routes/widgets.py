@@ -126,7 +126,8 @@ async def execute_widget(
 
         _, handler_registry = components.get_architecture_components()
 
-        sanitized_query, _ = sanitize_for_prompt(req.query)
+        # The sanitizer refuses empty text; a widget named outright needs no query.
+        sanitized_query = sanitize_for_prompt(req.query)[0] if req.query.strip() else ""
 
         widget_type, params = req.widget_type, req.params
         if req.auto_detect:
@@ -137,6 +138,8 @@ async def execute_widget(
             if not detections:
                 return {"detected": False, "widgets": []}
             widget_type, params = detections[0].widget.name, detections[0].params
+        elif not widget_type:
+            return {"error": "widget_type is required", "detected": False}
         if widget_type in PAID_WIDGET_NAMES:
             charge = await admit_flat_charge(
                 request, user=user, cost_usd=SEARCH_ESTIMATED_COST_USD, kind=f"widget-{widget_type}"
@@ -151,7 +154,11 @@ async def execute_widget(
             query=sanitized_query,
         )
         result = await handler_registry.handle_command(command)
-        served = any(w.get("success") for w in result.get("widgets", []))
+        # An error payload is not a search the caller got (same rule as /api/discover).
+        served = any(
+            w.get("success") and not (w.get("data") or {}).get("error")
+            for w in result.get("widgets", [])
+        )
         return result
     except HTTPException:
         raise
