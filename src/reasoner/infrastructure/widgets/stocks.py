@@ -32,7 +32,9 @@ class StockWidget(BaseWidget):
     description = "Real-time stock prices from Yahoo Finance"
 
     trigger_patterns = [
-        re.compile(r'(?:stock|stock price|share price)\s+(?:for\s+)?([a-z]+)', re.I),
+        re.compile(
+            r'(?:(?:stock|share) price|stock(?!\s+price))\s+(?:(?:for|of)\s+)?([a-z]+)', re.I
+        ),
         re.compile(r'([a-z]+)\s+(?:stock|stock price|share price)', re.I),
         re.compile(r'(?:price|quote)\s+(?:for\s+)?([a-z]{1,5})\b', re.I),
         re.compile(r'\$([a-z]{1,5})\b', re.I),  # e.g., $AAPL
@@ -63,7 +65,7 @@ class StockWidget(BaseWidget):
 
     async def _execute_impl(self, params: dict[str, Any]) -> dict[str, Any]:
         """Fetch stock data from Yahoo Finance."""
-        symbol = params.get('symbol', '')
+        symbol = (params.get('symbol') or '').upper()
 
         if not symbol:
             return {'error': 'Stock symbol not specified'}
@@ -74,7 +76,7 @@ class StockWidget(BaseWidget):
             return data
 
         return {
-            'symbol': symbol.upper(),
+            'symbol': symbol,
             **data,
         }
 
@@ -89,7 +91,7 @@ class StockWidget(BaseWidget):
         except ImportError:
             return {'error': 'Stock data unavailable (install yahooquery)'}
         try:
-            price = Ticker(symbol).price(symbol)
+            price = Ticker(symbol).price  # a property, not a method
         except Exception:
             logger.warning("yahooquery lookup failed for %s", symbol, exc_info=True)
             return {'error': 'Stock data unavailable'}
