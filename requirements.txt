@@ -2,7 +2,7 @@
 # Python 3.12+ (pyproject requires-python; the images run 3.15)
 
 # Web Framework
-fastapi>=0.168.0,<0.169.0
+fastapi>=0.168.3,<0.169.0
 # starlette is a direct dependency (imported in websocket/manager.py, api/middleware.py,
 # api/error_handler.py), not just fastapi's transitive pin. Pinned explicitly >=1.3.1 because
 # fastapi's own metadata floor (starlette>=0.46.0, no ceiling) is not high enough to force this
@@ -12,31 +12,31 @@ fastapi>=0.168.0,<0.169.0
 # >=1.3.1 closes 7 pip-audit CVEs (Host-header URL reconstruction injection, unbounded
 # urlencoded form parsing DoS, Windows UNC SSRF via StaticFiles, HTTPEndpoint arbitrary-attribute
 # method dispatch, quadratic-time Range-header DoS in FileResponse).
-starlette>=1.10.0,<2.0.0
+starlette>=1.11.1,<2.0.0
 # Direct import: run_metering shields credit settlement with anyio.CancelScope.
 anyio>=4.16.0,<5.0
-uvicorn[standard]>=0.56.0,<0.57.0
-python-multipart>=0.0.34,<0.1.0
+uvicorn[standard]>=0.58.0,<0.59.0
+python-multipart>=0.0.37,<0.1.0
 
 # LLM Providers
-anthropic>=2.20.0,<2.21.0
-openai>=3.68.0,<4.0.0
-google-genai>=3.9.0,<4.0.0
+anthropic>=2.23.0,<2.24.0
+openai>=3.74.1,<4.0.0
+google-genai>=3.12.0,<4.0.0
 
 # HTTP Client
 # postgrest (via supabase) requires httpx<0.29, up to 2.34.3 at least.
 httpx>=0.27.0,<0.29.0
-supabase>=2.34.1,<3.0.0
+supabase>=2.34.3,<3.0.0
 PyJWT>=2.15.1,<3.0.0
 valkey>=6.2.0,<7.0.0
-stripe>=17.1.0,<18.0.0
+stripe>=17.2.0,<18.0.0
 
 # Data Validation
 pydantic>=2.14.4,<3.0.0
 
 # Utilities
 python-dotenv>=1.2.4,<2.0.0
-pyyaml>=6.0.4,<7.0.0 # neuro/config.py
+pyyaml>=6.0.5,<7.0.0 # neuro/config.py
 click>=8.5.1,<9.0.0 # neuro/cli.py
 rich>=15.0.0,<16.0.0 # application/services/renderers, main.py
 numpy>=2.5.5,<3.0.0 # neuro/cache.py embedding search
@@ -46,10 +46,10 @@ numpy>=2.5.5,<3.0.0 # neuro/cache.py embedding search
 # sentry-sdk 3 has no [fastapi] extra; its FastAPI and Starlette integrations ship in
 # the base package. 3.0 removed Hub, push_scope and profiles_sample_rate.
 sentry-sdk>=3.1.0,<4.0.0
-prometheus-client>=0.26.0,<0.27.0
+prometheus-client>=0.27.0,<0.28.0
 
 # File Processing
-pypdf>=7.3.1,<8.0.0
+pypdf>=7.4.1,<8.0.0
 python-docx>=1.1.0,<2.0.0
 python-magic>=0.4.27,<0.5.0
 # pymupdf (fitz) removed: AGPL-3.0/commercial dual-licensed, was used only for
