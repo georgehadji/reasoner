@@ -6,7 +6,7 @@
 # Build context is the repo root (docker-compose.yml build.context: .) so
 # this can COPY the reasoner package.
 
-FROM docker:29-cli@sha256:4e60c31615e83523afbb59773b25d055c0da9edcd5f80a4c6a6eebad49de1a25 AS docker-cli
+FROM docker:29-cli@sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439 AS docker-cli
 
 FROM python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d
 COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
