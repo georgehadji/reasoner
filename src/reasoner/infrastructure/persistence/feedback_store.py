@@ -186,7 +186,7 @@ class FeedbackStore:
             if entries:
                 conn.executemany(
                     """
-                    INSERT INTO feedback_entries
+                    INSERT OR IGNORE INTO feedback_entries
                         (timestamp, conversation_id, message_id, rating, reason, comment, context_json)
                     VALUES (?, ?, ?, ?, ?, ?, ?)
                     """,

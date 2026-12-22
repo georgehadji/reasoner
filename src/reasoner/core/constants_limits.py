@@ -686,6 +686,8 @@ IMAGE_GEN_ALLOWED_RESOLUTIONS: tuple[str, ...] = (
 IMAGE_GEN_DEFAULT_WIDTH: int = 1024
 IMAGE_GEN_DEFAULT_HEIGHT: int = 1024
 IMAGE_GEN_REMOTE_TIMEOUT_SECONDS: float = 20.0
+# The enhancement and the policy-safe rewrite are optional: past this, go on without.
+IMAGE_GEN_ENHANCEMENT_TIMEOUT_SECONDS: float = 20.0
 IMAGE_GEN_MAX_DOWNLOAD_BYTES: int = 20_000_000
 
 # Server-side fetches of untrusted URLs (infrastructure/safe_fetch.py). Each

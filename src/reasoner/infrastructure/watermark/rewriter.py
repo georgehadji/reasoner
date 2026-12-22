@@ -79,6 +79,7 @@ def select_rewrite_model(origin_model: str) -> str | None:
     defeats the point. Returns None when no candidate qualifies; callers must
     skip the rewrite rather than fall back to a same-bloc model.
     """
+    from reasoner.core import model_policy
     from reasoner.infrastructure.llm.registry import _REGISTRY, bloc_of, resolved_model_of
 
     if not origin_model:
@@ -88,7 +89,8 @@ def select_rewrite_model(origin_model: str) -> str | None:
     for alias in _REWRITE_CANDIDATES:
         if alias not in _REGISTRY:
             continue
-        if bloc_of(alias) == origin_bloc:
+        # A western-only run cannot build a barred model, so picking one skipped the rewrite.
+        if bloc_of(alias) == origin_bloc or not model_policy.is_allowed(bloc_of(alias)):
             continue
         if resolved_model_of(alias).split("/", 1)[0] == origin_vendor:
             continue
