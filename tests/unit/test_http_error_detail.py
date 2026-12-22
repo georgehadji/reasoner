@@ -235,3 +235,19 @@ def test_the_sentry_stand_in_matches_the_installed_sdk():
     scope = sentry_sdk.get_current_scope()
     for name in ("set_tag", "set_user", "set_extra"):
         assert callable(getattr(scope, name, None)), name
+
+
+@pytest.mark.asyncio
+async def test_a_cancelled_background_task_raises_nothing_in_its_callback():
+    import asyncio
+
+    from reasoner.api import error_handler
+
+    raised = []
+    asyncio.get_running_loop().set_exception_handler(lambda _loop, ctx: raised.append(ctx))
+    task = asyncio.create_task(asyncio.sleep(10))
+    error_handler._track_background_task(task, "t")
+    task.cancel()
+    for _ in range(3):
+        await asyncio.sleep(0)
+    assert raised == []

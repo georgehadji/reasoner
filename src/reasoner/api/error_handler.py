@@ -60,7 +60,7 @@ def _track_background_task(task, what: str) -> None:
 
     def cleanup_task(t):
         _BACKGROUND_TASKS.discard(t)
-        if t.exception() and not t.cancelled():
+        if not t.cancelled() and t.exception():
             logger.error("Background task failed (%s): %s", what, t.exception())
 
     task.add_done_callback(cleanup_task)

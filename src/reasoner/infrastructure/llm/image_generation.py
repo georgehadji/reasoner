@@ -27,6 +27,7 @@ from reasoner.core.constants import (
     IMAGE_GEN_DEFAULT_WIDTH,
     IMAGE_GEN_ENHANCEMENT_MODEL,
     IMAGE_GEN_ENHANCEMENT_SYSTEM_PROMPT,
+    IMAGE_GEN_ENHANCEMENT_TIMEOUT_SECONDS,
     IMAGE_GEN_FALLBACKS,
     IMAGE_GEN_HEDGE_AFTER_SECONDS,
     IMAGE_GEN_IMAGE_COUNT,
@@ -211,12 +212,13 @@ async def enhance_image_prompt(user_prompt: str, api_key: str | None = None) -> 
         from reasoner.infrastructure.llm.registry import build_provider
 
         provider = build_provider(IMAGE_GEN_ENHANCEMENT_MODEL)
-        enhanced = await provider.complete(
-            system_prompt=IMAGE_GEN_ENHANCEMENT_SYSTEM_PROMPT,
-            user_prompt=f"Original description: {user_prompt}",
-            max_tokens=IMAGE_GEN_PROMPT_MAX_TOKENS,
-            temperature=IMAGE_GEN_PROMPT_TEMPERATURE,
-        )
+        async with asyncio.timeout(IMAGE_GEN_ENHANCEMENT_TIMEOUT_SECONDS):
+            enhanced = await provider.complete(
+                system_prompt=IMAGE_GEN_ENHANCEMENT_SYSTEM_PROMPT,
+                user_prompt=f"Original description: {user_prompt}",
+                max_tokens=IMAGE_GEN_PROMPT_MAX_TOKENS,
+                temperature=IMAGE_GEN_PROMPT_TEMPERATURE,
+            )
         enhanced = enhanced.strip().strip('"').strip("'")
         if enhanced:
             logger.info("Prompt enhanced: %r -> %r", user_prompt[:60], enhanced[:60])
@@ -276,12 +278,13 @@ async def _rewrite_prompt_for_policy_safety(user_prompt: str, api_key: str | Non
             from reasoner.infrastructure.llm.registry import build_provider
 
             provider = build_provider(IMAGE_GEN_ENHANCEMENT_MODEL)
-            rewritten = await provider.complete(
-                system_prompt=IMAGE_GEN_POLICY_REWRITE_SYSTEM_PROMPT,
-                user_prompt=f"Rewrite this image prompt safely while preserving the scene intent: {user_prompt}",
-                max_tokens=512,
-                temperature=0.3,
-            )
+            async with asyncio.timeout(IMAGE_GEN_ENHANCEMENT_TIMEOUT_SECONDS):
+                rewritten = await provider.complete(
+                    system_prompt=IMAGE_GEN_POLICY_REWRITE_SYSTEM_PROMPT,
+                    user_prompt=f"Rewrite this image prompt safely while preserving the scene intent: {user_prompt}",
+                    max_tokens=512,
+                    temperature=0.3,
+                )
             rewritten = rewritten.strip().strip('"').strip("'")
             if rewritten:
                 sanitized = _heuristic_policy_safe_rewrite(rewritten) or rewritten
