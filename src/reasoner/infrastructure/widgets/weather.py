@@ -12,8 +12,11 @@ from typing import Any
 from reasoner.core.constants import OPENMETEO_FORECAST_URL, OPENMETEO_GEOCODING_URL, TIMEOUTS
 from reasoner.infrastructure.widgets.protocol import BaseWidget, WidgetType
 
-# A place name: letters of any script, then spaces, dots, apostrophes and hyphens.
-_PLACE = r"([^\W\d_](?:[^\W\d_]|[\s.'-])*)"
+# A place name: words of letters, with apostrophes and hyphens inside a word and a
+# dot only after an abbreviation ("St. Louis"), so the next sentence is not read.
+_WORD = r"[^\W\d_]+(?:['-][^\W\d_]+)*"
+_ABBREVIATION_DOT = r"(?:(?<=\b[^\W\d_])|(?<=\bst)|(?<=\bmt)|(?<=\bft)|(?<=\bste))\.[\s-]*"
+_PLACE = rf"({_WORD}(?:(?:\s+|{_ABBREVIATION_DOT}){_WORD})*)"
 
 
 class WeatherWidget(BaseWidget):

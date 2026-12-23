@@ -32,7 +32,11 @@ class StockWidget(BaseWidget):
     description = "Real-time stock prices from Yahoo Finance"
 
     trigger_patterns = [
+        re.compile(r'(?:stock|share) price\s+(?:for|of)\s+([a-z]+)', re.I),
+        # Without for/of the next word is the symbol only when none came before:
+        # "AAPL stock price now" is not a quote for NOW.
         re.compile(
+            r'(?:^\s*|\b(?:the|a|get|show|me|check|find|buy|sell|for|of)\s+)'
             r'(?:(?:stock|share) price|stock(?!\s+price))\s+(?:(?:for|of)\s+)?([a-z]+)', re.I
         ),
         re.compile(r'([a-z]+)\s+(?:stock|stock price|share price)', re.I),
