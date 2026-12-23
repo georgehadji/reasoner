@@ -38,6 +38,17 @@ class _FakeRedis:
         self._check()
         return member in self.sets.get(key, set())
 
+    async def zadd(self, key, scores):
+        self._check()
+        self.sets.setdefault(key, set()).update(scores)
+
+    async def zrem(self, key, *members):
+        self._check()
+        self.sets.get(key, set()).difference_update(members)
+
+    async def zremrangebyscore(self, key, low, high):
+        self._check()
+
     async def expire(self, key, ttl):
         self._check()
 

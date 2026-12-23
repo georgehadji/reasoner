@@ -37,7 +37,7 @@ from reasoner.core.degrade import degraded
 from reasoner.core.settings import settings
 from reasoner.infrastructure.valkey.client import get_valkey_pool
 
-_REDIS_RATE_LIMITER_ENABLED = settings.RATE_LIMITER_MODE.lower() == "redis"
+_REDIS_RATE_LIMITER_ENABLED = settings.RATE_LIMITER_MODE.lower() in ("redis", "valkey")
 
 try:
     from reasoner.metrics import REASONER_RATE_LIMIT_REJECTED
@@ -305,6 +305,9 @@ class RateLimiter:
             return True, info
 
     async def is_allowed(self, client_id: str) -> tuple[bool, dict[str, Any]]:
+        if not _REDIS_RATE_LIMITER_ENABLED:
+            # Memory mode is a choice, not an outage: fail_closed must not deny it.
+            return await self._in_memory_is_allowed_for_user(client_id, 1.0, 1)
         try:
             return await self._execute_redis_script(
                 client_id=client_id,
@@ -349,6 +352,8 @@ class RateLimiter:
         burst_cap = int(self.config.burst_size * multiplier)
         refill_rate_ms = (self.config.requests_per_minute * multiplier) / 60000.0 # tokens per ms
 
+        if not _REDIS_RATE_LIMITER_ENABLED:
+            return await self._in_memory_is_allowed_for_user(client_id, multiplier, 1)
         try:
             return await self._execute_redis_script(
                 client_id=client_id,
@@ -543,6 +548,10 @@ class RateLimiter:
             # Start with the tier's full burst, the same cap the refill uses.
             bucket.tokens = self.config.burst_size * multiplier
             self._buckets[client_id] = bucket
+        else:
+            # Last in line for eviction: the front must be the least recently seen
+            # client, or a busy one is dropped and handed a full burst.
+            self._buckets[client_id] = self._buckets.pop(client_id)
         return self._buckets[client_id]
 
     def _in_memory_refill_tokens(self, bucket: ClientBucket, multiplier: float = 1.0) -> None:

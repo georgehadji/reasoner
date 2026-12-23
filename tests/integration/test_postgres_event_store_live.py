@@ -195,6 +195,33 @@ async def test_prune_removes_a_crashed_runs_history_and_keeps_a_live_one():
 
 
 @pytest.mark.asyncio
+async def test_prune_takes_whole_runs_so_no_version_gap_is_left():
+    """Batches cut by row left a run half pruned, which replay rejects (I14)."""
+    from datetime import UTC, datetime, timedelta
+
+    async with _store() as store:
+        from reasoner.core.events.domain_events import PipelineEventType as T
+
+        runs = [f"run-{uuid.uuid4().hex[:8]}" for _ in range(2)]
+        for run in runs:
+            await store.save_events(
+                [_event(T.PIPELINE_STARTED, run, v, problem="p", preset="x") for v in (1, 2, 3)]
+            )
+        pool = await store._ready()
+        await pool.execute(
+            "UPDATE aggregates SET updated_at = '2000-01-01' WHERE aggregate_id = ANY($1)", runs
+        )
+        cutoff = datetime.now(tz=UTC) - timedelta(days=1)
+        while True:
+            deleted = await store.prune_events_before(cutoff, batch_size=2)
+            for run in runs:
+                assert len(await store.get_events(run)) in (0, 3)
+            if deleted < 2:
+                break
+        assert [await store.get_events(run) for run in runs] == [[], []]
+
+
+@pytest.mark.asyncio
 async def test_aggregate_state_and_event_count_match_the_sqlite_store():
     """Neither existed on Postgres: the GDPR export raised, and a resumed run
     numbered from 1 so every append conflicted (infrastructure audit I3, I5)."""
