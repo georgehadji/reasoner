@@ -20,6 +20,23 @@ from reasoner.infrastructure.widgets.protocol import BaseWidget, WidgetType
 
 logger = logging.getLogger(__name__)
 
+# How people write percentages: "100 + 15% of 1,000".
+_NUM = r'(?:\d[\d,]*+(?:\.\d+)?+|\.\d++)'
+_ATOM = rf'(?:{_NUM}|\([^()]*\))'
+_PERCENT_OF = re.compile(
+    rf'(?<![\w.,])({_NUM})\s*%\s*of\b\s*(-?{_ATOM}(?:\s*\*\*\s*-?{_ATOM})*+)(?!\s*(?:%|\*\*))',
+    re.I,
+)
+# The whole expression or nothing. It may not start after an operator, whose left
+# side was unreadable ("5k + 15% of 200"), nor stop inside a number ("20% of 50k").
+_PERCENT_QUERY = re.compile(
+    rf'(?<![\w.,])(?<![-+*/^])(?<![-+*/^]\s)'
+    rf'((?:(?:\(\s*)*-?{_NUM}[)\s]*(?:\*\*|[-+*/^])\s*)*(?:\(\s*)*-?{_NUM}\s*%\s*of\b\s*(?=[-\d(.])'
+    r'(?:[\d\s+*/.,()^%-]|of\b)*+)'
+    r'(?!(?<!\s)[a-z]|(?:k|m|bn?|hundred|thousand|million|billion|trillion)\b)',
+    re.I,
+)
+
 # Safe math operators
 SAFE_OPERATORS = {
     ast.Add: operator.add,
@@ -207,7 +224,7 @@ class CalculatorWidget(BaseWidget):
         # With "what is"
         re.compile(r"^what(?:'?s|\s+is)?\s+(.+?)\??$", re.I),
         # Percentage calculations
-        re.compile(r'(\d+(?:\.\d+)?\s*%\s*of\s*[\d\s+\-*/.()]+)', re.I),
+        _PERCENT_QUERY,
     ]
 
     def _extract_from_match(
@@ -233,12 +250,16 @@ class CalculatorWidget(BaseWidget):
                 '',
                 expression,
                 flags=re.I
-            ).strip()
-            # "15% of 200" and "2^10" are how people write it, not Python.
-            expression = re.sub(
-                r'(\d+(?:\.\d+)?)\s*%\s*of\s*(\d+(?:\.\d+)?)',
-                r'(\1*\2/100)', expression, flags=re.I,
-            ).replace('^', '**')
+            ).strip(' ').rstrip('.,? ').replace('^', '**')
+            # A comma also separates arguments, so only a query without functions
+            # has thousands separators: "1,000", not "max(100,200)".
+            if not re.search(r'\b(?!of\b)[a-z]', expression, re.I):
+                expression = re.sub(r'(?<=\d),(?=\d{3}(?!\d))', '', expression)
+            # Innermost first, for "10% of 20% of 50". Each pass adds a bracket
+            # level that _ATOM does not nest, so this ends after a few.
+            replaced = 1
+            while replaced:
+                expression, replaced = _PERCENT_OF.subn(r'(\1*\2/100)', expression)
 
         return {'expression': expression or ''}
 

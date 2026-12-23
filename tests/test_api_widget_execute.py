@@ -125,10 +125,32 @@ def test_injection_text_is_still_refused(widget_client):
     ("2^10", 1024),
     ("10%3", 1),
     ("compute 2*3", 6),
+    ("15% of 1,000", 150),
+    ("calculate 1,000 + 5", 1005),
+    ("calculate max(100,200)", 200),
+    ("100 + 15% of 200", 130),
+    ("200 - 15% of 200", 170),
+    ("-15% of 200", -30),
+    ("(100 + 15% of 200) * 2", 260),
+    ("500 / 10% of 50", 100),
+    ("15% of 200 + 10% of 50", 35),
+    ("10% of 2**3", 0.8),
+    ("10% of 2^3", 0.8),
+    ("10% of (100+50)", 15),
+    ("10% of 20% of 50", 1),
+    ("What is 15% of 200.", 30),
+    ("calculate 15% of 200?", 30),
+    ("tip is 15% of 80 dollars", 12),
+    ("in 2023 15% of 200", 30),
 ])
 def test_the_calculator_reads_the_query(widget_client, query, value):
     data = _execute(widget_client, query=query)["widgets"][0]["data"]
     assert data.get("result") == value, data
+
+
+@pytest.mark.parametrize("query", ["20% of 50k", "10% of 5 million", "5k + 15% of 200"])
+def test_a_percentage_it_cannot_read_whole_is_not_answered(widget_client, query):
+    assert _execute(widget_client, query=query) == {"detected": False, "widgets": []}
 
 
 @pytest.mark.parametrize("payload,served", [
@@ -152,3 +174,29 @@ def test_only_a_real_result_is_charged(widget_client, monkeypatch, payload, serv
     monkeypatch.setattr(ImageSearchWidget, "_execute_impl", _impl)
     _named(widget_client, "image_search", {"query": "x"})
     assert seen == [served]
+
+
+@pytest.mark.parametrize("widget_type,params", [
+    ("image_search", {"query": "x"}),
+    ("video_search", {"query": "x"}),
+    ("discover", {"topic": "tech"}),
+])
+def test_a_search_outage_is_not_charged(widget_client, monkeypatch, widget_type, params):
+    seen = []
+
+    async def _admit(*_a, **_k):
+        return object()
+
+    async def _close(_charge, *, served):
+        seen.append(served)
+
+    async def _no_backend():
+        raise ConnectionError("no search backend reachable")
+
+    monkeypatch.setattr(widgets, "admit_flat_charge", _admit)
+    monkeypatch.setattr(widgets, "close_flat_charge", _close)
+    monkeypatch.setattr("reasoner.core.settings.settings.BRAVE_SEARCH_API_KEY", "")
+    monkeypatch.setattr("reasoner.infrastructure.search.discovery.get_search_client", _no_backend)
+    widget = _named(widget_client, widget_type, params)["widgets"][0]
+    assert widget["error"] or widget["data"]["error"]
+    assert seen == [False]
