@@ -86,7 +86,8 @@ def _require_token(authorization: str | None) -> None:
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Missing bearer token")
     provided = authorization[len("Bearer "):]
-    if not hmac.compare_digest(provided, _TOKEN):
+    # As bytes: compare_digest raises on a non-ASCII str, which answered 500.
+    if not hmac.compare_digest(provided.encode(), _TOKEN.encode()):
         raise HTTPException(status_code=401, detail="Invalid bearer token")
 
 

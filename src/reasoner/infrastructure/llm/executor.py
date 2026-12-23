@@ -169,6 +169,7 @@ class LLMExecutor:
         # sent: a quality retry stores under the plain prompt, replacing the
         # answer that failed the gate.
         cache_as_prompt = kwargs.pop("cache_as_prompt", None)
+        attempt = kwargs.pop("_retry_attempt", 0)
 
         # ── Temperature resolution (with retry-aware strategy) ──────────
         if "temperature" not in kwargs:
@@ -191,7 +192,6 @@ class LLMExecutor:
             elif cfg:
                 base_temp = cfg.temperature
                 strategy = getattr(cfg, "temperature_strategy", None)
-                attempt = kwargs.get("_retry_attempt", 0)
 
                 if strategy and strategy.value != "fixed":
                     from reasoner.core.protocol import TemperatureStrategy
@@ -264,7 +264,10 @@ class LLMExecutor:
                 )
                 estimated_input = len(user_prompt) // 4
                 estimated_output = len(cached_response) // 4
-                await self._accumulate_tokens(state, role, estimated_input, estimated_output, model_id_for_cache)
+                # A fallback's answer is stored under the primary's id, so that the
+                # lookup finds it; report the model that wrote it.
+                answered_by = getattr(cached_response, "answered_by", "") or model_id_for_cache
+                await self._accumulate_tokens(state, role, estimated_input, estimated_output, answered_by)
                 token_meta = {
                     "input": estimated_input,
                     "output": estimated_output,
@@ -284,7 +287,7 @@ class LLMExecutor:
                     PipelineEventType.LLM_GENERATION_COMPLETED,
                     aggregate_id=event_aggregate_id(state),
                     version=1,
-                    model_name=model_id_for_cache,
+                    model_name=answered_by,
                     system_prompt=system_prompt,
                     user_prompt=user_prompt,
                     raw_response=cached_response,
@@ -299,7 +302,7 @@ class LLMExecutor:
                 )
                 await bus.publish(event)
 
-                return cached_response, {**token_meta, "cost_usd": 0.0, "model": model_id_for_cache, "cached": True}
+                return cached_response, {**token_meta, "cost_usd": 0.0, "model": answered_by, "cached": True}
             else:
                 # Emit cache miss metric
                 try:
@@ -404,6 +407,7 @@ class LLMExecutor:
                             response=raw,
                             tokens_used=metadata.get("input_tokens", 0) + metadata.get("output_tokens", 0),
                             agent_id=cache_tenant,
+                            answered_by=model_id,
                         )
 
                     # Emit LLMGenerationCompleted event for successful cascading call
@@ -590,6 +594,7 @@ class LLMExecutor:
                     response=raw,
                     tokens_used=input_tokens + output_tokens,
                     agent_id=cache_tenant,
+                    answered_by="" if model == "unknown" else model,
                 )
 
             # Emit LLMGenerationCompleted event for successful standard call

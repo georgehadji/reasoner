@@ -27,7 +27,9 @@ class _DictCache:
     async def get(self, problem, phase, model_id, prompt, agent_id=""):
         return self.store.get((agent_id, problem, phase, model_id, prompt))
 
-    async def set(self, problem, phase, model_id, prompt, response, tokens_used, agent_id=""):
+    async def set(
+        self, problem, phase, model_id, prompt, response, tokens_used, agent_id="", answered_by=""
+    ):
         self.store[(agent_id, problem, phase, model_id, prompt)] = response
 
 

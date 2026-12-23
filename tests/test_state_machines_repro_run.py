@@ -352,8 +352,14 @@ class _FakeRedis:
     async def sismember(self, k, v):
         return v in self.sets.get(k, set())
 
-    async def smembers(self, k):
-        return set(self.sets.get(k, set()))
+    async def zadd(self, k, scores):
+        self.sets.setdefault(k, set()).update(scores)
+
+    async def zrem(self, k, *members):
+        self.sets.get(k, set()).difference_update(members)
+
+    async def zremrangebyscore(self, *_a):
+        return 0
 
     async def expire(self, *_a):
         return True
