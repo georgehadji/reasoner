@@ -6,7 +6,6 @@ search_videos and the image/video widgets that call them.
 
 from __future__ import annotations
 
-import re
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -221,16 +220,13 @@ class TestSearXNGIsGone:
         assert not hasattr(settings, "SEARXNG_URL")
 
 
-@pytest.mark.parametrize("source_type,pattern", [
-    ("news", r"py"),
-    ("social", r"pw"),
-    ("general", r"\d{4}-\d\d-\d\dto\d{4}-\d\d-\d\d"),
+@pytest.mark.parametrize("source_type,freshness", [
+    ("news", "py"), ("social", "pw"), ("general", None), ("academic", None), ("code", None),
 ])
-async def test_freshness_is_a_value_brave_documents(source_type, pattern):
-    """It was "p3m", which Brave does not define (hunt 2026-12-23 S1)."""
+async def test_only_news_and_social_are_limited_by_date(source_type, freshness):
+    """The rest sent "p3m", which Brave does not define (hunt 2026-12-23 S1)."""
     adapter = BraveSearchAdapter(api_key="test-key")
     adapter._client = AsyncMock()
     adapter._client.get = AsyncMock(return_value=_FakeResponse({"web": {"results": []}}))
     assert await adapter.search("q", source_type=source_type) == []
-    sent = adapter._client.get.await_args.kwargs["params"].get("freshness")
-    assert re.fullmatch(pattern, sent or ""), sent
+    assert adapter._client.get.await_args.kwargs["params"].get("freshness") == freshness
