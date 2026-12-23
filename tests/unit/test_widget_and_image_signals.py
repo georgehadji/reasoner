@@ -60,7 +60,7 @@ async def test_a_dead_search_backend_is_not_an_empty_topic(monkeypatch, caplog):
     with caplog.at_level(logging.WARNING):
         results = await DiscoverWidget()._search_web("anything")
 
-    assert results == [], "the widget must still render"
+    assert results is None, "a failed search must differ from an empty one"
     assert any("widgets.search_web" in r.message for r in caplog.records), (
         f"a dead backend rendered as a topic with no news: "
         f"{[r.message for r in caplog.records]}"

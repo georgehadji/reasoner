@@ -133,7 +133,8 @@ async def run_article_retrieve_sources_phase(state: PipelineState, services: Wor
 
         async def _search(q):
             try: return await client.search(q, num_results=5, domain=domain)
-            except Exception: return []
+            except Exception as exc:
+                return degraded("article.source_search", [], exc=exc, state=state)
 
         results = await asyncio.gather(*[_search(q) for q in queries], return_exceptions=True)
         flattened = []

@@ -200,3 +200,31 @@ def test_a_search_outage_is_not_charged(widget_client, monkeypatch, widget_type,
     widget = _named(widget_client, widget_type, params)["widgets"][0]
     assert widget["error"] or widget["data"]["error"]
     assert seen == [False]
+
+
+@pytest.mark.parametrize("dead,error,served", [(False, False, True), (True, True, False)])
+def test_discover_tells_an_empty_topic_from_an_outage(widget_client, monkeypatch, dead, error, served):
+    """Only a failed search is an outage; an empty topic is an answer (hunt 2026-12-23 D7)."""
+    seen = []
+
+    async def _admit(*_a, **_k):
+        return object()
+
+    async def _close(_charge, *, served):
+        seen.append(served)
+
+    class _Backend:
+        async def search(self, *_a, **_k):
+            if dead:
+                raise ConnectionError("down")
+            return []
+
+    async def _factory(**_):
+        return _Backend(), None
+
+    monkeypatch.setattr(widgets, "admit_flat_charge", _admit)
+    monkeypatch.setattr(widgets, "close_flat_charge", _close)
+    monkeypatch.setattr("reasoner.infrastructure.search.discovery.get_search_client", _factory)
+    data = _named(widget_client, "discover", {"topic": "tech"})["widgets"][0]["data"]
+    assert data["results"] == [] and bool(data.get("error")) is error
+    assert seen == [served]

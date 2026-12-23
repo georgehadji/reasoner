@@ -13,6 +13,7 @@ from reasoner.application.flows.brainstorming_phases import (
     run_brainstorm_synthesis_phase,
 )
 from reasoner.application.services.serializers import _ser_2, _ser_3, _ser_4, _ser_synthesis
+from reasoner.core.degrade import degraded
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.infrastructure.search.discovery import get_search_client_for_method
 from reasoner.parsing import coerce_list, extract_json
@@ -35,7 +36,8 @@ async def run_brainstorm_prior_art_search_phase(state: PipelineState, services: 
         queries = coerce_list(plan.get("queries"))[:3]
         async def _search(q):
             try: return await client.search(q, num_results=5)
-            except Exception: return []
+            except Exception as exc:
+                return degraded("brainstorming.prior_art_search", [], exc=exc, state=state)
         results = await asyncio.gather(*[_search(q) for q in queries], return_exceptions=True)
         flattened = []
         seen = set()

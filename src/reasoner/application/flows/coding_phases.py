@@ -9,6 +9,7 @@ from typing import Any
 import reasoner.phases as phases
 from reasoner.application.flows.base import WorkflowServices, require_survivors
 from reasoner.core.constants_limits import MAX_CODING_FILES
+from reasoner.core.degrade import degraded
 from reasoner.core.exceptions import PhaseError
 from reasoner.domain.core_types import SolutionCandidate
 from reasoner.domain.pipeline_state import PipelineState
@@ -40,7 +41,8 @@ async def run_coding_library_search_phase(state: PipelineState, services: Workfl
         import asyncio as _asyncio
         async def _search(q):
             try: return await client.search(q, num_results=5)
-            except Exception: return []
+            except Exception as exc:
+                return degraded("coding.library_search", [], exc=exc, state=state)
 
         results = await _asyncio.gather(*[_search(q) for q in queries], return_exceptions=True)
         flattened = []
@@ -81,7 +83,8 @@ async def run_coding_cve_search_phase(state: PipelineState, services: WorkflowSe
         import asyncio as _asyncio
         async def _search(q):
             try: return await client.search(q, num_results=5)
-            except Exception: return []
+            except Exception as exc:
+                return degraded("coding.cve_search", [], exc=exc, state=state)
 
         results = await _asyncio.gather(*[_search(q) for q in queries], return_exceptions=True)
         flattened = []
