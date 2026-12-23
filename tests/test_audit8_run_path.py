@@ -270,3 +270,20 @@ async def test_direct_fallback_sums_empty_attempt_cost(monkeypatch):
     monkeypatch.setattr("reasoner.infrastructure.llm.registry.build_provider", lambda m: None)
     _, meta = await direct._call_with_model_fallback(MagicMock(), ("a", "b"), "s", "u", 10, 0.0)
     assert meta["cost_usd"] == pytest.approx(0.03)
+
+
+async def test_a_dead_backend_ends_the_web_search_stream_with_a_failure(monkeypatch):
+    """It read as "No relevant results", and was charged (hunt 2026-12-23 D7)."""
+    from reasoner.application.services.search_service import SearchService
+    from reasoner.core.exceptions import ProviderUnavailableError
+
+    client = MagicMock()
+    client.search = AsyncMock(side_effect=ProviderUnavailableError("Search backend unavailable"))
+    monkeypatch.setattr(
+        "reasoner.core.ports.search_port.get_search_client", AsyncMock(return_value=(client, None))
+    )
+    frames = []
+    with pytest.raises(ProviderUnavailableError):
+        async for f in SearchService().stream_web_search_results("q", "r"):
+            frames.append(json.loads(f[len("data: "):])["type"])
+    assert frames == ["start", "phase_start"]

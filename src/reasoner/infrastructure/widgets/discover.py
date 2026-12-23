@@ -90,10 +90,14 @@ class DiscoverWidget(BaseWidget):
         topic_config = self.topics[topic]
         results = []
         seen_urls = set()
+        failed = False
 
         # Search using multi-backend client
         for query in topic_config['queries']:
             search_results = await self._search_web(query)
+            if search_results is None:
+                failed = True
+                continue
 
             for result in search_results[:5]:
                 url = result.get('url', '')
@@ -110,9 +114,8 @@ class DiscoverWidget(BaseWidget):
             if len(results) >= 10:
                 break
 
-        if not results:
-            # These queries always have news, so nothing at all means the search
-            # backend is down. An error payload is not charged or cached.
+        if failed and not results:
+            # An error payload is not charged or cached.
             return {'error': 'Trending content is unavailable', 'results': []}
 
         return {
@@ -122,13 +125,11 @@ class DiscoverWidget(BaseWidget):
             'sources': topic_config['sites'],
         }
 
-    async def _search_web(self, query: str) -> list[dict[str, Any]]:
-        """Search using multi-backend search client."""
+    async def _search_web(self, query: str) -> list[dict[str, Any]] | None:
+        """Search using multi-backend search client. None when the search failed."""
         from reasoner.infrastructure.search.discovery import get_search_client
         try:
             client, _ = await get_search_client()
             return await client.search(query, num_results=5)
         except Exception as exc:
-            # An empty list is what "this query has no results" looks like too, so
-            # a search backend that is down renders as a topic with nothing in it.
-            return degraded("widgets.search_web", [], exc=exc)
+            return degraded("widgets.search_web", None, exc=exc)

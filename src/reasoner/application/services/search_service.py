@@ -84,7 +84,8 @@ class SearchService:
 
         Results are cached in-memory for 60s to avoid redundant API calls
         when the same query is issued for multiple phases (e.g., research +
-        verification within one pipeline run).
+        verification within one pipeline run). A failed search raises and is
+        not cached.
         """
         cache_key = self._cache_key(query, source_type, num_results)
         cached = self._cache_get(cache_key)
@@ -94,14 +95,10 @@ class SearchService:
 
         from reasoner.core.ports.search_port import get_search_client
 
-        try:
-            client, _ = await get_search_client(source_type=source_type)
-            results = await client.search(query, num_results=num_results, source_type=source_type)
-            self._cache_set(cache_key, results)
-            return results
-        except Exception as exc:
-            logger.warning("Search failed: %s", exc)
-            return []
+        client, _ = await get_search_client(source_type=source_type)
+        results = await client.search(query, num_results=num_results, source_type=source_type)
+        self._cache_set(cache_key, results)
+        return results
 
     async def stream_web_search_results(
         self,

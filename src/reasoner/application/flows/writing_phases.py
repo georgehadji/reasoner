@@ -12,6 +12,7 @@ from reasoner.application.flows.synthesis_phase import (
     _norm_url,
     enforce_citations,
 )
+from reasoner.core.degrade import degraded
 from reasoner.core.exceptions import EmptyReplyError, is_run_fatal
 from reasoner.domain.core_types import SolutionCandidate
 from reasoner.domain.pipeline_state import PipelineState
@@ -100,7 +101,8 @@ async def run_writing_source_retrieval_phase(state: PipelineState, services: Wor
         import asyncio as _asyncio
         async def _search(q):
             try: return await client.search(q, num_results=5)
-            except Exception: return []
+            except Exception as exc:
+                return degraded("writing.source_search", [], exc=exc, state=state)
 
         results = await _asyncio.gather(*[_search(q) for q in queries], return_exceptions=True)
         flattened = []

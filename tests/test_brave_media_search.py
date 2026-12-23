@@ -218,3 +218,15 @@ class TestSearXNGIsGone:
         from reasoner.core.settings import settings
 
         assert not hasattr(settings, "SEARXNG_URL")
+
+
+@pytest.mark.parametrize("source_type,freshness", [
+    ("news", "py"), ("social", "pw"), ("general", None), ("academic", None), ("code", None),
+])
+async def test_only_news_and_social_are_limited_by_date(source_type, freshness):
+    """The rest sent "p3m", which Brave does not define (hunt 2026-12-23 S1)."""
+    adapter = BraveSearchAdapter(api_key="test-key")
+    adapter._client = AsyncMock()
+    adapter._client.get = AsyncMock(return_value=_FakeResponse({"web": {"results": []}}))
+    assert await adapter.search("q", source_type=source_type) == []
+    assert adapter._client.get.await_args.kwargs["params"].get("freshness") == freshness

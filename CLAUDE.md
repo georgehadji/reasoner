@@ -316,15 +316,15 @@ Cross-lab diversity prevents echo chambers:
 
 ### Ratchets
 
-Every count below must match exactly: a ratchet fails when the number rises and when it falls without the limit following. The workflows hold the live limits; these are the values after the audit 8 follow-ups (2026-12-03), with Ruff lowered by method audit 4, packages A and B, and by the rate-limiter factory fix (2026-12-17), Silent failures by its section 8 review (2026-12-15), and Silent failures and Bandit by the Sentry 3 fix (2026-12-17).
+Every count below must match exactly: a ratchet fails when the number rises and when it falls without the limit following. The workflows hold the live limits; these are the values after the audit 8 follow-ups (2026-12-03), with Ruff lowered by method audit 4, packages A and B, and by the rate-limiter factory fix (2026-12-17), Silent failures by its section 8 review (2026-12-15), Silent failures and Bandit by the Sentry 3 fix (2026-12-17), and Ruff and Silent failures by the search failure contract (2026-12-23).
 
 | Gate | Limit | Where |
 |------|-------|-------|
 | Import-linter contract 1 (layers) | 24 | `pr-architecture.yml`, `scripts/count_importlinter_exceptions.py --contract 1` |
 | Import-linter contract 2 (`application -> infrastructure`) | 45 | same, `--contract 2` |
-| Ruff | 1829 | `test.yml`, `scripts/ruff_ratchet.py` |
+| Ruff | 1819 | `test.yml`, `scripts/ruff_ratchet.py` |
 | mypy | 423 | `test.yml`, `scripts/mypy_ratchet.py` |
-| Silent failures | 82 | `test.yml`, `scripts/silent_failure_ratchet.py` |
+| Silent failures | 71 | `test.yml`, `scripts/silent_failure_ratchet.py` |
 | Vulture | 250 | `test.yml`, `scripts/vulture_ratchet.py` |
 | Bandit | 81 | `security.yml`, `scripts/bandit_ratchet.py` |
 | Coverage | 60% fail, 80% warn; packages domain 92, core 85, application 80, api 78, infrastructure 72 | `coverage.yml` |

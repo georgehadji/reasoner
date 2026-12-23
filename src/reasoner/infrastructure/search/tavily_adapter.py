@@ -15,6 +15,7 @@ from typing import Any
 import httpx
 
 from reasoner.core.constants import TRUNCATION
+from reasoner.core.exceptions import ProviderUnavailableError
 from reasoner.core.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -26,7 +27,7 @@ _TAVILY_EXTRACT = "https://api.tavily.com/extract"
 class TavilyAdapter:
     """Implements SearchServicePort for Tavily API.
 
-    Graceful degradation: no API key → returns empty results.
+    With no API key, or when the call fails, ``search`` raises (see the port).
     """
 
     def __init__(self, api_key: str | None = None) -> None:
@@ -48,7 +49,7 @@ class TavilyAdapter:
     ) -> list[dict[str, Any]]:
         if not self._api_key:
             logger.debug("Tavily search skipped: no API key configured")
-            return []
+            raise ProviderUnavailableError("Search backend unavailable")
 
         try:
             client = await self._get_client()
@@ -91,7 +92,7 @@ class TavilyAdapter:
 
         except Exception as exc:
             logger.warning("Tavily search failed: %s", exc)
-            return []
+            raise ProviderUnavailableError("Search backend unavailable") from exc
 
     async def extract(
         self, urls: list[str]

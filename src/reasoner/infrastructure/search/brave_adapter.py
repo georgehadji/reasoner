@@ -34,7 +34,7 @@ _BRAVE_MAX_VIDEO_RESULTS = 50
 class BraveSearchAdapter:
     """Implements SearchServicePort for Brave Search API.
 
-    Graceful degradation: no API key → returns empty results.
+    With no API key, or when a call fails, the searches raise (see the port).
     """
 
     def __init__(self, api_key: str | None = None) -> None:
@@ -56,18 +56,20 @@ class BraveSearchAdapter:
     ) -> list[dict[str, Any]]:
         if not self._api_key:
             logger.debug("Brave Search skipped: no API key configured")
-            return []
+            raise ProviderUnavailableError("Search backend unavailable")
 
         try:
             client = await self._get_client()
             count = min(num_results, 20)
 
-            # Build params
             params: dict[str, Any] = {
                 "q": query,
                 "count": count,
-                "freshness": "py" if source_type == "news" else "p3m",
             }
+            # Only news and social are time-bound: docs, papers and general
+            # answers are often older than any window Brave offers.
+            if source_type == "news":
+                params["freshness"] = "py"
 
             # Source-type filtering via query augmentation
             if source_type == "academic":
@@ -119,10 +121,10 @@ class BraveSearchAdapter:
 
         except httpx.HTTPStatusError as exc:
             logger.warning("Brave Search API error: %s", exc)
-            return []
+            raise ProviderUnavailableError("Search backend unavailable") from exc
         except Exception as exc:
             logger.warning("Brave Search failed: %s", exc)
-            return []
+            raise ProviderUnavailableError("Search backend unavailable") from exc
 
     async def llm_context(
         self,

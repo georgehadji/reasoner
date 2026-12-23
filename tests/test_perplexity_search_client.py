@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import pytest
 
+from reasoner.core.exceptions import ProviderUnavailableError
 from reasoner.infrastructure.search.discovery import PerplexitySearchClient, get_search_client
 
 
@@ -44,8 +45,8 @@ class TestPerplexitySearchClient:
         assert results[0]["citations"] == ["https://example.com"]
 
     @pytest.mark.asyncio
-    async def test_api_error_returns_empty(self):
-        """On OpenRouter API error, search returns empty list gracefully."""
+    async def test_api_error_raises(self):
+        """An OpenRouter error is not an empty result (hunt 2026-12-23 D7)."""
         mock_provider = MagicMock()
         mock_provider.model = "perplexity/sonar"
         mock_provider.extra_body = None
@@ -54,9 +55,8 @@ class TestPerplexitySearchClient:
         with patch("reasoner.infrastructure.search.discovery._get_build_provider") as mock_get_bp:
             mock_get_bp.return_value = Mock(return_value=mock_provider)
             client = PerplexitySearchClient()
-            results = await client.search("test query")
-
-        assert results == []
+            with pytest.raises(ProviderUnavailableError):
+                await client.search("test query")
 
 
 class TestSearchClientFactory:

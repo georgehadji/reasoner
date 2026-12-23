@@ -12,7 +12,13 @@ SourceType = Literal["general", "academic", "social", "news", "code"]
 
 
 class SearchServicePort(Protocol):
-    """Port for Web Search functionality."""
+    """Port for Web Search functionality.
+
+    ``search`` returns ``[]`` only when the backend answered and found nothing.
+    Anything else (no key, an outage, a refused request) raises
+    ``ProviderUnavailableError``: callers charge for a returned list, and an
+    outage must not read as "no results" (hunt 2026-12-23 D7).
+    """
 
     async def search(
         self,
