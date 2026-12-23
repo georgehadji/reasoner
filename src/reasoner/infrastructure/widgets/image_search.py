@@ -72,13 +72,14 @@ class ImageSearchWidget(BaseWidget):
     async def _search_images(self, query: str, limit: int) -> list[dict[str, Any]]:
         """Search images via the Brave Search API.
 
-        Returns [] when BRAVE_SEARCH_API_KEY is unset or the call fails, so the
-        widget degrades to an empty result set rather than erroring.
+        Raises when search is not configured or the call fails: an empty result
+        is a served search, and the caller is charged for it.
         """
+        from reasoner.core.exceptions import ProviderUnavailableError
         from reasoner.core.settings import settings
 
         if not (settings.BRAVE_SEARCH_API_KEY and settings.BRAVE_SEARCH_ENABLED):
-            return []
+            raise ProviderUnavailableError("Search backend unavailable")
 
         from reasoner.infrastructure.search.brave_adapter import BraveSearchAdapter
 
