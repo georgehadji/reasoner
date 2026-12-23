@@ -1,6 +1,6 @@
 # Defect hunt 2026-12-23: fix plan
 
-Status: Open. PRs A and B are in progress; C starts after they merge. D7 is decided
+Status: A and B merged (PRs 387 and 388). C is implemented, not merged. D7 is decided
 (2026-12-23): a search failure raises.
 
 Hunt of `main` at 31c74f1a (after PR 380) over the infrastructure code that the
@@ -251,10 +251,11 @@ Steps, inner ring first **(all untested)**:
   and `YYYY-MM-DDtoYYYY-MM-DD`. If Brave rejects it, every general, academic and code
   search through Brave fails. Its real reply was not observed, because that needs a live
   call.
-- **Change:** send the documented date range for the last 90 days. The meaning is the
-  same, so it is safe even if `p3m` works **(untested)**.
-- **Tests** (`tests/test_brave_media_search.py`): the parameter matches the documented
-  format for each source type.
+- **Change:** send no `freshness` for general, academic and code searches. A 90-day range
+  was built first and dropped in review: if Brave ignores `p3m`, the range would newly hide
+  every older source.
+- **Tests** (`tests/test_brave_media_search.py`): only news (`py`) and social
+  (`pw`) send the parameter.
 
 ## Not in this plan
 

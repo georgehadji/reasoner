@@ -69,7 +69,8 @@ async def run_multi_perspective_research_phase(state: PipelineState, services: W
 
         async def _search(q):
             try: return await client.search(q, num_results=5)
-            except Exception: return []
+            except Exception as exc:
+                return degraded("multi_perspective.research_search", [], exc=exc, state=state)
 
         results = await asyncio.gather(*[_search(q) for q in queries], return_exceptions=True)
         flattened = []

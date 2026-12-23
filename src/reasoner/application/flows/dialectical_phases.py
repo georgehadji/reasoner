@@ -60,7 +60,8 @@ async def run_scientific_literature_search_phase(state: PipelineState, services:
         import asyncio as _asyncio
         async def _search(q):
             try: return await client.search(q, num_results=5)
-            except Exception: return []
+            except Exception as exc:
+                return degraded("scientific.literature_search", [], exc=exc, state=state)
 
         results = await _asyncio.gather(*[_search(q) for q in queries], return_exceptions=True)
         flattened = []
@@ -357,7 +358,8 @@ async def run_bayesian_prior_search_phase(state: PipelineState, services: Workfl
         import asyncio as _asyncio
         async def _search(q):
             try: return await client.search(q, num_results=5)
-            except Exception: return []
+            except Exception as exc:
+                return degraded("bayesian.prior_search", [], exc=exc, state=state)
         results = await _asyncio.gather(*[_search(q) for q in queries], return_exceptions=True)
         flattened = []
         seen = set()
@@ -621,7 +623,8 @@ async def run_analogical_web_search_phase(state: PipelineState, services: Workfl
         import asyncio as _asyncio
         async def _search(q):
             try: return await client.search(q, num_results=5)
-            except Exception: return []
+            except Exception as exc:
+                return degraded("analogical.web_search", [], exc=exc, state=state)
         results = await _asyncio.gather(*[_search(q) for q in queries], return_exceptions=True)
         flattened = []
         seen = set()
