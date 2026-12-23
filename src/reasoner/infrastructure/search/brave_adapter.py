@@ -11,7 +11,6 @@ Independent search index (not Google/Bing reseller).
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -63,14 +62,14 @@ class BraveSearchAdapter:
             client = await self._get_client()
             count = min(num_results, 20)
 
-            # Brave documents pd, pw, pm, py and a date range, but no "p3m".
-            today = datetime.now(UTC).date()
-            last_90_days = f"{today - timedelta(days=90)}to{today}"
             params: dict[str, Any] = {
                 "q": query,
                 "count": count,
-                "freshness": "py" if source_type == "news" else last_90_days,
             }
+            # Only news and social are time-bound: docs, papers and general
+            # answers are often older than any window Brave offers.
+            if source_type == "news":
+                params["freshness"] = "py"
 
             # Source-type filtering via query augmentation
             if source_type == "academic":
