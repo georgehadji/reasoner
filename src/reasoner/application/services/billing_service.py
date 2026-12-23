@@ -5,7 +5,9 @@ from __future__ import annotations
 import logging
 from collections.abc import Awaitable, Callable
 from contextlib import nullcontext
+from dataclasses import replace
 from datetime import UTC, datetime
+from uuid import UUID
 
 from reasoner.application.services.credit_service import CreditService
 from reasoner.core.ports.billing_port import BillingPort
@@ -206,6 +208,12 @@ class BillingService:
         repo = PostgresSubscriptionRepository(
             settings.DATABASE_URL.replace("+asyncpg", ""),
         )
+        if sub.paypal_subscription_id:
+            # PayPal may omit custom_id, and the adapter then invents a user id: a
+            # cancel never reached the real user's quota. Our own row names the owner.
+            owner = await repo.get_user_by_paypal_sub_id(sub.paypal_subscription_id)
+            if owner:
+                sub = replace(sub, user_id=UUID(owner))
 
         event_type = event.get("type", "")
         # PayPal events use "event_type" key

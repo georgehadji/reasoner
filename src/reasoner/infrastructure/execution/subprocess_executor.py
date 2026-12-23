@@ -25,6 +25,7 @@ import logging
 import os
 import platform
 import re
+import signal
 import sys
 import tempfile
 import time
@@ -41,6 +42,7 @@ from reasoner.core.ports.code_executor import (
     ExecutionLimits,
     ExecutionResult,
 )
+from reasoner.infrastructure.execution.sandbox_worker.docker_runner import _collect
 
 logger = logging.getLogger(__name__)
 
@@ -71,6 +73,18 @@ def secret_env_names(environ: Mapping[str, str]) -> list[str]:
     return sorted(
         name for name, value in environ.items() if value and _SECRET_NAME.search(name.upper())
     )
+
+
+def _kill(proc: asyncio.subprocess.Process) -> None:
+    """Kill the child, and on POSIX everything in its process group."""
+    try:
+        if sys.platform == "win32":  # not _IS_WINDOWS: mypy narrows only on this
+            if proc.returncode is None:
+                proc.kill()
+        else:
+            os.killpg(proc.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass  # it exited on its own
 
 
 class SubprocessExecutor:
@@ -143,11 +157,16 @@ class SubprocessExecutor:
                 import resource
                 mem_bytes = limits.memory_limit_mb * 1024 * 1024
                 cpu_sec = max(1, -(-limits.timeout_ms // 1000)) + 1
+                file_bytes = limits.max_output_bytes
                 def _set_limits():
                     try:
                         resource.setrlimit(resource.RLIMIT_AS, (mem_bytes, mem_bytes))
                         # CPU cap too: the child outlives a caller that stops waiting.
                         resource.setrlimit(resource.RLIMIT_CPU, (cpu_sec, cpu_sec))
+                        # The allowlist gives the code no way to fork or to write a
+                        # file, so these only stop code that got past the guard.
+                        resource.setrlimit(resource.RLIMIT_FSIZE, (file_bytes, file_bytes))
+                        resource.setrlimit(resource.RLIMIT_NPROC, (0, 0))
                     except (OSError, ValueError) as exc:
                         # This is the only memory cap on the untrusted code
                         # about to be exec'd, so losing it silently means the
@@ -178,6 +197,8 @@ class SubprocessExecutor:
                     cwd=str(tmpdir),
                     env=env,
                     preexec_fn=preexec_fn,
+                    # Its own process group (POSIX), so _kill reaches its children too.
+                    start_new_session=not _IS_WINDOWS,
                     # Windows: CREATE_NO_WINDOW
                     creationflags=(
                         0x08000000  # CREATE_NO_WINDOW
@@ -185,28 +206,21 @@ class SubprocessExecutor:
                     ),
                 )
 
+                async def _abort() -> None:
+                    _kill(proc)
+                    await proc.wait()
+
                 try:
-                    stdout_bytes, stderr_bytes = await asyncio.wait_for(
-                        proc.communicate(input=stdin.encode() if stdin else None),
-                        timeout=timeout_sec,
+                    # Capped while reading: communicate() buffered everything a print
+                    # loop wrote before the clip below could run.
+                    outcome, stdout_bytes, stderr_bytes = await _collect(
+                        proc, stdin.encode(), limits.max_output_bytes, timeout_sec, _abort,
                     )
-                except asyncio.CancelledError:
-                    # The caller stopped waiting; the child must not keep running.
-                    try:
-                        proc.kill()
-                    except ProcessLookupError:
-                        pass
-                    raise
-                except TimeoutError:
-                    # Kill the hung process
-                    try:
-                        proc.kill()
-                        await proc.wait()
-                    except ProcessLookupError:
-                        # Exited on its own between the timeout and the kill.
-                        # Anything else here means the runaway process is
-                        # still alive and must not be reported as reaped.
-                        pass
+                finally:
+                    # Also when the caller stopped waiting, and for a child process
+                    # the script left behind.
+                    _kill(proc)
+                if outcome == "timeout":
                     elapsed = int((time.monotonic() - t0) * 1000)
                     return ExecutionResult(
                         success=False,
@@ -218,23 +232,14 @@ class SubprocessExecutor:
 
                 elapsed = int((time.monotonic() - t0) * 1000)
 
-                # Decode and clip output
-                stdout_str = stdout_bytes.decode("utf-8", errors="replace") if stdout_bytes else ""
-                stderr_str = stderr_bytes.decode("utf-8", errors="replace") if stderr_bytes else ""
-
-                truncated = False
-                if len(stdout_str) > limits.max_output_bytes:
-                    stdout_str = stdout_str[:limits.max_output_bytes]
-                    truncated = True
-                if len(stderr_str) > limits.max_output_bytes:
-                    stderr_str = stderr_str[:limits.max_output_bytes]
-                    truncated = True
-
+                # Past the cap the job was killed, so it is not a success (as in
+                # docker_runner), whatever its exit code says.
+                truncated = outcome == "overflow"
                 return ExecutionResult(
-                    success=proc.returncode == 0,
-                    stdout=stdout_str,
-                    stderr=stderr_str,
-                    exit_code=proc.returncode or 0,
+                    success=proc.returncode == 0 and not truncated,
+                    stdout=stdout_bytes.decode("utf-8", errors="replace"),
+                    stderr=stderr_bytes.decode("utf-8", errors="replace"),
+                    exit_code=-1 if truncated else proc.returncode or 0,
                     timed_out=False,
                     duration_ms=elapsed,
                     truncated=truncated,

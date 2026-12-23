@@ -1,6 +1,6 @@
 # Defect hunt 2026-12-23: fix plan
 
-Status: A and B merged (PRs 387 and 388). C is implemented, not merged. D7 is decided
+Status: A, B and C merged (PRs 387, 388 and 390). D7 is decided
 (2026-12-23): a search failure raises.
 
 Hunt of `main` at 31c74f1a (after PR 380) over the infrastructure code that the
@@ -265,7 +265,8 @@ Steps, inner ring first **(all untested)**:
   content type. No wrong behaviour was shown.
 - `SQLiteCallTelemetryStore` has no writer, so the admin leaderboard is always empty. That
   is a missing feature, not a defect.
-- The 20 LOW items (I12 to I31) of the 2026-12-18 audit.
+- The 20 LOW items (I12 to I31) of the 2026-12-18 audit. Fixed separately afterwards; tests
+  `test_i12` to `test_i30` in `tests/test_defect_hunt_fixes.py`.
 - Two CA tests in `tests/test_deploy_review_followups.py` fail on the development machine
   without these changes. The cause was not investigated.
 

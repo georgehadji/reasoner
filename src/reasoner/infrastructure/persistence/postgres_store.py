@@ -601,7 +601,7 @@ class PostgreSQLEventStore:
                 query += f" AND aggregate_id = ANY(${len(params)}::text[])"
 
             params.append(limit)
-            query += f" ORDER BY created_at DESC LIMIT ${len(params)}"
+            query += f" ORDER BY created_at DESC, aggregate_id LIMIT ${len(params)}"
             params.append(offset)
             query += f" OFFSET ${len(params)}"
 
@@ -781,11 +781,9 @@ class PostgreSQLEventStore:
                     error_event = make_event(
                         PipelineEventType.ERROR_OCCURRED,
                         aggregate_id=aggregate_id,
-                        version=row.get("version", 0),
-                        message=f"JSONDecodeError in snapshot deserialization: {exc}",
-                        details={
-                            "snapshot_data_sample": str(row.get("state", ""))[:200]
-                        }
+                        version=0,  # an audit row: a real version would repeat one in the stream
+                        error_type="JSONDecodeError",
+                        error_message=f"Corrupt snapshot: {exc}",
                     )
                     await self._publish_error_or_persist(error_event, "postgres_store get_snapshot")
                     return None
@@ -868,13 +866,10 @@ class PostgreSQLEventStore:
                     error_event = make_event(
                         PipelineEventType.ERROR_OCCURRED,
                         aggregate_id=model_key,
-                        version=row.get("version", 0),
-                        message=f"JSONDecodeError in read model deserialization: {exc}",
-                        details={
-                            "model_name": model_name,
-                            "model_key": model_key,
-                            "read_model_data_sample": str(row.get("data", ""))[:200]
-                        }
+                        version=0,  # an audit row, as in get_snapshot
+                        error_type="JSONDecodeError",
+                        error_message=f"Corrupt read model: {exc}",
+                        context={"model_name": model_name, "model_key": model_key},
                     )
                     await self._publish_error_or_persist(error_event, "postgres_store get_read_model JSONDecodeError")
                     return None
@@ -887,13 +882,10 @@ class PostgreSQLEventStore:
                     error_event = make_event(
                         PipelineEventType.ERROR_OCCURRED,
                         aggregate_id=model_key,
-                        version=row.get("version", 0),
-                        message=f"ValueError in read model deserialization: {exc}",
-                        details={
-                            "model_name": model_name,
-                            "model_key": model_key,
-                            "read_model_data_sample": str(row.get("data", ""))[:200]
-                        }
+                        version=0,  # an audit row, as in get_snapshot
+                        error_type="ValueError",
+                        error_message=f"Corrupt read model: {exc}",
+                        context={"model_name": model_name, "model_key": model_key},
                     )
                     await self._publish_error_or_persist(error_event, "postgres_store get_read_model ValueError")
                     return None
@@ -1042,20 +1034,25 @@ class PostgreSQLEventStore:
             # audit rows are left to prune_audit_events_before. Every aggregate
             # type is in scope: saas, widget and memory rows are never replayed,
             # and their events fall under the same EVENT_RETENTION_DAYS.
+            # Whole aggregates only, so the last one may pass batch_size: a run
+            # cut between two batches has a version gap, which replay rejects.
             if deleted < batch_size:
                 result = await conn.execute(
                     """
-                    WITH to_delete AS (
-                        SELECT e.id
+                    WITH due AS (
+                        SELECT a.aggregate_id, COUNT(*) AS n,
+                               SUM(COUNT(*)) OVER (
+                                   ORDER BY a.updated_at, a.aggregate_id
+                               ) AS upto
                         FROM events e
                         INNER JOIN aggregates a ON a.aggregate_id = e.aggregate_id
                         WHERE a.updated_at < $1
                           AND e.version > 0
-                        ORDER BY e.created_at ASC
-                        LIMIT $2
+                        GROUP BY a.aggregate_id, a.updated_at
                     )
                     DELETE FROM events
-                    WHERE id IN (SELECT id FROM to_delete)
+                    WHERE version > 0
+                      AND aggregate_id IN (SELECT aggregate_id FROM due WHERE upto - n < $2)
                     """,
                     cutoff,
                     batch_size - deleted,

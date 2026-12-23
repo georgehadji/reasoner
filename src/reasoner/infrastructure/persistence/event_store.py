@@ -14,7 +14,7 @@ import logging
 import sqlite3
 from collections.abc import Callable, Sequence
 from dataclasses import asdict
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +29,15 @@ from reasoner.core.events.domain_events import (
 from reasoner.infrastructure.persistence.event_store_connection import EventStoreConnection
 
 logger = logging.getLogger(__name__)
+
+
+def _utc_iso(stamp: str | None) -> str | None:
+    """SQLite's naive UTC ``YYYY-MM-DD HH:MM:SS`` as ISO 8601 with an offset, the
+    form the Postgres store returns: a browser reads a naive stamp as local time."""
+    if not stamp:
+        return stamp
+    parsed = datetime.fromisoformat(stamp)
+    return (parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)).isoformat()
 
 
 class EventStore:
@@ -411,7 +420,8 @@ class EventStore:
                     # One JSON parameter, so the id list has no SQLite variable limit.
                     query += " AND aggregate_id IN (SELECT value FROM json_each(?))"
                     params.append(json.dumps(list(aggregate_ids)))
-                query += " ORDER BY created_at DESC LIMIT ? OFFSET ?"
+                # created_at has 1 s resolution: without the id, pages skip or repeat.
+                query += " ORDER BY created_at DESC, aggregate_id LIMIT ? OFFSET ?"
                 params.extend([limit, offset])
                 cursor = conn.execute(query, params)
                 return [
@@ -422,8 +432,8 @@ class EventStore:
                         "preset": row["preset"],
                         "method": row["method"],
                         "version": row["current_version"],
-                        "created_at": row["created_at"],
-                        "updated_at": row["updated_at"],
+                        "created_at": _utc_iso(row["created_at"]),
+                        "updated_at": _utc_iso(row["updated_at"]),
                     }
                     for row in cursor.fetchall()
                 ]
@@ -789,18 +799,25 @@ class EventStore:
                 # widget and memory rows are never replayed, and their events
                 # fall under the same EVENT_RETENTION_DAYS.
                 # Version-0 audit rows are left to prune_audit_events_before.
+                # Whole aggregates only, so the last one may pass batch_size: a run
+                # cut between two batches has a version gap, which replay rejects.
                 if deleted < batch_size:
                     deleted += conn.execute(
                         """
                         DELETE FROM events
-                        WHERE id IN (
-                            SELECT e.id
-                            FROM events e
-                            INNER JOIN aggregates a ON a.aggregate_id = e.aggregate_id
-                            WHERE a.updated_at < ?
-                              AND e.version > 0
-                            ORDER BY e.created_at ASC
-                            LIMIT ?
+                        WHERE version > 0 AND aggregate_id IN (
+                            SELECT aggregate_id FROM (
+                                SELECT a.aggregate_id, COUNT(*) AS n,
+                                       SUM(COUNT(*)) OVER (
+                                           ORDER BY a.updated_at, a.aggregate_id
+                                       ) AS upto
+                                FROM events e
+                                INNER JOIN aggregates a ON a.aggregate_id = e.aggregate_id
+                                WHERE a.updated_at < ?
+                                  AND e.version > 0
+                                GROUP BY a.aggregate_id, a.updated_at
+                            ) AS due
+                            WHERE upto - n < ?
                         )
                         """,
                         (cutoff_str, batch_size - deleted),

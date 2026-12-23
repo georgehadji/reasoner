@@ -116,11 +116,15 @@ class HistoryStore:
 
     async def export(self, user_id: str) -> list[dict[str, Any]]:
         # Every page: a fixed cap would hand back a shorter export that looks whole.
+        # Paged by files asked for, not entries returned: an unreadable file makes a
+        # page shorter, which used to repeat entries or end the export early.
         entries: list[dict[str, Any]] = []
+        offset = 0
         while True:
-            page, total = await self._repo().list(user_id, _EXPORT_PAGE, len(entries))
+            page, total = await self._repo().list(user_id, _EXPORT_PAGE, offset)
             entries.extend(page)
-            if not page or len(entries) >= total:
+            offset += _EXPORT_PAGE
+            if offset >= total:
                 return entries
 
     async def erase(self, user_id: str) -> None:

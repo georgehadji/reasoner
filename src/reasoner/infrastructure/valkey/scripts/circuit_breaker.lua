@@ -79,7 +79,9 @@ elseif op == "record_success" then
     local state = get_state()
     local current_state = state["state"] or "CLOSED"
 
-    if current_state == "HALF_OPEN" then
+    -- With no probe outstanding, this success belongs to a call that started before
+    -- the circuit opened: it proves nothing, and counting it would free a slot.
+    if current_state == "HALF_OPEN" and (tonumber(state["half_open_calls"]) or 0) > 0 then
         redis.call('HINCRBY', key, 'consecutive_successes', 1)
         redis.call('HINCRBY', key, 'half_open_calls', -1)
         local consecutive_successes = tonumber(
@@ -113,9 +115,9 @@ elseif op == "record_failure" then
             'state', 'OPEN',
             'consecutive_failures', 0,
             'consecutive_successes', 0,
+            'half_open_calls', 0,
             'last_state_change_ms', current_ms
         )
-        redis.call('HINCRBY', key, 'half_open_calls', -1)
     elseif current_state == "CLOSED" then
         redis.call('HINCRBY', key, 'consecutive_failures', 1)
         local consecutive_failures = tonumber(

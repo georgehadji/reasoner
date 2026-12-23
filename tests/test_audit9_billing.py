@@ -232,6 +232,9 @@ async def test_webhook_invalidates_quota_cache(monkeypatch):
     guarded.delete = AsyncMock()
     monkeypatch.setattr(cached_subscription_repo, "get_guarded_valkey", lambda c: guarded)
     monkeypatch.setattr(billing_service.BillingService, "_apply_webhook", AsyncMock())
+    monkeypatch.setattr(
+        PostgresSubscriptionRepository, "get_user_by_paypal_sub_id", AsyncMock(return_value=None)
+    )
     sub = _sub()
     port = MagicMock()
     port.sync_subscription = AsyncMock(return_value=sub)

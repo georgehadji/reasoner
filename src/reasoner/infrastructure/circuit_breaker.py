@@ -129,6 +129,8 @@ class CircuitBreaker:
                 self._state = CircuitState.HALF_OPEN
                 self._last_state_change = self._clock.monotonic()
                 self._stats.half_open_current_calls = 0  # Reset counter for new half-open period
+                # Only probes count toward closing, not calls that ended while OPEN.
+                self._stats.consecutive_successes = 0
                 llm_logger.info(
                     f"Circuit '{self.name}' transitioning to HALF_OPEN",
                     extra={"circuit": self.name, "state": "half_open"},

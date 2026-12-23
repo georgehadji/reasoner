@@ -732,6 +732,13 @@ class ProviderRouter:
                     meta[key] = (meta.get(key, 0) or 0) + spent
             return meta
 
+        def _discard(provider: BaseLLMProvider) -> None:
+            spent = self._build_metadata(provider, "")
+            for key in discarded:
+                value = spent.get(key, 0)
+                if isinstance(value, (int, float)):
+                    discarded[key] += value
+
         async def _direct_without_fallback(exc: Exception) -> tuple[str, dict[str, Any]] | None:
             # A run-fatal error (402 credits, 401 key) must reach the runner, not be
             # answered on another vendor's key; a cascade entry leaves it to its caller.
@@ -753,11 +760,7 @@ class ProviderRouter:
                     single_attempt=is_fallback,
                 )
                 if not response or not response.strip():
-                    spent = self._build_metadata(actual_provider, response or "")
-                    for key in discarded:
-                        value = spent.get(key, 0)
-                        if isinstance(value, (int, float)):
-                            discarded[key] += value
+                    _discard(actual_provider)
                     raise ProviderUnavailableError(f"Empty response from {provider.model} for role={role}")
                 return response, _carry(self._build_metadata(actual_provider, response))
             except TimeoutError as exc:
@@ -801,6 +804,8 @@ class ProviderRouter:
             # the `except Exception` in flows/runner.py. LLMError now descends
             # from ProviderError, so this is strictly wider than it was.
             except ProviderError as exc:
+                if exc.usage_recorded:
+                    _discard(provider)
                 if is_fallback:
                     logger.error(
                         "Role '%s' fallback '%s' failed (%s); trying direct fallback...",

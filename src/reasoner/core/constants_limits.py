@@ -898,6 +898,8 @@ DB_TIER_QUERY_BUDGET_S: float = 0.5
 # had no subscriber for this long, and never more than this many at once.
 WS_REPLAY_TTL_SECONDS: float = 300.0
 WS_MAX_REPLAY_BUFFERS: int = 1000
+# All buffers together, per worker: the oldest are dropped past this.
+WS_MAX_REPLAY_BYTES: int = 64 * 1024 * 1024
 
 # Count caps on model-driven fan-out. A Semaphore limits speed, not cost: the
 # skeleton or spec model chooses how many calls follow, so the count is capped

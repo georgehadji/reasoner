@@ -30,7 +30,9 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 # Redis key names
-ACTIVE_SET = "active_runs"
+# A sorted set, member = run id, score = expiry (epoch seconds), so a run whose
+# removal failed drops out on its own; a plain set's TTL was renewed by every run.
+ACTIVE_SET = "active_runs_by_expiry"
 CANCELLED_SET = "cancelled_runs"
 TTL_SECONDS = 300  # Auto-cleanup after 5 minutes (cancelled set)
 # The active set must outlive the longest run, or a global stop issued after it
@@ -310,8 +312,16 @@ class RunStateManager:
             granted = await self._redis_op(
                 lambda: self._acquire_slot_redis(owner, member, limit, ttl)
             )
-        except _RedisUnavailable:
+        except _RedisUnavailable as exc:
             granted = store.acquire_owner_slot(owner, member, limit, ttl)
+            if exc.__cause__ is not None:
+                # Attempted, not skipped by the cooldown: the script may have run and
+                # only its reply been lost. The slot must be in one place, not both.
+                with contextlib.suppress(_RedisUnavailable):
+                    await self._redis_op(
+                        lambda: self._get_redis().zrem(f"{INFLIGHT_PREFIX}{owner}", member),
+                        force=True,
+                    )
         except BaseException:
             store.release_slot(owner, member)
             raise
@@ -373,7 +383,9 @@ class RunStateManager:
         # reuses the id) must not cancel this one: only a stop made while it
         # is registered counts.
         await redis.srem(CANCELLED_SET, run_id)
-        await redis.sadd(ACTIVE_SET, run_id)
+        now = time.time()
+        await redis.zremrangebyscore(ACTIVE_SET, "-inf", now)
+        await redis.zadd(ACTIVE_SET, {run_id: now + ACTIVE_TTL_SECONDS})
         await redis.expire(ACTIVE_SET, ACTIVE_TTL_SECONDS)
         await redis.expire(CANCELLED_SET, TTL_SECONDS)
 
@@ -387,7 +399,7 @@ class RunStateManager:
     async def _remove_redis(self, run_id: str) -> None:
         redis = self._get_redis()
         await redis.delete(f"{OWNER_PREFIX}{run_id}")
-        await redis.srem(ACTIVE_SET, run_id)
+        await redis.zrem(ACTIVE_SET, run_id)
         await redis.srem(CANCELLED_SET, run_id)
 
     async def get_cancel_event(self, run_id: str) -> asyncio.Event | None:
@@ -433,14 +445,16 @@ class RunStateManager:
         return targets
 
     async def _cancel_all_redis(self) -> list[str]:
-        """Cancel all active runs in Redis using SMEMBERS (O(1) per member, not SCAN)."""
+        """Cancel every unexpired active run in Redis."""
         redis = self._get_redis()
-        run_ids = await redis.smembers(ACTIVE_SET)
+        run_ids = await redis.zrangebyscore(ACTIVE_SET, time.time(), "+inf")
         if run_ids:
             pipe = redis.pipeline()
-            for rid in run_ids:
-                pipe.sadd(CANCELLED_SET, rid)
-            pipe.delete(ACTIVE_SET)
+            pipe.sadd(CANCELLED_SET, *run_ids)
+            pipe.expire(CANCELLED_SET, TTL_SECONDS)
+            # Only the runs just cancelled: deleting the key dropped a run added
+            # since the read, and no later stop could find it.
+            pipe.zrem(ACTIVE_SET, *run_ids)
             await pipe.execute()
         return list(run_ids)
 

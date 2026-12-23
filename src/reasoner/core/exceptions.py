@@ -131,6 +131,9 @@ class ProviderError(ReasonerError):
     ``tests/architecture/test_layer_boundaries.py``.
     """
     retryable = False
+    # The provider answered and billed, but the reply is unusable: its usage is on
+    # the provider's last_* counters, and the router books it as discarded spend.
+    usage_recorded = False
 
 
 class AuthenticationError(ProviderError):
