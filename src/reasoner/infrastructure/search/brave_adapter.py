@@ -16,6 +16,7 @@ from typing import Any
 import httpx
 
 from reasoner.core.constants import TRUNCATION
+from reasoner.core.exceptions import ProviderUnavailableError
 from reasoner.core.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -175,11 +176,12 @@ class BraveSearchAdapter:
         """Search images via Brave's images endpoint.
 
         Returns the shape the image-search widget emits: title, url, img_src,
-        thumbnail, source. Degrades to [] with no API key, matching `search()`.
+        thumbnail, source. [] means nothing was found: with no API key, or when
+        the call fails, it raises, because the caller is charged for a result.
         """
         if not self._api_key:
             logger.debug("Brave image search skipped: no API key configured")
-            return []
+            raise ProviderUnavailableError("Search backend unavailable")
 
         try:
             client = await self._get_client()
@@ -217,10 +219,10 @@ class BraveSearchAdapter:
 
         except httpx.HTTPStatusError as exc:
             logger.warning("Brave image search API error: %s", exc)
-            return []
+            raise ProviderUnavailableError("Search backend unavailable") from exc
         except Exception as exc:
             logger.warning("Brave image search failed: %s", exc)
-            return []
+            raise ProviderUnavailableError("Search backend unavailable") from exc
 
     async def search_videos(
         self,
@@ -230,11 +232,11 @@ class BraveSearchAdapter:
         """Search videos via Brave's videos endpoint.
 
         Returns the shape the video-search widget emits: title, url, thumbnail,
-        source, duration, published. Degrades to [] with no API key.
+        source, duration, published. Raises like `search_images()`.
         """
         if not self._api_key:
             logger.debug("Brave video search skipped: no API key configured")
-            return []
+            raise ProviderUnavailableError("Search backend unavailable")
 
         try:
             client = await self._get_client()
@@ -269,10 +271,10 @@ class BraveSearchAdapter:
 
         except httpx.HTTPStatusError as exc:
             logger.warning("Brave video search API error: %s", exc)
-            return []
+            raise ProviderUnavailableError("Search backend unavailable") from exc
         except Exception as exc:
             logger.warning("Brave video search failed: %s", exc)
-            return []
+            raise ProviderUnavailableError("Search backend unavailable") from exc
 
     async def close(self) -> None:
         if self._client:

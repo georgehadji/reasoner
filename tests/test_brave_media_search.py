@@ -8,6 +8,9 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, patch
 
+import pytest
+
+from reasoner.core.exceptions import ProviderUnavailableError
 from reasoner.infrastructure.search.brave_adapter import BraveSearchAdapter
 
 
@@ -85,18 +88,27 @@ class TestBraveImageSearch:
 
         assert results[0]["img_src"] == "https://e.com/page"
 
-    async def test_returns_empty_without_api_key(self):
+    async def test_raises_without_api_key(self):
         # BraveSearchAdapter.__init__ does `api_key or settings.BRAVE_SEARCH_API_KEY`,
         # so passing "" alone falls back to a real configured key in this dev
         # environment and makes a live API call — patch the settings key too.
         with patch("reasoner.infrastructure.search.brave_adapter.settings.BRAVE_SEARCH_API_KEY", ""):
             adapter = BraveSearchAdapter(api_key="")
-            assert await adapter.search_images("q") == []
+            with pytest.raises(ProviderUnavailableError):
+                await adapter.search_images("q")
 
-    async def test_returns_empty_on_http_failure(self):
+    async def test_raises_on_http_failure(self):
         adapter = BraveSearchAdapter(api_key="test-key")
         adapter._client = AsyncMock()
         adapter._client.get = AsyncMock(side_effect=RuntimeError("boom"))
+
+        with pytest.raises(ProviderUnavailableError):
+            await adapter.search_images("q")
+
+    async def test_a_search_that_found_nothing_is_empty(self):
+        adapter = BraveSearchAdapter(api_key="test-key")
+        adapter._client = AsyncMock()
+        adapter._client.get = AsyncMock(return_value=_FakeResponse({"results": []}))
 
         assert await adapter.search_images("q") == []
 
@@ -133,10 +145,19 @@ class TestBraveVideoSearch:
 
         assert results[0]["source"] == "vimeo.com"
 
-    async def test_returns_empty_without_api_key(self):
+    async def test_raises_without_api_key(self):
         with patch("reasoner.infrastructure.search.brave_adapter.settings.BRAVE_SEARCH_API_KEY", ""):
             adapter = BraveSearchAdapter(api_key="")
-            assert await adapter.search_videos("q") == []
+            with pytest.raises(ProviderUnavailableError):
+                await adapter.search_videos("q")
+
+    async def test_raises_on_http_failure(self):
+        adapter = BraveSearchAdapter(api_key="test-key")
+        adapter._client = AsyncMock()
+        adapter._client.get = AsyncMock(side_effect=RuntimeError("boom"))
+
+        with pytest.raises(ProviderUnavailableError):
+            await adapter.search_videos("q")
 
 
 class TestMediaWidgetsUseBrave:
@@ -153,12 +174,13 @@ class TestMediaWidgetsUseBrave:
 
         assert results == [{"title": "x"}]
 
-    async def test_image_widget_empty_without_key(self):
+    async def test_image_widget_fails_without_key(self):
         from reasoner.infrastructure.widgets.image_search import ImageSearchWidget
 
         widget = ImageSearchWidget()
         with patch("reasoner.core.settings.settings.BRAVE_SEARCH_API_KEY", ""):
-            assert await widget._search_images("cats", 10) == []
+            result = await widget.execute({"query": "cats"})
+        assert (result.success, result.error) == (False, "Search backend unavailable")
 
     async def test_video_widget_returns_brave_results(self):
         from reasoner.infrastructure.widgets.video_search import VideoSearchWidget
@@ -173,12 +195,13 @@ class TestMediaWidgetsUseBrave:
 
         assert results == [{"title": "v"}]
 
-    async def test_video_widget_empty_without_key(self):
+    async def test_video_widget_fails_without_key(self):
         from reasoner.infrastructure.widgets.video_search import VideoSearchWidget
 
         widget = VideoSearchWidget()
         with patch("reasoner.core.settings.settings.BRAVE_SEARCH_API_KEY", ""):
-            assert await widget._search_videos("talks", 10) == []
+            result = await widget.execute({"query": "talks"})
+        assert (result.success, result.error) == (False, "Search backend unavailable")
 
 
 class TestSearXNGIsGone:

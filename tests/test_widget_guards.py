@@ -153,6 +153,10 @@ async def test_no_quote_is_an_error(yahoo, params, error):
     ("AAPL stock", "AAPL"),
     ("stock AAPL", "AAPL"),
     ("$NVDA", "NVDA"),
+    ("AAPL stock price now", "AAPL"),
+    ("aapl stock today", "AAPL"),
+    ("what is the stock price of AAPL", "AAPL"),
+    ("get stock TSLA", "TSLA"),
 ])
 def test_the_stock_symbol_is_read_from_the_query(query, symbol):
     assert StockWidget().extract_params(query)["symbol"] == symbol
@@ -166,6 +170,10 @@ def test_the_stock_symbol_is_read_from_the_query(query, symbol):
     ("weather forecast for Paris", "Paris"),
     ("forecast for New York", "New York"),
     ("weather London", "London"),
+    ("weather in Paris. What should I wear?", "Paris"),
+    ("weather in Paris - thanks", "Paris"),
+    ("weather in Stratford-upon-Avon", "Stratford-upon-Avon"),
+    ("weather in L'Aquila", "L'Aquila"),
 ])
 def test_the_place_is_read_whole(query, place):
     assert WeatherWidget().extract_params(query)["location"] == place

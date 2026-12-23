@@ -111,16 +111,9 @@ class DiscoverWidget(BaseWidget):
                 break
 
         if not results:
-            # Return demo content if no results
-            results = [
-                {
-                    'title': f'Latest {topic} news - Demo Mode',
-                    'url': f"https://{topic_config['sites'][0]}",
-                    'content': f'Configure search API keys for live {topic} content',
-                    'source': topic_config['sites'][0],
-                    'published': '',
-                },
-            ]
+            # These queries always have news, so nothing at all means the search
+            # backend is down. An error payload is not charged or cached.
+            return {'error': 'Trending content is unavailable', 'results': []}
 
         return {
             'topic': topic,
