@@ -1,6 +1,6 @@
 # Defect hunt 2026-12-23: fix plan
 
-Status: Open. PRs A and B are in progress; C starts after they merge. D7 is decided
+Status: A and B merged (PRs 387 and 388). C is implemented, not merged. D7 is decided
 (2026-12-23): a search failure raises.
 
 Hunt of `main` at 31c74f1a (after PR 380) over the infrastructure code that the

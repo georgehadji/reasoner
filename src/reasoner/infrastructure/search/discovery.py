@@ -24,6 +24,7 @@ from reasoner.core.constants import (
     MODEL_QWEN35_FLASH,
     TRUNCATION,
 )
+from reasoner.core.exceptions import ProviderUnavailableError
 from reasoner.core.ports.search_port import SourceType
 from reasoner.core.settings import settings
 from reasoner.core.temperatures import NON_PHASE_TEMPERATURES
@@ -70,7 +71,7 @@ class PerplexitySearchClient:
     """Search client using Perplexity Sonar via OpenRouter.
 
     Returns synthesized results with citations.
-    Falls back to empty list on any error.
+    Raises ProviderUnavailableError when the call fails (see SearchServicePort).
     """
 
     def __init__(self, model_id: str = "sonar") -> None:
@@ -115,7 +116,7 @@ class PerplexitySearchClient:
             }]
         except Exception as e:
             logger.error("Perplexity search via OpenRouter failed: %s", e)
-            return []
+            raise ProviderUnavailableError("Search backend unavailable") from e
 
     async def close(self):
         pass

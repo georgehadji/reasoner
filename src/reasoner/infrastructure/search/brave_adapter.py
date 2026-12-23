@@ -11,6 +11,7 @@ Independent search index (not Google/Bing reseller).
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -34,7 +35,7 @@ _BRAVE_MAX_VIDEO_RESULTS = 50
 class BraveSearchAdapter:
     """Implements SearchServicePort for Brave Search API.
 
-    Graceful degradation: no API key → returns empty results.
+    With no API key, or when a call fails, the searches raise (see the port).
     """
 
     def __init__(self, api_key: str | None = None) -> None:
@@ -56,17 +57,19 @@ class BraveSearchAdapter:
     ) -> list[dict[str, Any]]:
         if not self._api_key:
             logger.debug("Brave Search skipped: no API key configured")
-            return []
+            raise ProviderUnavailableError("Search backend unavailable")
 
         try:
             client = await self._get_client()
             count = min(num_results, 20)
 
-            # Build params
+            # Brave documents pd, pw, pm, py and a date range, but no "p3m".
+            today = datetime.now(UTC).date()
+            last_90_days = f"{today - timedelta(days=90)}to{today}"
             params: dict[str, Any] = {
                 "q": query,
                 "count": count,
-                "freshness": "py" if source_type == "news" else "p3m",
+                "freshness": "py" if source_type == "news" else last_90_days,
             }
 
             # Source-type filtering via query augmentation
@@ -119,10 +122,10 @@ class BraveSearchAdapter:
 
         except httpx.HTTPStatusError as exc:
             logger.warning("Brave Search API error: %s", exc)
-            return []
+            raise ProviderUnavailableError("Search backend unavailable") from exc
         except Exception as exc:
             logger.warning("Brave Search failed: %s", exc)
-            return []
+            raise ProviderUnavailableError("Search backend unavailable") from exc
 
     async def llm_context(
         self,
