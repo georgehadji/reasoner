@@ -27,6 +27,7 @@ from starlette.websockets import WebSocketState
 
 from reasoner.core.constants import (
     WS_MAX_REPLAY_BUFFERS,
+    WS_MAX_REPLAY_BYTES,
     WS_REPLAY_TTL_SECONDS,
 )
 from reasoner.core.state_machine import Machine
@@ -95,6 +96,10 @@ class WebSocketMessage:
             'pipeline_id': self.pipeline_id,
         })
 
+    def size(self) -> int:
+        """Approximate serialized size, for the replay buffers' memory cap."""
+        return len(json.dumps(self.data, default=str))
+
 
 @dataclass(frozen=True)
 class WebSocketSession:
@@ -141,6 +146,9 @@ class WebSocketManager:
         # kept its buffer for the life of the process.
         self._replay_buffers: OrderedDict[str, deque[WebSocketMessage]] = OrderedDict()
         self._replay_touched: dict[str, float] = {}
+        # Approximate size of each buffer, and of all of them together.
+        self._replay_sizes: dict[str, int] = {}
+        self._replay_bytes: int = 0
         # Per-buffer lifecycle; an id with no buffer has no entry (evicted).
         self._replay_state: dict[str, ReplayState] = {}
         #: Events refused because their run had already completed.
@@ -270,6 +278,10 @@ class WebSocketManager:
         # Order is conn_lock then self._lock; nothing takes them the other way.
         async with conn_lock:
             async with self._lock:
+                # Gone while this waited for a stalled send: its cleanup has already
+                # run, so an id added now would pin the replay buffer for good.
+                if connection_id not in self.active_connections:
+                    return
                 self.subscriptions.setdefault(pipeline_id, set()).add(connection_id)
                 buffer = list(self._replay_buffers.get(pipeline_id, []))
                 websocket = self.active_connections.get(connection_id)
@@ -299,6 +311,7 @@ class WebSocketManager:
             WS_REPLAY.move(state, ReplayState.EVICTED)
         self._replay_buffers.pop(pipeline_id, None)
         self._replay_touched.pop(pipeline_id, None)
+        self._replay_bytes -= self._replay_sizes.pop(pipeline_id, 0)
 
     def _evict_replay_buffers_locked(self) -> None:
         """Drop buffers past the cap, and idle ones no one is subscribed to."""
@@ -306,7 +319,10 @@ class WebSocketManager:
         while self._replay_buffers:
             oldest = next(iter(self._replay_buffers))
             idle = now - self._replay_touched.get(oldest, now) > WS_REPLAY_TTL_SECONDS
-            over_cap = len(self._replay_buffers) > WS_MAX_REPLAY_BUFFERS
+            over_cap = (
+                len(self._replay_buffers) > WS_MAX_REPLAY_BUFFERS
+                or self._replay_bytes > WS_MAX_REPLAY_BYTES
+            )
             if not over_cap and not (idle and oldest not in self.subscriptions):
                 break
             self._drop_replay_locked(oldest)
@@ -453,7 +469,11 @@ class WebSocketManager:
             if terminal:
                 state = WS_REPLAY.move(state, ReplayState.COMPLETE)
             self._replay_state[pipeline_id] = state
-            self._replay_buffers[pipeline_id].append(message)
+            buffer = self._replay_buffers[pipeline_id]
+            grown = message.size() - (buffer[0].size() if len(buffer) == buffer.maxlen else 0)
+            buffer.append(message)
+            self._replay_sizes[pipeline_id] = self._replay_sizes.get(pipeline_id, 0) + grown
+            self._replay_bytes += grown
             self._replay_buffers.move_to_end(pipeline_id)
             self._replay_touched[pipeline_id] = time.monotonic()
             self._evict_replay_buffers_locked()

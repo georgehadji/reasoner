@@ -355,6 +355,14 @@ class OpenAICompatibleProvider(BaseLLMProvider):
         if cost is not None and hasattr(self, "last_cost_usd"):
             self.last_cost_usd = float(cost)
 
+    def _empty_choices(self) -> ProviderUnavailableError:
+        """The error for a reply with no choices; a filtered prompt is still billed."""
+        exc = ProviderUnavailableError(
+            f"Provider returned empty choices (model={self.model}; possible content filtering)"
+        )
+        exc.usage_recorded = True
+        return exc
+
     def _uses_completion_tokens(self) -> bool:
         """True for direct OpenAI endpoints that require ``max_completion_tokens``."""
         return self.model.lower().startswith(("gpt-", "o1", "o3", "o4"))
@@ -421,12 +429,10 @@ class OpenAICompatibleProvider(BaseLLMProvider):
                     raise
         except openai.APIError as exc:
             raise _translate(self.model, exc) from exc
-        if not response.choices:
-            raise ProviderUnavailableError(
-                f"Provider returned empty choices (model={self.model}; possible content filtering)"
-            )
         # Track token, cache and cost usage when available (OpenRouter, OpenAI, etc.)
         self._record_usage(getattr(response, "usage", None))
+        if not response.choices:
+            raise self._empty_choices()
         # finish_reason == "length" is the only signal that separates a response
         # cut off at max_tokens from a complete one once content collapses to a
         # string. Only stream_complete()/call_with_tools() recorded it, so every
@@ -471,13 +477,10 @@ class OpenAICompatibleProvider(BaseLLMProvider):
             response = await self.client.chat.completions.create(**kwargs)
         except openai.APIError as exc:
             raise _translate(self.model, exc) from exc
-        if not response.choices:
-            raise ProviderUnavailableError(
-                f"Provider returned empty choices (model={self.model}; possible content filtering)"
-            )
-
         # Track token, cache and cost usage when available
         self._record_usage(getattr(response, "usage", None))
+        if not response.choices:
+            raise self._empty_choices()
 
         choice = response.choices[0]
         self.last_finish_reason = choice.finish_reason or "stop"

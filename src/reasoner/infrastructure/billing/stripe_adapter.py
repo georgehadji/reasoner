@@ -278,11 +278,16 @@ class StripeBillingAdapter(BillingPort):
         if not intent:
             logger.warning("No paid payment found to refund for subscription %s", subscription_id)
             return
-        await asyncio.to_thread(
-            stripe.Refund.create,
-            payment_intent=intent,
-            idempotency_key=f"duplicate-subscription-refund:{subscription_id}",
-        )
+        try:
+            await asyncio.to_thread(
+                stripe.Refund.create,
+                payment_intent=intent,
+                idempotency_key=f"duplicate-subscription-refund:{subscription_id}",
+            )
+        except stripe.InvalidRequestError as exc:
+            # A replay after Stripe forgot the idempotency key: the refund is done.
+            if getattr(exc, "code", None) != "charge_already_refunded":
+                raise
 
     async def _handle_payment_failed(self, invoice: dict) -> Subscription:
         # API 2025-03-31 moved the invoice's subscription under

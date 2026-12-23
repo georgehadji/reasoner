@@ -46,6 +46,13 @@ class CacheEntry:
     semantic_embedding: list[float] | None = None  # For semantic matching
     raw_prompt: str = ""  # Kept for the on-disk format and inspection
     agent_id: str = ""  # tenant; the semantic path must not cross it (DAT-3)
+    answered_by: str = ""  # the model that wrote it, when not model_id (a fallback)
+
+
+class CachedResponse(str):
+    """A cached answer that also names the model that wrote it."""
+
+    answered_by: str = ""
 
 
 @dataclass
@@ -231,7 +238,9 @@ class TokenAwareCache:
                     self._entries.move_to_end(key)  # LRU promotion
                     self._stats.hits += 1
                     self._stats.total_tokens_saved += entry.tokens_used
-                    return entry.response
+                    hit = CachedResponse(entry.response)
+                    hit.answered_by = entry.answered_by or entry.model_id
+                    return hit
 
             self._stats.misses += 1
             return None
@@ -246,6 +255,7 @@ class TokenAwareCache:
         tokens_used: int,
         ttl_seconds: int | None = None,
         agent_id: str = "",
+        answered_by: str = "",
     ) -> None:
         """Store response in cache. A response larger than the whole budget is not stored."""
         if tokens_used > self.max_tokens:
@@ -276,6 +286,7 @@ class TokenAwareCache:
                 ttl_seconds=ttl_seconds or self.ttl_seconds,
                 raw_prompt=prompt,
                 agent_id=agent_id,
+                answered_by=answered_by,
             )
 
             # Subtract old entry's token count on overwrite to prevent counter leak
@@ -502,6 +513,7 @@ class TokenAwareCache:
                 # Without it a reload lands as agent_id="" and the tenant guard
                 # in get() lets an anonymous caller reach this entry.
                 "agent_id": entry.agent_id,
+                "answered_by": entry.answered_by,
             }
             # Prompts and answers are user text: encrypted like the vector sidecars. The
             # metadata (key, timestamps, TTL) stays readable.
