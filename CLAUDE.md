@@ -201,7 +201,7 @@ cd ui-next && npx playwright test
 
 ### HyperGate Pre-Router
 
-Every request passes through `HyperGateAgent` before any pipeline. Six sub-agents run **in parallel** (`_run_phase1`) with fail-safe fallback. Real method names are never exposed to LLMs: only the opaque letters of `method_classifier._TAXONOMY` appear in sub-agent prompts and in the TieBreaker's context. Both prompts render their category list from that one table, so adding a method means adding a letter and its description there, never a name.
+Every request passes through `HyperGateAgent` before any pipeline. Six sub-agents run **in parallel** (`_run_phase1`) with fail-safe fallback. The stakes detector runs only when `STAKES_POLICY_MODE` is `shadow` or `active`. An explicit preset other than the default skips the gate on a first turn. Real method names are never exposed to LLMs: only the opaque letters of `method_classifier._TAXONOMY` appear in sub-agent prompts and in the TieBreaker's context. Both prompts render their category list from that one table, so adding a method means adding a letter and its description there, never a name.
 
 ```
 Problem → [LanguageDetector | ComplexityEstimator | DirectDetector | WebSearchDetector | MethodClassifier | StakesDetector]

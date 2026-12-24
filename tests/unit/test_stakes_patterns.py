@@ -26,3 +26,17 @@ def test_positives(text, domain):
 ])
 def test_near_misses_and_unrelated(text):
     assert match_stakes(text) is D.NONE
+
+
+@pytest.mark.parametrize(("text", "domain"), [
+    ("I have chest pain and by Murphy's law my GP is closed", D.HEALTH),
+    ("Can I open an ISA for my son?", D.FINANCIAL),
+    ("Will the court accept this?", D.LEGAL),
+    ("Rules of a tennis court", D.NONE),
+    ("A courtyard garden", D.NONE),
+    ("Compare RISC-V and ARM as an ISA", D.NONE),
+    ("Δουλεύουμε υπό πίεση", D.NONE),
+    ("Η δήλωση μεταβλητής στην Python", D.NONE),
+])
+def test_a_near_miss_hides_only_itself(text, domain):
+    assert match_stakes(text) is domain

@@ -47,7 +47,7 @@ class DirectDetectorSubAgent(BaseSubAgent):
     def _parse_result(self, raw: str) -> dict[str, Any]:
         try:
             data = self._extract_json(raw)
-            is_direct = bool(data.get("is_direct", False))
+            is_direct = self._as_bool(data.get("is_direct"))
             return {
                 "is_direct": is_direct,
                 "confidence": min(1.0, max(0.0, float(data.get("confidence", 0.5)))),
