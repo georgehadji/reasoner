@@ -52,6 +52,27 @@
       ],
       "cwd": "ui-next",
       "port": 3005
+    },
+    {
+      "name": "reasoner-mock",
+      "runtimeExecutable": "C:/Users/tesse/rv/Scripts/python.exe",
+      "runtimeArgs": [".claude/skills/verify/mock_server.py"],
+      "port": 8004,
+      "autoPort": false
+    },
+    {
+      "name": "ui-mock",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev", "--", "-p", "3013"],
+      "cwd": "ui-next",
+      "env": {
+        "REASONER_API_URL": "http://127.0.0.1:8004",
+        "API_BASE_URL": "http://127.0.0.1:8004",
+        "NEXT_PUBLIC_WS_URL": "ws://127.0.0.1:8004/ws",
+        "CSRF_SECRET": "mock-only-secret-for-the-verify-skill-0000"
+      },
+      "port": 3013,
+      "autoPort": false
     }
   ]
 }
