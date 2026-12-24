@@ -1073,6 +1073,16 @@ export default function ChatPage() {
     }
   }, [composerText, run, submitRun]);
 
+  const handleEditRetry = (question: ChatFeedMessage) => {
+    setComposerText(question.content);
+    document.querySelector('textarea')?.focus();
+    // Sent files are not kept; after a failed upload they are still in the composer.
+    if (question.attachments?.length && attachments.length === 0) {
+      const names = question.attachments.map((a) => a.name).join(', ');
+      dispatchMessages({ type: 'ADD_MESSAGES', payload: [{ id: 'info-' + Date.now(), role: 'info', content: `Attach ${names} again before you send.` }] });
+    }
+  };
+
   const handleMethodChoice = useCallback((preset: string) => {
     const choice = pendingChoice;
     setPendingChoice(null);
@@ -1382,6 +1392,8 @@ export default function ChatPage() {
                     errorPhases={errorPhases}
                     onFeedback={handleFeedback}
                     onContinueGenerating={handleContinueGenerating}
+                    onRetry={running ? undefined : (question) => handleSubmit(question.content)}
+                    onEditRetry={handleEditRetry}
                     currentPhaseName={activeAssistantMsg?.currentPhaseName}
                   />
                 </>
