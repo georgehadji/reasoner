@@ -17,6 +17,7 @@ import httpx
 from reasoner.core.constants import TRUNCATION
 from reasoner.core.exceptions import ProviderUnavailableError
 from reasoner.core.settings import settings
+from reasoner.infrastructure.search import request_client
 
 logger = logging.getLogger(__name__)
 
@@ -32,12 +33,10 @@ class TavilyAdapter:
 
     def __init__(self, api_key: str | None = None) -> None:
         self._api_key = api_key or settings.TAVILY_API_KEY
-        self._client: httpx.AsyncClient | None = None
 
-    async def _get_client(self) -> httpx.AsyncClient:
-        if self._client is None:
-            self._client = httpx.AsyncClient(timeout=15.0)
-        return self._client
+    async def _post(self, url: str, **kwargs: Any) -> httpx.Response:
+        async with request_client(timeout=15.0) as client:
+            return await client.post(url, **kwargs)
 
     async def search(
         self,
@@ -52,7 +51,6 @@ class TavilyAdapter:
             raise ProviderUnavailableError("Search backend unavailable")
 
         try:
-            client = await self._get_client()
             payload: dict[str, Any] = {
                 "api_key": self._api_key,
                 "query": query,
@@ -72,7 +70,7 @@ class TavilyAdapter:
             elif source_type == "news":
                 payload["topic"] = "news"
 
-            resp = await client.post(_TAVILY_SEARCH, json=payload)
+            resp = await self._post(_TAVILY_SEARCH, json=payload)
             resp.raise_for_status()
             data = resp.json()
 
@@ -105,8 +103,7 @@ class TavilyAdapter:
             return []
 
         try:
-            client = await self._get_client()
-            resp = await client.post(_TAVILY_EXTRACT, json={
+            resp = await self._post(_TAVILY_EXTRACT, json={
                 "api_key": self._api_key,
                 "urls": urls,
             })
@@ -128,6 +125,4 @@ class TavilyAdapter:
             return []
 
     async def close(self) -> None:
-        if self._client:
-            await self._client.aclose()
-            self._client = None
+        """Nothing to close: each request closes its own client."""
