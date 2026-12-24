@@ -48,8 +48,8 @@ def _norm_url(url: str) -> str:
     return url.strip().rstrip(_URL_TRAILING_PUNCT).rstrip("/")
 
 
-def _allowed_citation_urls(state: PipelineState) -> set[str]:
-    """Every URL this run may legitimately cite: what it retrieved, and what the user gave."""
+def _retrieved_urls(state: PipelineState) -> set[str]:
+    """Every web page this run retrieved: the only URLs that can back VERIFIED."""
     urls = {r.get("url", "") for r in (state.vetted_context or [])}
     urls.update(r.get("url", "") for r in (state.web_discovery_results or []))
     # Writing and Article keep their sources here, not in web_discovery_results.
@@ -60,9 +60,14 @@ def _allowed_citation_urls(state: PipelineState) -> set[str]:
     prism = state.method_state.get("prism") if getattr(state, "method_state", None) else None
     citations = (prism or {}).get("citations") or []
     urls.update(c.get("url", "") for c in citations if isinstance(c, dict))
-    urls.update(_BARE_URL_RE.findall(state.problem or ""))
     # A search without source links stores a perplexity://synthetic/ placeholder: not a page.
     return {_norm_url(u) for u in urls if u and u.lower().startswith(("http://", "https://"))}
+
+
+def _allowed_citation_urls(state: PipelineState) -> set[str]:
+    """Every URL this run may legitimately cite: what it retrieved, and what the user gave."""
+    given = _BARE_URL_RE.findall(state.problem or "")
+    return _retrieved_urls(state) | {_norm_url(u) for u in given}
 
 
 def enforce_citations(text: str, allowed_urls: set[str]) -> tuple[str, list[str]]:
@@ -277,7 +282,9 @@ def finalize_solution(raw: str, state: PipelineState, services: WorkflowServices
             if profile
             else None
         )
-        evidence_bundles = apply_promotion_rules(evidence_bundles, allowed_urls, policy)
+        evidence_bundles = apply_promotion_rules(
+            evidence_bundles, _retrieved_urls(state), policy
+        )
         clean_labels = reconcile_labels(clean_labels, evidence_bundles)
     except Exception as exc:
         # Silence here is the worst possible outcome for this particular call:
