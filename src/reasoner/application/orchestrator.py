@@ -31,6 +31,7 @@ from reasoner.core.ports.online_learning_port import (
     OnlineLearningPort,
     get_online_learning_port,
 )
+from reasoner.core.ports.telemetry_port import get_call_telemetry_store
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.hypergate import HyperGateAgent, jev_router
 from reasoner.hypergate.hyperagent import named_method
@@ -168,10 +169,10 @@ class PipelineOrchestrator:
 
         # ── ACR Telemetry + Run ID ──
         run_id = str(__import__("uuid").uuid4())
-        # With a learner, every router built below records its calls so
-        # postflight can turn them into rewards (forwarding to any real store).
+        # Every router built below records its calls, so the run's end can turn
+        # them into rewards and leaderboard rows (forwarding to any real store).
         telemetry: Any = self._telemetry_store
-        if self._learner_port() is not None:
+        if self._learner_port() is not None or get_call_telemetry_store() is not None:
             telemetry = RunCallRecorder(inner=self._telemetry_store)
 
         effective_preset_name, router = self.preset_service.build_router(

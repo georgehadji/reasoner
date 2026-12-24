@@ -18,8 +18,10 @@ from reasoner.application.services import online_learning as ol
 from reasoner.application.services.adaptive_routing import AdaptiveRoutingService
 from reasoner.application.services.online_learning import (
     RunCallRecorder,
+    leaderboard_rows,
     learn_from_run,
     run_arm_events,
+    save_run_calls,
 )
 from reasoner.core import model_policy
 from reasoner.core.learning_guard import GENERATOR_ROLES, LAB_FLOOR
@@ -259,6 +261,69 @@ def test_arm_events_use_aliases_one_per_arm_and_quality_only_on_success():
     failed = events[("m-des", "destructive")]
     assert not failed.success and failed.critique_score is None
     assert events[("m-fb", "destructive")].critique_score == 2.0
+
+
+def test_leaderboard_rows_keep_every_call_under_the_alias_that_served_it():
+    """A cascade tier is served by a model no alias of the role names; filing it
+    under the role's alias would credit the wrong model."""
+    served = {"m-con": "served/x", "m-des": "served/y", "m-fb": "served/z", "prim": "served/w"}
+    registry = SimpleNamespace(resolved_model_of=lambda alias: served[alias])
+    rec = RunCallRecorder()
+    rec.calls = [
+        _call("x", "constructive"), _call("x", "constructive"),
+        _call("y", "destructive", success=False),
+        _call("z", "destructive", fallback=True),
+        _call("w", "synthesis"),
+        _call("cascade-tier", "constructive"),
+    ]
+    rows = leaderboard_rows(rec, _state(), _router(rec), registry)
+    assert [(r.model_id, r.critique_score) for r in rows] == [
+        ("m-con", 8.0), ("m-con", 8.0), ("m-des", None), ("m-fb", 2.0), ("prim", None),
+        ("served/cascade-tier", 8.0),
+    ]
+    # A run that failed before it had a state still keeps its calls.
+    assert len(leaderboard_rows(rec, None, _router(rec), registry)) == 6
+
+
+async def test_a_store_that_cannot_write_costs_the_rows_and_not_the_run(monkeypatch):
+    from reasoner.core.ports.telemetry_port import set_call_telemetry_store
+
+    class _Broken:
+        async def record_calls(self, events):
+            raise OSError("disk full")
+
+    sites = []
+    monkeypatch.setattr(ol, "degraded", lambda site, fb, **kw: sites.append(site) or fb)
+    rec = RunCallRecorder()
+    rec.calls = [_call("x", "constructive")]
+    assert save_run_calls(_router(rec), None) is None  # nothing bound
+    set_call_telemetry_store(_Broken())
+    try:
+        await save_run_calls(_router(rec), None)
+        assert save_run_calls(None, None) is None
+    finally:
+        set_call_telemetry_store(None)
+    assert sites == ["call_telemetry.save"]
+
+
+async def test_call_store_window_and_prune_cut_at_the_hour_not_the_day(tmp_path):
+    """Stored times have a "T" and SQLite's datetime() a space, so as text every
+    row of the cutoff's day passed as newer than the cutoff."""
+    from dataclasses import replace
+    from datetime import UTC, datetime, timedelta
+
+    from reasoner.infrastructure.telemetry.call_telemetry_store import SQLiteCallTelemetryStore
+
+    def at(call_id: str, **ago) -> LLMCallTelemetry:
+        stamp = (datetime.now(UTC) - timedelta(**ago)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return replace(_call("x", "scoring"), call_id=call_id, timestamp=stamp)
+
+    store = SQLiteCallTelemetryStore(str(tmp_path / "calls.db"))
+    # Two seconds past the cutoff: the same calendar day unless it is midnight.
+    await store.record_calls([at("new", minutes=1), at("old", hours=24, seconds=2)])
+    assert (await store.query_model_role_stats("served/x", "scoring", 24)).total_calls == 1
+    assert await store.prune_older_than(1) == 1
+    assert [r["call_id"] for r in await store.get_recent_calls()] == ["new"]
 
 
 async def test_learn_from_run_observes_off_path_and_ignores_plain_routers():
