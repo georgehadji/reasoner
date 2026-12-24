@@ -43,6 +43,7 @@ folders:
 | `sentry.py` | `init_sentry` — error tracking init. |
 | `serializers.py` | Shim → `application/services/serializers.py`. Import from there in new code. |
 | `sse_utils.py` | SSE frame formatting `_event`, WS fan-out `_broadcast_ws`, `_persist_event`. |
+| `stop_token.py` | Stop tokens for anonymous runs: `new_anonymous_owner` mints one per run, only its hash is stored as the run's owner, and `/api/stop` checks it with `stop_token_matches`. The token goes only to the caller, on its own SSE stream. |
 | `streaming.py` | Core SSE generators: `run_stream`, `run_followup_stream`, `run_stream_cached`, widget events, phase sub-agent lookup. |
 
 ## execution/
