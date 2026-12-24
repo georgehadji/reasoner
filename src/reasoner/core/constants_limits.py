@@ -91,6 +91,9 @@ HYPERGATE_ATTEMPT_TIMEOUT_SECONDS: float = 6.0
 # W4 spreads the sub-agents across roles/vendors and cuts the contention that
 # makes 5.86s the mean today.
 HYPERGATE_TOTAL_BUDGET_SECONDS: float = 12.0
+# Ceiling on one Phase-1 sub-agent, fallback included. Below both gate budgets
+# (12s here, 10s in the preflight), so a hung helper cannot void the others.
+HYPERGATE_AGENT_DEADLINE_SECONDS: float = 8.0
 HYPERGATE_CACHE_SIZE: int = 512            # LRU size (per sub-agent, in BaseSubAgent)
 # Shared L2 cache for the whole gate decision, in gate_service.run_gate_cached.
 # core/ports/shared_cache_port.py's docstring already named the "HyperGate L2
@@ -154,7 +157,9 @@ HYPERGATE_MAX_TOKENS_COMPLEXITY: int = 80
 HYPERGATE_MAX_TOKENS_DIRECT: int = 100
 HYPERGATE_MAX_TOKENS_WEB: int = 100
 HYPERGATE_MAX_TOKENS_STAKES: int = 100
-HYPERGATE_MAX_TOKENS_METHOD: int = 128
+# Room for the pick plus two alternatives, pretty-printed (130 tokens in English,
+# more in Greek). At 128 the reply was cut off mid-object.
+HYPERGATE_MAX_TOKENS_METHOD: int = 320
 HYPERGATE_MAX_TOKENS_TIEBREAK: int = 200
 # On-demand only (image generation), NOT part of the Phase-1 parallel gather.
 HYPERGATE_MAX_TOKENS_IMAGE_MODEL: int = 128

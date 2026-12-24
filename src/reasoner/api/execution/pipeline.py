@@ -125,6 +125,9 @@ async def _answer_without_a_pipeline(
         if _settings.OPENROUTER_WEB_SEARCH_ENABLED:
             chunks = _stream_direct_answer(
                 preflight.router, req.problem, run_id, cancel_event,
+                conversation_history=preflight.conversation_history,
+                previous_synthesis=preflight.previous_synthesis,
+                turn_number=preflight.turn_number,
                 web_search=True,
                 preset_name=preflight.effective_preset_name,
             )
