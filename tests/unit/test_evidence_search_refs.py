@@ -58,15 +58,18 @@ def test_model_written_search_source_still_needs_a_retrieved_page():
     assert apply_promotion_rules(parsed, set())["c"].label == "HYPOTHESIS"
 
 
-def _labels_after_following_the_prompt(cited: str, retrieved: list[str]) -> list[str]:
+def _solve(cited: str, retrieved: list[str], problem: str = "What is the deadline?"):
     """Reply with the prompt's own example, then run the real parser and label rules on it."""
     example = re.search(r'\{"claim_labels".*?\}\}\}', SYNTHESIS_SYSTEM, re.S)[0]
     reply = json.loads(example.replace("<claim>", "FINAL ANSWER: 72 hours").replace("<url>", cited))
-    state = PipelineState(problem="What is the deadline?", preset_name="research-premium")
+    state = PipelineState(problem=problem, preset_name="research-premium")
     state.web_discovery_results = [{"url": u, "title": "T"} for u in retrieved]
-    raw = f"[SOLUTION]72 hours.[/SOLUTION]\n```json\n{json.dumps(reply)}\n```"
-    solution = finalize_solution(raw, state, SimpleNamespace(log=lambda *a, **k: None))
-    return [label.value for label in solution.claim_labels.values()]
+    raw = f"[SOLUTION]72 hours, see {cited}[/SOLUTION]\n```json\n{json.dumps(reply)}\n```"
+    return finalize_solution(raw, state, SimpleNamespace(log=lambda *a, **k: None))
+
+
+def _labels_after_following_the_prompt(cited: str, retrieved: list[str]) -> list[str]:
+    return [label.value for label in _solve(cited, retrieved).claim_labels.values()]
 
 
 def test_the_prompts_evidence_example_earns_verified_only_for_a_retrieved_page():
@@ -88,3 +91,13 @@ def test_the_search_clients_placeholder_address_is_not_a_page():
     state = PipelineState(problem="What is the deadline?")
     state.web_discovery_results = [{"url": placeholder}, {"url": "HTTPS://x.org/a"}, {"url": None}]
     assert _allowed_citation_urls(state) == {"HTTPS://x.org/a"}
+
+
+@pytest.mark.parametrize(
+    ("retrieved", "label"), [([], "HYPOTHESIS"), (["https://x.org/a"], "VERIFIED")]
+)
+def test_a_link_in_the_question_may_be_cited_but_backs_verified_only_if_opened(retrieved, label):
+    url = "https://x.org/a"
+    solution = _solve(url, retrieved, problem=f"Is {url} right about the deadline?")
+    assert [v.value for v in solution.claim_labels.values()] == [label]
+    assert url in solution.core_solution
