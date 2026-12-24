@@ -66,6 +66,29 @@ describe('conversationToMessages', () => {
     });
     expect(messages[1].phases).toHaveLength(1);
   });
+
+  it('shows notes apart from errors', () => {
+    const conversation: Conversation = {
+      id: 'conv-3',
+      conversation_id: 'thread-3',
+      turn_number: 1,
+      timestamp: '2026-04-22T12:00:00.000Z',
+      problem: 'Explain the issue',
+      phases: [],
+      errors: ['PhaseError: failed'],
+      notes: ['1 link was removed.'],
+      preset: 'balanced',
+      method: 'multi_perspective',
+      total_tokens: null,
+    };
+
+    const messages = conversationToMessages(conversation, () => '');
+
+    expect(messages.map((m) => [m.role, m.content]).slice(2)).toEqual([
+      ['info', '1 link was removed.'],
+      ['error', 'PhaseError: failed'],
+    ]);
+  });
 });
 
 describe('saveFailureNotice', () => {

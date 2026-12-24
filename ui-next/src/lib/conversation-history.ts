@@ -56,6 +56,10 @@ export function conversationToMessages(
     images: conversation.images,
   });
 
+  (conversation.notes ?? []).forEach((note, i) => {
+    messages.push({ id: `note-${conversation.id}-${i}`, role: 'info', content: note });
+  });
+
   if (conversation.errors.length > 0) {
     messages.push({ id: `err-${conversation.id}`, role: 'error', content: conversation.errors.join('\n') });
   }
