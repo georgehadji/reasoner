@@ -84,7 +84,9 @@ describe('chat/page.tsx keeps stopped and failed runs (audit 8 WS9-3, WS9-6)', (
 
   it('records the error and the stop in the saved run', () => {
     expect(src).toContain("runErrors.push(ev.message || 'Pipeline error')");
-    expect(src).toContain("runErrors.push(ev.message || 'Stopped by user')");
+    // A stop is saved as a note, not a failure; Stop closes the stream before `cancelled` arrives.
+    expect(src).toContain('runNotes.push(STOPPED_NOTE)');
+    expect(src).toContain('ticket.abort.signal.aborted ? [...runNotes, STOPPED_NOTE] : runNotes');
     expect(src).toContain('const errors = [...new Set([...finalErrors, ...runErrors])]');
   });
 
@@ -94,7 +96,7 @@ describe('chat/page.tsx keeps stopped and failed runs (audit 8 WS9-3, WS9-6)', (
   });
 
   it('saves nothing for a run that neither started nor failed', () => {
-    expect(src).toContain('if (phases.length === 0 && errors.length === 0) return;');
+    expect(src).toContain('if (phases.length === 0 && errors.length === 0 && runNotes.length === 0) return;');
   });
 
   it('tells the user when a save fails, including for images', () => {

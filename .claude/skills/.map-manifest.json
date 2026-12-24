@@ -1599,6 +1599,7 @@
       "ui-next/src/components/chat/ChatMessage.tsx",
       "ui-next/src/components/chat/CodeBlock.tsx",
       "ui-next/src/components/chat/ContinueButton.test.tsx",
+      "ui-next/src/components/chat/ErrorMessage.test.tsx",
       "ui-next/src/components/chat/ErrorMessage.tsx",
       "ui-next/src/components/chat/FactsPrompt.test.tsx",
       "ui-next/src/components/chat/FactsPrompt.tsx",

@@ -23,6 +23,10 @@ function isWarningContent(content: string): boolean {
   return /warning|citation integrity|vetting flags|skipped|ignored/i.test(content);
 }
 
+/* The backend's own wording for a failed run or step: exception names, model ids and HTTP codes. */
+const RUN_FAILED = /^Pipeline processing error:/m;
+const STEP_FAILED = /^PhaseError: /m;
+
 /** Parses JSON-like error messages to extract a user-friendly string. */
 function parseErrorMessage(content: string): { display: string; original: string } {
   try {
@@ -35,6 +39,13 @@ function parseErrorMessage(content: string): { display: string; original: string
     }
   } catch {
     // Not JSON, or malformed JSON. Continue to other checks.
+  }
+
+  if (RUN_FAILED.test(content)) {
+    return { display: 'The run could not finish because of a problem on our side. Try again in a few minutes.', original: content };
+  }
+  if (STEP_FAILED.test(content)) {
+    return { display: 'One step of this run failed, so the answer may be less complete.', original: content };
   }
 
   // Detect and parse Python tracebacks

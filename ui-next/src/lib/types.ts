@@ -25,7 +25,7 @@ export interface TokenCount {
 }
 
 export interface PhaseEvent {
-  type: 'start' | 'prompt_enhanced' | 'phase_start' | 'phase_complete' | 'phase_quality' | 'phase_retry' | 'phase_error' | 'error' | 'cancelled' | 'done' | 'agent_start' | 'agent_complete' | 'text_chunk' | 'widget' | 'recall_used' | 'research_step_emitted' | 'research_citations_ready' | 'method_selected' | 'connecting';
+  type: 'start' | 'prompt_enhanced' | 'phase_start' | 'phase_complete' | 'phase_quality' | 'phase_retry' | 'phase_warning' | 'phase_error' | 'error' | 'cancelled' | 'done' | 'agent_start' | 'agent_complete' | 'text_chunk' | 'widget' | 'recall_used' | 'research_step_emitted' | 'research_citations_ready' | 'method_selected' | 'connecting';
   /** On `connecting`, for an anonymous run only: what /api/stop needs to stop it. */
   stop_token?: string;
   /** phase_quality fields. null: checked but not graded. */
@@ -168,6 +168,8 @@ export interface Conversation {
   problem: string;
   phases: Array<{ phase: number; name: string; data: unknown }>;
   errors: string[];
+  /** Warnings and the stop notice: said to the user, but not failures. */
+  notes?: string[];
   preset: string;
   method: string;
   total_tokens: TokenCount | null;

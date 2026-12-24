@@ -472,7 +472,7 @@ function ChatFeedComponent({
           }
           return (
             <div key={msg.id} className={cn('flex w-full justify-center', ENTER)} style={enterDelay(i)}>
-              <div className="max-w-[min(100%,var(--measure))] rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--surface-2)] px-[var(--space-4)] py-[var(--space-2)] text-[length:var(--text-sm)] leading-[var(--lh-ui)] text-[var(--text-muted)]">
+              <div role="status" className="max-w-[min(100%,var(--measure))] rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--surface-2)] px-[var(--space-4)] py-[var(--space-2)] text-[length:var(--text-sm)] leading-[var(--lh-ui)] text-[var(--text-muted)]">
                 {msg.content}
               </div>
             </div>
