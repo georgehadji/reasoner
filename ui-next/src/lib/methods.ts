@@ -45,10 +45,10 @@ export type MethodSlug = (typeof METHOD_OPTIONS)[number]['slug'];
  */
 export const METHOD_ORDER_BY_COST: Record<'budget' | 'premium', readonly MethodSlug[]> = {
   budget: [
-    'sot', 'pot', 'pre-mortem', 'socratic', 'dialectical', 'analogical', 'cove', 'tot',
-    'self-discover', 'delphi', 'self-refine', 'jury', 'scientific',
-    'brainstorming', 'bayesian', 'debate', 'iterative-critique', 'multi-perspective',
-    'coding', 'writing', 'research', 'article',
+    'sot', 'pot', 'analogical', 'pre-mortem', 'socratic', 'dialectical', 'cove', 'tot',
+    'self-discover', 'delphi', 'self-refine', 'jury', 'scientific', 'brainstorming',
+    'bayesian', 'iterative-critique', 'debate', 'multi-perspective', 'coding', 'writing',
+    'research', 'article',
   ],
   premium: [
     'sot', 'pot', 'scientific', 'analogical', 'pre-mortem', 'cove', 'tot', 'self-discover',
