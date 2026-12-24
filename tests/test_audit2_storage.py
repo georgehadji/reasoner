@@ -232,7 +232,7 @@ async def test_delete_during_indexing_leaves_no_vectors(upload_dir):
     fid = result["file_id"]
 
     class _DeletingEmbedder:
-        async def embed(self, text):
+        async def embed(self, text, **_):
             uploader.delete_file(fid, user_id="u")
             return [1.0, 0.0]
 

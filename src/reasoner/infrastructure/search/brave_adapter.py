@@ -18,6 +18,7 @@ import httpx
 from reasoner.core.constants import TRUNCATION
 from reasoner.core.exceptions import ProviderUnavailableError
 from reasoner.core.settings import settings
+from reasoner.infrastructure.search import request_client
 
 logger = logging.getLogger(__name__)
 
@@ -39,12 +40,10 @@ class BraveSearchAdapter:
 
     def __init__(self, api_key: str | None = None) -> None:
         self._api_key = api_key or settings.BRAVE_SEARCH_API_KEY
-        self._client: httpx.AsyncClient | None = None
 
-    async def _get_client(self) -> httpx.AsyncClient:
-        if self._client is None:
-            self._client = httpx.AsyncClient(timeout=10.0)
-        return self._client
+    async def _get(self, url: str, **kwargs: Any) -> httpx.Response:
+        async with request_client(timeout=10.0) as client:
+            return await client.get(url, **kwargs)
 
     async def search(
         self,
@@ -59,7 +58,6 @@ class BraveSearchAdapter:
             raise ProviderUnavailableError("Search backend unavailable")
 
         try:
-            client = await self._get_client()
             count = min(num_results, 20)
 
             params: dict[str, Any] = {
@@ -84,7 +82,7 @@ class BraveSearchAdapter:
                 "Accept": "application/json",
             }
 
-            resp = await client.get(_BRAVE_BASE, params=params, headers=headers)
+            resp = await self._get(_BRAVE_BASE, params=params, headers=headers)
             resp.raise_for_status()
             data = resp.json()
 
@@ -139,12 +137,11 @@ class BraveSearchAdapter:
             return []
 
         try:
-            client = await self._get_client()
             headers = {
                 "X-Subscription-Token": self._api_key,
                 "Accept": "application/json",
             }
-            resp = await client.get(
+            resp = await self._get(
                 _BRAVE_LLM_BASE,
                 params={"q": query},
                 headers=headers,
@@ -186,8 +183,7 @@ class BraveSearchAdapter:
             raise ProviderUnavailableError("Search backend unavailable")
 
         try:
-            client = await self._get_client()
-            resp = await client.get(
+            resp = await self._get(
                 _BRAVE_IMAGES_BASE,
                 params={
                     "q": query,
@@ -241,8 +237,7 @@ class BraveSearchAdapter:
             raise ProviderUnavailableError("Search backend unavailable")
 
         try:
-            client = await self._get_client()
-            resp = await client.get(
+            resp = await self._get(
                 _BRAVE_VIDEOS_BASE,
                 params={
                     "q": query,
@@ -279,6 +274,4 @@ class BraveSearchAdapter:
             raise ProviderUnavailableError("Search backend unavailable") from exc
 
     async def close(self) -> None:
-        if self._client:
-            await self._client.aclose()
-            self._client = None
+        """Nothing to close: each request closes its own client."""

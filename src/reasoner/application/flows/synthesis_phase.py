@@ -50,20 +50,27 @@ def _norm_url(url: str) -> str:
 
 def _retrieved_urls(state: PipelineState) -> set[str]:
     """Every web page this run retrieved: the only URLs that can back VERIFIED."""
-    results = [*(state.vetted_context or []), *(state.web_discovery_results or [])]
-    urls = {r.get("url", "") for r in results}
-    # One Perplexity search is one result that rests on several pages.
-    urls.update(u for r in results for u in r.get("citations") or [] if isinstance(u, str))
-    # Writing and Article keep their sources here, not in web_discovery_results.
-    urls.update(
-        r.get("url", "") for r in (state.writing_state.get("retrieved_sources") or [])
-        if isinstance(r, dict)
-    )
+    results = [
+        *(state.vetted_context or []),
+        *(state.web_discovery_results or []),
+        # Writing and Article keep their sources here, not in web_discovery_results.
+        *(state.writing_state.get("retrieved_sources") or []),
+    ]
+    urls: list = []
+    for r in results:
+        if isinstance(r, dict):
+            # One Perplexity search is one result that rests on several pages. A caller of
+            # /api/run-with-context can send any type here.
+            pages = r.get("citations")
+            urls += [r.get("url"), *(pages if isinstance(pages, list) else [])]
     prism = state.method_state.get("prism") if getattr(state, "method_state", None) else None
     citations = (prism or {}).get("citations") or []
-    urls.update(c.get("url", "") for c in citations if isinstance(c, dict))
+    urls += [c.get("url") for c in citations if isinstance(c, dict)]
     # A search without source links stores a perplexity://synthetic/ placeholder: not a page.
-    return {_norm_url(u) for u in urls if u and u.lower().startswith(("http://", "https://"))}
+    return {
+        _norm_url(u) for u in urls
+        if isinstance(u, str) and u.lower().startswith(("http://", "https://"))
+    }
 
 
 def _allowed_citation_urls(state: PipelineState) -> set[str]:

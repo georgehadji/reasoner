@@ -54,8 +54,7 @@ _VIDEO_PAYLOAD = {
 class TestBraveImageSearch:
     async def test_maps_fields_from_brave_schema(self):
         adapter = BraveSearchAdapter(api_key="test-key")
-        adapter._client = AsyncMock()
-        adapter._client.get = AsyncMock(return_value=_FakeResponse(_IMAGE_PAYLOAD))
+        adapter._get = AsyncMock(return_value=_FakeResponse(_IMAGE_PAYLOAD))
 
         results = await adapter.search_images("cats", num_results=5)
 
@@ -71,8 +70,7 @@ class TestBraveImageSearch:
     async def test_tolerates_bare_string_thumbnail(self):
         adapter = BraveSearchAdapter(api_key="test-key")
         payload = {"results": [{"title": "T", "url": "https://e.com", "thumbnail": "https://t.jpg"}]}
-        adapter._client = AsyncMock()
-        adapter._client.get = AsyncMock(return_value=_FakeResponse(payload))
+        adapter._get = AsyncMock(return_value=_FakeResponse(payload))
 
         results = await adapter.search_images("q")
 
@@ -81,8 +79,7 @@ class TestBraveImageSearch:
     async def test_falls_back_to_page_url_without_properties(self):
         adapter = BraveSearchAdapter(api_key="test-key")
         payload = {"results": [{"title": "T", "url": "https://e.com/page"}]}
-        adapter._client = AsyncMock()
-        adapter._client.get = AsyncMock(return_value=_FakeResponse(payload))
+        adapter._get = AsyncMock(return_value=_FakeResponse(payload))
 
         results = await adapter.search_images("q")
 
@@ -99,16 +96,14 @@ class TestBraveImageSearch:
 
     async def test_raises_on_http_failure(self):
         adapter = BraveSearchAdapter(api_key="test-key")
-        adapter._client = AsyncMock()
-        adapter._client.get = AsyncMock(side_effect=RuntimeError("boom"))
+        adapter._get = AsyncMock(side_effect=RuntimeError("boom"))
 
         with pytest.raises(ProviderUnavailableError):
             await adapter.search_images("q")
 
     async def test_a_search_that_found_nothing_is_empty(self):
         adapter = BraveSearchAdapter(api_key="test-key")
-        adapter._client = AsyncMock()
-        adapter._client.get = AsyncMock(return_value=_FakeResponse({"results": []}))
+        adapter._get = AsyncMock(return_value=_FakeResponse({"results": []}))
 
         assert await adapter.search_images("q") == []
 
@@ -116,8 +111,7 @@ class TestBraveImageSearch:
 class TestBraveVideoSearch:
     async def test_maps_fields_from_brave_schema(self):
         adapter = BraveSearchAdapter(api_key="test-key")
-        adapter._client = AsyncMock()
-        adapter._client.get = AsyncMock(return_value=_FakeResponse(_VIDEO_PAYLOAD))
+        adapter._get = AsyncMock(return_value=_FakeResponse(_VIDEO_PAYLOAD))
 
         results = await adapter.search_videos("talks", num_results=5)
 
@@ -138,8 +132,7 @@ class TestBraveVideoSearch:
                 {"title": "T", "url": "https://v.com", "meta_url": {"netloc": "vimeo.com"}}
             ]
         }
-        adapter._client = AsyncMock()
-        adapter._client.get = AsyncMock(return_value=_FakeResponse(payload))
+        adapter._get = AsyncMock(return_value=_FakeResponse(payload))
 
         results = await adapter.search_videos("q")
 
@@ -153,8 +146,7 @@ class TestBraveVideoSearch:
 
     async def test_raises_on_http_failure(self):
         adapter = BraveSearchAdapter(api_key="test-key")
-        adapter._client = AsyncMock()
-        adapter._client.get = AsyncMock(side_effect=RuntimeError("boom"))
+        adapter._get = AsyncMock(side_effect=RuntimeError("boom"))
 
         with pytest.raises(ProviderUnavailableError):
             await adapter.search_videos("q")
@@ -226,7 +218,6 @@ class TestSearXNGIsGone:
 async def test_only_news_and_social_are_limited_by_date(source_type, freshness):
     """The rest sent "p3m", which Brave does not define (hunt 2026-12-23 S1)."""
     adapter = BraveSearchAdapter(api_key="test-key")
-    adapter._client = AsyncMock()
-    adapter._client.get = AsyncMock(return_value=_FakeResponse({"web": {"results": []}}))
+    adapter._get = AsyncMock(return_value=_FakeResponse({"web": {"results": []}}))
     assert await adapter.search("q", source_type=source_type) == []
-    assert adapter._client.get.await_args.kwargs["params"].get("freshness") == freshness
+    assert adapter._get.await_args.kwargs["params"].get("freshness") == freshness

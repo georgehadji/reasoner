@@ -1036,3 +1036,112 @@ def test_malformed_alternatives_keep_the_confident_primary():
     )
     assert result["candidates"][0]["category"] == "B"
     assert result["candidates"][0]["confidence"] == 0.9
+
+
+# ── HyperGate defect audit (2026-12-24) ───────────────────────────────
+
+_AUDIT_Q = "Did the home side win its match against the visitors"
+
+
+def _role_router(delays=None, **replies):
+    """Answers by role, so a test names only the helpers it is about."""
+    table = {
+        "hypergate_language": _j(language="English", confidence=0.9),
+        "hypergate_complexity": _j(complexity="simple", confidence=0.9),
+        "hypergate_direct": _j(is_direct=False, confidence=0.9),
+        "hypergate_web": _j(needs_search=False, confidence=0.9),
+        "hypergate_method": _j(category="B", confidence=0.9),
+        "hypergate_stakes": _j(domain="none", confidence=0.9),
+        **{f"hypergate_{k}": v for k, v in replies.items()},
+    }
+    router = make_router("{}")
+    router.resolve.return_value = router.resolve_primary.return_value = FakeProvider()
+    router.roles = []
+
+    async def call(role, system_prompt, user_prompt, **kwargs):
+        router.roles.append(role)
+        await asyncio.sleep((delays or {}).get(role, 0))
+        if isinstance(table[role], Exception):
+            raise table[role]
+        return table[role], {"model": "fake"}
+
+    router.call = call
+    return router
+
+
+def test_a_cut_off_reply_never_promotes_the_runner_up():
+    reply = _j(category="B", confidence=0.92, rationale="r", alternatives=[
+        {"category": "F", "confidence": 0.75, "rationale": "r"},
+        {"category": "E", "confidence": 0.6, "rationale": "a longer sentence"},
+    ])
+    result = MethodClassifierSubAgent()._parse_result(reply[:-20])
+    assert result["confidence"] == 0.0
+    # Braces in prose before the reply are still skipped.
+    result = MethodClassifierSubAgent()._parse_result("Using {the list}: " + reply)
+    assert result["method"] == "debate"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("reply", [
+    {"direct": _j(is_direct="false", confidence=0.95)},
+    {"web": _j(needs_search="false", confidence=0.95)},
+])
+async def test_the_text_false_is_not_true(reply):
+    decision = await HyperGateAgent(_role_router(**reply)).decide(_AUDIT_Q)
+    assert (decision.action, decision.method) == ("pipeline", "debate")
+
+
+@pytest.mark.asyncio
+async def test_live_data_wins_over_a_direct_answer():
+    router = _role_router(
+        direct=_j(is_direct=True, confidence=0.95), web=_j(needs_search=True, confidence=0.9),
+    )
+    assert (await HyperGateAgent(router).decide(_AUDIT_Q)).action == "web_search"
+
+
+@pytest.mark.asyncio
+async def test_a_hung_helper_does_not_void_the_others(monkeypatch):
+    from reasoner.hypergate import hyperagent
+
+    monkeypatch.setattr(hyperagent, "HYPERGATE_AGENT_DEADLINE_SECONDS", 0.2)
+    router = _role_router({"hypergate_web": 30, "hypergate_language": 30})
+    decision = await asyncio.wait_for(HyperGateAgent(router).decide(_AUDIT_Q), 5)
+    assert (decision.action, decision.method) == ("pipeline", "debate")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("mode", "called"), [("off", False), ("shadow", True), ("active", True)])
+async def test_the_stakes_detector_runs_only_when_it_is_read(monkeypatch, mode, called):
+    from reasoner.core.settings import settings
+
+    monkeypatch.setattr(settings, "STAKES_POLICY_MODE", mode)
+    router = _role_router()
+    await HyperGateAgent(router).decide(_AUDIT_Q)
+    assert ("hypergate_stakes" in router.roles) is called
+
+
+@pytest.mark.asyncio
+async def test_a_cached_verdict_never_outlives_the_stakes_policy(gate_cache, monkeypatch):
+    from reasoner.core.settings import settings
+
+    question = "What is the maximum dose of ibuprofen?"
+    monkeypatch.setattr(settings, "STAKES_POLICY_MODE", "off")
+    assert (await run_gate_cached(HyperGateAgent(_role_router()), question)).action == "direct"
+    monkeypatch.setattr(settings, "STAKES_POLICY_MODE", "active")
+    decision = await run_gate_cached(HyperGateAgent(_role_router()), question)
+    assert (decision.action, decision.method) == ("pipeline", "research")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("broken", [RuntimeError("down"), "not json"])
+async def test_a_failed_stakes_check_is_not_cached(gate_cache, monkeypatch, broken):
+    from reasoner.core.settings import settings
+
+    monkeypatch.setattr(settings, "STAKES_POLICY_MODE", "active")
+    direct = _j(is_direct=True, confidence=0.95)
+    question = "My knee swells after running and I wonder about it"
+    first = await run_gate_cached(
+        HyperGateAgent(_role_router(direct=direct, stakes=broken)), question)
+    assert first.action == "direct"
+    healthy = _role_router(direct=direct, stakes=_j(domain="health", confidence=0.95))
+    assert (await run_gate_cached(HyperGateAgent(healthy), question)).action == "pipeline"

@@ -271,7 +271,7 @@ async def test_recall_does_not_scan_hot_l1_or_l2_on_the_event_loop(tmp_path, mon
         async def health_check(self):
             return True
 
-        async def embed(self, text):
+        async def embed(self, text, **_):
             return [b / 255.0 for b in hashlib.sha256(text.encode()).digest()[:16]]
 
         async def generate(self, *a, **k):

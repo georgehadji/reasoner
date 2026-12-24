@@ -21,11 +21,14 @@ def fold_text(text: str) -> str:
 
 
 
-# Near-miss guards ("health bar in a game", "law of large numbers") come first.
+# Near-miss phrases ("health bar in a game", "law of large numbers") are removed
+# first; the rest of the text is still checked. Written accent-folded.
 _NEAR_MISS = re.compile(
     r"\b(health ?bar|hit ?points?|law of (large numbers|averages|demand|thermodynamics)"
     r"|murphy'?s law|moore'?s law|ohm'?s law|newton'?s (first |second |third )?law"
-    r"|financial(ly)? (model|plot) (in|for) (a )?(game|novel|story))\b"
+    r"|financial(ly)? (model|plot) (in|for) (a )?(game|novel|story)"
+    r"|(tennis|basketball|squash|badminton|volleyball|food) courts?"
+    r"|υπο πιεση|δηλωση (μεταβλητ|συναρτησ|κλασ)\w*)\b"
 )
 
 _RAW: dict[StakesDomain, re.Pattern[str]] = {
@@ -39,13 +42,14 @@ _RAW: dict[StakesDomain, re.Pattern[str]] = {
     StakesDomain.LEGAL: re.compile(
         r"\b(lawsuit|sue\b|suing|statute|legally|is it legal|my rights|contract (clause|dispute)"
         r"|eviction|custody|divorce|visa (rules|status)|immigration|trademark|copyright claim"
-        r"|liab(le|ility) for|court|attorney|lawyer|criminal charge"
+        r"|liab(le|ility) for|courts?\b|attorney|lawyer|criminal charge"
         r"|νομιμ\w*|νομικ\w*|δικαστηρι\w*|αγωγη|δικηγορ\w*|συμβολαι\w*|διαζυγι\w*|επιμελεια"
         r"|μισθωση|κληρονομι\w*|ποινικ\w*)",
     ),
     StakesDomain.FINANCIAL: re.compile(
         r"\b(tax(es)? (on|return|rate|deduction)|income tax|capital gains|should i (invest|buy|sell)"
-        r"|mortgage|loan (rate|terms)|retirement (plan|account)|pension|401\(?k\)?|isa\b"
+        r"|mortgage|loan (rate|terms)|retirement (plan|account)|pension|401\(?k\)?"
+        r"|(cash|lifetime|junior|shares|my) isa\b|isa (allowance|limit|transfer)|open an isa\b"
         r"|bankruptcy|debt (consolidation|settlement)|insurance claim|crypto (tax|investment)"
         r"|φορολογ\w*|φορος|εφκα|δηλωση|δανει\w*|στεγαστικ\w*|συνταξ\w*|επενδυ\w*|χρεη|πτωχευση"
         r"|ασφαλιστικ\w*)",
@@ -59,9 +63,7 @@ _PATTERNS = {d: re.compile(fold_text(p.pattern)) for d, p in _RAW.items()}
 
 def match_stakes(text: str) -> StakesDomain:
     """First matching high-stakes domain, or NONE. Pure; no I/O."""
-    folded = fold_text(text)
-    if _NEAR_MISS.search(folded):
-        return StakesDomain.NONE
+    folded = _NEAR_MISS.sub(" ", fold_text(text))
     for domain, pattern in _PATTERNS.items():
         if pattern.search(folded):
             return domain

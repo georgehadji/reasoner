@@ -377,7 +377,7 @@ jobs:
         # redis/client duplicate, AuthService, refresh_session).
         # 250 after merging main with PRs A, E and F (whose limit read 265).
         run: |
-          python scripts/vulture_ratchet.py --max 250
+          python scripts/vulture_ratchet.py --max 249
 
       - name: Run tests
         run: |

@@ -63,7 +63,7 @@ Every folder has a **map skill** in `.claude/skills/` listing what the folder co
 | ADRs, CODEMAPS, environment variables, method and preset references, audits, plans | `docs/` | `map-docs` |
 | CI gates and ratchets, git hooks, DB migrations, TypeScript SDK, benchmarks, deployment, root entry points | `scripts/`, `.github/`, `migrations/`, `sdk/`, repo root | `map-ops` |
 
-**Task skills** (how to make a change, not where things live): `reasoner-pipeline` (add a reasoning method), `reasoner-model-routing` (whitelist, cross-lab rules, fallbacks), `reasoner-testing` (pytest patterns), `ara-add-preset`, `ara-add-provider`, `ara-add-perspective`, `ara-debug` (diagnose a failing phase). A second, repo-level skill directory exists at `skills/`: `llm-routing-optimizer`, `reasoner-preset-manager`, `reasoner-test-generator`.
+**Task skills** (how to make a change, not where things live): `reasoner-pipeline` (add a reasoning method), `reasoner-model-routing` (whitelist, cross-lab rules, fallbacks), `reasoner-testing` (pytest patterns), `ara-add-preset`, `ara-add-provider`, `ara-add-perspective`, `ara-debug` (diagnose a failing phase), `verify` (run the app on fake models and try to break a change; use it before calling one done). A second, repo-level skill directory exists at `skills/`: `llm-routing-optimizer`, `reasoner-preset-manager`, `reasoner-test-generator`.
 
 **Cross-folder work — the folders a change usually touches together:**
 
@@ -201,7 +201,7 @@ cd ui-next && npx playwright test
 
 ### HyperGate Pre-Router
 
-Every request passes through `HyperGateAgent` before any pipeline. Six sub-agents run **in parallel** (`_run_phase1`) with fail-safe fallback. Real method names are never exposed to LLMs: only the opaque letters of `method_classifier._TAXONOMY` appear in sub-agent prompts and in the TieBreaker's context. Both prompts render their category list from that one table, so adding a method means adding a letter and its description there, never a name.
+Every request passes through `HyperGateAgent` before any pipeline. Six sub-agents run **in parallel** (`_run_phase1`) with fail-safe fallback. The stakes detector runs only when `STAKES_POLICY_MODE` is `shadow` or `active`. An explicit preset other than the default skips the gate on a first turn. Real method names are never exposed to LLMs: only the opaque letters of `method_classifier._TAXONOMY` appear in sub-agent prompts and in the TieBreaker's context. Both prompts render their category list from that one table, so adding a method means adding a letter and its description there, never a name.
 
 ```
 Problem → [LanguageDetector | ComplexityEstimator | DirectDetector | WebSearchDetector | MethodClassifier | StakesDetector]
@@ -316,7 +316,7 @@ Cross-lab diversity prevents echo chambers:
 
 ### Ratchets
 
-Every count below must match exactly: a ratchet fails when the number rises and when it falls without the limit following. The workflows hold the live limits; these are the values after the audit 8 follow-ups (2026-12-03), with Ruff lowered by method audit 4, packages A and B, and by the rate-limiter factory fix (2026-12-17), Silent failures by its section 8 review (2026-12-15), Silent failures and Bandit by the Sentry 3 fix (2026-12-17), and Ruff and Silent failures by the search failure contract (2026-12-23).
+Every count below must match exactly: a ratchet fails when the number rises and when it falls without the limit following. The workflows hold the live limits; these are the values after the audit 8 follow-ups (2026-12-03), with Ruff lowered by method audit 4, packages A and B, and by the rate-limiter factory fix (2026-12-17), Silent failures by its section 8 review (2026-12-15), Silent failures and Bandit by the Sentry 3 fix (2026-12-17), Ruff and Silent failures by the search failure contract (2026-12-23), and Vulture by the Neuro audit (2026-12-24).
 
 | Gate | Limit | Where |
 |------|-------|-------|
@@ -325,7 +325,7 @@ Every count below must match exactly: a ratchet fails when the number rises and 
 | Ruff | 1768 | `test.yml`, `scripts/ruff_ratchet.py` |
 | mypy | 423 | `test.yml`, `scripts/mypy_ratchet.py` |
 | Silent failures | 71 | `test.yml`, `scripts/silent_failure_ratchet.py` |
-| Vulture | 250 | `test.yml`, `scripts/vulture_ratchet.py` |
+| Vulture | 249 | `test.yml`, `scripts/vulture_ratchet.py` |
 | Bandit | 81 | `security.yml`, `scripts/bandit_ratchet.py` |
 | Coverage | 60% fail, 80% warn; packages domain 92, core 85, application 80, api 78, infrastructure 72 | `coverage.yml` |
 

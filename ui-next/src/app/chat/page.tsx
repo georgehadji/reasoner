@@ -27,15 +27,18 @@ import { ChatFeed, ChatFeedMessage, RenderedPhase } from '@/components/chat/Chat
 import { ChatErrorBoundary } from '@/components/chat/ChatErrorBoundary';
 import { PhaseEvent, Conversation, ConversationSummary, RunFollowupRequest, ConversationTurn, GateResponse } from '@/lib/types';
 import { METHOD_PHASES, LIMITS, PIPELINE_DEFAULTS } from '@/lib/config';
+import { isWesternPreset } from '@/lib/methods';
 import { buildMarkdownFromPhases } from '@/lib/markdown';
 import { loadConversation, saveConversation } from '@/lib/db';
-import { conversationToMessages, saveFailureNotice } from '@/lib/conversation-history';
+import { conversationToMessages, lastFinishedTurn, saveFailureNotice } from '@/lib/conversation-history';
 import { readSSEStream } from '@/lib/sse-reader';
 import { AttachmentUploadError, uploadAttachments, type UploadedAttachment } from '@/lib/attachments';
 import { copyToClipboard } from '@/lib/utils';
 import { clearCache, generateImage, generateImageEnhancement, resumePipelineStream, submitFeedback, fetchGateDecision } from '@/lib/api-client';
 import { FactsPrompt } from '@/components/chat/FactsPrompt';
 import { MethodChoicePrompt, MethodChoiceLoading } from '@/components/chat/MethodChoicePrompt';
+
+const STOPPED_NOTE = 'Stopped. The run did not finish.';
 
 // --- Reducer function for managing messages state ---
 type MessagesAction =
@@ -240,6 +243,8 @@ export default function ChatPage() {
   // at every site that writes the ref, right below each write.
   const conversationIdRef = useRef<string | null>(null);
   const [conversationId, setConversationId] = useState<string | null>(null);
+  // Whether the open conversation's last run was Western-only: the memory panel reads that store.
+  const [westernRun, setWesternRun] = useState(false);
 
   // Auto-selected method from HyperGate — populated from the 'start' SSE event.
   const [autoSelectedMethod, setAutoSelectedMethod] = useState<string>(PIPELINE_DEFAULTS.method);
@@ -289,13 +294,21 @@ export default function ChatPage() {
     });
   };
 
+  const handleStop = useCallback(() => {
+    // Escape in the composer reaches this twice; only the first press stops a run.
+    const stopping = run.isActive() && messages.some((m) => m.isStreaming);
+    run.stop();
+    setRunning(false);
+    // Stopping closes the stream, so the server's own `cancelled` frame never arrives.
+    if (stopping) {
+      dispatchMessages({ type: 'ADD_MESSAGES', payload: [{ id: 'info-' + Date.now(), role: 'info', content: STOPPED_NOTE }] });
+    }
+  }, [run, setRunning, messages, dispatchMessages]);
+
   useKeyboardShortcuts({
     onToggleSidebar: toggleSidebar,
     onShowShortcuts: () => setShortcutsOpen(true),
-    onStop: () => {
-      run.stop();
-      setRunning(false);
-    },
+    onStop: handleStop,
     onClearComposer: () => setComposerText(''),
     onFocusComposer: () => {
       const textarea = document.querySelector('textarea');
@@ -571,6 +584,9 @@ export default function ChatPage() {
     let runMethod = PIPELINE_DEFAULTS.method;
     // Errors and stop notices seen before (or instead of) `done`.
     const runErrors: string[] = [];
+    // Warnings and the stop notice. `done` lists warnings with the errors; these are not failures.
+    const runNotes: string[] = [];
+    let errorBox: { id: string; content: string } | null = null;
     let runDuration: number | undefined;
     let lastSaveAt = 0;
 
@@ -578,10 +594,11 @@ export default function ChatPage() {
     // failed run vanished on reload. Save while phases arrive (throttled) and
     // once more in `finally`. Same record id each time, so saves overwrite.
     const persistRun = (final: boolean) => {
-      const errors = [...new Set([...finalErrors, ...runErrors])];
+      const errors = [...new Set([...finalErrors, ...runErrors])].filter((err) => !runNotes.includes(err));
+      const notes = ticket.abort.signal.aborted ? [...runNotes, STOPPED_NOTE] : runNotes;
       // Nothing ran and nothing failed (a 429 that opened the upgrade modal):
       // there is nothing to keep, and an empty entry would clutter history.
-      if (phases.length === 0 && errors.length === 0) return;
+      if (phases.length === 0 && errors.length === 0 && runNotes.length === 0) return;
       // Into the thread this run started in, not whichever thread New/Load has
       // opened since (UI-3).
       const convId = ticket.conversationId || assistantId;
@@ -596,6 +613,7 @@ export default function ChatPage() {
         problem,
         phases: phases.map((p) => ({ phase: p.phase, name: p.name, data: p.data })),
         errors,
+        notes,
         preset: runPreset,
         method: runMethod,
         total_tokens: finalTokens,
@@ -790,6 +808,12 @@ export default function ChatPage() {
             setErrorPhases((prev) => (prev.includes(ev.phase!) ? prev : [...prev, ev.phase!]));
           }
           break;
+        case 'phase_warning':
+          if (ev.message && !runNotes.includes(ev.message)) {
+            runNotes.push(ev.message);
+            dispatchMessages({ type: 'ADD_MESSAGES', payload: [{ id: `note-${assistantId}-${runNotes.length}`, role: 'info', content: ev.message }] });
+          }
+          break;
         case 'error': {
           // A non-critical phase failed: the run carries on to synthesis, and
           // `done` lists the error. Ending the stream here hid a live run.
@@ -808,10 +832,17 @@ export default function ChatPage() {
           }
           // Add an error message and stop streaming
           dispatchMessages({ type: 'UPDATE_MESSAGE', payload: { messageId: assistantId, updates: { isStreaming: false, currentPhaseName: undefined } } });
+          // A fatal step sends its own error and then the run's: one failure, one box.
+          if (errorBox) {
+            errorBox.content += '\n' + (ev.message || 'Pipeline error');
+            dispatchMessages({ type: 'UPDATE_MESSAGE', payload: { messageId: errorBox.id, updates: { content: errorBox.content } } });
+            break;
+          }
+          errorBox = { id: 'err-' + Date.now(), content: ev.message || 'Pipeline error' };
           dispatchMessages({ type: 'ADD_MESSAGES', payload: [{
-            id: 'err-' + Date.now(),
+            id: errorBox.id,
             role: 'error',
-            content: ev.message || 'Pipeline error',
+            content: errorBox.content,
             errorType: ev.error_type || null,
             errorRetryable: ev.retryable ?? null,
             errorRetryAfter: ev.retry_after ?? null,
@@ -859,8 +890,8 @@ export default function ChatPage() {
             dispatchMessages({ type: 'ADD_STREAMING_CONTENT', payload: { messageId: assistantId, text: cancelledChunk } });
           }
           // Add a cancellation message
-          runErrors.push(ev.message || 'Stopped by user');
-          dispatchMessages({ type: 'ADD_MESSAGES', payload: [{ id: 'info-' + Date.now(), role: 'error', content: ev.message || 'Stopped by user' }] });
+          runNotes.push(STOPPED_NOTE);
+          dispatchMessages({ type: 'ADD_MESSAGES', payload: [{ id: 'info-' + Date.now(), role: 'info', content: STOPPED_NOTE }] });
           break;
         }
         case 'done': {
@@ -899,7 +930,7 @@ export default function ChatPage() {
           
           if (finalErrors.length > 0) {
             // Add error messages if any
-            dispatchMessages({ type: 'ADD_MESSAGES', payload: finalErrors.filter((err) => !shownErrors.has(err)).map((err, i) => ({ id: 'err-' + Date.now() + '-' + i, role: 'error', content: err })) });
+            dispatchMessages({ type: 'ADD_MESSAGES', payload: finalErrors.filter((err) => !shownErrors.has(err) && !runNotes.includes(err)).map((err, i) => ({ id: 'err-' + Date.now() + '-' + i, role: 'error', content: err })) });
           }
 
           break;
@@ -910,9 +941,11 @@ export default function ChatPage() {
     // Generate a client-side run ID so WebSocket can subscribe to the same pipeline
     const clientRunId = 'run-' + (crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`);
     ticket.clientRunId = clientRunId;
+    dispatchMessages({ type: 'UPDATE_MESSAGE', payload: { messageId: assistantId, updates: { runId: clientRunId } } });
 
     // Resolved once: the request and the saved history record must name the same preset.
     const runPreset = opts?.presetOverride || getAutoPreset();
+    setWesternRun(isWesternPreset(runPreset));
 
     try {
       const state = useAppStore.getState();
@@ -1040,6 +1073,16 @@ export default function ChatPage() {
     }
   }, [composerText, run, submitRun]);
 
+  const handleEditRetry = (question: ChatFeedMessage) => {
+    setComposerText(question.content);
+    document.querySelector('textarea')?.focus();
+    // Sent files are not kept; after a failed upload they are still in the composer.
+    if (question.attachments?.length && attachments.length === 0) {
+      const names = question.attachments.map((a) => a.name).join(', ');
+      dispatchMessages({ type: 'ADD_MESSAGES', payload: [{ id: 'info-' + Date.now(), role: 'info', content: `Attach ${names} again before you send.` }] });
+    }
+  };
+
   const handleMethodChoice = useCallback((preset: string) => {
     const choice = pendingChoice;
     setPendingChoice(null);
@@ -1061,11 +1104,6 @@ export default function ChatPage() {
     setPendingChoice(null);
   }, [pendingChoice, setComposerText]);
 
-  const handleStop = useCallback(() => {
-    run.stop();
-    setRunning(false);
-  }, [run, setRunning]);
-
   function handleNew() {
     if (run.isActive()) handleStop();
     // Dispatch action to clear messages and reset other states managed by parent
@@ -1076,6 +1114,7 @@ export default function ChatPage() {
     setPhaseOpenMode('auto');
     conversationIdRef.current = null;
     setConversationId(null);
+    setWesternRun(false);
   }
 
   async function handleResume(pipelineId: string) {
@@ -1102,6 +1141,7 @@ export default function ChatPage() {
     let resumePhases: RenderedPhase[] = [];
     let resumeErrors: string[] = [];
     const shownResumeErrors = new Set<string>();
+    let resumeErrorBox: { id: string; content: string } | null = null;
 
     const onResumeEvent = (ev: PhaseEvent) => {
       switch (ev.type) {
@@ -1131,7 +1171,19 @@ export default function ChatPage() {
           if (ev.fatal === false) break; // non-critical phase; the run goes on
           shownResumeErrors.add(ev.message || 'Resume error');
           dispatchMessages({ type: 'UPDATE_MESSAGE', payload: { messageId: assistantId, updates: { isStreaming: false } } });
-          dispatchMessages({ type: 'ADD_MESSAGES', payload: [{ id: 'err-' + Date.now(), role: 'error', content: ev.message || 'Resume error' }] });
+          if (resumeErrorBox) {
+            resumeErrorBox.content += '\n' + (ev.message || 'Resume error');
+            dispatchMessages({ type: 'UPDATE_MESSAGE', payload: { messageId: resumeErrorBox.id, updates: { content: resumeErrorBox.content } } });
+            break;
+          }
+          resumeErrorBox = { id: 'err-' + Date.now(), content: ev.message || 'Resume error' };
+          dispatchMessages({ type: 'ADD_MESSAGES', payload: [{ id: resumeErrorBox.id, role: 'error', content: resumeErrorBox.content }] });
+          break;
+        case 'phase_warning':
+          if (ev.message && !shownResumeErrors.has(ev.message)) {
+            shownResumeErrors.add(ev.message);
+            dispatchMessages({ type: 'ADD_MESSAGES', payload: [{ id: `note-${assistantId}-${shownResumeErrors.size}`, role: 'info', content: ev.message }] });
+          }
           break;
         case 'done':
           resumeErrors = ev.errors || [];
@@ -1171,6 +1223,7 @@ export default function ChatPage() {
     if (run.isActive()) handleStop();
     conversationIdRef.current = conv.conversation_id || conv.id;
     setConversationId(conversationIdRef.current);
+    setWesternRun(isWesternPreset(conv.preset));
     const loadedMessages = conversationToMessages(conv, buildMarkdownFromPhases) as ChatFeedMessage[];
     // Dispatch action to set loaded messages
     dispatchMessages({ type: 'SET_MESSAGES', payload: loadedMessages });
@@ -1216,6 +1269,8 @@ export default function ChatPage() {
     }
   }
 
+  const learnableTurn = lastFinishedTurn(messages);
+
   return (
     // `.site`: the app takes the site palette (charcoal in both schemes); its
     // role remap re-skins the sidebar, composer and phase cards without touching them.
@@ -1227,8 +1282,10 @@ export default function ChatPage() {
         onNew={handleNew}
         onResume={handleResume}
         conversationId={conversationId}
-        lastUserPrompt={messages.filter((m) => m.role === 'user').at(-1)?.content}
-        lastAssistantResponse={messages.filter((m) => m.role === 'assistant' && !m.isStreaming).at(-1)?.content}
+        western={westernRun}
+        lastUserPrompt={learnableTurn?.prompt}
+        lastAssistantResponse={learnableTurn?.response}
+        lastRunId={learnableTurn?.runId}
       />
 
       <div className="relative flex flex-1 flex-col sm:ml-0 overflow-hidden">
@@ -1335,6 +1392,8 @@ export default function ChatPage() {
                     errorPhases={errorPhases}
                     onFeedback={handleFeedback}
                     onContinueGenerating={handleContinueGenerating}
+                    onRetry={running ? undefined : (question) => handleSubmit(question.content)}
+                    onEditRetry={handleEditRetry}
                     currentPhaseName={activeAssistantMsg?.currentPhaseName}
                   />
                 </>

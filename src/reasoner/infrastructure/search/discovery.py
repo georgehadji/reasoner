@@ -110,6 +110,13 @@ class PerplexitySearchClient:
                 if isinstance(url, str) and re.fullmatch(r"https?://\S+", url, re.I):
                     titles[url] = titles.get(url) or title
             citations = list(titles)
+            # The text's [n] markers count the links as sent, so number them before any is dropped.
+            sent = getattr(response, "citations", None) or [url for url, _ in found]
+            # shortcut: 10 links to save prompt space, raise it if answers use higher markers.
+            markers = {
+                f"[{n}]": u for n, u in enumerate(sent[:10], 1)
+                if isinstance(u, str) and u in titles
+            }
 
             # Flows drop a result whose address they have seen, and one page can lead two
             # searches, so take the first link this client has not used yet.
@@ -118,14 +125,17 @@ class PerplexitySearchClient:
                 # No new link: a synthetic URL keeps the result from being dropped downstream.
                 url = f"perplexity://synthetic/{query[:40].replace(' ', '_')}"
             self._used_urls.add(url)
+            # An answer built on several pages must not carry the title of one of them.
+            page_title = titles.get(url) if len(citations) == 1 else ""
             return [{
-                "title": titles.get(url) or f"Perplexity result for: {query[:50]}",
+                "title": page_title or f"Perplexity result for: {query[:50]}",
                 "url": url,
                 "content": content,
                 "snippet": content[:TRUNCATION.SNIPPET],
                 "source": "perplexity",
                 "source_type": "synthetic",
                 "citations": citations,
+                **({"links_by_marker": markers} if len(citations) > 1 else {}),
                 "freshness_score": 1.0,
             }]
         except Exception as e:

@@ -66,6 +66,7 @@ Verbalized Sampling stage flags are set in code (`VSFeatureFlags`, `core/vs_cons
 | `ACR_LEARNING_ENABLED` | `false` | `core/settings.py` | Let ACR update its capability estimates from run outcomes. |
 | `ACR_MODE` | `shadow` | `core/settings.py` | ACR operating mode: `shadow`, `advisory` or `adaptive`. |
 | `ACR_POSTERIOR_DB_PATH` | — | `core/settings.py` | SQLite file holding the ACR online learner posteriors, shared by the workers of one host. Empty means `~/.reasoner/acr/posteriors.db`. Read only when `ACR_ENABLED` and `ACR_LEARNING_ENABLED` are both true. |
+| `ACR_TELEMETRY_DB_PATH` | — | `core/settings.py` | SQLite file with one row per model call (no user or prompt data), read by `GET /api/admin/acr/leaderboard/{role}` and kept 90 days. Empty means `~/.reasoner/acr/telemetry.db`. Written whatever `ACR_ENABLED` says. |
 | `ADMIN_API_KEY` | — | `core/settings.py` | Admin endpoint key |
 | `ADMIN_USER_IDS` | — | `core/settings.py` | Comma-separated user ids whose interactive (JWT) login carries the `admin` scope. Production admin routes need it plus `X-Admin-Key`. API keys can never hold admin. |
 | `ALLOW_ANONYMOUS_RUNS` | (computed in code) | `core/settings.py` | `true` lets callers run pipelines without an account, capped per client IP. Falls back to the retired `ENABLE_LEGACY_API_KEY` when unset |
@@ -171,7 +172,7 @@ Verbalized Sampling stage flags are set in code (`VSFeatureFlags`, `core/vs_cons
 | `PAYPAL_ENV` | `sandbox` | `infrastructure/billing/paypal_adapter.py` | `sandbox` or `live`. |
 | `PAYPAL_PRO_PLAN_ID` | — | `infrastructure/billing/paypal_adapter.py` | PayPal plan id for the Pro tier. |
 | `PAYPAL_WEBHOOK_ID` | — | `infrastructure/billing/paypal_adapter.py`, `infrastructure/billing/webhooks.py` | PayPal webhook id used to verify webhook signatures. |
-| `PERPLEXITY_API_KEY` | — | `core/settings.py`, `neuro/config.py` | Perplexity Sonar access |
+| `PERPLEXITY_API_KEY` | — | `core/settings.py` | Perplexity Sonar access |
 | `PERPLEXITY_SEARCH_TIER` | `sonar-pro` | `core/settings.py` | Perplexity Sonar model tier for search. |
 | `PRESET_TIER_ENFORCEMENT_ENABLED` | `false` | `core/settings.py` | Return an early HTTP 403 (before credit reservation) when a caller's tier is below the preset's required tier. Premium presets are already refused at runtime either way, as an SSE `PRESET_TIER_REQUIRED` frame after reservation; this flag only changes when and how the refusal surfaces |
 | `PRISM_CLASSIFIER_ENABLED` | `false` | `core/settings.py` | Enable the Prism research classifier. |

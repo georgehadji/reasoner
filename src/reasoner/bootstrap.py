@@ -65,6 +65,19 @@ async def init_default_subscribers(bus: EventBus | None = None) -> None:
 
     _register_notification_subscriber(bus)
     init_online_learning()
+    init_call_telemetry()
+
+
+def init_call_telemetry() -> None:
+    """Bind the store that keeps each run's model calls for the admin leaderboard."""
+    from reasoner.core.ports.telemetry_port import set_call_telemetry_store
+    from reasoner.infrastructure.telemetry.call_telemetry_store import SQLiteCallTelemetryStore
+
+    try:
+        set_call_telemetry_store(SQLiteCallTelemetryStore())
+    except Exception as exc:
+        # An unwritable path costs the leaderboard, never startup.
+        set_call_telemetry_store(degraded("call_telemetry.store", None, exc=exc, detail="init"))
 
 
 def init_online_learning() -> None:

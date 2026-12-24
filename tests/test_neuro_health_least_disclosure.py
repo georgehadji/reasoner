@@ -29,7 +29,7 @@ class _Fake:
     async def health_check(self) -> bool:
         return True
 
-    async def embed(self, text: str) -> list[float]:
+    async def embed(self, text: str, **_) -> list[float]:
         return [b / 255.0 for b in hashlib.sha256(text.encode()).digest()[:16]]
 
     async def generate(self, *a, **k):

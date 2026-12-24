@@ -136,6 +136,7 @@ services:
       - EVENT_STORE_DB_PATH=${EVENT_STORE_DB_PATH:-/app/history/events.db}
       - FEEDBACK_DB_PATH=${FEEDBACK_DB_PATH:-/app/history/feedback.db}
       - ERROR_DB_PATH=${ERROR_DB_PATH:-/app/history/errors.db}
+      - ACR_TELEMETRY_DB_PATH=${ACR_TELEMETRY_DB_PATH:-/app/history/call_telemetry.db}
       - UPLOAD_STORAGE_DIR=${UPLOAD_STORAGE_DIR:-/app/uploads}
       # A subdirectory: /app/history also holds the *.db files.
       - HISTORY_STORAGE_DIR=${HISTORY_STORAGE_DIR:-/app/history/runs}

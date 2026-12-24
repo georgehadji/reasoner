@@ -1,4 +1,4 @@
-<!-- Generated: 2026-12-24 | Files scanned: 541 | Token estimate: ~400 -->
+<!-- Generated: 2026-12-24 | Files scanned: 542 | Token estimate: ~400 -->
 
 # Architecture — Reasoner
 

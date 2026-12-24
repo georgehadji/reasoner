@@ -91,6 +91,9 @@ HYPERGATE_ATTEMPT_TIMEOUT_SECONDS: float = 6.0
 # W4 spreads the sub-agents across roles/vendors and cuts the contention that
 # makes 5.86s the mean today.
 HYPERGATE_TOTAL_BUDGET_SECONDS: float = 12.0
+# Ceiling on one Phase-1 sub-agent, fallback included. Below both gate budgets
+# (12s here, 10s in the preflight), so a hung helper cannot void the others.
+HYPERGATE_AGENT_DEADLINE_SECONDS: float = 8.0
 HYPERGATE_CACHE_SIZE: int = 512            # LRU size (per sub-agent, in BaseSubAgent)
 # Shared L2 cache for the whole gate decision, in gate_service.run_gate_cached.
 # core/ports/shared_cache_port.py's docstring already named the "HyperGate L2
@@ -154,7 +157,9 @@ HYPERGATE_MAX_TOKENS_COMPLEXITY: int = 80
 HYPERGATE_MAX_TOKENS_DIRECT: int = 100
 HYPERGATE_MAX_TOKENS_WEB: int = 100
 HYPERGATE_MAX_TOKENS_STAKES: int = 100
-HYPERGATE_MAX_TOKENS_METHOD: int = 128
+# Room for the pick plus two alternatives, pretty-printed (130 tokens in English,
+# more in Greek). At 128 the reply was cut off mid-object.
+HYPERGATE_MAX_TOKENS_METHOD: int = 320
 HYPERGATE_MAX_TOKENS_TIEBREAK: int = 200
 # On-demand only (image generation), NOT part of the Phase-1 parallel gather.
 HYPERGATE_MAX_TOKENS_IMAGE_MODEL: int = 128
@@ -428,6 +433,11 @@ YOUTUBE_WATCH_BASE_URL: str = "https://www.youtube.com/watch?v="
 class Timeouts:
     HEALTH_CHECK: float = 5.0
     EMBEDDING: float = 15.0
+    # One provider's share of a fallback chain during recall. Two of them must fit in
+    # NEURO_RECALL_TIMEOUT_SECONDS (10s), or recall is cancelled before the
+    # fallback is tried and the breaker never counts the failure.
+    EMBEDDING_ATTEMPT: float = 4.0
+    MEMORY_RERANK: float = 3.0
     SEARCH_CLIENT: float = 30.0
     SCRAPER: float = 30.0
     WIDGET: float = 10.0
@@ -448,10 +458,18 @@ class Timeouts:
 # should be generously above the sum of phase timeouts.
 # Neuro tenant directories untouched this long are deleted by the maintenance cron.
 NEURO_TENANT_RETENTION_DAYS: int = 90
+# Stamped on every memory entry this server attributes; recall into a run drops
+# entries below it, because an unattributed entry cannot be revoked.
+NEURO_PROVENANCE_SCHEMA_VERSION: int = 1
+# Entries re-embedded per learn after a provider failover (or a model change)
+# left them in another vector space.
+NEURO_REEMBED_PER_LEARN: int = 5
 # Rows older than this have no use beyond being records, which the payment provider keeps
 # (Stripe replays events for 30 days). Audit 7, decision D4.
 DEAD_LETTER_RETENTION_DAYS: int = 90
 FEEDBACK_RETENTION_DAYS: int = 90
+# The leaderboard looks back 7 days unless the admin asks for more.
+CALL_TELEMETRY_RETENTION_DAYS: int = 90
 # Audit 8 decision D10. Engineering defaults, not legal advice. query_log backs spend
 # rebuilds and billing questions, so it keeps a full year plus a month.
 AUTH_AUDIT_RETENTION_DAYS: int = 90
