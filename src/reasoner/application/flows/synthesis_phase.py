@@ -257,6 +257,20 @@ def finalize_solution(raw: str, state: PipelineState, services: WorkflowServices
     raw_evidence = json_data.get("evidence", {})
     evidence_bundles = parse_evidence_bundles(raw_evidence)
 
+    # A narrower answer can be proven while the question stays open, so the model
+    # reports what the question itself still needs. If it does not say exactly which
+    # claims are the answer, every claim is capped.
+    basis = json_data.get("answer_basis")
+    if isinstance(basis, dict) and any(
+        str(f).strip() for f in coerce_list(basis.get("missing_facts"))
+    ):
+        answers = {str(c) for c in coerce_list(basis.get("claims"))}
+        if not answers or not answers <= clean_labels.keys():
+            answers = set(clean_labels)
+        for claim in answers & evidence_bundles.keys():
+            if evidence_bundles[claim].label == "VERIFIED":
+                evidence_bundles[claim].label = "HYPOTHESIS"
+
     # Apply promotion rules: model-sourced VERIFIED is capped at HYPOTHESIS
     # This import is lazy to avoid circular dependency at module level
     scope: dict = {}

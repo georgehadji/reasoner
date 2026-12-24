@@ -180,8 +180,36 @@ def test_the_final_answer_label_drops_with_its_evidence():
         assert _labels_after_following_the_prompt(url, [url]) == ["HYPOTHESIS"]
 
 
+@pytest.mark.parametrize(("basis", "labels"), [
+    ({"claims": ["A"], "missing_facts": []}, ["VERIFIED", "VERIFIED"]),
+    (None, ["VERIFIED", "VERIFIED"]),
+    ("not an object", ["VERIFIED", "VERIFIED"]),
+    ({"claims": ["A"], "missing_facts": ["what the firm does"]}, ["HYPOTHESIS", "VERIFIED"]),
+    ({"claims": "A", "missing_facts": "what the firm does"}, ["HYPOTHESIS", "VERIFIED"]),
+    # The answer cannot be told apart from the other claims, so none is safe.
+    ({"claims": ["reworded"], "missing_facts": ["what the firm does"]}, ["HYPOTHESIS"] * 2),
+    ({"claims": ["A", "reworded"], "missing_facts": ["what the firm does"]}, ["HYPOTHESIS"] * 2),
+    ({"missing_facts": ["what the firm does"]}, ["HYPOTHESIS"] * 2),
+])
+def test_an_answer_to_a_narrower_question_is_not_verified(basis, labels):
+    """Live on 2026-12-24, "not based solely on headcount" kept VERIFIED on an open question."""
+    url = "https://x.org/a"
+    proof = {"label": "VERIFIED", "source": "search", "evidence_refs": [url], "missing_facts": []}
+    reply = {"claim_labels": {"A": "VERIFIED", "rule": "VERIFIED"}, "answer_basis": basis,
+             "evidence": {"A": proof, "rule": proof}}
+    state = PipelineState(problem="Do we need one?", preset_name="research-premium")
+    state.web_discovery_results = [{"url": url, "title": "T"}]
+    solution = finalize_solution(
+        f"[SOLUTION]No.[/SOLUTION]\n```json\n{json.dumps(reply)}\n```",
+        state, SimpleNamespace(log=lambda *a, **k: None))
+    assert [label.value for label in solution.claim_labels.values()] == labels
+    assert [bundle.label for bundle in solution.evidence.values()] == labels
+
+
 def test_every_synthesis_prompt_asks_for_missing_facts_and_unconfirmed_premises():
     for module in (_universal, iterative_critique, self_refine):
         system = module.SYNTHESIS_SYSTEM
         assert '"missing_facts": []' in system
         assert "takes something for granted" in system
+        assert '"answer_basis": {"claims": ["<claim>"], "missing_facts": []}' in system
+        assert "narrower question" in system
