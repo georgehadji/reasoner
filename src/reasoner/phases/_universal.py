@@ -173,6 +173,12 @@ SYNTHESIS_OUTPUT_FORMAT = (
 )
 
 
+def _other_links(result: dict) -> dict:
+    """More pages behind a one-answer search result; few, as the source list has a size limit."""
+    links = [u for u in result.get("citations") or [] if u != result.get("url")][:4]
+    return {"other_urls": links} if links else {}
+
+
 def synthesis_prompt(state: PipelineState) -> str:
     final_context = to_context_dict(state, phase="synthesis")
     # Preserve full candidate content when context window allows (qwen3.6-plus: 1M).
@@ -205,6 +211,7 @@ def synthesis_prompt(state: PipelineState) -> str:
             entry = {
                 "title": r.get("title", "Unknown"),
                 "url": r.get("url", ""),
+                **_other_links(r),
                 "summary": r.get("summary", ""),
                 "key_facts": (v if isinstance(v := r.get("key_facts"), list) else [])[:TRUNCATION.KEY_INSIGHTS],
                 "relevant_quotes": (v if isinstance(v := r.get("relevant_quotes"), list) else [])[:TRUNCATION.MEMORY],
@@ -220,7 +227,7 @@ def synthesis_prompt(state: PipelineState) -> str:
     # below lists them already, so they are not listed twice (audit 4, E3).
     elif state.web_discovery_results and not prism_context:
         sources_info = "\nWEB SOURCES (for citations):\n" + json.dumps([
-            {"title": r.get("title", "Unknown"), "url": r.get("url", "")}
+            {"title": r.get("title", "Unknown"), "url": r.get("url", ""), **_other_links(r)}
             for r in state.web_discovery_results[:DEFAULT_SEARCH_RESULTS]
         ], indent=2)
 

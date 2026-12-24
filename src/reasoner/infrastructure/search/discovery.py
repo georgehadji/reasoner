@@ -77,6 +77,7 @@ class PerplexitySearchClient:
     def __init__(self, model_id: str = "sonar") -> None:
         build_provider = _get_build_provider()
         self.provider = build_provider(model_id)
+        self._used_urls: set[str] = set()
 
     async def search(
         self,
@@ -96,16 +97,29 @@ class PerplexitySearchClient:
                 kwargs["extra_body"] = self.provider.extra_body
 
             response = await self.provider.client.chat.completions.create(**kwargs)
-            content = response.choices[0].message.content or ""
-            citations = getattr(response, "citations", [])
+            message = response.choices[0].message
+            content = message.content or ""
+            # Perplexity lists its links in `citations`, OpenRouter in the message's annotations.
+            found = [(url, "") for url in getattr(response, "citations", None) or []]
+            found += [
+                (a.url_citation.url, a.url_citation.title)
+                for a in getattr(message, "annotations", None) or []
+            ]
+            titles: dict[str, str] = {}
+            for url, title in found:
+                if isinstance(url, str) and re.fullmatch(r"https?://\S+", url, re.I):
+                    titles[url] = titles.get(url) or title
+            citations = list(titles)
 
-            url = (citations[0] or "") if citations else ""
-            if not url:
-                # Perplexity via OpenRouter often returns empty citations.
-                # Use a synthetic URL so the result isn't dropped by downstream filters.
+            # Flows drop a result whose address they have seen, and one page can lead two
+            # searches, so take the first link this client has not used yet.
+            url = next((u for u in citations if u not in self._used_urls), None)
+            if url is None:
+                # No new link: a synthetic URL keeps the result from being dropped downstream.
                 url = f"perplexity://synthetic/{query[:40].replace(' ', '_')}"
+            self._used_urls.add(url)
             return [{
-                "title": f"Perplexity result for: {query[:50]}",
+                "title": titles.get(url) or f"Perplexity result for: {query[:50]}",
                 "url": url,
                 "content": content,
                 "snippet": content[:TRUNCATION.SNIPPET],

@@ -50,8 +50,10 @@ def _norm_url(url: str) -> str:
 
 def _retrieved_urls(state: PipelineState) -> set[str]:
     """Every web page this run retrieved: the only URLs that can back VERIFIED."""
-    urls = {r.get("url", "") for r in (state.vetted_context or [])}
-    urls.update(r.get("url", "") for r in (state.web_discovery_results or []))
+    results = [*(state.vetted_context or []), *(state.web_discovery_results or [])]
+    urls = {r.get("url", "") for r in results}
+    # One Perplexity search is one result that rests on several pages.
+    urls.update(u for r in results for u in r.get("citations") or [] if isinstance(u, str))
     # Writing and Article keep their sources here, not in web_discovery_results.
     urls.update(
         r.get("url", "") for r in (state.writing_state.get("retrieved_sources") or [])
