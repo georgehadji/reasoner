@@ -156,7 +156,8 @@ class ContextCompressor:
             if any(trimmed.startswith(x) for x in ["const ", "static ", "let ", "class ", "type "]):
                 result.append(line)
 
-        return "\n".join(result).strip()
+        # Prose has no signatures: an empty result would delete the whole text.
+        return "\n".join(result).strip() or minimal
 
 def smart_compress(text: str, ext: str = "", level: str = "minimal") -> str:
     """Convenience helper for quick compression."""

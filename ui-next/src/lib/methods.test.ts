@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { METHOD_OPTIONS, methodsByCost, presetFor } from './methods';
+import { isWesternPreset, METHOD_OPTIONS, methodsByCost, presetFor } from './methods';
 
 describe('methodsByCost', () => {
   it('lists every method once, in the tier order', () => {
@@ -10,6 +10,17 @@ describe('methodsByCost', () => {
     }
     expect(methodsByCost('budget').at(-1)?.slug).toBe('article');
     expect(methodsByCost('premium')[2].slug).toBe('scientific');
+  });
+});
+
+describe('isWesternPreset', () => {
+  it('recognises every western preset presetFor builds, and nothing else', () => {
+    for (const method of [null, ...METHOD_OPTIONS.map((m) => m.slug)]) {
+      expect(isWesternPreset(presetFor(method, true, 'budget'))).toBe(true);
+      expect(isWesternPreset(presetFor(method, false, 'budget'))).toBe(false);
+    }
+    expect(isWesternPreset('search')).toBe(false);
+    expect(isWesternPreset(undefined)).toBe(false);
   });
 });
 

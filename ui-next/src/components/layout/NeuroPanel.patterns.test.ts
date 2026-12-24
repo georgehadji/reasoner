@@ -18,7 +18,7 @@ describe('NeuroPanel patterns (BUG-008 regression)', () => {
   it('checks isMounted before setState calls in loadRecent', () => {
     // Find the loadRecent function block
     const loadRecentMatch = src.match(
-      /const loadRecent = useCallback\(async \(offset = 0\) => \{([\s\S]*?)\}, \[conversationId\]\);/,
+      /const loadRecent = useCallback\(async \(offset = 0\) => \{([\s\S]*?)\}, \[conversationId, western\]\);/,
     );
     expect(loadRecentMatch).toBeTruthy();
     const loadRecentBody = loadRecentMatch![1];
@@ -33,5 +33,13 @@ describe('NeuroPanel patterns (BUG-008 regression)', () => {
     // and there is no unguarded `finally` left to write it.
     expect(loadRecentBody).not.toContain('finally');
     expect(loadRecentBody.indexOf('setRecent(READY)')).toBeGreaterThan(loadRecentBody.indexOf('if (!isMounted.current) return;'));
+  });
+
+  it('sends the Western flag with every memory request', () => {
+    // Without it a Western conversation's panel read an empty store, and Learn
+    // embedded its text with the non-Western model.
+    const calls = src.match(/await neuro(Recall|Learn|Sessions)\([^;]*\);/g) ?? [];
+    expect(calls).toHaveLength(4);
+    for (const call of calls) expect(call).toMatch(/, western\);$/);
   });
 });

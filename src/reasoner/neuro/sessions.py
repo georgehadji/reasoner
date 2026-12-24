@@ -116,8 +116,9 @@ class SessionManager:
         self._file_locks: dict[str, asyncio.Lock] = {}
         self._file_locks_meta = asyncio.Lock()
 
-        # Entry-count cache: path → count, invalidated on ingest
-        self._counts_cache: dict[str, int] = {}
+        # Entry-count cache: path → (file size, count). The size catches appends
+        # by another worker; our own ingest also drops the entry.
+        self._counts_cache: dict[str, tuple[int, int]] = {}
 
     def _generate_session_id(self) -> str:
         ts = datetime.now(UTC).strftime("%Y-%m-%d_%H%M%S")
@@ -355,11 +356,20 @@ class SessionManager:
                 continue
 
             session_id = session_file.stem
-            entries = await asyncio.to_thread(self._read_jsonl, session_file)
+            # Not _read_jsonl: it turns a read error into [], and an "empty"
+            # session is deleted below.
+            try:
+                entries, torn = await asyncio.to_thread(self._read_for_archive, session_file)
+            except (OSError, ValueError) as exc:
+                degraded(
+                    "neuro.sessions.archive_read", None, exc=exc, detail=f"file={session_file.name}"
+                )
+                continue
             exchanges = [e for e in entries if e.get("_type") == "exchange"]
 
             if not exchanges:
-                session_file.unlink()
+                if not torn:
+                    session_file.unlink()
                 continue
 
             # Compress raw log to warm (offload gzip to thread). Written under a
@@ -401,6 +411,10 @@ class SessionManager:
             summary_tmp = summary_path.with_name(summary_path.name + ".tmp")
             try:
                 summary_tmp.write_text(json.dumps(summary_data, indent=2))
+                # Keep the session's own time: cold storage and tenant expiry
+                # both count from the last use, not from this move.
+                for tmp in (gz_tmp, summary_tmp):
+                    os.utime(tmp, ns=(stat.st_atime_ns, stat.st_mtime_ns))
                 SESSION_TIER.move(SessionTier.HOT, SessionTier.WARM)
                 os.replace(gz_tmp, gz_path)
                 os.replace(summary_tmp, summary_path)
@@ -489,8 +503,10 @@ class SessionManager:
             if len(all_exchanges) >= limit + offset:
                 break
             entries = self._read_jsonl(session_file)
-            exchanges = [e for e in entries if e.get("_type") == "exchange"]
-            all_exchanges.extend(exchanges)
+            all_exchanges.extend(
+                {**e, "session_id": session_file.stem}
+                for e in entries if e.get("_type") == "exchange"
+            )
 
         all_exchanges.sort(key=lambda e: e.get("timestamp", ""), reverse=True)
         page = all_exchanges[offset : offset + limit]
@@ -499,10 +515,13 @@ class SessionManager:
                 "timestamp": e.get("timestamp", ""),
                 "prompt_preview": str(e.get("prompt", ""))[:200],
                 "response_preview": str(e.get("response", ""))[:200],
-                "session_id": e.get("metadata", {}).get("session_id", ""),
+                "session_id": e["session_id"],
             }
             for e in page
         ]
+
+    def count_hot_entries(self) -> int:
+        return sum(self._count_entries(f) for f in self._tier_files(SessionTier.HOT))
 
     @property
     def stats(self) -> dict:
@@ -534,10 +553,12 @@ class SessionManager:
     def _count_entries(self, path: Path) -> int:
         """Return exchange count for a JSONL file, using an in-memory cache."""
         key = str(path)
-        if key in self._counts_cache:
-            return self._counts_cache[key]
         count = 0
         try:
+            size = path.stat().st_size
+            cached = self._counts_cache.get(key)
+            if cached and cached[0] == size:
+                return cached[1]
             with open(path) as f:
                 for line in f:
                     try:
@@ -552,8 +573,24 @@ class SessionManager:
             return degraded(
                 "neuro.sessions.count_entries", 0, exc=exc, detail=f"file={path.name}"
             )
-        self._counts_cache[key] = count
+        self._counts_cache[key] = (size, count)
         return count
+
+    @staticmethod
+    def _read_for_archive(path: Path) -> tuple[list[dict], int]:
+        """Entries and the number of unparsable lines; a read error raises."""
+        entries: list[dict] = []
+        torn = 0
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            try:
+                entries.append(json.loads(line))
+            except json.JSONDecodeError:
+                torn += 1
+                # Archived as text: a torn append is still the owner's data.
+                entries.append({"_type": "unparsed", "line": line})
+        return entries, torn
 
     def _read_jsonl(self, path: Path) -> list[dict]:
         entries = []

@@ -328,11 +328,11 @@ class L2Index:
                 for s, e in _best(snap, sims, sims > threshold, top_k)]
 
     async def add(self, content: str, source: str, embedding: list[float],
-                  metadata: dict = None) -> str:
+                  metadata: dict = None, created_at: float | None = None) -> str:
         entry_id = hashlib.sha256(content.encode()).hexdigest()[:12]
         entry = {"id": entry_id, "content": content, "source": source,
                  "embedding": embedding, "metadata": metadata or {},
-                 "created_at": time.time()}
+                 "created_at": created_at or time.time()}
 
         def _append() -> _Snapshot:
             # Re-read inside the file lock when another worker (or a second

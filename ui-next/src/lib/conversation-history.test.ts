@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { conversationToMessages, saveFailureNotice } from './conversation-history';
+import { conversationToMessages, lastFinishedTurn, saveFailureNotice } from './conversation-history';
 import { Conversation } from './types';
 
 describe('conversationToMessages', () => {
@@ -78,5 +78,30 @@ describe('saveFailureNotice', () => {
     expect(other.offerClear).toBe(false);
     expect(other.content).toBe('This conversation could not be saved on this device.');
     expect(saveFailureNotice(null).offerClear).toBe(false);
+  });
+});
+
+describe('lastFinishedTurn', () => {
+  const done = [
+    { role: 'user', content: 'VAT?' },
+    { role: 'assistant', content: 'Quarterly', runId: 'run-1' },
+  ];
+
+  it('returns the question with its own answer and run', () => {
+    const turn = { prompt: 'VAT?', response: 'Quarterly', runId: 'run-1' };
+    expect(lastFinishedTurn(done)).toEqual(turn);
+    expect(lastFinishedTurn([...done, { role: 'info', content: 'note' }])).toEqual(turn);
+  });
+
+  it('never pairs a new question with the previous answer', () => {
+    const asked = [...done, { role: 'user', content: 'Trademark?' }];
+    expect(lastFinishedTurn(asked)).toBeUndefined();
+    expect(lastFinishedTurn([...asked, { role: 'assistant', content: 'Regis', isStreaming: true }])).toBeUndefined();
+    expect(lastFinishedTurn([...asked, { role: 'assistant', content: '' }])).toBeUndefined();
+    expect(lastFinishedTurn([])).toBeUndefined();
+  });
+
+  it('waits for a resumed run', () => {
+    expect(lastFinishedTurn([...done, { role: 'assistant', content: '', isStreaming: true }])).toBeUndefined();
   });
 });
