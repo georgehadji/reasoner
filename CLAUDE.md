@@ -63,7 +63,7 @@ Every folder has a **map skill** in `.claude/skills/` listing what the folder co
 | ADRs, CODEMAPS, environment variables, method and preset references, audits, plans | `docs/` | `map-docs` |
 | CI gates and ratchets, git hooks, DB migrations, TypeScript SDK, benchmarks, deployment, root entry points | `scripts/`, `.github/`, `migrations/`, `sdk/`, repo root | `map-ops` |
 
-**Task skills** (how to make a change, not where things live): `reasoner-pipeline` (add a reasoning method), `reasoner-model-routing` (whitelist, cross-lab rules, fallbacks), `reasoner-testing` (pytest patterns), `ara-add-preset`, `ara-add-provider`, `ara-add-perspective`, `ara-debug` (diagnose a failing phase). A second, repo-level skill directory exists at `skills/`: `llm-routing-optimizer`, `reasoner-preset-manager`, `reasoner-test-generator`.
+**Task skills** (how to make a change, not where things live): `reasoner-pipeline` (add a reasoning method), `reasoner-model-routing` (whitelist, cross-lab rules, fallbacks), `reasoner-testing` (pytest patterns), `ara-add-preset`, `ara-add-provider`, `ara-add-perspective`, `ara-debug` (diagnose a failing phase), `verify` (run the app on fake models and try to break a change; use it before calling one done). A second, repo-level skill directory exists at `skills/`: `llm-routing-optimizer`, `reasoner-preset-manager`, `reasoner-test-generator`.
 
 **Cross-folder work — the folders a change usually touches together:**
 
