@@ -48,20 +48,35 @@ def _norm_url(url: str) -> str:
     return url.strip().rstrip(_URL_TRAILING_PUNCT).rstrip("/")
 
 
-def _allowed_citation_urls(state: PipelineState) -> set[str]:
-    """Every URL this run may legitimately cite: what it retrieved, and what the user gave."""
-    urls = {r.get("url", "") for r in (state.vetted_context or [])}
-    urls.update(r.get("url", "") for r in (state.web_discovery_results or []))
-    # Writing and Article keep their sources here, not in web_discovery_results.
-    urls.update(
-        r.get("url", "") for r in (state.writing_state.get("retrieved_sources") or [])
-        if isinstance(r, dict)
-    )
+def _retrieved_urls(state: PipelineState) -> set[str]:
+    """Every web page this run retrieved: the only URLs that can back VERIFIED."""
+    results = [
+        *(state.vetted_context or []),
+        *(state.web_discovery_results or []),
+        # Writing and Article keep their sources here, not in web_discovery_results.
+        *(state.writing_state.get("retrieved_sources") or []),
+    ]
+    urls: list = []
+    for r in results:
+        if isinstance(r, dict):
+            # One Perplexity search is one result that rests on several pages. A caller of
+            # /api/run-with-context can send any type here.
+            pages = r.get("citations")
+            urls += [r.get("url"), *(pages if isinstance(pages, list) else [])]
     prism = state.method_state.get("prism") if getattr(state, "method_state", None) else None
     citations = (prism or {}).get("citations") or []
-    urls.update(c.get("url", "") for c in citations if isinstance(c, dict))
-    urls.update(_BARE_URL_RE.findall(state.problem or ""))
-    return {_norm_url(u) for u in urls if u}
+    urls += [c.get("url") for c in citations if isinstance(c, dict)]
+    # A search without source links stores a perplexity://synthetic/ placeholder: not a page.
+    return {
+        _norm_url(u) for u in urls
+        if isinstance(u, str) and u.lower().startswith(("http://", "https://"))
+    }
+
+
+def _allowed_citation_urls(state: PipelineState) -> set[str]:
+    """Every URL this run may legitimately cite: what it retrieved, and what the user gave."""
+    given = _BARE_URL_RE.findall(state.problem or "")
+    return _retrieved_urls(state) | {_norm_url(u) for u in given}
 
 
 def enforce_citations(text: str, allowed_urls: set[str]) -> tuple[str, list[str]]:
@@ -276,7 +291,9 @@ def finalize_solution(raw: str, state: PipelineState, services: WorkflowServices
             if profile
             else None
         )
-        evidence_bundles = apply_promotion_rules(evidence_bundles, allowed_urls, policy)
+        evidence_bundles = apply_promotion_rules(
+            evidence_bundles, _retrieved_urls(state), policy
+        )
         clean_labels = reconcile_labels(clean_labels, evidence_bundles)
     except Exception as exc:
         # Silence here is the worst possible outcome for this particular call:

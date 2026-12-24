@@ -14,6 +14,7 @@ from reasoner.phases._shared import (
     _wrap_external_content,
     _wrap_user_input,
     get_language_instruction,
+    source_for_prompt,
 )
 
 # ── CoVE for Claims ──────────────────────────────────────────────────────────
@@ -156,7 +157,7 @@ def _writing_sources(state: PipelineState) -> list:
     the user-context route, so reading it alone gave every phase "No sources".
     """
     sources = state.writing_state.get("retrieved_sources") or state.web_discovery_results or []
-    return sources[:ARTICLE_MAX_SOURCES_FOR_CLAIM_EXTRACTION]
+    return [source_for_prompt(s) for s in sources[:ARTICLE_MAX_SOURCES_FOR_CLAIM_EXTRACTION]]
 
 
 def writing_outline_prompt(state: PipelineState) -> str:

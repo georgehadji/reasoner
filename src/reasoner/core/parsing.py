@@ -879,7 +879,8 @@ def parse_evidence_bundle(data: dict[str, Any]) -> EvidenceBundle:
             evidence_refs=list(data.get("evidence_refs") or []),
             untested=str(data.get("untested") or ""),
             residual_risk=str(data.get("residual_risk") or ""),
-            source=str(data.get("source", "model")),
+            # Only our own code may stamp "sensor"; a model claiming it proves nothing.
+            source="search" if data.get("source") == "search" else "model",
         )
     except (ValueError, TypeError) as exc:
         logger.warning("Skipping malformed EvidenceBundle entry: %s", exc)

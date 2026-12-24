@@ -12,6 +12,7 @@ from reasoner.phases._shared import (
     _wrap_user_input,
     build_web_sources_block,
     get_language_instruction,
+    source_for_prompt,
 )
 
 DISAMBIGUATION_SYSTEM = "You are an analytical assistant. Detect whether a problem is ambiguous and could be interpreted in multiple ways. Output ONLY valid JSON."
@@ -143,6 +144,19 @@ CITATION REQUIREMENTS:
   references and no placeholder names.
 - Include all sources used in a "sources" array in the JSON output.
 
+CLAIM LABELS AND EVIDENCE (JSON Fields):
+- `claim_labels` maps each key claim to VERIFIED, HYPOTHESIS or UNKNOWN.
+- Use VERIFIED only when the text of a listed web source directly states or proves the claim.
+  A source on the same topic is not enough: use HYPOTHESIS, or UNKNOWN if it cannot be settled.
+- `evidence` needs one entry for each VERIFIED claim, or the claim is downgraded. Copy the claim
+  exactly as written in `claim_labels`, and the url exactly as listed:
+  {"claim_labels": {"<claim>": "VERIFIED"},
+   "evidence": {"<claim>": {"label": "VERIFIED", "source": "search", "evidence_refs": ["<url>"]}}}
+- A source with `links_by_marker` rests on several pages: a fact marked [2] in its text comes from
+  the "[2]" link, so cite that link. A fact with no marker there has no page: do not use VERIFIED.
+- If the prompt lists no web sources, use no VERIFIED labels and return "evidence": {}.
+- Never translate these JSON keys, the three labels or "search".
+
 LAYOUT HINTS (JSON Field):
 - Provide a `layout_hints` object with keys: `primary_theme_color` (hex), `suggested_layout` ("standard"|"academic"|"executive"), and `important_sections` (array of section headers).
 
@@ -160,6 +174,14 @@ SYNTHESIS_OUTPUT_FORMAT = (
     "[/SOLUTION] ```json...``` with fields: critical_insights, action_blueprint, open_questions, "
     "claim_labels, meta_audit, sources, layout_hints, evidence."
 )
+
+
+def _address(result: dict) -> dict:
+    """The page to cite, or the numbered links when the text rests on several pages."""
+    shown = source_for_prompt(result)
+    if shown is result:
+        return {"url": result.get("url", "")}
+    return {"links_by_marker": shown["links_by_marker"]}
 
 
 def synthesis_prompt(state: PipelineState) -> str:
@@ -193,7 +215,7 @@ def synthesis_prompt(state: PipelineState) -> str:
                 continue
             entry = {
                 "title": r.get("title", "Unknown"),
-                "url": r.get("url", ""),
+                **_address(r),
                 "summary": r.get("summary", ""),
                 "key_facts": (v if isinstance(v := r.get("key_facts"), list) else [])[:TRUNCATION.KEY_INSIGHTS],
                 "relevant_quotes": (v if isinstance(v := r.get("relevant_quotes"), list) else [])[:TRUNCATION.MEMORY],
@@ -209,7 +231,7 @@ def synthesis_prompt(state: PipelineState) -> str:
     # below lists them already, so they are not listed twice (audit 4, E3).
     elif state.web_discovery_results and not prism_context:
         sources_info = "\nWEB SOURCES (for citations):\n" + json.dumps([
-            {"title": r.get("title", "Unknown"), "url": r.get("url", "")}
+            {"title": r.get("title", "Unknown"), **_address(r)}
             for r in state.web_discovery_results[:DEFAULT_SEARCH_RESULTS]
         ], indent=2)
 
