@@ -1,7 +1,18 @@
 """source="search" keeps VERIFIED only when a ref is a URL the run retrieved."""
 
+import json
+import re
+from types import SimpleNamespace
+
+import pytest
+
+from reasoner.application.flows.synthesis_phase import finalize_solution
 from reasoner.application.services.evidence_service import apply_promotion_rules
+from reasoner.core.parsing import parse_evidence_bundles
 from reasoner.domain.core_types import EvidenceBundle
+from reasoner.domain.pipeline_state import PipelineState
+from reasoner.phases import iterative_critique, self_refine
+from reasoner.phases._universal import SYNTHESIS_SYSTEM
 
 
 def _b(refs):
@@ -29,3 +40,42 @@ def test_allowed_refs_none_skips_check():
 def test_sensor_unaffected_by_refs():
     b = {"c": EvidenceBundle(label="VERIFIED", source="sensor")}
     assert apply_promotion_rules(b, set())["c"].label == "VERIFIED"
+
+
+@pytest.mark.parametrize("source", ["sensor", "Sensor", "tool", None, ["search"]])
+def test_model_written_source_other_than_search_never_keeps_verified(source):
+    raw = {"label": "VERIFIED", "source": source, "evidence_refs": ["https://x.org/a"]}
+    for shape in ({"c": raw}, [{"claim": "c", **raw}]):
+        parsed = parse_evidence_bundles(shape)
+        assert parsed["c"].source == "model"
+        assert apply_promotion_rules(parsed, {"https://x.org/a"})["c"].label == "HYPOTHESIS"
+
+
+def test_model_written_search_source_still_needs_a_retrieved_page():
+    raw = {"c": {"label": "VERIFIED", "source": "search", "evidence_refs": ["https://x.org/a"]}}
+    parsed = parse_evidence_bundles(raw)
+    assert apply_promotion_rules(parsed, {"https://x.org/a"})["c"].label == "VERIFIED"
+    assert apply_promotion_rules(parsed, set())["c"].label == "HYPOTHESIS"
+
+
+def _labels_after_following_the_prompt(cited: str, retrieved: list[str]) -> list[str]:
+    """Reply with the prompt's own example, then run the real parser and label rules on it."""
+    example = re.search(r'\{"claim_labels".*?\}\}\}', SYNTHESIS_SYSTEM, re.S)[0]
+    reply = json.loads(example.replace("<claim>", "FINAL ANSWER: 72 hours").replace("<url>", cited))
+    state = PipelineState(problem="What is the deadline?", preset_name="research-premium")
+    state.web_discovery_results = [{"url": u, "title": "T"} for u in retrieved]
+    raw = f"[SOLUTION]72 hours.[/SOLUTION]\n```json\n{json.dumps(reply)}\n```"
+    solution = finalize_solution(raw, state, SimpleNamespace(log=lambda *a, **k: None))
+    return [label.value for label in solution.claim_labels.values()]
+
+
+def test_the_prompts_evidence_example_earns_verified_only_for_a_retrieved_page():
+    url = "https://x.org/a"
+    assert _labels_after_following_the_prompt(url, [url]) == ["VERIFIED"]
+    assert _labels_after_following_the_prompt("https://made.up/b", [url]) == ["HYPOTHESIS"]
+    assert _labels_after_following_the_prompt(url, []) == ["HYPOTHESIS"]
+
+
+def test_every_method_with_its_own_synthesis_prompt_gets_the_evidence_format():
+    for system in (iterative_critique.SYNTHESIS_SYSTEM, self_refine.SYNTHESIS_SYSTEM):
+        assert '"evidence_refs": ["<url>"]' in system
