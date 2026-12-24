@@ -324,13 +324,37 @@ def test_every_registry_served_id_is_in_the_catalogue():
     assert not missing, f"registry serves ids absent from the bundled catalogue: {missing}"
 
 
-def test_no_preset_uses_the_retired_inkling_small():
-    """OpenRouter dropped it, so every call was a 404 and then a fallback to a costlier model."""
+# Ids OpenRouter withdrew in 2026-12: every call was a 404, then a fallback.
+_RETIRED_2026_12 = (
+    "thinkingmachines/inkling-small", "mistralai/mistral-medium-3.1", "xiaomi/mimo-v2.5",
+    "xiaomi/mimo-v2.5-pro", "x-ai/grok-build-0.1", "tencent/hy3", "nousresearch/hermes-4-405b",
+    "google/gemini-2.5-flash", "inclusionai/ling-3.0-flash",
+)
+
+
+def _all_routed_aliases() -> set[str]:
+    """Presets (cascades too), the gate and the rewriter."""
+    from reasoner.application.services import gate_service
+    from reasoner.infrastructure.watermark.rewriter import _REWRITE_CANDIDATES
+
+    out = _preset_aliases() | set(_REWRITE_CANDIDATES)
+    out |= set(gate_service._HYPERGATE_ROLE_MODELS.values())
+    out |= set(gate_service._HYPERGATE_ROLE_FALLBACKS.values())
+    for cfg in PRESETS.values():
+        for chain in (cfg.get("cascading_routing") or {}).values():
+            out |= set(chain)
+    return out
+
+
+def test_nothing_routes_to_a_retired_model():
     from reasoner.domain.pricing import MODEL_CATALOGUE
 
-    routed = {m for p in PRESETS.values() for m in (p["primary_id"], *p["routing"].values())}
-    assert "inkling-small" not in routed
-    assert "inkling-2-small" in routed
-    served = {_MODEL_WHITELIST[a]["model"] for a in ("inkling-small", "inkling-2-small")}
-    assert served == {"thinkingmachines/inkling-2-small"}  # saved requests keep working
-    assert served <= MODEL_CATALOGUE.keys()
+    served = {resolved_model_of(a) for a in _all_routed_aliases()}
+    assert not served & set(_RETIRED_2026_12)
+    assert not {m for m in served if "/" in m} - MODEL_CATALOGUE.keys()
+
+
+def test_retired_aliases_serve_a_live_model():
+    """Saved requests keep working. hermes stays dead: no other lab may borrow its name."""
+    serving = {a for a, e in _MODEL_WHITELIST.items() if e["model"] in _RETIRED_2026_12}
+    assert serving == {"hermes-4-405b"}

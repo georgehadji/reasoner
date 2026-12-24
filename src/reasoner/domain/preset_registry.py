@@ -24,7 +24,7 @@ _REGISTRY: dict[str, dict] = {
         "method": "multi-perspective",
         "primary_id": "grok-4.3",
         "routing": {
-            "perspective_cot": "mimo-v2.5",           # Xiaomi 🇨🇳 — $0.14/$0.28, cheapest 1M ctx omnimodal
+            "perspective_cot": "mimo-v2.6-flash",  # CN Xiaomi $0.14/$0.28 (was mimo-v2.5, retired)
             "perspective_analysis": "qwen3.6-flash",   # was qwen3-turbo (DEAD) → stronger reasoning
             "synthesis": "llama-4-maverick",  # 🇺🇸 Meta — $0.200/$0.800 per M, 1048K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
             # ── Per-perspective echo-chamber-resistant diversity (4 labs, 3 blocs: 2🇨🇳 + 1🇺🇸 + 1🇫🇷) ──
@@ -45,7 +45,7 @@ _REGISTRY: dict[str, dict] = {
         # ── Reasoning model assignments (budget, v3.4) ──
         "fusion":         "qwen3.5-9b",  # 🇨🇳 Qwen — $0.100/$0.150 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
         "meta_evaluator": "qwen3.7-flash",           # Qwen 🇨🇳 — $0.03/$0.13 (-54% vs 3.5-flash), newer gen, 1M ctx, vision
-        "scoring":        "hy3",              # 🇨🇳 Tencent — anti-hallucination scoring, configurable CoT, $0.20/$0.80 (was gpt-4o-mini)
+        "scoring":        "hy4-flash",  # CN Tencent $0.035/$0.14 (was hy3, retired)
         "stress_testing": "glm-5.3-flash",
         "verifier":       "gemini-2.5-flash-lite",   # Google 🇺🇸 — 3.3% HHEM hallucination (3rd best measured), $0.10/$0.40
         "post_synthesis_verify": "sonar",  # added v3.5
@@ -54,6 +54,7 @@ _REGISTRY: dict[str, dict] = {
         # costs over FALLBACK_MAX_PRICE_RATIO x these roles, so the router
         # skipped it and one empty reply failed the phase (2026-11-10).
         "fallback_routing": {
+            "scoring": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN Tencent
             "constructive": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN DeepSeek
             "meta_evaluator": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN Qwen
         },
@@ -63,12 +64,12 @@ _REGISTRY: dict[str, dict] = {
         "method": "multi-perspective",
         "primary_id": "qwen3.5-flash",
         "routing": {
-            "perspective_cot": "mimo-v2.5",  # 🇨🇳 Xiaomi — $0.140/$0.280 per M, 1050K ctx (was qwen3.5-flash; one model per phase)
+            "perspective_cot": "mimo-v2.6-flash",  # CN Xiaomi $0.14/$0.28 (was mimo-v2.5, retired)
             "perspective_analysis": "qwen3.6-flash",   # was qwen3.5-9b → stronger reasoning, 1M ctx
             "synthesis": "llama-4-maverick",  # 🇺🇸 Meta — $0.200/$0.800 per M, 1048K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
             # ── Per-perspective cross-bloc diversity (2🇨🇳 + 1🇺🇸 + 1🇫🇷, ultra-cheap) ──
             "constructive":  "stepfun-3.7-flash",    # 🇨🇳 StepFun — $0.20/$1.15
-            "destructive":   "ling-3.0-flash",  # 🇨🇳 inclusionAI — $0.021/$0.063 (was ling-2.6-flash-free; OpenRouter delisted the 2.6 line. Renamed off ling-3.0-flash-free 2026-09-07: that name claimed a :free tier it never served)
+            "destructive":   "ling-3.1-flash",  # CN inclusionAI $0.075/$0.225 (was ling-3.0-flash, retired)
             "systemic":      "gpt-oss-20b",          # 🇺🇸 OpenAI open-weight — $0.029/$0.14 (was qwen3.6-flash, added US bloc)
             "minimalist":    "mistral-small-3.2-24b",         # 🇫🇷 Mistral — $0.075/$0.20
         # ── Reasoning model assignments (budget, v3.4) ──
@@ -117,7 +118,7 @@ _REGISTRY: dict[str, dict] = {
     },
     "debate-budget": {
         "method": "debate",
-        "primary_id": "hermes-4-405b",  # 🇺🇸 Nous Research — $1.000/$3.000 per M, 131K ctx (was grok-4.3; one model per phase)
+        "primary_id": "nemotron-3-ultra",  # US NVIDIA $0.60/$2.40 (was hermes-4-405b, retired)
         "routing": {
             # ── Cross-bloc adversarial diversity (🇨🇳 vs 🇺🇸, 🇺🇸 judge) ──
             "constructive": "qwen3.5-9b",  # 🇨🇳 Qwen — $0.100/$0.150 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
@@ -180,9 +181,9 @@ _REGISTRY: dict[str, dict] = {
         # ── Flow roles (FLOW-2): these ran on the primary model before ──
         "generator_1":    "gpt-oss-120b",          # 🇺🇸 OpenAI — $0.037/$0.17
         "generator_2":    "mistral-small-3.2-24b", # 🇪🇺 Mistral — $0.075/$0.20
-        "generator_3":    "mimo-v2.5",             # 🇨🇳 Xiaomi — $0.14/$0.28
+        "generator_3":    "mimo-v2.6-flash",  # CN Xiaomi $0.14/$0.28 (was mimo-v2.5, retired)
         "critic_1":       "llama-4-scout",         # 🇺🇸 Meta — $0.10/$0.30
-        "critic_2":       "hy3",                   # 🇨🇳 Tencent — $0.0825/$0.33
+        "critic_2":       "hy4-flash",  # CN Tencent $0.035/$0.14 (was hy3, retired)
         "critic_3":       "gemma-4-31b",           # 🇺🇸 Google — $0.09/$0.34
             "synthesis": "llama-4-maverick",  # 🇺🇸 Meta — $0.200/$0.800 per M, 1048K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
         # ── Reasoning model assignments (budget, v3.4) ──
@@ -194,7 +195,7 @@ _REGISTRY: dict[str, dict] = {
         "post_synthesis_verify": "sonar",  # added v3.5
         },
         "fallback_routing": {
-            "generator_1": "hy3",
+            "generator_1": "hy4-flash",  # CN Tencent $0.035/$0.14 (was hy3, retired)
             "generator_2": "llama-4-scout",
             "generator_3": "gemma-4-31b",
             "critic_1": "qwen3.6-flash",
@@ -229,7 +230,7 @@ _REGISTRY: dict[str, dict] = {
             "generator_1": "hy4",  # 🇨🇳 Tencent — $0.417/$1.25 per M, 1M ctx (was qwen3-max-thinking; retired 2026-11)
             "generator_2": "nemotron-3-ultra",
             "generator_3": "gemini-pro-real",
-            "critic_1": "mimo-v2.5-pro",
+            "critic_1": "mimo-v2.6-pro",
             "critic_2": "mistral-large-3",
             "critic_3": "qwen3.8-max",  # 🇨🇳 Qwen — $2.00/$6.00 per M, 1M ctx (was qwen3-max-real; retired by OpenRouter 2026-11)
         },
@@ -494,7 +495,7 @@ _REGISTRY: dict[str, dict] = {
         "primary_id": "qwen3.5-flash",
         "routing": {
         # ── Flow roles (FLOW-2): these ran on the primary model before ──
-        "systemic":       "mimo-v2.5",             # 🇨🇳 Xiaomi — $0.14/$0.28
+        "systemic":       "mimo-v2.6-flash",  # CN Xiaomi $0.14/$0.28 (was mimo-v2.5, retired)
             "synthesis": "llama-4-maverick",  # 🇺🇸 Meta — $0.200/$0.800 per M, 1048K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
         # ── Reasoning model assignments (budget, v3.4) ──
         "fusion":         "qwen3.5-9b",  # 🇨🇳 Qwen — $0.100/$0.150 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
@@ -558,7 +559,7 @@ _REGISTRY: dict[str, dict] = {
         #   llama-4-scout  🇺🇸 Meta     $0.110/$0.340  != synthesis's llama-4-maverick
         "expert_1":       "gpt-oss-120b",
         "expert_2":       "ministral-3b",
-        "expert_3":       "mimo-v2.5",
+        "expert_3":       "mimo-v2.6-flash",  # CN Xiaomi $0.14/$0.28 (was mimo-v2.5, retired)
         "expert_4":       "llama-4-scout",
         },
         "tags": ["budget", "collaborative", "forecasting"],
@@ -612,9 +613,9 @@ _REGISTRY: dict[str, dict] = {
             "synthesis": "llama-4-maverick",  # 🇺🇸 Meta — $0.200/$0.800 per M, 1048K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
         # ── Reasoning model assignments (budget, v3.4) ──
         "cove_answer":    "qwen3.5-9b",  # 🇨🇳 Qwen — $0.100/$0.150 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
-        "cove_revise":    "mimo-v2.5",  # 🇨🇳 Xiaomi — $0.140/$0.280 per M, 1050K ctx (was deepseek-v4-flash; one model per phase)
+        "cove_revise":    "mimo-v2.6-flash",  # CN Xiaomi $0.14/$0.28 (was mimo-v2.5, retired)
         "cove_verify":    "seed-2.0-mini",  # 🇨🇳 ByteDance — $0.100/$0.400 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
-        "fusion":         "hy3",  # 🇨🇳 Tencent — $0.132/$0.528 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
+        "fusion":         "hy4-flash",  # CN Tencent $0.035/$0.14 (was hy3, retired)
         "meta_evaluator": "qwen3.7-flash",           # Qwen 🇨🇳 — $0.03/$0.13 (-54% vs 3.5-flash), newer gen, 1M ctx, vision
         "scoring":        "deepseek-v4-flash",        # 🇨🇳 DeepSeek — cross-bloc critic of 🇺🇸 synthesis
         "stress_testing": "glm-5.3-flash",
@@ -689,12 +690,12 @@ _REGISTRY: dict[str, dict] = {
         "routing": {
             "synthesis": "llama-4-maverick",  # 🇺🇸 Meta — $0.200/$0.800 per M, 1048K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
         # ── Reasoning model assignments (budget, v3.4) ──
-        "fusion":         "hy3",  # 🇨🇳 Tencent — $0.132/$0.528 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
+        "fusion":         "hy4-flash",  # CN Tencent $0.035/$0.14 (was hy3, retired)
         "meta_evaluator": "qwen3.7-flash",           # Qwen 🇨🇳 — $0.03/$0.13 (-54% vs 3.5-flash), newer gen, 1M ctx, vision
         "scoring":        "deepseek-v4-flash",        # 🇨🇳 DeepSeek — cross-bloc critic of 🇺🇸 synthesis
         "stress_testing": "glm-5.3-flash",
         "tot_backtrack":  "qwen3.5-9b",  # 🇨🇳 Qwen — $0.100/$0.150 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
-        "tot_decompose":  "mimo-v2.5",  # 🇨🇳 Xiaomi — $0.140/$0.280 per M, 1050K ctx (was deepseek-v4-flash; one model per phase)
+        "tot_decompose":  "mimo-v2.6-flash",  # CN Xiaomi $0.14/$0.28 (was mimo-v2.5, retired)
         "tot_evaluate":   "seed-2.0-mini",  # 🇨🇳 ByteDance — $0.100/$0.400 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
         "verifier":       "gemini-2.5-flash-lite",   # Google 🇺🇸 — 3.3% HHEM hallucination (3rd best measured), $0.10/$0.40
         "post_synthesis_verify": "sonar",  # added v3.5
@@ -768,11 +769,11 @@ _REGISTRY: dict[str, dict] = {
         "routing": {
             "synthesis": "llama-4-maverick",  # 🇺🇸 Meta — $0.200/$0.800 per M, 1048K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
         # ── Reasoning model assignments (budget, v3.4) ──
-        "fusion":         "hy3",  # 🇨🇳 Tencent — $0.132/$0.528 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
+        "fusion":         "hy4-flash",  # CN Tencent $0.035/$0.14 (was hy3, retired)
         "meta_evaluator": "qwen3.7-flash",           # Qwen 🇨🇳 — $0.03/$0.13 (-54% vs 3.5-flash), newer gen, 1M ctx, vision
         "scoring":        "deepseek-v4-flash",        # 🇨🇳 DeepSeek — cross-bloc critic of 🇺🇸 synthesis
         "sd_adapt":       "qwen3.5-9b",  # 🇨🇳 Qwen — $0.100/$0.150 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
-        "sd_implement":   "mimo-v2.5",  # 🇨🇳 Xiaomi — $0.140/$0.280 per M, 1050K ctx (was deepseek-v4-flash; one model per phase)
+        "sd_implement":   "mimo-v2.6-flash",  # CN Xiaomi $0.14/$0.28 (was mimo-v2.5, retired)
         "sd_select":      "seed-2.0-mini",  # 🇨🇳 ByteDance — $0.100/$0.400 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
         "stress_testing": "glm-5.3-flash",
         "verifier":       "gemini-2.5-flash-lite",   # Google 🇺🇸 — 3.3% HHEM hallucination (3rd best measured), $0.10/$0.40
@@ -870,7 +871,7 @@ _REGISTRY: dict[str, dict] = {
         "writing_assemble":  "gpt-4o-mini",       # 🇺🇸 OpenAI — same bloc as draft, proven reliable copy edit (was deepseek-v4-flash)
         # ── Article editorial roles (budget, v3.6) ──
         "article_sot_skeleton": "llama-4-maverick",  # 🇺🇸 Meta — $0.200/$0.800 per M, 1048K ctx (was gpt-4o-mini; one model per phase)
-        "article_critic":       "hy3",       # 🇨🇳 Tencent — 295B MoE, configurable high-CoT for deep critique, $0.20/$0.80 (was hermes-4-70b)
+        "article_critic":       "hy4-flash",  # CN Tencent $0.035/$0.14 (was hy3, retired)
         "article_revise":       "qwen3.5-9b",  # 🇨🇳 Qwen — $0.100/$0.150 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
         "article_humanize":     "claude-haiku-5.5",  # 🇺🇸 Anthropic — $0.10/$0.50 per M, 1M ctx. Was gpt-5 ($1.25/$10): a budget role on a premium reasoning model that truncated at 8K, retried at 16K and timed out the 240s phase (2026-11-09)
         "article_verifier":     "qwen3-30b-a3b",  # 🇨🇳 Qwen — $0.130/$0.520 per M, 131K ctx (was hy3; one model per phase)
@@ -902,7 +903,7 @@ _REGISTRY: dict[str, dict] = {
             "writing_factcheck":     "sonar-pro",             # 🇺🇸 Perplexity — same-vendor step-up (see note above)
             "writing_assemble":      "seed-2.0-mini",         # 🇨🇳 ByteDance — $0.10/$0.40 per M, cross-bloc from OpenAI
             "article_sot_skeleton":  "glm-5.3-flash",         # 🇨🇳 Zhipu — $0.075/$0.25 per M, 1.31M ctx, cross-bloc from Meta
-            "article_critic":        "gemini-2.5-flash",      # 🇺🇸 Google — $0.30/$2.50 per M, cross-bloc from Tencent
+            "article_critic":        "gemini-3.5-flash-lite",  # US Google $0.30/$2.50 (was gemini-2.5-flash, retired)
             "article_revise":        "gemini-flash-lite-real",# 🇺🇸 Google — $0.25/$1.50 per M, 1M ctx, cross-bloc from Qwen
             "article_humanize":      "deepseek-v4.1-flash",   # 🇨🇳 DeepSeek — $0.051/$0.567, cross-bloc from Anthropic; was glm-5.2, now >10x the primary on price
             "article_verifier":      "gemini-2.5-flash-lite", # 🇺🇸 Google — 3.3% HHEM hallucination rate, cross-bloc from Qwen
@@ -949,7 +950,7 @@ _REGISTRY: dict[str, dict] = {
             "article_critic":        "deepseek-v4-pro",   # 🇨🇳 DeepSeek — 1.6T MoE, cross-bloc from Grok
             "article_revise":        "claude-sonnet",     # 🇺🇸 Anthropic — this preset's own primary_id, cross-bloc from DeepSeek
             "article_humanize":      "qwen3.8-max",    # 🇨🇳 Qwen — $2.00/$6.00 per M, 1M ctx (was qwen3-max-real; retired by OpenRouter 2026-11)
-            "article_verifier":      "gemini-2.5-flash",  # 🇺🇸 Google — low-hallucination profile, cross-bloc from Zhipu
+            "article_verifier":      "gemini-3.5-flash-lite",  # US Google $0.30/$2.50 (was gemini-2.5-flash, retired)
             "fusion":                "gemini-3.7-flash",  # 🇺🇸 Google — $0.375/$1.875 per M, cross-bloc from Qwen
             "writing_assemble":      "qwen3.7-plus",      # 🇨🇳 Qwen — "best VFM" per its own registry comment, cross-bloc from OpenAI
             "synthesis":             "gemini-pro-real",   # 🇺🇸 Google — real Gemini Pro, cross-bloc from Qwen
@@ -997,8 +998,8 @@ _REGISTRY: dict[str, dict] = {
         # codex-class but intermittently returns empty content on larger prompts (observed
         # live), so the quality gate handles it only as a final fallback, never as a primary.
         "cascading_routing": {
-            "coding_generate": ["qwen3-coder-flash", "qwen3.8-flash", "ling-3.1-flash", "codestral-2508", "grok-build-0.1", "deepseek-v4-flash"],
-            "coding_review": ["deepseek-v4-flash", "ling-3.1-flash", "mimo-v2.5-pro", "codestral-2508", "gpt-5.1-codex-mini"],
+            "coding_generate": ["qwen3-coder-flash", "qwen3.8-flash", "ling-3.1-flash", "codestral-2508", "grok-4.3", "deepseek-v4-flash"],
+            "coding_review": ["deepseek-v4-flash", "ling-3.1-flash", "mimo-v2.6-pro", "codestral-2508", "gpt-5.1-codex-mini"],
         },
         "tags": ["budget", "coding", "software-development"],
     },
@@ -1012,7 +1013,7 @@ _REGISTRY: dict[str, dict] = {
         "coding_review":   "qwen3.5-9b",  # 🇨🇳 Qwen — $0.100/$0.150 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
         "coding_spec":     "gpt-5.1-codex",  # 🇺🇸 OpenAI — $1.250/$10.000 per M, 400K ctx (was claude-sonnet; one model per phase)
         "coding_tests":    "qwen3.5-flash",  # 🇨🇳 Qwen — $0.065/$0.260 per M, 1000K ctx (was deepseek-v4-flash; one model per phase)
-        "deep_read":       "gemini-2.5-flash",  # 🇺🇸 Google — $0.300/$2.500 per M, 1048K ctx; honours temperature (phase target 0.2) (was claude-sonnet: fixed-temp, silently ran at 1.0)
+        "deep_read":       "gemini-3.5-flash-lite",  # US Google $0.30/$2.50 (was gemini-2.5-flash, retired)
         "fusion":          "deepseek-v4-pro",
         "meta_evaluator":  "qwen3.6-27b",  # 🇨🇳 Qwen — $0.600/$3.600 per M, 262K ctx (was glm-5.2; one model per phase)
         "scoring":         "qwen3.8-max",         # 🇨🇳 Qwen — AA Intel 58.1, SWE-bench Pro 67.7; kept distinct from glm-5.2 meta/verifier
@@ -1107,7 +1108,7 @@ _REGISTRY: dict[str, dict] = {
         #   gpt-oss-120b   🇺🇸 OpenAI   $0.037/$0.170  generator
         #   mimo-v2.5      🇨🇳 Xiaomi   $0.140/$0.280  critic
         "expert_1":       "gpt-oss-120b",
-        "expert_2":       "mimo-v2.5",
+        "expert_2":       "mimo-v2.6-flash",  # CN Xiaomi $0.14/$0.28 (was mimo-v2.5, retired)
         },
         # Explicit cheap fallbacks: the primary is the implicit fallback and
         # costs over FALLBACK_MAX_PRICE_RATIO x these roles, so the router
@@ -1161,7 +1162,7 @@ _REGISTRY: dict[str, dict] = {
         "primary_id": "grok-4.3",
         "routing": {
             "synthesis": "llama-4-maverick",  # 🇺🇸 Meta — honours temperature (phase target 0.5)
-            "expert_1": "mimo-v2.5",  # 🇨🇳 Xiaomi — $0.140/$0.280 per M; drafts, scores, revises
+            "expert_1": "mimo-v2.6-flash",  # CN Xiaomi $0.14/$0.28 (was mimo-v2.5, retired)
             "post_synthesis_verify": "sonar",  # 🇺🇸 Perplexity
         },
         "fallback_routing": {

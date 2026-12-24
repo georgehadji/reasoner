@@ -22,7 +22,7 @@ method `analogical` | tags: budget, creative, reasoning
 | `scoring` | `deepseek-v4-flash` | CN | `deepseek/deepseek-v4-flash` | $0.091/$0.182 1048K | `qwen3.5-flash` |
 | `stress_testing` | `glm-5.3-flash` | CN | `z-ai/glm-5.3-flash` | $0.15/$0.5 1048K | `qwen3.5-flash` |
 | `synthesis` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `qwen3.5-flash` |
-| `systemic` | `mimo-v2.5` | CN | `xiaomi/mimo-v2.5` | $0.4/$2 1000K | `qwen3.5-flash` |
+| `systemic` | `mimo-v2.6-flash` | CN | `xiaomi/mimo-v2.6-flash` | $0.14/$0.28 1050K | `qwen3.5-flash` |
 | `verifier` | `gemini-2.5-flash-lite` | US | `google/gemini-2.5-flash-lite` | $0.1/$0.4 1048K | `qwen3.5-flash` |
 
 ## `analogical-premium`
@@ -49,13 +49,13 @@ method `analogical` | tags: budget, creative, reasoning, western-only
 | role | model | bloc | resolved | price/ctx | fallback |
 |---|---|---|---|---|---|
 | `primary_id` | `ministral-14b` | EU | `mistralai/ministral-14b-2512` | $0.2/$0.2 262K | **none** |
-| `fusion` | `mistral-small-3.2-24b` | EU | `mistralai/mistral-small-3.2-24b-instruct` | $0.1/$0.3 256K | `ministral-14b` |
+| `fusion` | `muse-ember` | US | `meta/muse-ember` | $0.1/$0.5 1048K | `ministral-14b` |
 | `meta_evaluator` | `gpt-oss-20b` | US | `openai/gpt-oss-20b` | $0.018/$0.09 131K | `ministral-14b` |
 | `post_synthesis_verify` | `sonar` | US | `perplexity/sonar` | $1/$1 127K | `ministral-14b` |
 | `scoring` | `ministral-3b` | EU | `mistralai/ministral-3b-2512` | $0.1/$0.1 131K | `ministral-14b` |
 | `stress_testing` | `nemotron-3.5-super` | US | `nvidia/nemotron-3.5-super-vl` | $0.15/$0.5 1048K | `ministral-14b` |
 | `synthesis` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `ministral-14b` |
-| `systemic` | `mistral-medium` | EU | `mistralai/mistral-medium-3.1` | $0.4/$2 131K | `ministral-14b` |
+| `systemic` | `mistral-small-3.2-24b` | EU | `mistralai/mistral-small-3.2-24b-instruct` | $0.1/$0.3 256K | `ministral-14b` |
 | `verifier` | `gemini-2.5-flash-lite` | US | `google/gemini-2.5-flash-lite` | $0.1/$0.4 1048K | `ministral-14b` |
 
 ## `analogical-western-premium`
@@ -66,7 +66,7 @@ method `analogical` | tags: premium, creative, reasoning, western-only
 |---|---|---|---|---|---|
 | `primary_id` | `claude-sonnet` | US | `anthropic/claude-sonnet-5` | $2/$10 1000K | **none** |
 | `deep_read` | `gemini-3.7-flash` | US | `google/gemini-3.7-flash` | $0.75/$3.75 1048K | `claude-sonnet` |
-| `fusion` | `mistral-medium` | EU | `mistralai/mistral-medium-3.1` | $0.4/$2 131K | `claude-sonnet` |
+| `fusion` | `mistral-large-4` | EU | `mistralai/mistral-large-4-0` | $0.7/$2.1 1048K | `claude-sonnet` |
 | `meta_evaluator` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `claude-sonnet` |
 | `post_synthesis_verify` | `sonar-pro` | US | `perplexity/sonar-pro` | $3/$15 200K | `claude-sonnet` |
 | `scoring` | `mistral-medium-3-5` | EU | `mistralai/mistral-medium-3-5` | $1.5/$7.5 262K | `claude-sonnet` |
@@ -82,7 +82,7 @@ method `article` | tags: budget, writing, article
 | role | model | bloc | resolved | price/ctx | fallback |
 |---|---|---|---|---|---|
 | `primary_id` | `deepseek-v4-flash` | CN | `deepseek/deepseek-v4-flash` | $0.091/$0.182 1048K | `mistral-small` |
-| `article_critic` | `hy3` | CN | `tencent/hy3` | $0.0825/$0.33 262K | `gemini-2.5-flash` |
+| `article_critic` | `hy4-flash` | CN | `tencent/hy4-flash` | $0.035/$0.1405 1048K | `gemini-3.5-flash-lite` |
 | `article_humanize` | `claude-haiku-5.5` | US | `anthropic/claude-haiku-5.5` | $0.1/$0.5 1000K | `deepseek-v4.1-flash` |
 | `article_revise` | `qwen3.5-9b` | CN | `qwen/qwen3.5-9b` | $0.17/$0.25 262K | `gemini-flash-lite-real` |
 | `article_sot_skeleton` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `glm-5.3-flash` |
@@ -106,7 +106,7 @@ method `article` | tags: premium, writing, article
 | `article_humanize` | `gpt-5.6-terra-pro` | US | `openai/gpt-5.6-terra-pro` | $2/$12 1050K | `qwen3.8-max` |
 | `article_revise` | `deepseek-v4-pro` | CN | `deepseek/deepseek-v4-pro` | $0.894/$1.788 1048K | `claude-sonnet` |
 | `article_sot_skeleton` | `gpt-5.6-terra` | US | `openai/gpt-5.6-terra` | $2/$12 1050K | `glm-5.3` |
-| `article_verifier` | `glm-5.3` | CN | `z-ai/glm-5.3` | $0.0699/$1.4 1048K | `gemini-2.5-flash` |
+| `article_verifier` | `glm-5.3` | CN | `z-ai/glm-5.3` | $0.0699/$1.4 1048K | `gemini-3.5-flash-lite` |
 | `fusion` | `qwen3.8-max` | CN | `qwen/qwen3.8-max-0902` | $2/$6 1000K | `gemini-3.7-flash` |
 | `post_synthesis_verify` | `sonar-pro-search` | US | `perplexity/sonar-pro-search` | $3/$15 200K | `sonar-reasoning-pro` |
 | `primary` | `muse-ember` | US | `meta/muse-ember` | $0.1/$0.5 1048K | `glm-5.3` |
@@ -123,7 +123,7 @@ method `article` | tags: budget, writing, article, western-only
 | role | model | bloc | resolved | price/ctx | fallback |
 |---|---|---|---|---|---|
 | `primary_id` | `ministral-3b` | EU | `mistralai/ministral-3b-2512` | $0.1/$0.1 131K | `mistral-small` |
-| `article_critic` | `ministral-14b` | EU | `mistralai/ministral-14b-2512` | $0.2/$0.2 262K | `gemini-2.5-flash` |
+| `article_critic` | `ministral-14b` | EU | `mistralai/ministral-14b-2512` | $0.2/$0.2 262K | `gemini-3.5-flash-lite` |
 | `article_humanize` | `claude-haiku-5.5` | US | `anthropic/claude-haiku-5.5` | $0.1/$0.5 1000K | `mistral-small` |
 | `article_revise` | `nemotron-3.5-super` | US | `nvidia/nemotron-3.5-super-vl` | $0.15/$0.5 1048K | `gemini-flash-lite-real` |
 | `article_sot_skeleton` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `mistral-small` |
@@ -133,7 +133,7 @@ method `article` | tags: budget, writing, article, western-only
 | `primary` | `muse-ember` | US | `meta/muse-ember` | $0.1/$0.5 1048K | `mistral-small` |
 | `synthesis` | `gemini-flash-lite-real` | US | `google/gemini-3.1-flash-lite` | $0.25/$1.5 1048K | `gemini-3.7-flash` |
 | `writing_assemble` | `gpt-4o-mini` | US | `openai/gpt-4o-mini` | $0.15/$0.6 128K | `ministral-14b` |
-| `writing_draft` | `claude-sonnet` | US | `anthropic/claude-sonnet-5` | $2/$10 1000K | `mistral-medium` |
+| `writing_draft` | `claude-sonnet` | US | `anthropic/claude-sonnet-5` | $2/$10 1000K | `mistral-large-4` |
 | `writing_factcheck` | `sonar` | US | `perplexity/sonar` | $1/$1 127K | `sonar-pro` |
 
 ## `article-western-premium`
@@ -142,15 +142,15 @@ method `article` | tags: premium, writing, article, western-only
 
 | role | model | bloc | resolved | price/ctx | fallback |
 |---|---|---|---|---|---|
-| `primary_id` | `claude-sonnet` | US | `anthropic/claude-sonnet-5` | $2/$10 1000K | `codestral` |
-| `article_critic` | `grok-4.6` | US | `x-ai/grok-4.6` | $2/$6 500K | `mistral-medium` |
+| `primary_id` | `claude-sonnet` | US | `anthropic/claude-sonnet-5` | $2/$10 1000K | `mistral-large-3` |
+| `article_critic` | `grok-4.6` | US | `x-ai/grok-4.6` | $2/$6 500K | `mistral-large-4` |
 | `article_humanize` | `gpt-5.6-terra-pro` | US | `openai/gpt-5.6-terra-pro` | $2/$12 1050K | `mistral-medium-3-5` |
-| `article_revise` | `mistral-medium` | EU | `mistralai/mistral-medium-3.1` | $0.4/$2 131K | `claude-sonnet` |
-| `article_sot_skeleton` | `gpt-5.6-terra` | US | `openai/gpt-5.6-terra` | $2/$12 1050K | `codestral` |
-| `article_verifier` | `codestral` | EU | `mistralai/codestral-2508` | $0.3/$0.9 256K | `gemini-2.5-flash` |
+| `article_revise` | `mistral-large-4` | EU | `mistralai/mistral-large-4-0` | $0.7/$2.1 1048K | `claude-sonnet` |
+| `article_sot_skeleton` | `gpt-5.6-terra` | US | `openai/gpt-5.6-terra` | $2/$12 1050K | `mistral-large-3` |
+| `article_verifier` | `mistral-large-3` | EU | `mistralai/mistral-large-2512` | $0.5/$1.5 262K | `gemini-3.5-flash-lite` |
 | `fusion` | `claude-haiku` | US | `anthropic/claude-haiku-4.5` | $1/$5 200K | `gemini-3.7-flash` |
 | `post_synthesis_verify` | `sonar-pro-search` | US | `perplexity/sonar-pro-search` | $3/$15 200K | `sonar-reasoning-pro` |
-| `primary` | `muse-ember` | US | `meta/muse-ember` | $0.1/$0.5 1048K | `codestral` |
+| `primary` | `muse-ember` | US | `meta/muse-ember` | $0.1/$0.5 1048K | `mistral-large-3` |
 | `synthesis` | `mistral-medium-3-5` | EU | `mistralai/mistral-medium-3-5` | $1.5/$7.5 262K | `gemini-pro-real` |
 | `writing_assemble` | `gpt-4o-mini` | US | `openai/gpt-4o-mini` | $0.15/$0.6 128K | `mistral-large-3` |
 | `writing_draft` | `gpt-5` | US | `openai/gpt-5` | $1.25/$10 400K | `mistral-medium-3-5` |
@@ -222,7 +222,7 @@ method `bayesian` | tags: premium, analytical, probabilistic, western-only
 | `fusion` | `nemotron-3-ultra` | US | `nvidia/nemotron-3-ultra-550b-a55b` | $0.6/$2.4 262K | `claude-sonnet` |
 | `meta_evaluator` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `claude-sonnet` |
 | `post_synthesis_verify` | `sonar-pro` | US | `perplexity/sonar-pro` | $3/$15 200K | `claude-sonnet` |
-| `scoring` | `mistral-medium` | EU | `mistralai/mistral-medium-3.1` | $0.4/$2 131K | `claude-sonnet` |
+| `scoring` | `mistral-large-4` | EU | `mistralai/mistral-large-4-0` | $0.7/$2.1 1048K | `claude-sonnet` |
 | `stress_testing` | `grok-4.6` | US | `x-ai/grok-4.6` | $2/$6 500K | `claude-sonnet` |
 | `synthesis` | `inkling-2-small` | US | `thinkingmachines/inkling-2-small` | $0.15/$0.5 1048K | `gemini-3.8-flash` |
 | `verifier` | `grok-4.3` | US | `x-ai/grok-4.3` | $1.25/$2.5 1000K | `claude-sonnet` |
@@ -289,7 +289,7 @@ method `brainstorming` | tags: premium, creative, western-only
 | `brainstorm_cluster` | `gpt-5` | US | `openai/gpt-5` | $1.25/$10 400K | `claude-sonnet` |
 | `brainstorm_develop` | `gemini-pro-real` | US | `google/gemini-3.1-pro-preview` | $2/$12 1048K | `claude-sonnet` |
 | `deep_read` | `gemini-3.7-flash` | US | `google/gemini-3.7-flash` | $0.75/$3.75 1048K | `claude-sonnet` |
-| `fusion` | `mistral-medium` | EU | `mistralai/mistral-medium-3.1` | $0.4/$2 131K | `claude-sonnet` |
+| `fusion` | `mistral-large-4` | EU | `mistralai/mistral-large-4-0` | $0.7/$2.1 1048K | `claude-sonnet` |
 | `meta_evaluator` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `claude-sonnet` |
 | `post_synthesis_verify` | `sonar-pro` | US | `perplexity/sonar-pro` | $3/$15 200K | `claude-sonnet` |
 | `scoring` | `mistral-medium-3-5` | EU | `mistralai/mistral-medium-3-5` | $1.5/$7.5 262K | `claude-sonnet` |
@@ -327,7 +327,7 @@ method `coding` | tags: premium, coding, software-development
 | `coding_review` | `qwen3.5-9b` | CN | `qwen/qwen3.5-9b` | $0.17/$0.25 262K | `mistral-small-2603` |
 | `coding_spec` | `gpt-5.1-codex` | US | `openai/gpt-5.1-codex` | $1.25/$10 400K | `gpt-5` |
 | `coding_tests` | `qwen3.5-flash` | CN | `qwen/qwen3.5-flash-02-23` | $0.065/$0.26 1000K | `mistral-small-2603` |
-| `deep_read` | `gemini-2.5-flash` | US | `google/gemini-2.5-flash` | $0.3/$2.5 1048K | `gpt-5` |
+| `deep_read` | `gemini-3.5-flash-lite` | US | `google/gemini-3.5-flash-lite` | $0.3/$2.5 1048K | `gpt-5` |
 | `fusion` | `deepseek-v4-pro` | CN | `deepseek/deepseek-v4-pro` | $0.894/$1.788 1048K | `gpt-5` |
 | `meta_evaluator` | `qwen3.6-27b` | CN | `qwen/qwen3.6-27b` | $0.32/$3.2 262K | `gpt-5` |
 | `post_synthesis_verify` | `sonar-pro` | US | `perplexity/sonar-pro` | $3/$15 200K | `gpt-5` |
@@ -342,18 +342,18 @@ method `coding` | tags: budget, coding, software-development, western-only
 
 | role | model | bloc | resolved | price/ctx | fallback |
 |---|---|---|---|---|---|
-| `primary_id` | `codestral` | EU | `mistralai/codestral-2508` | $0.3/$0.9 256K | `mistral-small` |
-| `coding_assemble` | `nemotron-3.5-super` | US | `nvidia/nemotron-3.5-super-vl` | $0.15/$0.5 1048K | `codestral` |
-| `coding_review` | `ministral-14b` | EU | `mistralai/ministral-14b-2512` | $0.2/$0.2 262K | `codestral` |
-| `coding_spec` | `gpt-4o-mini` | US | `openai/gpt-4o-mini` | $0.15/$0.6 128K | `codestral` |
-| `coding_tests` | `gemini-2.5-flash-lite` | US | `google/gemini-2.5-flash-lite` | $0.1/$0.4 1048K | `codestral` |
-| `fusion` | `ministral-3b` | EU | `mistralai/ministral-3b-2512` | $0.1/$0.1 131K | `codestral` |
-| `meta_evaluator` | `gemini-flash-lite-real` | US | `google/gemini-3.1-flash-lite` | $0.25/$1.5 1048K | `codestral` |
-| `post_synthesis_verify` | `sonar` | US | `perplexity/sonar` | $1/$1 127K | `codestral` |
-| `scoring` | `mistral-small-3.2-24b` | EU | `mistralai/mistral-small-3.2-24b-instruct` | $0.1/$0.3 256K | `codestral` |
-| `stress_testing` | `muse-ember` | US | `meta/muse-ember` | $0.1/$0.5 1048K | `codestral` |
-| `synthesis` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `codestral` |
-| `verifier` | `grok-build-0.1` | US | `x-ai/grok-build-0.1` | $1/$2 256K | `codestral` |
+| `primary_id` | `mistral-small` | EU | `mistralai/mistral-small-2603` | $0.15/$0.6 262K | `codestral-2508` |
+| `coding_assemble` | `nemotron-3.5-super` | US | `nvidia/nemotron-3.5-super-vl` | $0.15/$0.5 1048K | `mistral-small` |
+| `coding_review` | `ministral-14b` | EU | `mistralai/ministral-14b-2512` | $0.2/$0.2 262K | `mistral-small` |
+| `coding_spec` | `gpt-4o-mini` | US | `openai/gpt-4o-mini` | $0.15/$0.6 128K | `mistral-small` |
+| `coding_tests` | `gemini-2.5-flash-lite` | US | `google/gemini-2.5-flash-lite` | $0.1/$0.4 1048K | `mistral-small` |
+| `fusion` | `ministral-3b` | EU | `mistralai/ministral-3b-2512` | $0.1/$0.1 131K | `mistral-small` |
+| `meta_evaluator` | `gemini-flash-lite-real` | US | `google/gemini-3.1-flash-lite` | $0.25/$1.5 1048K | `mistral-small` |
+| `post_synthesis_verify` | `sonar` | US | `perplexity/sonar` | $1/$1 127K | `mistral-small` |
+| `scoring` | `mistral-small-3.2-24b` | EU | `mistralai/mistral-small-3.2-24b-instruct` | $0.1/$0.3 256K | `mistral-small` |
+| `stress_testing` | `muse-ember` | US | `meta/muse-ember` | $0.1/$0.5 1048K | `mistral-small` |
+| `synthesis` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `mistral-small` |
+| `verifier` | `grok-4.3` | US | `x-ai/grok-4.3` | $1.25/$2.5 1000K | `mistral-small` |
 
 ## `coding-western-premium`
 
@@ -361,14 +361,14 @@ method `coding` | tags: premium, coding, software-development, western-only
 
 | role | model | bloc | resolved | price/ctx | fallback |
 |---|---|---|---|---|---|
-| `primary_id` | `gpt-5` | US | `openai/gpt-5` | $1.25/$10 400K | `codestral` |
+| `primary_id` | `gpt-5` | US | `openai/gpt-5` | $1.25/$10 400K | `mistral-large-3` |
 | `coding_assemble` | `ministral-3b` | EU | `mistralai/ministral-3b-2512` | $0.1/$0.1 131K | `mistral-small-2603` |
 | `coding_review` | `ministral-14b` | EU | `mistralai/ministral-14b-2512` | $0.2/$0.2 262K | `mistral-small-2603` |
 | `coding_spec` | `gpt-5.1-codex` | US | `openai/gpt-5.1-codex` | $1.25/$10 400K | `gpt-5` |
 | `coding_tests` | `llama-4-scout` | US | `meta-llama/llama-4-scout` | $0.1/$0.3 1310K | `mistral-small-2603` |
-| `deep_read` | `gemini-2.5-flash` | US | `google/gemini-2.5-flash` | $0.3/$2.5 1048K | `gpt-5` |
-| `fusion` | `grok-build-0.1` | US | `x-ai/grok-build-0.1` | $1/$2 256K | `gpt-5` |
-| `meta_evaluator` | `hermes-4-405b` | US | `nousresearch/hermes-4-405b` | $1/$3 131K | `gpt-5` |
+| `deep_read` | `gemini-3.5-flash-lite` | US | `google/gemini-3.5-flash-lite` | $0.3/$2.5 1048K | `gpt-5` |
+| `fusion` | `nemotron-3-ultra` | US | `nvidia/nemotron-3-ultra-550b-a55b` | $0.6/$2.4 262K | `gpt-5` |
+| `meta_evaluator` | `grok-4.3` | US | `x-ai/grok-4.3` | $1.25/$2.5 1000K | `gpt-5` |
 | `post_synthesis_verify` | `sonar-pro` | US | `perplexity/sonar-pro` | $3/$15 200K | `gpt-5` |
 | `scoring` | `mistral-medium-3-5` | EU | `mistralai/mistral-medium-3-5` | $1.5/$7.5 262K | `gpt-5` |
 | `stress_testing` | `gemini-pro-real` | US | `google/gemini-3.1-pro-preview` | $2/$12 1048K | `gpt-5` |
@@ -383,9 +383,9 @@ method `cove` | tags: budget, verification, fact-checking
 |---|---|---|---|---|---|
 | `primary_id` | `qwen3.5-flash` | CN | `qwen/qwen3.5-flash-02-23` | $0.065/$0.26 1000K | **none** |
 | `cove_answer` | `qwen3.5-9b` | CN | `qwen/qwen3.5-9b` | $0.17/$0.25 262K | `qwen3.5-flash` |
-| `cove_revise` | `mimo-v2.5` | CN | `xiaomi/mimo-v2.5` | $0.4/$2 1000K | `qwen3.5-flash` |
+| `cove_revise` | `mimo-v2.6-flash` | CN | `xiaomi/mimo-v2.6-flash` | $0.14/$0.28 1050K | `qwen3.5-flash` |
 | `cove_verify` | `seed-2.0-mini` | CN | `bytedance-seed/seed-2.0-mini` | $0.1/$0.4 262K | `qwen3.5-flash` |
-| `fusion` | `hy3` | CN | `tencent/hy3` | $0.0825/$0.33 262K | `qwen3.5-flash` |
+| `fusion` | `hy4-flash` | CN | `tencent/hy4-flash` | $0.035/$0.1405 1048K | `qwen3.5-flash` |
 | `meta_evaluator` | `qwen3.7-flash` | CN | `qwen/qwen3.7-flash` | $0.03/$0.13 1000K | `qwen3.5-flash` |
 | `post_synthesis_verify` | `sonar` | US | `perplexity/sonar` | $1/$1 127K | `qwen3.5-flash` |
 | `scoring` | `deepseek-v4-flash` | CN | `deepseek/deepseek-v4-flash` | $0.091/$0.182 1048K | `qwen3.5-flash` |
@@ -420,9 +420,9 @@ method `cove` | tags: budget, verification, fact-checking, western-only
 |---|---|---|---|---|---|
 | `primary_id` | `ministral-14b` | EU | `mistralai/ministral-14b-2512` | $0.2/$0.2 262K | **none** |
 | `cove_answer` | `mistral-small-3.2-24b` | EU | `mistralai/mistral-small-3.2-24b-instruct` | $0.1/$0.3 256K | `ministral-14b` |
-| `cove_revise` | `gpt-5.1-codex-mini` | US | `openai/gpt-5.1-codex-mini` | $0.25/$2 400K | `ministral-14b` |
-| `cove_verify` | `claude-haiku-5.5` | US | `anthropic/claude-haiku-5.5` | $0.1/$0.5 1000K | `ministral-14b` |
-| `fusion` | `muse-ember` | US | `meta/muse-ember` | $0.1/$0.5 1048K | `ministral-14b` |
+| `cove_revise` | `claude-haiku-5.5` | US | `anthropic/claude-haiku-5.5` | $0.1/$0.5 1000K | `ministral-14b` |
+| `cove_verify` | `muse-ember` | US | `meta/muse-ember` | $0.1/$0.5 1048K | `ministral-14b` |
+| `fusion` | `gpt-oss-20b` | US | `openai/gpt-oss-20b` | $0.018/$0.09 131K | `ministral-14b` |
 | `meta_evaluator` | `gemma-3-12b` | US | `google/gemma-3-12b-it` | $0.05/$0.15 131K | `ministral-14b` |
 | `post_synthesis_verify` | `sonar` | US | `perplexity/sonar` | $1/$1 127K | `ministral-14b` |
 | `scoring` | `ministral-3b` | EU | `mistralai/ministral-3b-2512` | $0.1/$0.1 131K | `ministral-14b` |
@@ -437,12 +437,12 @@ method `cove` | tags: premium, verification, fact-checking, western-only
 | role | model | bloc | resolved | price/ctx | fallback |
 |---|---|---|---|---|---|
 | `primary_id` | `claude-sonnet` | US | `anthropic/claude-sonnet-5` | $2/$10 1000K | **none** |
-| `cove_answer` | `mistral-medium` | EU | `mistralai/mistral-medium-3.1` | $0.4/$2 131K | `claude-sonnet` |
+| `cove_answer` | `mistral-large-4` | EU | `mistralai/mistral-large-4-0` | $0.7/$2.1 1048K | `claude-sonnet` |
 | `cove_revise` | `ministral-3b` | EU | `mistralai/ministral-3b-2512` | $0.1/$0.1 131K | `mistral-small-2603` |
 | `cove_verify` | `gpt-5` | US | `openai/gpt-5` | $1.25/$10 400K | `claude-sonnet` |
 | `deep_read` | `gemini-3.7-flash` | US | `google/gemini-3.7-flash` | $0.75/$3.75 1048K | `claude-sonnet` |
 | `fusion` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `claude-sonnet` |
-| `meta_evaluator` | `codestral` | EU | `mistralai/codestral-2508` | $0.3/$0.9 256K | `claude-sonnet` |
+| `meta_evaluator` | `gemini-flash-lite-real` | US | `google/gemini-3.1-flash-lite` | $0.25/$1.5 1048K | `claude-sonnet` |
 | `post_synthesis_verify` | `sonar-pro` | US | `perplexity/sonar-pro` | $3/$15 200K | `claude-sonnet` |
 | `scoring` | `mistral-medium-3-5` | EU | `mistralai/mistral-medium-3-5` | $1.5/$7.5 262K | `claude-sonnet` |
 | `stress_testing` | `grok-4.6` | US | `x-ai/grok-4.6` | $2/$6 500K | `claude-sonnet` |
@@ -455,17 +455,17 @@ method `debate` | tags: budget, argumentative, robust
 
 | role | model | bloc | resolved | price/ctx | fallback |
 |---|---|---|---|---|---|
-| `primary_id` | `hermes-4-405b` | US | `nousresearch/hermes-4-405b` | $1/$3 131K | **none** |
-| `constructive` | `qwen3.5-9b` | CN | `qwen/qwen3.5-9b` | $0.17/$0.25 262K | `hermes-4-405b` |
-| `destructive` | `gpt-oss-120b` | US | `openai/gpt-oss-120b` | $0.15/$0.6 131K | `hermes-4-405b` |
+| `primary_id` | `nemotron-3-ultra` | US | `nvidia/nemotron-3-ultra-550b-a55b` | $0.6/$2.4 262K | **none** |
+| `constructive` | `qwen3.5-9b` | CN | `qwen/qwen3.5-9b` | $0.17/$0.25 262K | `nemotron-3-ultra` |
+| `destructive` | `gpt-oss-120b` | US | `openai/gpt-oss-120b` | $0.15/$0.6 131K | `nemotron-3-ultra` |
 | `fusion` | `qwen3.5-flash` | CN | `qwen/qwen3.5-flash-02-23` | $0.065/$0.26 1000K | `mistral-small-2603` |
 | `meta_evaluator` | `qwen3.7-flash` | CN | `qwen/qwen3.7-flash` | $0.03/$0.13 1000K | `mistral-small-2603` |
-| `post_synthesis_verify` | `sonar` | US | `perplexity/sonar` | $1/$1 127K | `hermes-4-405b` |
+| `post_synthesis_verify` | `sonar` | US | `perplexity/sonar` | $1/$1 127K | `nemotron-3-ultra` |
 | `scoring` | `deepseek-v4-flash` | CN | `deepseek/deepseek-v4-flash` | $0.091/$0.182 1048K | `mistral-small-2603` |
-| `stress_testing` | `glm-5.3-flash` | CN | `z-ai/glm-5.3-flash` | $0.15/$0.5 1048K | `hermes-4-405b` |
-| `synthesis` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `hermes-4-405b` |
-| `systemic` | `grok-4.3` | US | `x-ai/grok-4.3` | $1.25/$2.5 1000K | `hermes-4-405b` |
-| `verifier` | `gemini-2.5-flash-lite` | US | `google/gemini-2.5-flash-lite` | $0.1/$0.4 1048K | `hermes-4-405b` |
+| `stress_testing` | `glm-5.3-flash` | CN | `z-ai/glm-5.3-flash` | $0.15/$0.5 1048K | `nemotron-3-ultra` |
+| `synthesis` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `nemotron-3-ultra` |
+| `systemic` | `grok-4.3` | US | `x-ai/grok-4.3` | $1.25/$2.5 1000K | `nemotron-3-ultra` |
+| `verifier` | `gemini-2.5-flash-lite` | US | `google/gemini-2.5-flash-lite` | $0.1/$0.4 1048K | `nemotron-3-ultra` |
 
 ## `debate-premium`
 
@@ -492,17 +492,17 @@ method `debate` | tags: budget, argumentative, robust, western-only
 
 | role | model | bloc | resolved | price/ctx | fallback |
 |---|---|---|---|---|---|
-| `primary_id` | `hermes-4-405b` | US | `nousresearch/hermes-4-405b` | $1/$3 131K | **none** |
-| `constructive` | `ministral-14b` | EU | `mistralai/ministral-14b-2512` | $0.2/$0.2 262K | `mistral-small-3.2-24b` |
-| `destructive` | `gpt-oss-120b` | US | `openai/gpt-oss-120b` | $0.15/$0.6 131K | `hermes-4-405b` |
+| `primary_id` | `nemotron-3-ultra` | US | `nvidia/nemotron-3-ultra-550b-a55b` | $0.6/$2.4 262K | **none** |
+| `constructive` | `ministral-14b` | EU | `mistralai/ministral-14b-2512` | $0.2/$0.2 262K | `nemotron-3-ultra` |
+| `destructive` | `gpt-oss-120b` | US | `openai/gpt-oss-120b` | $0.15/$0.6 131K | `nemotron-3-ultra` |
 | `fusion` | `mistral-small-3.2-24b` | EU | `mistralai/mistral-small-3.2-24b-instruct` | $0.1/$0.3 256K | `mistral-small-2603` |
 | `meta_evaluator` | `gemma-3-12b` | US | `google/gemma-3-12b-it` | $0.05/$0.15 131K | `mistral-small-2603` |
-| `post_synthesis_verify` | `sonar` | US | `perplexity/sonar` | $1/$1 127K | `hermes-4-405b` |
+| `post_synthesis_verify` | `sonar` | US | `perplexity/sonar` | $1/$1 127K | `nemotron-3-ultra` |
 | `scoring` | `ministral-3b` | EU | `mistralai/ministral-3b-2512` | $0.1/$0.1 131K | `mistral-small-2603` |
-| `stress_testing` | `nemotron-3.5-super` | US | `nvidia/nemotron-3.5-super-vl` | $0.15/$0.5 1048K | `hermes-4-405b` |
-| `synthesis` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `hermes-4-405b` |
-| `systemic` | `grok-4.3` | US | `x-ai/grok-4.3` | $1.25/$2.5 1000K | `hermes-4-405b` |
-| `verifier` | `gemini-2.5-flash-lite` | US | `google/gemini-2.5-flash-lite` | $0.1/$0.4 1048K | `hermes-4-405b` |
+| `stress_testing` | `muse-ember` | US | `meta/muse-ember` | $0.1/$0.5 1048K | `nemotron-3-ultra` |
+| `synthesis` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `nemotron-3-ultra` |
+| `systemic` | `grok-4.3` | US | `x-ai/grok-4.3` | $1.25/$2.5 1000K | `nemotron-3-ultra` |
+| `verifier` | `gemini-2.5-flash-lite` | US | `google/gemini-2.5-flash-lite` | $0.1/$0.4 1048K | `nemotron-3-ultra` |
 
 ## `debate-western-premium`
 
@@ -510,14 +510,14 @@ method `debate` | tags: premium, argumentative, robust, western-only
 
 | role | model | bloc | resolved | price/ctx | fallback |
 |---|---|---|---|---|---|
-| `primary_id` | `gpt-5` | US | `openai/gpt-5` | $1.25/$10 400K | `codestral` |
+| `primary_id` | `gpt-5` | US | `openai/gpt-5` | $1.25/$10 400K | `mistral-large-3` |
 | `constructive` | `claude-sonnet` | US | `anthropic/claude-sonnet-5` | $2/$10 1000K | `gpt-5` |
 | `deep_read` | `gemini-3.7-flash` | US | `google/gemini-3.7-flash` | $0.75/$3.75 1048K | `gpt-5` |
-| `destructive` | `mistral-medium` | EU | `mistralai/mistral-medium-3.1` | $0.4/$2 131K | `gpt-5` |
-| `fusion` | `claude-haiku` | US | `anthropic/claude-haiku-4.5` | $1/$5 200K | `gpt-5` |
-| `meta_evaluator` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `gpt-5` |
+| `destructive` | `mistral-large-4` | EU | `mistralai/mistral-large-4-0` | $0.7/$2.1 1048K | `gpt-5` |
+| `fusion` | `mistral-medium-3-5` | EU | `mistralai/mistral-medium-3-5` | $1.5/$7.5 262K | `gpt-5` |
+| `meta_evaluator` | `gemini-flash-lite-real` | US | `google/gemini-3.1-flash-lite` | $0.25/$1.5 1048K | `gpt-5` |
 | `post_synthesis_verify` | `sonar-pro` | US | `perplexity/sonar-pro` | $3/$15 200K | `gpt-5` |
-| `scoring` | `mistral-medium-3-5` | EU | `mistralai/mistral-medium-3-5` | $1.5/$7.5 262K | `gpt-5` |
+| `scoring` | `mistral-large-3` | EU | `mistralai/mistral-large-2512` | $0.5/$1.5 262K | `gpt-5` |
 | `stress_testing` | `grok-4.6` | US | `x-ai/grok-4.6` | $2/$6 500K | `gpt-5` |
 | `synthesis` | `inkling-2-small` | US | `thinkingmachines/inkling-2-small` | $0.15/$0.5 1048K | `gemini-3.8-flash` |
 | `systemic` | `gemini-pro-real` | US | `google/gemini-3.1-pro-preview` | $2/$12 1048K | `gpt-5` |
@@ -532,7 +532,7 @@ method `delphi` | tags: budget, collaborative, forecasting
 | `primary_id` | `qwen3.5-flash` | CN | `qwen/qwen3.5-flash-02-23` | $0.065/$0.26 1000K | **none** |
 | `expert_1` | `gpt-oss-120b` | US | `openai/gpt-oss-120b` | $0.15/$0.6 131K | `qwen3.5-flash` |
 | `expert_2` | `ministral-3b` | EU | `mistralai/ministral-3b-2512` | $0.1/$0.1 131K | `qwen3.5-flash` |
-| `expert_3` | `mimo-v2.5` | CN | `xiaomi/mimo-v2.5` | $0.4/$2 1000K | `qwen3.5-flash` |
+| `expert_3` | `mimo-v2.6-flash` | CN | `xiaomi/mimo-v2.6-flash` | $0.14/$0.28 1050K | `qwen3.5-flash` |
 | `expert_4` | `llama-4-scout` | US | `meta-llama/llama-4-scout` | $0.1/$0.3 1310K | `qwen3.5-flash` |
 | `fusion` | `qwen3.5-9b` | CN | `qwen/qwen3.5-9b` | $0.17/$0.25 262K | `qwen3.5-flash` |
 | `meta_evaluator` | `qwen3.7-flash` | CN | `qwen/qwen3.7-flash` | $0.03/$0.13 1000K | `qwen3.5-flash` |
@@ -571,13 +571,13 @@ method `delphi` | tags: budget, collaborative, forecasting, western-only
 | `primary_id` | `ministral-14b` | EU | `mistralai/ministral-14b-2512` | $0.2/$0.2 262K | **none** |
 | `expert_1` | `gpt-oss-120b` | US | `openai/gpt-oss-120b` | $0.15/$0.6 131K | `ministral-14b` |
 | `expert_2` | `ministral-3b` | EU | `mistralai/ministral-3b-2512` | $0.1/$0.1 131K | `ministral-14b` |
-| `expert_3` | `grok-build-0.1` | US | `x-ai/grok-build-0.1` | $1/$2 256K | `ministral-14b` |
+| `expert_3` | `nemotron-3.5-super` | US | `nvidia/nemotron-3.5-super-vl` | $0.15/$0.5 1048K | `ministral-14b` |
 | `expert_4` | `llama-4-scout` | US | `meta-llama/llama-4-scout` | $0.1/$0.3 1310K | `ministral-14b` |
 | `fusion` | `muse-ember` | US | `meta/muse-ember` | $0.1/$0.5 1048K | `ministral-14b` |
 | `meta_evaluator` | `gemma-3-12b` | US | `google/gemma-3-12b-it` | $0.05/$0.15 131K | `ministral-14b` |
 | `post_synthesis_verify` | `sonar` | US | `perplexity/sonar` | $1/$1 127K | `ministral-14b` |
 | `scoring` | `mistral-small-3.2-24b` | EU | `mistralai/mistral-small-3.2-24b-instruct` | $0.1/$0.3 256K | `ministral-14b` |
-| `stress_testing` | `nemotron-3.5-super` | US | `nvidia/nemotron-3.5-super-vl` | $0.15/$0.5 1048K | `ministral-14b` |
+| `stress_testing` | `mistral-small` | EU | `mistralai/mistral-small-2603` | $0.15/$0.6 262K | `ministral-14b` |
 | `synthesis` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `ministral-14b` |
 | `verifier` | `gemini-2.5-flash-lite` | US | `google/gemini-2.5-flash-lite` | $0.1/$0.4 1048K | `ministral-14b` |
 
@@ -593,7 +593,7 @@ method `delphi` | tags: premium, collaborative, forecasting, western-only
 | `expert_2` | `gemini-pro-real` | US | `google/gemini-3.1-pro-preview` | $2/$12 1048K | `claude-sonnet` |
 | `expert_3` | `gpt-oss-120b` | US | `openai/gpt-oss-120b` | $0.15/$0.6 131K | `mistral-small` |
 | `expert_4` | `mistral-large-3` | EU | `mistralai/mistral-large-2512` | $0.5/$1.5 262K | `claude-sonnet` |
-| `fusion` | `mistral-medium` | EU | `mistralai/mistral-medium-3.1` | $0.4/$2 131K | `claude-sonnet` |
+| `fusion` | `mistral-large-4` | EU | `mistralai/mistral-large-4-0` | $0.7/$2.1 1048K | `claude-sonnet` |
 | `meta_evaluator` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `claude-sonnet` |
 | `post_synthesis_verify` | `sonar-pro` | US | `perplexity/sonar-pro` | $3/$15 200K | `claude-sonnet` |
 | `scoring` | `mistral-medium-3-5` | EU | `mistralai/mistral-medium-3-5` | $1.5/$7.5 262K | `claude-sonnet` |
@@ -666,7 +666,7 @@ method `dialectical` | tags: premium, argumentative, philosophical, western-only
 | `fusion` | `nemotron-3-ultra` | US | `nvidia/nemotron-3-ultra-550b-a55b` | $0.6/$2.4 262K | `claude-sonnet` |
 | `meta_evaluator` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `claude-sonnet` |
 | `post_synthesis_verify` | `sonar-pro` | US | `perplexity/sonar-pro` | $3/$15 200K | `claude-sonnet` |
-| `scoring` | `mistral-medium` | EU | `mistralai/mistral-medium-3.1` | $0.4/$2 131K | `claude-sonnet` |
+| `scoring` | `mistral-large-4` | EU | `mistralai/mistral-large-4-0` | $0.7/$2.1 1048K | `claude-sonnet` |
 | `stress_testing` | `grok-4.6` | US | `x-ai/grok-4.6` | $2/$6 500K | `claude-sonnet` |
 | `synthesis` | `inkling-2-small` | US | `thinkingmachines/inkling-2-small` | $0.15/$0.5 1048K | `gemini-3.8-flash` |
 | `verifier` | `grok-4.3` | US | `x-ai/grok-4.3` | $1.25/$2.5 1000K | `claude-sonnet` |
@@ -679,7 +679,7 @@ method `iterative-critique` | tags: budget, iterative, critique
 |---|---|---|---|---|---|
 | `primary_id` | `grok-4.3` | US | `x-ai/grok-4.3` | $1.25/$2.5 1000K | **none** |
 | `expert_1` | `gpt-oss-120b` | US | `openai/gpt-oss-120b` | $0.15/$0.6 131K | `grok-4.3` |
-| `expert_2` | `mimo-v2.5` | CN | `xiaomi/mimo-v2.5` | $0.4/$2 1000K | `grok-4.3` |
+| `expert_2` | `mimo-v2.6-flash` | CN | `xiaomi/mimo-v2.6-flash` | $0.14/$0.28 1050K | `grok-4.3` |
 | `fusion` | `deepseek-v4-flash` | CN | `deepseek/deepseek-v4-flash` | $0.091/$0.182 1048K | `mistral-small-2603` |
 | `meta_evaluator` | `mistral-small-2603` | EU | `mistralai/mistral-small-2603` | $0.15/$0.6 262K | `grok-4.3` |
 | `post_synthesis_verify` | `sonar` | US | `perplexity/sonar` | $1/$1 127K | `grok-4.3` |
@@ -714,11 +714,11 @@ method `iterative-critique` | tags: budget, iterative, critique, western-only
 |---|---|---|---|---|---|
 | `primary_id` | `grok-4.3` | US | `x-ai/grok-4.3` | $1.25/$2.5 1000K | **none** |
 | `expert_1` | `gpt-oss-120b` | US | `openai/gpt-oss-120b` | $0.15/$0.6 131K | `grok-4.3` |
-| `expert_2` | `mistral-medium` | EU | `mistralai/mistral-medium-3.1` | $0.4/$2 131K | `grok-4.3` |
+| `expert_2` | `ministral-14b` | EU | `mistralai/ministral-14b-2512` | $0.2/$0.2 262K | `grok-4.3` |
 | `fusion` | `ministral-3b` | EU | `mistralai/ministral-3b-2512` | $0.1/$0.1 131K | `mistral-small-2603` |
 | `meta_evaluator` | `mistral-small-2603` | EU | `mistralai/mistral-small-2603` | $0.15/$0.6 262K | `grok-4.3` |
 | `post_synthesis_verify` | `sonar` | US | `perplexity/sonar` | $1/$1 127K | `grok-4.3` |
-| `scoring` | `codestral` | EU | `mistralai/codestral-2508` | $0.3/$0.9 256K | `grok-4.3` |
+| `scoring` | `mistral-large-3` | EU | `mistralai/mistral-large-2512` | $0.5/$1.5 262K | `grok-4.3` |
 | `stress_testing` | `nemotron-3.5-super` | US | `nvidia/nemotron-3.5-super-vl` | $0.15/$0.5 1048K | `grok-4.3` |
 | `synthesis` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `grok-4.3` |
 | `verifier` | `gemini-flash-lite-real` | US | `google/gemini-3.1-flash-lite` | $0.25/$1.5 1048K | `grok-4.3` |
@@ -729,17 +729,17 @@ method `iterative-critique` | tags: premium, iterative, critique, western-only
 
 | role | model | bloc | resolved | price/ctx | fallback |
 |---|---|---|---|---|---|
-| `primary_id` | `gpt-5` | US | `openai/gpt-5` | $1.25/$10 400K | `codestral` |
+| `primary_id` | `gpt-5` | US | `openai/gpt-5` | $1.25/$10 400K | `mistral-large-3` |
 | `deep_read` | `gemini-3.7-flash` | US | `google/gemini-3.7-flash` | $0.75/$3.75 1048K | `gpt-5` |
 | `expert_1` | `claude-haiku` | US | `anthropic/claude-haiku-4.5` | $1/$5 200K | `gpt-5` |
 | `expert_2` | `mistral-medium-3-5` | EU | `mistralai/mistral-medium-3-5` | $1.5/$7.5 262K | `gpt-5` |
 | `fusion` | `mistral-large-3` | EU | `mistralai/mistral-large-2512` | $0.5/$1.5 262K | `gpt-5` |
-| `meta_evaluator` | `gemini-3.8-flash` | US | `google/gemini-3.8-flash` | $0.825/$4.125 1048K | `gpt-5` |
+| `meta_evaluator` | `nemotron-3-ultra` | US | `nvidia/nemotron-3-ultra-550b-a55b` | $0.6/$2.4 262K | `gpt-5` |
 | `post_synthesis_verify` | `sonar-pro` | US | `perplexity/sonar-pro` | $3/$15 200K | `gpt-5` |
-| `scoring` | `mistral-medium` | EU | `mistralai/mistral-medium-3.1` | $0.4/$2 131K | `gpt-5` |
+| `scoring` | `mistral-large-4` | EU | `mistralai/mistral-large-4-0` | $0.7/$2.1 1048K | `gpt-5` |
 | `stress_testing` | `grok-4.6` | US | `x-ai/grok-4.6` | $2/$6 500K | `gpt-5` |
 | `synthesis` | `grok-4.3` | US | `x-ai/grok-4.3` | $1.25/$2.5 1000K | `gpt-5` |
-| `verifier` | `nemotron-3-ultra` | US | `nvidia/nemotron-3-ultra-550b-a55b` | $0.6/$2.4 262K | `gpt-5` |
+| `verifier` | `gemini-3.5-flash-lite` | US | `google/gemini-3.5-flash-lite` | $0.3/$2.5 1048K | `gpt-5` |
 
 ## `jury-budget`
 
@@ -749,12 +749,12 @@ method `jury` | tags: budget, governance, decision-making
 |---|---|---|---|---|---|
 | `primary_id` | `qwen3.5-flash` | CN | `qwen/qwen3.5-flash-02-23` | $0.065/$0.26 1000K | **none** |
 | `critic_1` | `llama-4-scout` | US | `meta-llama/llama-4-scout` | $0.1/$0.3 1310K | `qwen3.6-flash` |
-| `critic_2` | `hy3` | CN | `tencent/hy3` | $0.0825/$0.33 262K | `ministral-3b` |
+| `critic_2` | `hy4-flash` | CN | `tencent/hy4-flash` | $0.035/$0.1405 1048K | `ministral-3b` |
 | `critic_3` | `gemma-4-31b` | US | `google/gemma-4-31b-it` | $0.2/$0.4 262K | `qwen3-30b-a3b` |
 | `fusion` | `qwen3.5-9b` | CN | `qwen/qwen3.5-9b` | $0.17/$0.25 262K | `qwen3.5-flash` |
-| `generator_1` | `gpt-oss-120b` | US | `openai/gpt-oss-120b` | $0.15/$0.6 131K | `hy3` |
+| `generator_1` | `gpt-oss-120b` | US | `openai/gpt-oss-120b` | $0.15/$0.6 131K | `hy4-flash` |
 | `generator_2` | `mistral-small-3.2-24b` | EU | `mistralai/mistral-small-3.2-24b-instruct` | $0.1/$0.3 256K | `llama-4-scout` |
-| `generator_3` | `mimo-v2.5` | CN | `xiaomi/mimo-v2.5` | $0.4/$2 1000K | `gemma-4-31b` |
+| `generator_3` | `mimo-v2.6-flash` | CN | `xiaomi/mimo-v2.6-flash` | $0.14/$0.28 1050K | `gemma-4-31b` |
 | `meta_evaluator` | `qwen3.7-flash` | CN | `qwen/qwen3.7-flash` | $0.03/$0.13 1000K | `qwen3.5-flash` |
 | `post_synthesis_verify` | `sonar` | US | `perplexity/sonar` | $1/$1 127K | `qwen3.5-flash` |
 | `scoring` | `deepseek-v4-flash` | CN | `deepseek/deepseek-v4-flash` | $0.091/$0.182 1048K | `qwen3.5-flash` |
@@ -769,7 +769,7 @@ method `jury` | tags: premium, governance, decision-making
 | role | model | bloc | resolved | price/ctx | fallback |
 |---|---|---|---|---|---|
 | `primary_id` | `claude-sonnet` | US | `anthropic/claude-sonnet-5` | $2/$10 1000K | **none** |
-| `critic_1` | `gemini-pro-real` | US | `google/gemini-3.1-pro-preview` | $2/$12 1048K | `mimo-v2.5-pro` |
+| `critic_1` | `gemini-pro-real` | US | `google/gemini-3.1-pro-preview` | $2/$12 1048K | `mimo-v2.6-pro` |
 | `critic_2` | `hy4` | CN | `tencent/hy4` | $0.417/$1.2505 1048K | `mistral-large-3` |
 | `critic_3` | `nemotron-3-ultra` | US | `nvidia/nemotron-3-ultra-550b-a55b` | $0.6/$2.4 262K | `qwen3.8-max` |
 | `deep_read` | `gemini-3.7-flash` | US | `google/gemini-3.7-flash` | $0.75/$3.75 1048K | `claude-sonnet` |
@@ -790,20 +790,20 @@ method `jury` | tags: budget, governance, decision-making, western-only
 
 | role | model | bloc | resolved | price/ctx | fallback |
 |---|---|---|---|---|---|
-| `primary_id` | `ministral-14b` | EU | `mistralai/ministral-14b-2512` | $0.2/$0.2 262K | **none** |
-| `critic_1` | `llama-4-scout` | US | `meta-llama/llama-4-scout` | $0.1/$0.3 1310K | `codestral` |
-| `critic_2` | `mistral-small` | EU | `mistralai/mistral-small-2603` | $0.15/$0.6 262K | `ministral-3b` |
+| `primary_id` | `claude-haiku-5.5` | US | `anthropic/claude-haiku-5.5` | $0.1/$0.5 1000K | **none** |
+| `critic_1` | `llama-4-scout` | US | `meta-llama/llama-4-scout` | $0.1/$0.3 1310K | `mistral-large-3` |
+| `critic_2` | `ministral-3b` | EU | `mistralai/ministral-3b-2512` | $0.1/$0.1 131K | `gemma-3-12b` |
 | `critic_3` | `gemma-4-31b` | US | `google/gemma-4-31b-it` | $0.2/$0.4 262K | `mistral-small` |
-| `fusion` | `muse-ember` | US | `meta/muse-ember` | $0.1/$0.5 1048K | `ministral-14b` |
-| `generator_1` | `gpt-oss-120b` | US | `openai/gpt-oss-120b` | $0.15/$0.6 131K | `ministral-14b` |
+| `fusion` | `nemotron-3.5-super` | US | `nvidia/nemotron-3.5-super-vl` | $0.15/$0.5 1048K | `claude-haiku-5.5` |
+| `generator_1` | `gpt-oss-120b` | US | `openai/gpt-oss-120b` | $0.15/$0.6 131K | `ministral-3b` |
 | `generator_2` | `mistral-small-3.2-24b` | EU | `mistralai/mistral-small-3.2-24b-instruct` | $0.1/$0.3 256K | `llama-4-scout` |
-| `generator_3` | `grok-build-0.1` | US | `x-ai/grok-build-0.1` | $1/$2 256K | `gemma-4-31b` |
-| `meta_evaluator` | `gpt-oss-20b` | US | `openai/gpt-oss-20b` | $0.018/$0.09 131K | `ministral-14b` |
-| `post_synthesis_verify` | `sonar` | US | `perplexity/sonar` | $1/$1 127K | `ministral-14b` |
-| `scoring` | `ministral-3b` | EU | `mistralai/ministral-3b-2512` | $0.1/$0.1 131K | `ministral-14b` |
-| `stress_testing` | `nemotron-3.5-super` | US | `nvidia/nemotron-3.5-super-vl` | $0.15/$0.5 1048K | `ministral-14b` |
-| `synthesis` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `ministral-14b` |
-| `verifier` | `gemini-2.5-flash-lite` | US | `google/gemini-2.5-flash-lite` | $0.1/$0.4 1048K | `ministral-14b` |
+| `generator_3` | `muse-ember` | US | `meta/muse-ember` | $0.1/$0.5 1048K | `gemma-4-31b` |
+| `meta_evaluator` | `gpt-oss-20b` | US | `openai/gpt-oss-20b` | $0.018/$0.09 131K | `claude-haiku-5.5` |
+| `post_synthesis_verify` | `sonar` | US | `perplexity/sonar` | $1/$1 127K | `claude-haiku-5.5` |
+| `scoring` | `ministral-14b` | EU | `mistralai/ministral-14b-2512` | $0.2/$0.2 262K | `claude-haiku-5.5` |
+| `stress_testing` | `mistral-small` | EU | `mistralai/mistral-small-2603` | $0.15/$0.6 262K | `claude-haiku-5.5` |
+| `synthesis` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `claude-haiku-5.5` |
+| `verifier` | `gemini-2.5-flash-lite` | US | `google/gemini-2.5-flash-lite` | $0.1/$0.4 1048K | `claude-haiku-5.5` |
 
 ## `jury-western-premium`
 
@@ -812,17 +812,17 @@ method `jury` | tags: premium, governance, decision-making, western-only
 | role | model | bloc | resolved | price/ctx | fallback |
 |---|---|---|---|---|---|
 | `primary_id` | `claude-sonnet` | US | `anthropic/claude-sonnet-5` | $2/$10 1000K | **none** |
-| `critic_1` | `gemini-pro-real` | US | `google/gemini-3.1-pro-preview` | $2/$12 1048K | `mistral-medium` |
-| `critic_2` | `codestral` | EU | `mistralai/codestral-2508` | $0.3/$0.9 256K | `mistral-large-3` |
+| `critic_1` | `gemini-pro-real` | US | `google/gemini-3.1-pro-preview` | $2/$12 1048K | `mistral-large-3` |
+| `critic_2` | `mistral-small` | EU | `mistralai/mistral-small-2603` | $0.15/$0.6 262K | `mistral-large-3` |
 | `critic_3` | `nemotron-3-ultra` | US | `nvidia/nemotron-3-ultra-550b-a55b` | $0.6/$2.4 262K | `mistral-medium-3-5` |
 | `deep_read` | `gemini-3.7-flash` | US | `google/gemini-3.7-flash` | $0.75/$3.75 1048K | `claude-sonnet` |
-| `fusion` | `mistral-medium` | EU | `mistralai/mistral-medium-3.1` | $0.4/$2 131K | `claude-sonnet` |
+| `fusion` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `claude-sonnet` |
 | `generator_1` | `gpt-5` | US | `openai/gpt-5` | $1.25/$10 400K | `mistral-large-3` |
-| `generator_2` | `hermes-4-405b` | US | `nousresearch/hermes-4-405b` | $1/$3 131K | `nemotron-3-ultra` |
+| `generator_2` | `mistral-medium-3-5` | EU | `mistralai/mistral-medium-3-5` | $1.5/$7.5 262K | `nemotron-3-ultra` |
 | `generator_3` | `mistral-large-3` | EU | `mistralai/mistral-large-2512` | $0.5/$1.5 262K | `gemini-pro-real` |
-| `meta_evaluator` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `claude-sonnet` |
+| `meta_evaluator` | `gemini-flash-lite-real` | US | `google/gemini-3.1-flash-lite` | $0.25/$1.5 1048K | `claude-sonnet` |
 | `post_synthesis_verify` | `sonar-pro` | US | `perplexity/sonar-pro` | $3/$15 200K | `claude-sonnet` |
-| `scoring` | `mistral-medium-3-5` | EU | `mistralai/mistral-medium-3-5` | $1.5/$7.5 262K | `claude-sonnet` |
+| `scoring` | `mistral-large-4` | EU | `mistralai/mistral-large-4-0` | $0.7/$2.1 1048K | `claude-sonnet` |
 | `stress_testing` | `grok-4.6` | US | `x-ai/grok-4.6` | $2/$6 500K | `claude-sonnet` |
 | `synthesis` | `inkling-2-small` | US | `thinkingmachines/inkling-2-small` | $0.15/$0.5 1048K | `gemini-3.8-flash` |
 | `verifier` | `grok-4.3` | US | `x-ai/grok-4.3` | $1.25/$2.5 1000K | `claude-sonnet` |
@@ -840,9 +840,9 @@ method `multi-perspective` | tags: budget, balanced
 | `meta_evaluator` | `qwen3.7-flash` | CN | `qwen/qwen3.7-flash` | $0.03/$0.13 1000K | `mistral-small-2603` |
 | `minimalist` | `mistral-small-3.2-24b` | EU | `mistralai/mistral-small-3.2-24b-instruct` | $0.1/$0.3 256K | `grok-4.3` |
 | `perspective_analysis` | `qwen3.6-flash` | CN | `qwen/qwen3.6-flash` | $0.1875/$1.125 1000K | `grok-4.3` |
-| `perspective_cot` | `mimo-v2.5` | CN | `xiaomi/mimo-v2.5` | $0.4/$2 1000K | `grok-4.3` |
+| `perspective_cot` | `mimo-v2.6-flash` | CN | `xiaomi/mimo-v2.6-flash` | $0.14/$0.28 1050K | `grok-4.3` |
 | `post_synthesis_verify` | `sonar` | US | `perplexity/sonar` | $1/$1 127K | `grok-4.3` |
-| `scoring` | `hy3` | CN | `tencent/hy3` | $0.0825/$0.33 262K | `grok-4.3` |
+| `scoring` | `hy4-flash` | CN | `tencent/hy4-flash` | $0.035/$0.1405 1048K | `mistral-small-2603` |
 | `stress_testing` | `glm-5.3-flash` | CN | `z-ai/glm-5.3-flash` | $0.15/$0.5 1048K | `grok-4.3` |
 | `synthesis` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `grok-4.3` |
 | `systemic` | `qwen3-30b-a3b` | CN | `qwen/qwen3-30b-a3b` | $0.12/$0.5 40K | `grok-4.3` |
@@ -878,12 +878,12 @@ method `multi-perspective` | tags: budget, creative, fast
 |---|---|---|---|---|---|
 | `primary_id` | `qwen3.5-flash` | CN | `qwen/qwen3.5-flash-02-23` | $0.065/$0.26 1000K | **none** |
 | `constructive` | `stepfun-3.7-flash` | CN | `stepfun/step-3.7-flash` | $0.2/$1.15 262K | `qwen3.5-flash` |
-| `destructive` | `ling-3.0-flash` | CN | `inclusionai/ling-3.0-flash` | $0.021/$0.063 262K | `qwen3.5-flash` |
+| `destructive` | `ling-3.1-flash` | CN | `inclusionai/ling-3.1-flash` | $0.075/$0.225 1048K | `qwen3.5-flash` |
 | `fusion` | `qwen3.5-9b` | CN | `qwen/qwen3.5-9b` | $0.17/$0.25 262K | `qwen3.5-flash` |
 | `meta_evaluator` | `qwen3.7-flash` | CN | `qwen/qwen3.7-flash` | $0.03/$0.13 1000K | `qwen3.5-flash` |
 | `minimalist` | `mistral-small-3.2-24b` | EU | `mistralai/mistral-small-3.2-24b-instruct` | $0.1/$0.3 256K | `qwen3.5-flash` |
 | `perspective_analysis` | `qwen3.6-flash` | CN | `qwen/qwen3.6-flash` | $0.1875/$1.125 1000K | `qwen3.5-flash` |
-| `perspective_cot` | `mimo-v2.5` | CN | `xiaomi/mimo-v2.5` | $0.4/$2 1000K | `qwen3.5-flash` |
+| `perspective_cot` | `mimo-v2.6-flash` | CN | `xiaomi/mimo-v2.6-flash` | $0.14/$0.28 1050K | `qwen3.5-flash` |
 | `post_synthesis_verify` | `sonar` | US | `perplexity/sonar` | $1/$1 127K | `qwen3.5-flash` |
 | `scoring` | `deepseek-v4-flash` | CN | `deepseek/deepseek-v4-flash` | $0.091/$0.182 1048K | `qwen3.5-flash` |
 | `stress_testing` | `glm-5.3-flash` | CN | `z-ai/glm-5.3-flash` | $0.15/$0.5 1048K | `qwen3.5-flash` |
@@ -898,16 +898,16 @@ method `multi-perspective` | tags: budget, creative, fast, western-only
 | role | model | bloc | resolved | price/ctx | fallback |
 |---|---|---|---|---|---|
 | `primary_id` | `ministral-14b` | EU | `mistralai/ministral-14b-2512` | $0.2/$0.2 262K | **none** |
-| `constructive` | `gemini-flash-lite-real` | US | `google/gemini-3.1-flash-lite` | $0.25/$1.5 1048K | `ministral-14b` |
+| `constructive` | `nemotron-3.5-super` | US | `nvidia/nemotron-3.5-super-vl` | $0.15/$0.5 1048K | `ministral-14b` |
 | `destructive` | `llama-4-scout` | US | `meta-llama/llama-4-scout` | $0.1/$0.3 1310K | `ministral-14b` |
 | `fusion` | `muse-ember` | US | `meta/muse-ember` | $0.1/$0.5 1048K | `ministral-14b` |
 | `meta_evaluator` | `gemma-3-12b` | US | `google/gemma-3-12b-it` | $0.05/$0.15 131K | `ministral-14b` |
 | `minimalist` | `mistral-small-3.2-24b` | EU | `mistralai/mistral-small-3.2-24b-instruct` | $0.1/$0.3 256K | `ministral-14b` |
-| `perspective_analysis` | `codestral` | EU | `mistralai/codestral-2508` | $0.3/$0.9 256K | `ministral-14b` |
-| `perspective_cot` | `grok-build-0.1` | US | `x-ai/grok-build-0.1` | $1/$2 256K | `ministral-14b` |
+| `perspective_analysis` | `gemini-flash-lite-real` | US | `google/gemini-3.1-flash-lite` | $0.25/$1.5 1048K | `ministral-14b` |
+| `perspective_cot` | `claude-haiku-5.5` | US | `anthropic/claude-haiku-5.5` | $0.1/$0.5 1000K | `ministral-14b` |
 | `post_synthesis_verify` | `sonar` | US | `perplexity/sonar` | $1/$1 127K | `ministral-14b` |
 | `scoring` | `ministral-3b` | EU | `mistralai/ministral-3b-2512` | $0.1/$0.1 131K | `ministral-14b` |
-| `stress_testing` | `nemotron-3.5-super` | US | `nvidia/nemotron-3.5-super-vl` | $0.15/$0.5 1048K | `ministral-14b` |
+| `stress_testing` | `gpt-oss-120b` | US | `openai/gpt-oss-120b` | $0.15/$0.6 131K | `ministral-14b` |
 | `synthesis` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `ministral-14b` |
 | `systemic` | `gpt-oss-20b` | US | `openai/gpt-oss-20b` | $0.018/$0.09 131K | `ministral-14b` |
 | `verifier` | `gemini-2.5-flash-lite` | US | `google/gemini-2.5-flash-lite` | $0.1/$0.4 1048K | `ministral-14b` |
@@ -919,15 +919,15 @@ method `multi-perspective` | tags: budget, balanced, western-only
 | role | model | bloc | resolved | price/ctx | fallback |
 |---|---|---|---|---|---|
 | `primary_id` | `grok-4.3` | US | `x-ai/grok-4.3` | $1.25/$2.5 1000K | **none** |
-| `constructive` | `gemma-3-12b` | US | `google/gemma-3-12b-it` | $0.05/$0.15 131K | `mistral-small-2603` |
+| `constructive` | `llama-4-scout` | US | `meta-llama/llama-4-scout` | $0.1/$0.3 1310K | `mistral-small-2603` |
 | `destructive` | `gpt-oss-120b` | US | `openai/gpt-oss-120b` | $0.15/$0.6 131K | `grok-4.3` |
 | `fusion` | `muse-ember` | US | `meta/muse-ember` | $0.1/$0.5 1048K | `grok-4.3` |
 | `meta_evaluator` | `gpt-oss-20b` | US | `openai/gpt-oss-20b` | $0.018/$0.09 131K | `mistral-small-2603` |
 | `minimalist` | `mistral-small-3.2-24b` | EU | `mistralai/mistral-small-3.2-24b-instruct` | $0.1/$0.3 256K | `grok-4.3` |
-| `perspective_analysis` | `codestral` | EU | `mistralai/codestral-2508` | $0.3/$0.9 256K | `grok-4.3` |
-| `perspective_cot` | `mistral-medium` | EU | `mistralai/mistral-medium-3.1` | $0.4/$2 131K | `grok-4.3` |
+| `perspective_analysis` | `gemini-flash-lite-real` | US | `google/gemini-3.1-flash-lite` | $0.25/$1.5 1048K | `grok-4.3` |
+| `perspective_cot` | `ministral-14b` | EU | `mistralai/ministral-14b-2512` | $0.2/$0.2 262K | `grok-4.3` |
 | `post_synthesis_verify` | `sonar` | US | `perplexity/sonar` | $1/$1 127K | `grok-4.3` |
-| `scoring` | `ministral-14b` | EU | `mistralai/ministral-14b-2512` | $0.2/$0.2 262K | `grok-4.3` |
+| `scoring` | `ministral-3b` | EU | `mistralai/ministral-3b-2512` | $0.1/$0.1 131K | `mistral-small-2603` |
 | `stress_testing` | `nemotron-3.5-super` | US | `nvidia/nemotron-3.5-super-vl` | $0.15/$0.5 1048K | `grok-4.3` |
 | `synthesis` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `grok-4.3` |
 | `systemic` | `claude-haiku-5.5` | US | `anthropic/claude-haiku-5.5` | $0.1/$0.5 1000K | `grok-4.3` |
@@ -939,7 +939,7 @@ method `multi-perspective` | tags: premium, balanced, multilingual, western-only
 
 | role | model | bloc | resolved | price/ctx | fallback |
 |---|---|---|---|---|---|
-| `primary_id` | `gpt-5` | US | `openai/gpt-5` | $1.25/$10 400K | `codestral` |
+| `primary_id` | `gpt-5` | US | `openai/gpt-5` | $1.25/$10 400K | `mistral-large-3` |
 | `constructive` | `claude-sonnet` | US | `anthropic/claude-sonnet-5` | $2/$10 1000K | `gpt-5` |
 | `deep_read` | `gemini-3.7-flash` | US | `google/gemini-3.7-flash` | $0.75/$3.75 1048K | `gpt-5` |
 | `destructive` | `nemotron-3-ultra` | US | `nvidia/nemotron-3-ultra-550b-a55b` | $0.6/$2.4 262K | `gpt-5` |
@@ -949,10 +949,10 @@ method `multi-perspective` | tags: premium, balanced, multilingual, western-only
 | `perspective_analysis` | `gpt-5.6-terra` | US | `openai/gpt-5.6-terra` | $2/$12 1050K | `gpt-5` |
 | `perspective_cot` | `gemini-pro-real` | US | `google/gemini-3.1-pro-preview` | $2/$12 1048K | `gpt-5` |
 | `post_synthesis_verify` | `sonar-pro` | US | `perplexity/sonar-pro` | $3/$15 200K | `gpt-5` |
-| `scoring` | `mistral-medium` | EU | `mistralai/mistral-medium-3.1` | $0.4/$2 131K | `gpt-5` |
+| `scoring` | `mistral-large-4` | EU | `mistralai/mistral-large-4-0` | $0.7/$2.1 1048K | `gpt-5` |
 | `stress_testing` | `grok-4.6` | US | `x-ai/grok-4.6` | $2/$6 500K | `gpt-5` |
 | `synthesis` | `inkling-2-small` | US | `thinkingmachines/inkling-2-small` | $0.15/$0.5 1048K | `gemini-3.8-flash` |
-| `systemic` | `hermes-4-405b` | US | `nousresearch/hermes-4-405b` | $1/$3 131K | `gpt-5` |
+| `systemic` | `gemini-3.8-flash` | US | `google/gemini-3.8-flash` | $0.825/$4.125 1048K | `gpt-5` |
 | `verifier` | `grok-4.3` | US | `x-ai/grok-4.3` | $1.25/$2.5 1000K | `gpt-5` |
 
 ## `pot-budget`
@@ -1009,7 +1009,7 @@ method `pot` | tags: premium, programming, code-generation, western-only
 |---|---|---|---|---|---|
 | `primary_id` | `claude-sonnet` | US | `anthropic/claude-sonnet-5` | $2/$10 1000K | **none** |
 | `deep_read` | `gemini-3.7-flash` | US | `google/gemini-3.7-flash` | $0.75/$3.75 1048K | `claude-sonnet` |
-| `fusion` | `mistral-medium` | EU | `mistralai/mistral-medium-3.1` | $0.4/$2 131K | `claude-sonnet` |
+| `fusion` | `mistral-large-4` | EU | `mistralai/mistral-large-4-0` | $0.7/$2.1 1048K | `claude-sonnet` |
 | `meta_evaluator` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `claude-sonnet` |
 | `post_synthesis_verify` | `sonar-pro` | US | `perplexity/sonar-pro` | $3/$15 200K | `claude-sonnet` |
 | `scoring` | `mistral-medium-3-5` | EU | `mistralai/mistral-medium-3-5` | $1.5/$7.5 262K | `claude-sonnet` |
@@ -1078,7 +1078,7 @@ method `pre_mortem` | tags: premium, risk-assessment, strategic, western-only
 | `fusion` | `nemotron-3-ultra` | US | `nvidia/nemotron-3-ultra-550b-a55b` | $0.6/$2.4 262K | `claude-sonnet` |
 | `meta_evaluator` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `claude-sonnet` |
 | `post_synthesis_verify` | `sonar-pro` | US | `perplexity/sonar-pro` | $3/$15 200K | `claude-sonnet` |
-| `scoring` | `mistral-medium` | EU | `mistralai/mistral-medium-3.1` | $0.4/$2 131K | `claude-sonnet` |
+| `scoring` | `mistral-large-4` | EU | `mistralai/mistral-large-4-0` | $0.7/$2.1 1048K | `claude-sonnet` |
 | `stress_testing` | `grok-4.6` | US | `x-ai/grok-4.6` | $2/$6 500K | `claude-sonnet` |
 | `synthesis` | `inkling-2-small` | US | `thinkingmachines/inkling-2-small` | $0.15/$0.5 1048K | `gemini-3.8-flash` |
 | `verifier` | `grok-4.3` | US | `x-ai/grok-4.3` | $1.25/$2.5 1000K | `claude-sonnet` |
@@ -1144,7 +1144,7 @@ method `research` | tags: premium, research, web-search, western-only
 | `post_synthesis_verify` | `sonar-pro` | US | `perplexity/sonar-pro` | $3/$15 200K | `claude-sonnet` |
 | `scoring` | `sonar-deep-research` | US | `perplexity/sonar-deep-research` | $2/$8 128K | `claude-sonnet` |
 | `stress_testing` | `grok-4.6` | US | `x-ai/grok-4.6` | $2/$6 500K | `claude-sonnet` |
-| `synthesis` | `mistral-medium` | EU | `mistralai/mistral-medium-3.1` | $0.4/$2 131K | `claude-sonnet` |
+| `synthesis` | `mistral-large-4` | EU | `mistralai/mistral-large-4-0` | $0.7/$2.1 1048K | `claude-sonnet` |
 | `verifier` | `grok-4.3` | US | `x-ai/grok-4.3` | $1.25/$2.5 1000K | `claude-sonnet` |
 
 ## `scientific-budget`
@@ -1188,7 +1188,7 @@ method `scientific` | tags: budget, scientific, structured, western-only
 | `fusion` | `ministral-3b` | EU | `mistralai/ministral-3b-2512` | $0.1/$0.1 131K | `mistral-small-2603` |
 | `meta_evaluator` | `gpt-oss-20b` | US | `openai/gpt-oss-20b` | $0.018/$0.09 131K | `mistral-small-2603` |
 | `post_synthesis_verify` | `sonar` | US | `perplexity/sonar` | $1/$1 127K | `claude-haiku` |
-| `scoring` | `codestral` | EU | `mistralai/codestral-2508` | $0.3/$0.9 256K | `claude-haiku` |
+| `scoring` | `mistral-large-3` | EU | `mistralai/mistral-large-2512` | $0.5/$1.5 262K | `claude-haiku` |
 | `stress_testing` | `nemotron-3.5-super` | US | `nvidia/nemotron-3.5-super-vl` | $0.15/$0.5 1048K | `claude-haiku` |
 | `synthesis` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `claude-haiku` |
 | `verifier` | `gemini-2.5-flash-lite` | US | `google/gemini-2.5-flash-lite` | $0.1/$0.4 1048K | `mistral-small` |
@@ -1201,7 +1201,7 @@ method `scientific` | tags: premium, scientific, structured, western-only
 |---|---|---|---|---|---|
 | `primary_id` | `claude-sonnet` | US | `anthropic/claude-sonnet-5` | $2/$10 1000K | **none** |
 | `deep_read` | `gemini-3.7-flash` | US | `google/gemini-3.7-flash` | $0.75/$3.75 1048K | `claude-sonnet` |
-| `fusion` | `mistral-medium` | EU | `mistralai/mistral-medium-3.1` | $0.4/$2 131K | `claude-sonnet` |
+| `fusion` | `mistral-large-4` | EU | `mistralai/mistral-large-4-0` | $0.7/$2.1 1048K | `claude-sonnet` |
 | `meta_evaluator` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `claude-sonnet` |
 | `post_synthesis_verify` | `sonar-pro` | US | `perplexity/sonar-pro` | $3/$15 200K | `claude-sonnet` |
 | `scoring` | `mistral-medium-3-5` | EU | `mistralai/mistral-medium-3-5` | $1.5/$7.5 262K | `claude-sonnet` |
@@ -1216,12 +1216,12 @@ method `self_discover` | tags: budget, reasoning, self-improvement
 | role | model | bloc | resolved | price/ctx | fallback |
 |---|---|---|---|---|---|
 | `primary_id` | `qwen3.5-flash` | CN | `qwen/qwen3.5-flash-02-23` | $0.065/$0.26 1000K | **none** |
-| `fusion` | `hy3` | CN | `tencent/hy3` | $0.0825/$0.33 262K | `qwen3.5-flash` |
+| `fusion` | `hy4-flash` | CN | `tencent/hy4-flash` | $0.035/$0.1405 1048K | `qwen3.5-flash` |
 | `meta_evaluator` | `qwen3.7-flash` | CN | `qwen/qwen3.7-flash` | $0.03/$0.13 1000K | `qwen3.5-flash` |
 | `post_synthesis_verify` | `sonar` | US | `perplexity/sonar` | $1/$1 127K | `qwen3.5-flash` |
 | `scoring` | `deepseek-v4-flash` | CN | `deepseek/deepseek-v4-flash` | $0.091/$0.182 1048K | `qwen3.5-flash` |
 | `sd_adapt` | `qwen3.5-9b` | CN | `qwen/qwen3.5-9b` | $0.17/$0.25 262K | `qwen3.5-flash` |
-| `sd_implement` | `mimo-v2.5` | CN | `xiaomi/mimo-v2.5` | $0.4/$2 1000K | `qwen3.5-flash` |
+| `sd_implement` | `mimo-v2.6-flash` | CN | `xiaomi/mimo-v2.6-flash` | $0.14/$0.28 1050K | `qwen3.5-flash` |
 | `sd_select` | `seed-2.0-mini` | CN | `bytedance-seed/seed-2.0-mini` | $0.1/$0.4 262K | `qwen3.5-flash` |
 | `stress_testing` | `glm-5.3-flash` | CN | `z-ai/glm-5.3-flash` | $0.15/$0.5 1048K | `qwen3.5-flash` |
 | `synthesis` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `qwen3.5-flash` |
@@ -1253,14 +1253,14 @@ method `self_discover` | tags: budget, reasoning, self-improvement, western-only
 | role | model | bloc | resolved | price/ctx | fallback |
 |---|---|---|---|---|---|
 | `primary_id` | `ministral-14b` | EU | `mistralai/ministral-14b-2512` | $0.2/$0.2 262K | **none** |
-| `fusion` | `mistral-small-3.2-24b` | EU | `mistralai/mistral-small-3.2-24b-instruct` | $0.1/$0.3 256K | `ministral-14b` |
+| `fusion` | `ministral-3b` | EU | `mistralai/ministral-3b-2512` | $0.1/$0.1 131K | `ministral-14b` |
 | `meta_evaluator` | `gpt-oss-20b` | US | `openai/gpt-oss-20b` | $0.018/$0.09 131K | `ministral-14b` |
 | `post_synthesis_verify` | `sonar` | US | `perplexity/sonar` | $1/$1 127K | `ministral-14b` |
-| `scoring` | `ministral-3b` | EU | `mistralai/ministral-3b-2512` | $0.1/$0.1 131K | `ministral-14b` |
+| `scoring` | `mistral-small-3.2-24b` | EU | `mistralai/mistral-small-3.2-24b-instruct` | $0.1/$0.3 256K | `ministral-14b` |
 | `sd_adapt` | `claude-haiku-5.5` | US | `anthropic/claude-haiku-5.5` | $0.1/$0.5 1000K | `ministral-14b` |
-| `sd_implement` | `grok-build-0.1` | US | `x-ai/grok-build-0.1` | $1/$2 256K | `ministral-14b` |
-| `sd_select` | `muse-ember` | US | `meta/muse-ember` | $0.1/$0.5 1048K | `ministral-14b` |
-| `stress_testing` | `nemotron-3.5-super` | US | `nvidia/nemotron-3.5-super-vl` | $0.15/$0.5 1048K | `ministral-14b` |
+| `sd_implement` | `muse-ember` | US | `meta/muse-ember` | $0.1/$0.5 1048K | `ministral-14b` |
+| `sd_select` | `nemotron-3.5-super` | US | `nvidia/nemotron-3.5-super-vl` | $0.15/$0.5 1048K | `ministral-14b` |
+| `stress_testing` | `gemma-4-31b` | US | `google/gemma-4-31b-it` | $0.2/$0.4 262K | `ministral-14b` |
 | `synthesis` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `ministral-14b` |
 | `verifier` | `gemini-2.5-flash-lite` | US | `google/gemini-2.5-flash-lite` | $0.1/$0.4 1048K | `ministral-14b` |
 
@@ -1272,7 +1272,7 @@ method `self_discover` | tags: premium, reasoning, self-improvement, western-onl
 |---|---|---|---|---|---|
 | `primary_id` | `claude-sonnet` | US | `anthropic/claude-sonnet-5` | $2/$10 1000K | **none** |
 | `deep_read` | `gemini-3.7-flash` | US | `google/gemini-3.7-flash` | $0.75/$3.75 1048K | `claude-sonnet` |
-| `fusion` | `mistral-medium` | EU | `mistralai/mistral-medium-3.1` | $0.4/$2 131K | `claude-sonnet` |
+| `fusion` | `mistral-large-4` | EU | `mistralai/mistral-large-4-0` | $0.7/$2.1 1048K | `claude-sonnet` |
 | `meta_evaluator` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `claude-sonnet` |
 | `post_synthesis_verify` | `sonar-pro` | US | `perplexity/sonar-pro` | $3/$15 200K | `claude-sonnet` |
 | `scoring` | `mistral-medium-3-5` | EU | `mistralai/mistral-medium-3-5` | $1.5/$7.5 262K | `claude-sonnet` |
@@ -1290,7 +1290,7 @@ method `self-refine` | tags: budget, self-refine, iterative
 | role | model | bloc | resolved | price/ctx | fallback |
 |---|---|---|---|---|---|
 | `primary_id` | `grok-4.3` | US | `x-ai/grok-4.3` | $1.25/$2.5 1000K | **none** |
-| `expert_1` | `mimo-v2.5` | CN | `xiaomi/mimo-v2.5` | $0.4/$2 1000K | `mistral-small-2603` |
+| `expert_1` | `mimo-v2.6-flash` | CN | `xiaomi/mimo-v2.6-flash` | $0.14/$0.28 1050K | `mistral-small-2603` |
 | `post_synthesis_verify` | `sonar` | US | `perplexity/sonar` | $1/$1 127K | `grok-4.3` |
 | `synthesis` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `grok-4.3` |
 
@@ -1312,7 +1312,7 @@ method `self-refine` | tags: budget, self-refine, iterative, western-only
 | role | model | bloc | resolved | price/ctx | fallback |
 |---|---|---|---|---|---|
 | `primary_id` | `grok-4.3` | US | `x-ai/grok-4.3` | $1.25/$2.5 1000K | **none** |
-| `expert_1` | `mistral-medium` | EU | `mistralai/mistral-medium-3.1` | $0.4/$2 131K | `gpt-4o-mini` |
+| `expert_1` | `ministral-14b` | EU | `mistralai/ministral-14b-2512` | $0.2/$0.2 262K | `gpt-4o-mini` |
 | `post_synthesis_verify` | `sonar` | US | `perplexity/sonar` | $1/$1 127K | `grok-4.3` |
 | `synthesis` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `grok-4.3` |
 
@@ -1322,7 +1322,7 @@ method `self-refine` | tags: premium, self-refine, iterative, western-only
 
 | role | model | bloc | resolved | price/ctx | fallback |
 |---|---|---|---|---|---|
-| `primary_id` | `gpt-5` | US | `openai/gpt-5` | $1.25/$10 400K | `codestral` |
+| `primary_id` | `gpt-5` | US | `openai/gpt-5` | $1.25/$10 400K | `mistral-large-3` |
 | `expert_1` | `mistral-medium-3-5` | EU | `mistralai/mistral-medium-3-5` | $1.5/$7.5 262K | `gpt-5` |
 | `post_synthesis_verify` | `sonar-pro` | US | `perplexity/sonar-pro` | $3/$15 200K | `gpt-5` |
 | `synthesis` | `grok-4.3` | US | `x-ai/grok-4.3` | $1.25/$2.5 1000K | `gpt-5` |
@@ -1392,7 +1392,7 @@ method `socratic` | tags: premium, educational, inquisitive, western-only
 | `fusion` | `nemotron-3-ultra` | US | `nvidia/nemotron-3-ultra-550b-a55b` | $0.6/$2.4 262K | `claude-sonnet` |
 | `meta_evaluator` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `claude-sonnet` |
 | `post_synthesis_verify` | `sonar-pro` | US | `perplexity/sonar-pro` | $3/$15 200K | `claude-sonnet` |
-| `scoring` | `mistral-medium` | EU | `mistralai/mistral-medium-3.1` | $0.4/$2 131K | `claude-sonnet` |
+| `scoring` | `mistral-large-4` | EU | `mistralai/mistral-large-4-0` | $0.7/$2.1 1048K | `claude-sonnet` |
 | `stress_testing` | `grok-4.6` | US | `x-ai/grok-4.6` | $2/$6 500K | `claude-sonnet` |
 | `synthesis` | `inkling-2-small` | US | `thinkingmachines/inkling-2-small` | $0.15/$0.5 1048K | `gemini-3.8-flash` |
 | `verifier` | `grok-4.3` | US | `x-ai/grok-4.3` | $1.25/$2.5 1000K | `claude-sonnet` |
@@ -1451,7 +1451,7 @@ method `sot` | tags: premium, structured-thinking, outlining, western-only
 |---|---|---|---|---|---|
 | `primary_id` | `claude-sonnet` | US | `anthropic/claude-sonnet-5` | $2/$10 1000K | **none** |
 | `deep_read` | `gemini-3.7-flash` | US | `google/gemini-3.7-flash` | $0.75/$3.75 1048K | `claude-sonnet` |
-| `fusion` | `mistral-medium` | EU | `mistralai/mistral-medium-3.1` | $0.4/$2 131K | `claude-sonnet` |
+| `fusion` | `mistral-large-4` | EU | `mistralai/mistral-large-4-0` | $0.7/$2.1 1048K | `claude-sonnet` |
 | `meta_evaluator` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `claude-sonnet` |
 | `post_synthesis_verify` | `sonar-pro` | US | `perplexity/sonar-pro` | $3/$15 200K | `claude-sonnet` |
 | `scoring` | `mistral-medium-3-5` | EU | `mistralai/mistral-medium-3-5` | $1.5/$7.5 262K | `claude-sonnet` |
@@ -1466,14 +1466,14 @@ method `tot` | tags: budget, problem-solving, exploration
 | role | model | bloc | resolved | price/ctx | fallback |
 |---|---|---|---|---|---|
 | `primary_id` | `qwen3.5-flash` | CN | `qwen/qwen3.5-flash-02-23` | $0.065/$0.26 1000K | **none** |
-| `fusion` | `hy3` | CN | `tencent/hy3` | $0.0825/$0.33 262K | `qwen3.5-flash` |
+| `fusion` | `hy4-flash` | CN | `tencent/hy4-flash` | $0.035/$0.1405 1048K | `qwen3.5-flash` |
 | `meta_evaluator` | `qwen3.7-flash` | CN | `qwen/qwen3.7-flash` | $0.03/$0.13 1000K | `qwen3.5-flash` |
 | `post_synthesis_verify` | `sonar` | US | `perplexity/sonar` | $1/$1 127K | `qwen3.5-flash` |
 | `scoring` | `deepseek-v4-flash` | CN | `deepseek/deepseek-v4-flash` | $0.091/$0.182 1048K | `qwen3.5-flash` |
 | `stress_testing` | `glm-5.3-flash` | CN | `z-ai/glm-5.3-flash` | $0.15/$0.5 1048K | `qwen3.5-flash` |
 | `synthesis` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `qwen3.5-flash` |
 | `tot_backtrack` | `qwen3.5-9b` | CN | `qwen/qwen3.5-9b` | $0.17/$0.25 262K | `qwen3.5-flash` |
-| `tot_decompose` | `mimo-v2.5` | CN | `xiaomi/mimo-v2.5` | $0.4/$2 1000K | `qwen3.5-flash` |
+| `tot_decompose` | `mimo-v2.6-flash` | CN | `xiaomi/mimo-v2.6-flash` | $0.14/$0.28 1050K | `qwen3.5-flash` |
 | `tot_evaluate` | `seed-2.0-mini` | CN | `bytedance-seed/seed-2.0-mini` | $0.1/$0.4 262K | `qwen3.5-flash` |
 | `verifier` | `gemini-2.5-flash-lite` | US | `google/gemini-2.5-flash-lite` | $0.1/$0.4 1048K | `qwen3.5-flash` |
 
@@ -1503,15 +1503,15 @@ method `tot` | tags: budget, problem-solving, exploration, western-only
 | role | model | bloc | resolved | price/ctx | fallback |
 |---|---|---|---|---|---|
 | `primary_id` | `ministral-14b` | EU | `mistralai/ministral-14b-2512` | $0.2/$0.2 262K | **none** |
-| `fusion` | `mistral-small-3.2-24b` | EU | `mistralai/mistral-small-3.2-24b-instruct` | $0.1/$0.3 256K | `ministral-14b` |
+| `fusion` | `ministral-3b` | EU | `mistralai/ministral-3b-2512` | $0.1/$0.1 131K | `ministral-14b` |
 | `meta_evaluator` | `gpt-oss-20b` | US | `openai/gpt-oss-20b` | $0.018/$0.09 131K | `ministral-14b` |
 | `post_synthesis_verify` | `sonar` | US | `perplexity/sonar` | $1/$1 127K | `ministral-14b` |
-| `scoring` | `ministral-3b` | EU | `mistralai/ministral-3b-2512` | $0.1/$0.1 131K | `ministral-14b` |
+| `scoring` | `mistral-small-3.2-24b` | EU | `mistralai/mistral-small-3.2-24b-instruct` | $0.1/$0.3 256K | `ministral-14b` |
 | `stress_testing` | `nemotron-3.5-super` | US | `nvidia/nemotron-3.5-super-vl` | $0.15/$0.5 1048K | `ministral-14b` |
 | `synthesis` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `ministral-14b` |
 | `tot_backtrack` | `claude-haiku-5.5` | US | `anthropic/claude-haiku-5.5` | $0.1/$0.5 1000K | `ministral-14b` |
-| `tot_decompose` | `grok-build-0.1` | US | `x-ai/grok-build-0.1` | $1/$2 256K | `ministral-14b` |
-| `tot_evaluate` | `muse-ember` | US | `meta/muse-ember` | $0.1/$0.5 1048K | `ministral-14b` |
+| `tot_decompose` | `muse-ember` | US | `meta/muse-ember` | $0.1/$0.5 1048K | `ministral-14b` |
+| `tot_evaluate` | `gemma-4-31b` | US | `google/gemma-4-31b-it` | $0.2/$0.4 262K | `ministral-14b` |
 | `verifier` | `gemini-2.5-flash-lite` | US | `google/gemini-2.5-flash-lite` | $0.1/$0.4 1048K | `ministral-14b` |
 
 ## `tot-western-premium`
@@ -1522,7 +1522,7 @@ method `tot` | tags: premium, problem-solving, exploration, western-only
 |---|---|---|---|---|---|
 | `primary_id` | `claude-sonnet` | US | `anthropic/claude-sonnet-5` | $2/$10 1000K | **none** |
 | `deep_read` | `gemini-3.7-flash` | US | `google/gemini-3.7-flash` | $0.75/$3.75 1048K | `claude-sonnet` |
-| `fusion` | `mistral-medium` | EU | `mistralai/mistral-medium-3.1` | $0.4/$2 131K | `claude-sonnet` |
+| `fusion` | `mistral-large-4` | EU | `mistralai/mistral-large-4-0` | $0.7/$2.1 1048K | `claude-sonnet` |
 | `meta_evaluator` | `llama-4-maverick` | US | `meta-llama/llama-4-maverick` | $0.35/$1 524K | `claude-sonnet` |
 | `post_synthesis_verify` | `sonar-pro` | US | `perplexity/sonar-pro` | $3/$15 200K | `claude-sonnet` |
 | `scoring` | `mistral-medium-3-5` | EU | `mistralai/mistral-medium-3-5` | $1.5/$7.5 262K | `claude-sonnet` |
@@ -1585,7 +1585,7 @@ method `writing` | tags: premium, writing, content-creation, western-only
 | role | model | bloc | resolved | price/ctx | fallback |
 |---|---|---|---|---|---|
 | `primary_id` | `claude-sonnet` | US | `anthropic/claude-sonnet-5` | $2/$10 1000K | `claude-haiku-5.5` |
-| `fusion` | `mistral-medium` | EU | `mistralai/mistral-medium-3.1` | $0.4/$2 131K | `claude-sonnet` |
+| `fusion` | `mistral-large-4` | EU | `mistralai/mistral-large-4-0` | $0.7/$2.1 1048K | `claude-sonnet` |
 | `post_synthesis_verify` | `sonar-pro-search` | US | `perplexity/sonar-pro-search` | $3/$15 200K | `claude-sonnet` |
 | `primary` | `muse-ember` | US | `meta/muse-ember` | $0.1/$0.5 1048K | `claude-haiku-5.5` |
 | `synthesis` | `gemini-3.7-flash` | US | `google/gemini-3.7-flash` | $0.75/$3.75 1048K | `claude-sonnet` |

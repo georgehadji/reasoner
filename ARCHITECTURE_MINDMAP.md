@@ -18,7 +18,7 @@ This file used to carry long per-file descriptions that drifted from the code (2
 | **State Model** | `PipelineState` (`src/reasoner/domain/pipeline_state.py`) + `PipelineAggregate` (event-sourced) |
 | **Reasoning Methods** | 22 distinct `method` values across the presets (counted by `scripts/update_mindmap_meta.py`) |
 | **Presets** | 90+ declarative presets (budget, balanced and premium tiers per method) |
-| **Models Supported** | 204+ directly registered aliases, drawn from a larger OpenRouter catalogue |
+| **Models Supported** | 206+ directly registered aliases, drawn from a larger OpenRouter catalogue |
 
 The canonical live counts are in `ui-next/src/lib/capabilities.generated.ts` and in the `gen:` markers of `CLAUDE.md`.
 

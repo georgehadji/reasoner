@@ -116,7 +116,10 @@ _MODEL_WHITELIST: dict[str, dict[str, Any]] = {
     "gemini-pro-real":         {"model": "google/gemini-3.1-pro-preview", "price_in": 2.0, "price_out": 12.0, "context": 1048576},     # true Google Pro — $2/$12 per M, 1M ctx
     "gemini-flash-lite-real":  {"model": "google/gemini-3.1-flash-lite", "price_in": 0.25, "price_out": 1.5, "context": 1048576},      # true Google Flash Lite — $0.25/$1.50, 1M ctx
     "gemini-2.5-flash-lite":   {"model": "google/gemini-2.5-flash-lite", "price_in": 0.1, "price_out": 0.4, "context": 1048576},      # cheapest Google — $0.10/$0.40, 1M ctx
-    "gemini-2.5-flash":        {"model": "google/gemini-2.5-flash", "price_in": 0.3, "price_out": 2.5, "context": 1048576},           # $0.30/$2.50 per M, 1M ctx
+    "gemini-2.5-flash": {  # retired; serves gemini-3.5-flash-lite
+        "model": "google/gemini-3.5-flash-lite",
+        "price_in": 0.3, "price_out": 2.5, "context": 1048576,
+    },
     "gemini-3.8-flash":        {"model": "google/gemini-3.8-flash", "price_in": 0.825, "price_out": 4.125, "context": 1048576},  # $0.375/$1.875 per M, 1M ctx
     "gemini-3.7-flash":        {"model": "google/gemini-3.7-flash", "price_in": 0.75, "price_out": 3.75, "context": 1048576},           # $0.375/$1.875 per M, 1M ctx (half the price of 3.6-flash)
     "gemini-3.6-flash":        {"model": "google/gemini-3.6-flash", "price_in": 0.75, "price_out": 3.75, "context": 1048576},           # $0.75/$3.75 per M, 1M ctx (repriced down from $1.50/$7.50)
@@ -137,7 +140,10 @@ _MODEL_WHITELIST: dict[str, dict[str, Any]] = {
     # catalogue snapshot: openrouter_models.json still lists them because it
     # mirrors upstream, and that is not a signal to reinstate the alias.
     "grok-4.3":               {"model": "x-ai/grok-4.3", "price_in": 1.25, "price_out": 2.5, "context": 1000000},               # 1M ctx, $1.25/$2.50, τ²-Bench 97.7%, configurable reasoning effort
-    "grok-build-0.1":         {"model": "x-ai/grok-build-0.1", "price_in": 1.0, "price_out": 2.0, "context": 256000},         # fast agentic coding, 256K ctx, $1.00/$2.00
+    "grok-build-0.1": {  # retired; serves grok-4.3
+        "model": "x-ai/grok-4.3",
+        "price_in": 1.25, "price_out": 2.5, "context": 1000000,
+    },
     # ═══════════════════════════════════════════════════════════════
     # Perplexity
     # ═══════════════════════════════════════════════════════════════
@@ -150,7 +156,14 @@ _MODEL_WHITELIST: dict[str, dict[str, Any]] = {
     # Mistral
     # ═══════════════════════════════════════════════════════════════
     "mistral-large-3":    {"model": "mistralai/mistral-large-2512", "price_in": 0.5, "price_out": 1.5, "context": 262144},  # $0.50/$1.50 per M, 262K ctx — cheapest EU-bloc frontier anchor
-    "mistral-medium":     {"model": "mistralai/mistral-medium-3.1", "price_in": 0.4, "price_out": 2.0, "context": 131072},
+    "mistral-large-4": {
+        "model": "mistralai/mistral-large-4-0",
+        "price_in": 0.7, "price_out": 2.1, "context": 1048576,
+    },
+    "mistral-medium": {  # retired; serves mistral-large-4
+        "model": "mistralai/mistral-large-4-0",
+        "price_in": 0.7, "price_out": 2.1, "context": 1048576,
+    },
     "mistral-medium-3-5": {"model": "mistralai/mistral-medium-3-5", "price_in": 1.5, "price_out": 7.5, "context": 262144},    # $1.50/$7.50 per M, 262K ctx — newer mid tier
     "mistral-small":      {"model": "mistralai/mistral-small-2603", "price_in": 0.15, "price_out": 0.6, "context": 262144},    # v3.3: $0.15/$0.60 per M, 262K ctx
     "mistral-small-2603": {"model": "mistralai/mistral-small-2603", "price_in": 0.15, "price_out": 0.6, "context": 262144},    # explicit alias for preset pinning
@@ -326,14 +339,26 @@ _MODEL_WHITELIST: dict[str, dict[str, Any]] = {
     # ═══════════════════════════════════════════════════════════════
     # Xiaomi — MiMo series (v2.5, Apr 2026)
     # ═══════════════════════════════════════════════════════════════
-    "mimo-v2.5-pro":  {"model": "xiaomi/mimo-v2.5-pro", "price_in": 0.48, "price_out": 1.8, "context": 1024000},   # flagship agent — $0.435/$0.87 per M, 1M ctx
-    "mimo-v2.5":      {"model": "xiaomi/mimo-v2.5", "price_in": 0.4, "price_out": 2.0, "context": 1000000},       # omnimodal value — $0.14/$0.28 per M, 1M ctx
+    "mimo-v2.5-pro": {  # retired; serves mimo-v2.6-pro
+        "model": "xiaomi/mimo-v2.6-pro",
+        "price_in": 0.435, "price_out": 0.87, "context": 1050000,
+    },
+    "mimo-v2.5": {  # retired; serves mimo-v2.6-flash
+        "model": "xiaomi/mimo-v2.6-flash",
+        "price_in": 0.14, "price_out": 0.28, "context": 1050000,
+    },
     # DEPRECATED legacy aliases — both names lie about the version, and
     # "-flash" names a tier Xiaomi does not ship here. No preset routes them
     # any more (repointed to mimo-v2.5 / mimo-v2.5-pro, identical served
     # models); kept only so older saved states still resolve.
-    "mimo-v2-pro":    {"model": "xiaomi/mimo-v2.5-pro", "price_in": 0.48, "price_out": 1.8, "context": 1024000},
-    "mimo-v2-flash":  {"model": "xiaomi/mimo-v2.5", "price_in": 0.4, "price_out": 2.0, "context": 1000000},
+    "mimo-v2-pro": {  # retired; serves mimo-v2.6-pro
+        "model": "xiaomi/mimo-v2.6-pro",
+        "price_in": 0.435, "price_out": 0.87, "context": 1050000,
+    },
+    "mimo-v2-flash": {  # retired; serves mimo-v2.6-flash
+        "model": "xiaomi/mimo-v2.6-flash",
+        "price_in": 0.14, "price_out": 0.28, "context": 1050000,
+    },
     # ═══════════════════════════════════════════════════════════════
     # MiniMax — M-series
     # ═══════════════════════════════════════════════════════════════
@@ -351,7 +376,10 @@ _MODEL_WHITELIST: dict[str, dict[str, Any]] = {
     # ═══════════════════════════════════════════════════════════════
     # Tencent
     # ═══════════════════════════════════════════════════════════════
-    "hy3":               {"model": "tencent/hy3", "price_in": 0.0825, "price_out": 0.33, "context": 262144},               # 295B MoE (21B active, 192 experts, top-8), 262K ctx, $0.132/$0.528 per M, configurable reasoning effort (none/low/high CoT), anti-hallucination — answers grounded, flags missing evidence
+    "hy3": {  # retired; serves hy4-flash
+        "model": "tencent/hy4-flash",
+        "price_in": 0.035, "price_out": 0.1405, "context": 1048576,
+    },
     "hy3-preview":      {"model": "tencent/hy3-preview", "price_in": 0.18, "price_out": 0.6, "context": 262144},
     # ── Hunyuan-MT v2: translation specialists, NOT general reasoning models ──
     # 8K context (vs 262K for hy3) rules them out of every pipeline phase that
@@ -370,8 +398,14 @@ _MODEL_WHITELIST: dict[str, dict[str, Any]] = {
     # ═══════════════════════════════════════════════════════════════
     # inclusionAI (Ant Group)
     # ═══════════════════════════════════════════════════════════════
-    "ling-3.0-flash-free": {"model": "inclusionai/ling-3.0-flash", "price_in": 0.021, "price_out": 0.063, "context": 262144},  # v3.8: :free tier died (as predicted) -> paid, $0.021/$0.063 per M, 262K ctx. Deprecated (P4 step 4): honest name below.
-    "ling-3.0-flash":      {"model": "inclusionai/ling-3.0-flash", "price_in": 0.021, "price_out": 0.063, "context": 262144},  # honest name, same entry as ling-3.0-flash-free above -- see DEPRECATED_ALIASES
+    "ling-3.0-flash-free": {  # retired; serves ling-3.1-flash
+        "model": "inclusionai/ling-3.1-flash",
+        "price_in": 0.075, "price_out": 0.225, "context": 1048576,
+    },
+    "ling-3.0-flash": {  # retired; serves ling-3.1-flash
+        "model": "inclusionai/ling-3.1-flash",
+        "price_in": 0.075, "price_out": 0.225, "context": 1048576,
+    },
     # The whole inclusionAI 2.6 line was delisted by 2026-08-26: ring-2.6-1t and
     # ling-2.6-1t 404 ("no longer available as a free model") and ling-2.6-flash
     # left the OpenRouter catalogue entirely. Not a billing issue — other paid
@@ -530,9 +564,12 @@ _MODEL_WHITELIST: dict[str, dict[str, Any]] = {
     "mimo-v2.6-pro":     {"model": "xiaomi/mimo-v2.6-pro", "price_in": 0.435, "price_out": 0.87, "context": 1050000},   # AA-LCR 86.3; weak closed-book recall
     "mimo-v2.6-flash":   {"model": "xiaomi/mimo-v2.6-flash", "price_in": 0.14, "price_out": 0.28, "context": 1050000},
     "deepseek-v4.1-flash": {"model": "deepseek/deepseek-v4.1-flash", "price_in": 0.051, "price_out": 0.567, "context": 1048576},  # Arena 1475, AA-LCR 84.0; poor recall, keep to grounded roles
-    "ling-3.1-flash":    {"model": "inclusionai/ling-3.1-flash", "price_in": 0.045, "price_out": 0.135, "context": 1000000},  # SWE-bench Pro 68.7; token-hungry
+    "ling-3.1-flash":    {"model": "inclusionai/ling-3.1-flash", "price_in": 0.075, "price_out": 0.225, "context": 1048576},  # SWE-bench Pro 68.7; token-hungry
     "ling-3.0-tiny":     {"model": "inclusionai/ling-3.0-tiny", "price_in": 0.015, "price_out": 0.045, "context": 262144},
     "muse-ember":        {"model": "meta/muse-ember", "price_in": 0.1, "price_out": 0.5, "context": 1048576},             # Meta, AA II 36
+    "hy4-flash": {
+        "model": "tencent/hy4-flash", "price_in": 0.035, "price_out": 0.1405, "context": 1048576,
+    },
     "hy4":               {"model": "tencent/hy4", "price_in": 0.417, "price_out": 1.2505, "context": 1048576},             # AA II 35, SWE-bench Pro 65.7 (vendor)
     "claude-haiku-5.5":  {"model": "anthropic/claude-haiku-5.5", "price_in": 0.1, "price_out": 0.5, "context": 1000000},  # AA II 36, AA-LCR 82.7; fixed temperature
     "nemotron-3.5-super": {"model": "nvidia/nemotron-3.5-super-vl", "price_in": 0.15, "price_out": 0.5, "context": 1048576},  # SWE-bench Pro 51.8
@@ -690,19 +727,26 @@ DEPRECATED_ALIASES: dict[str, str | None] = {
     # compares full entries so the distinction cannot rot.
     "deepseek-v3": None,  # serves v4-flash, but WITHOUT reasoning.effort=high
     "deepseek-v4-flash-0424": "deepseek-v4-flash",
+    "mimo-v2.5": "mimo-v2.6-flash",
+    "mimo-v2.5-pro": "mimo-v2.6-pro",
+    "hy3": "hy4-flash",
+    "ling-3.0-flash": "ling-3.1-flash",
+    "gemini-2.5-flash": "gemini-3.5-flash-lite",
+    "grok-build-0.1": "grok-4.3",
+    "mistral-medium": "mistral-large-4",
     "inkling-small": "inkling-2-small",  # OpenRouter dropped the original in 2026-12
     "qwen3-turbo": "qwen3.5-flash",
     "qwen3-max": "qwen3.7-plus",
     "qwen3-plus": "qwen3.7-plus",
     "qwen3.5-plus": "qwen3.7-plus",
     "qwen3.6-plus": "qwen3.7-plus",
-    "mimo-v2-flash": "mimo-v2.5",
-    "mimo-v2-pro": "mimo-v2.5-pro",
+    "mimo-v2-flash": "mimo-v2.6-flash",
+    "mimo-v2-pro": "mimo-v2.6-pro",
     "gemini-3.1-flash-lite": "gemini-flash-lite-real",
     # P4 step 4 (docs/plans/root-cause-remediation-2026-09-07.md): both names
     # claim a :free tier they do not serve -- see the NO :free TIERS note atop
     # this file. The honest aliases below are true drop-ins (identical entry).
-    "ling-3.0-flash-free": "ling-3.0-flash",
+    "ling-3.0-flash-free": "ling-3.1-flash",
 }
 
 

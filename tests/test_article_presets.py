@@ -200,7 +200,7 @@ class TestArticlePresetRoutingDiversity:
         "sonar": "perplexity",
         "sonar-pro": "perplexity",
         # Tencent
-        "hy3": "tencent",
+        "hy4-flash": "tencent",
     }
 
     def _get_family(self, model_id: str) -> str:

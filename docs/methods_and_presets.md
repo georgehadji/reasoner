@@ -44,7 +44,7 @@
 | Role | Key | Model | Lab |
 |------|-----|-------|-----|
 | primary | `qwen3.5-flash` | qwen/qwen3.5-flash-02-23 | qwen |
-| systemic | `mimo-v2.5` | xiaomi/mimo-v2.5 | xiaomi |
+| systemic | `mimo-v2.6-flash` | xiaomi/mimo-v2.6-flash | xiaomi |
 | synthesis | `llama-4-maverick` | meta-llama/llama-4-maverick | meta-llama |
 | fusion | `qwen3.5-9b` | qwen/qwen3.5-9b | qwen |
 | meta_evaluator | `qwen3.7-flash` | qwen/qwen3.7-flash | qwen |
@@ -71,9 +71,9 @@
 | Role | Key | Model | Lab |
 |------|-----|-------|-----|
 | primary | `ministral-14b` | mistralai/ministral-14b-2512 | mistralai |
-| systemic | `mistral-medium` | mistralai/mistral-medium-3.1 | mistralai |
+| systemic | `mistral-small-3.2-24b` | mistralai/mistral-small-3.2-24b-instruct | mistralai |
 | synthesis | `llama-4-maverick` | meta-llama/llama-4-maverick | meta-llama |
-| fusion | `mistral-small-3.2-24b` | mistralai/mistral-small-3.2-24b-instruct | mistralai |
+| fusion | `muse-ember` | meta/muse-ember | meta |
 | meta_evaluator | `gpt-oss-20b` | openai/gpt-oss-20b | openai |
 | scoring | `ministral-3b` | mistralai/ministral-3b-2512 | mistralai |
 | stress_testing | `nemotron-3.5-super` | nvidia/nemotron-3.5-super-vl | nvidia |
@@ -87,7 +87,7 @@
 | systemic | `mistral-large-3` | mistralai/mistral-large-2512 | mistralai |
 | synthesis | `inkling-2-small` | thinkingmachines/inkling-2-small | thinkingmachines |
 | deep_read | `gemini-3.7-flash` | google/gemini-3.7-flash | google |
-| fusion | `mistral-medium` | mistralai/mistral-medium-3.1 | mistralai |
+| fusion | `mistral-large-4` | mistralai/mistral-large-4-0 | mistralai |
 | meta_evaluator | `llama-4-maverick` | meta-llama/llama-4-maverick | meta-llama |
 | scoring | `mistral-medium-3-5` | mistralai/mistral-medium-3-5 | mistralai |
 | stress_testing | `grok-4.6` | x-ai/grok-4.6 | x-ai |
@@ -106,7 +106,7 @@
 | writing_factcheck | `sonar` | perplexity/sonar | perplexity |
 | writing_assemble | `gpt-4o-mini` | openai/gpt-4o-mini | openai |
 | article_sot_skeleton | `llama-4-maverick` | meta-llama/llama-4-maverick | meta-llama |
-| article_critic | `hy3` | tencent/hy3 | tencent |
+| article_critic | `hy4-flash` | tencent/hy4-flash | tencent |
 | article_revise | `qwen3.5-9b` | qwen/qwen3.5-9b | qwen |
 | article_humanize | `claude-haiku-5.5` | anthropic/claude-haiku-5.5 | anthropic |
 | article_verifier | `qwen3-30b-a3b` | qwen/qwen3-30b-a3b | qwen |
@@ -159,9 +159,9 @@
 | writing_outline | `gemini-pro-real` | google/gemini-3.1-pro-preview | google |
 | article_sot_skeleton | `gpt-5.6-terra` | openai/gpt-5.6-terra | openai |
 | article_critic | `grok-4.6` | x-ai/grok-4.6 | x-ai |
-| article_revise | `mistral-medium` | mistralai/mistral-medium-3.1 | mistralai |
+| article_revise | `mistral-large-4` | mistralai/mistral-large-4-0 | mistralai |
 | article_humanize | `gpt-5.6-terra-pro` | openai/gpt-5.6-terra-pro | openai |
-| article_verifier | `codestral` | mistralai/codestral-2508 | mistralai |
+| article_verifier | `mistral-large-3` | mistralai/mistral-large-2512 | mistralai |
 | fusion | `claude-haiku` | anthropic/claude-haiku-4.5 | anthropic |
 | writing_assemble | `gpt-4o-mini` | openai/gpt-4o-mini | openai |
 | post_synthesis_verify | `sonar-pro-search` | perplexity/sonar-pro-search | perplexity |
@@ -221,7 +221,7 @@
 | deep_read | `gemini-3.7-flash` | google/gemini-3.7-flash | google |
 | fusion | `nemotron-3-ultra` | nvidia/nemotron-3-ultra-550b-a55b | nvidia |
 | meta_evaluator | `llama-4-maverick` | meta-llama/llama-4-maverick | meta-llama |
-| scoring | `mistral-medium` | mistralai/mistral-medium-3.1 | mistralai |
+| scoring | `mistral-large-4` | mistralai/mistral-large-4-0 | mistralai |
 | stress_testing | `grok-4.6` | x-ai/grok-4.6 | x-ai |
 | verifier | `grok-4.3` | x-ai/grok-4.3 | x-ai |
 | post_synthesis_verify | `sonar-pro` | perplexity/sonar-pro | perplexity |
@@ -279,7 +279,7 @@
 | brainstorm_develop | `gemini-pro-real` | google/gemini-3.1-pro-preview | google |
 | synthesis | `inkling-2-small` | thinkingmachines/inkling-2-small | thinkingmachines |
 | deep_read | `gemini-3.7-flash` | google/gemini-3.7-flash | google |
-| fusion | `mistral-medium` | mistralai/mistral-medium-3.1 | mistralai |
+| fusion | `mistral-large-4` | mistralai/mistral-large-4-0 | mistralai |
 | meta_evaluator | `llama-4-maverick` | meta-llama/llama-4-maverick | meta-llama |
 | scoring | `mistral-medium-3-5` | mistralai/mistral-medium-3-5 | mistralai |
 | stress_testing | `grok-4.6` | x-ai/grok-4.6 | x-ai |
@@ -313,7 +313,7 @@
 | coding_review | `qwen3.5-9b` | qwen/qwen3.5-9b | qwen |
 | coding_spec | `gpt-5.1-codex` | openai/gpt-5.1-codex | openai |
 | coding_tests | `qwen3.5-flash` | qwen/qwen3.5-flash-02-23 | qwen |
-| deep_read | `gemini-2.5-flash` | google/gemini-2.5-flash | google |
+| deep_read | `gemini-3.5-flash-lite` | google/gemini-3.5-flash-lite | google |
 | fusion | `deepseek-v4-pro` | deepseek/deepseek-v4-pro | deepseek |
 | meta_evaluator | `qwen3.6-27b` | qwen/qwen3.6-27b | qwen |
 | scoring | `qwen3.8-max` | qwen/qwen3.8-max-0902 | qwen |
@@ -324,7 +324,7 @@
 #### `coding-western-budget` — 12 roles
 | Role | Key | Model | Lab |
 |------|-----|-------|-----|
-| primary | `codestral` | mistralai/codestral-2508 | mistralai |
+| primary | `mistral-small` | mistralai/mistral-small-2603 | mistralai |
 | synthesis | `llama-4-maverick` | meta-llama/llama-4-maverick | meta-llama |
 | coding_assemble | `nemotron-3.5-super` | nvidia/nemotron-3.5-super-vl | nvidia |
 | coding_review | `ministral-14b` | mistralai/ministral-14b-2512 | mistralai |
@@ -334,7 +334,7 @@
 | meta_evaluator | `gemini-flash-lite-real` | google/gemini-3.1-flash-lite | google |
 | scoring | `mistral-small-3.2-24b` | mistralai/mistral-small-3.2-24b-instruct | mistralai |
 | stress_testing | `muse-ember` | meta/muse-ember | meta |
-| verifier | `grok-build-0.1` | x-ai/grok-build-0.1 | x-ai |
+| verifier | `grok-4.3` | x-ai/grok-4.3 | x-ai |
 | post_synthesis_verify | `sonar` | perplexity/sonar | perplexity |
 
 #### `coding-western-premium` — 13 roles
@@ -346,9 +346,9 @@
 | coding_review | `ministral-14b` | mistralai/ministral-14b-2512 | mistralai |
 | coding_spec | `gpt-5.1-codex` | openai/gpt-5.1-codex | openai |
 | coding_tests | `llama-4-scout` | meta-llama/llama-4-scout | meta-llama |
-| deep_read | `gemini-2.5-flash` | google/gemini-2.5-flash | google |
-| fusion | `grok-build-0.1` | x-ai/grok-build-0.1 | x-ai |
-| meta_evaluator | `hermes-4-405b` | nousresearch/hermes-4-405b | nousresearch |
+| deep_read | `gemini-3.5-flash-lite` | google/gemini-3.5-flash-lite | google |
+| fusion | `nemotron-3-ultra` | nvidia/nemotron-3-ultra-550b-a55b | nvidia |
+| meta_evaluator | `grok-4.3` | x-ai/grok-4.3 | x-ai |
 | scoring | `mistral-medium-3-5` | mistralai/mistral-medium-3-5 | mistralai |
 | stress_testing | `gemini-pro-real` | google/gemini-3.1-pro-preview | google |
 | verifier | `claude-haiku` | anthropic/claude-haiku-4.5 | anthropic |
@@ -362,9 +362,9 @@
 | primary | `qwen3.5-flash` | qwen/qwen3.5-flash-02-23 | qwen |
 | synthesis | `llama-4-maverick` | meta-llama/llama-4-maverick | meta-llama |
 | cove_answer | `qwen3.5-9b` | qwen/qwen3.5-9b | qwen |
-| cove_revise | `mimo-v2.5` | xiaomi/mimo-v2.5 | xiaomi |
+| cove_revise | `mimo-v2.6-flash` | xiaomi/mimo-v2.6-flash | xiaomi |
 | cove_verify | `seed-2.0-mini` | bytedance-seed/seed-2.0-mini | bytedance-seed |
-| fusion | `hy3` | tencent/hy3 | tencent |
+| fusion | `hy4-flash` | tencent/hy4-flash | tencent |
 | meta_evaluator | `qwen3.7-flash` | qwen/qwen3.7-flash | qwen |
 | scoring | `deepseek-v4-flash` | deepseek/deepseek-v4-flash | deepseek |
 | stress_testing | `glm-5.3-flash` | z-ai/glm-5.3-flash | z-ai |
@@ -393,9 +393,9 @@
 | primary | `ministral-14b` | mistralai/ministral-14b-2512 | mistralai |
 | synthesis | `llama-4-maverick` | meta-llama/llama-4-maverick | meta-llama |
 | cove_answer | `mistral-small-3.2-24b` | mistralai/mistral-small-3.2-24b-instruct | mistralai |
-| cove_revise | `gpt-5.1-codex-mini` | openai/gpt-5.1-codex-mini | openai |
-| cove_verify | `claude-haiku-5.5` | anthropic/claude-haiku-5.5 | anthropic |
-| fusion | `muse-ember` | meta/muse-ember | meta |
+| cove_revise | `claude-haiku-5.5` | anthropic/claude-haiku-5.5 | anthropic |
+| cove_verify | `muse-ember` | meta/muse-ember | meta |
+| fusion | `gpt-oss-20b` | openai/gpt-oss-20b | openai |
 | meta_evaluator | `gemma-3-12b` | google/gemma-3-12b-it | google |
 | scoring | `ministral-3b` | mistralai/ministral-3b-2512 | mistralai |
 | stress_testing | `nemotron-3.5-super` | nvidia/nemotron-3.5-super-vl | nvidia |
@@ -407,12 +407,12 @@
 |------|-----|-------|-----|
 | primary | `claude-sonnet` | anthropic/claude-sonnet-5 | anthropic |
 | synthesis | `inkling-2-small` | thinkingmachines/inkling-2-small | thinkingmachines |
-| cove_answer | `mistral-medium` | mistralai/mistral-medium-3.1 | mistralai |
+| cove_answer | `mistral-large-4` | mistralai/mistral-large-4-0 | mistralai |
 | cove_revise | `ministral-3b` | mistralai/ministral-3b-2512 | mistralai |
 | cove_verify | `gpt-5` | openai/gpt-5 | openai |
 | deep_read | `gemini-3.7-flash` | google/gemini-3.7-flash | google |
 | fusion | `llama-4-maverick` | meta-llama/llama-4-maverick | meta-llama |
-| meta_evaluator | `codestral` | mistralai/codestral-2508 | mistralai |
+| meta_evaluator | `gemini-flash-lite-real` | google/gemini-3.1-flash-lite | google |
 | scoring | `mistral-medium-3-5` | mistralai/mistral-medium-3-5 | mistralai |
 | stress_testing | `grok-4.6` | x-ai/grok-4.6 | x-ai |
 | verifier | `grok-4.3` | x-ai/grok-4.3 | x-ai |
@@ -423,7 +423,7 @@
 #### `debate-budget` — 11 roles
 | Role | Key | Model | Lab |
 |------|-----|-------|-----|
-| primary | `hermes-4-405b` | nousresearch/hermes-4-405b | nousresearch |
+| primary | `nemotron-3-ultra` | nvidia/nemotron-3-ultra-550b-a55b | nvidia |
 | constructive | `qwen3.5-9b` | qwen/qwen3.5-9b | qwen |
 | destructive | `gpt-oss-120b` | openai/gpt-oss-120b | openai |
 | systemic | `grok-4.3` | x-ai/grok-4.3 | x-ai |
@@ -454,7 +454,7 @@
 #### `debate-western-budget` — 11 roles
 | Role | Key | Model | Lab |
 |------|-----|-------|-----|
-| primary | `hermes-4-405b` | nousresearch/hermes-4-405b | nousresearch |
+| primary | `nemotron-3-ultra` | nvidia/nemotron-3-ultra-550b-a55b | nvidia |
 | constructive | `ministral-14b` | mistralai/ministral-14b-2512 | mistralai |
 | destructive | `gpt-oss-120b` | openai/gpt-oss-120b | openai |
 | systemic | `grok-4.3` | x-ai/grok-4.3 | x-ai |
@@ -462,7 +462,7 @@
 | fusion | `mistral-small-3.2-24b` | mistralai/mistral-small-3.2-24b-instruct | mistralai |
 | meta_evaluator | `gemma-3-12b` | google/gemma-3-12b-it | google |
 | scoring | `ministral-3b` | mistralai/ministral-3b-2512 | mistralai |
-| stress_testing | `nemotron-3.5-super` | nvidia/nemotron-3.5-super-vl | nvidia |
+| stress_testing | `muse-ember` | meta/muse-ember | meta |
 | verifier | `gemini-2.5-flash-lite` | google/gemini-2.5-flash-lite | google |
 | post_synthesis_verify | `sonar` | perplexity/sonar | perplexity |
 
@@ -471,13 +471,13 @@
 |------|-----|-------|-----|
 | primary | `gpt-5` | openai/gpt-5 | openai |
 | constructive | `claude-sonnet` | anthropic/claude-sonnet-5 | anthropic |
-| destructive | `mistral-medium` | mistralai/mistral-medium-3.1 | mistralai |
+| destructive | `mistral-large-4` | mistralai/mistral-large-4-0 | mistralai |
 | systemic | `gemini-pro-real` | google/gemini-3.1-pro-preview | google |
 | synthesis | `inkling-2-small` | thinkingmachines/inkling-2-small | thinkingmachines |
 | deep_read | `gemini-3.7-flash` | google/gemini-3.7-flash | google |
-| fusion | `claude-haiku` | anthropic/claude-haiku-4.5 | anthropic |
-| meta_evaluator | `llama-4-maverick` | meta-llama/llama-4-maverick | meta-llama |
-| scoring | `mistral-medium-3-5` | mistralai/mistral-medium-3-5 | mistralai |
+| fusion | `mistral-medium-3-5` | mistralai/mistral-medium-3-5 | mistralai |
+| meta_evaluator | `gemini-flash-lite-real` | google/gemini-3.1-flash-lite | google |
+| scoring | `mistral-large-3` | mistralai/mistral-large-2512 | mistralai |
 | stress_testing | `grok-4.6` | x-ai/grok-4.6 | x-ai |
 | verifier | `grok-4.3` | x-ai/grok-4.3 | x-ai |
 | post_synthesis_verify | `sonar-pro` | perplexity/sonar-pro | perplexity |
@@ -497,7 +497,7 @@
 | post_synthesis_verify | `sonar` | perplexity/sonar | perplexity |
 | expert_1 | `gpt-oss-120b` | openai/gpt-oss-120b | openai |
 | expert_2 | `ministral-3b` | mistralai/ministral-3b-2512 | mistralai |
-| expert_3 | `mimo-v2.5` | xiaomi/mimo-v2.5 | xiaomi |
+| expert_3 | `mimo-v2.6-flash` | xiaomi/mimo-v2.6-flash | xiaomi |
 | expert_4 | `llama-4-scout` | meta-llama/llama-4-scout | meta-llama |
 
 #### `delphi-premium` — 13 roles
@@ -525,12 +525,12 @@
 | fusion | `muse-ember` | meta/muse-ember | meta |
 | meta_evaluator | `gemma-3-12b` | google/gemma-3-12b-it | google |
 | scoring | `mistral-small-3.2-24b` | mistralai/mistral-small-3.2-24b-instruct | mistralai |
-| stress_testing | `nemotron-3.5-super` | nvidia/nemotron-3.5-super-vl | nvidia |
+| stress_testing | `mistral-small` | mistralai/mistral-small-2603 | mistralai |
 | verifier | `gemini-2.5-flash-lite` | google/gemini-2.5-flash-lite | google |
 | post_synthesis_verify | `sonar` | perplexity/sonar | perplexity |
 | expert_1 | `gpt-oss-120b` | openai/gpt-oss-120b | openai |
 | expert_2 | `ministral-3b` | mistralai/ministral-3b-2512 | mistralai |
-| expert_3 | `grok-build-0.1` | x-ai/grok-build-0.1 | x-ai |
+| expert_3 | `nemotron-3.5-super` | nvidia/nemotron-3.5-super-vl | nvidia |
 | expert_4 | `llama-4-scout` | meta-llama/llama-4-scout | meta-llama |
 
 #### `delphi-western-premium` — 13 roles
@@ -539,7 +539,7 @@
 | primary | `claude-sonnet` | anthropic/claude-sonnet-5 | anthropic |
 | synthesis | `inkling-2-small` | thinkingmachines/inkling-2-small | thinkingmachines |
 | deep_read | `gemini-3.7-flash` | google/gemini-3.7-flash | google |
-| fusion | `mistral-medium` | mistralai/mistral-medium-3.1 | mistralai |
+| fusion | `mistral-large-4` | mistralai/mistral-large-4-0 | mistralai |
 | meta_evaluator | `llama-4-maverick` | meta-llama/llama-4-maverick | meta-llama |
 | scoring | `mistral-medium-3-5` | mistralai/mistral-medium-3-5 | mistralai |
 | stress_testing | `grok-4.6` | x-ai/grok-4.6 | x-ai |
@@ -605,7 +605,7 @@
 | deep_read | `gemini-3.7-flash` | google/gemini-3.7-flash | google |
 | fusion | `nemotron-3-ultra` | nvidia/nemotron-3-ultra-550b-a55b | nvidia |
 | meta_evaluator | `llama-4-maverick` | meta-llama/llama-4-maverick | meta-llama |
-| scoring | `mistral-medium` | mistralai/mistral-medium-3.1 | mistralai |
+| scoring | `mistral-large-4` | mistralai/mistral-large-4-0 | mistralai |
 | stress_testing | `grok-4.6` | x-ai/grok-4.6 | x-ai |
 | verifier | `grok-4.3` | x-ai/grok-4.3 | x-ai |
 | post_synthesis_verify | `sonar-pro` | perplexity/sonar-pro | perplexity |
@@ -624,7 +624,7 @@
 | verifier | `gemini-flash-lite-real` | google/gemini-3.1-flash-lite | google |
 | post_synthesis_verify | `sonar` | perplexity/sonar | perplexity |
 | expert_1 | `gpt-oss-120b` | openai/gpt-oss-120b | openai |
-| expert_2 | `mimo-v2.5` | xiaomi/mimo-v2.5 | xiaomi |
+| expert_2 | `mimo-v2.6-flash` | xiaomi/mimo-v2.6-flash | xiaomi |
 
 #### `iterative-critique-premium` — 11 roles
 | Role | Key | Model | Lab |
@@ -648,12 +648,12 @@
 | synthesis | `llama-4-maverick` | meta-llama/llama-4-maverick | meta-llama |
 | fusion | `ministral-3b` | mistralai/ministral-3b-2512 | mistralai |
 | meta_evaluator | `mistral-small-2603` | mistralai/mistral-small-2603 | mistralai |
-| scoring | `codestral` | mistralai/codestral-2508 | mistralai |
+| scoring | `mistral-large-3` | mistralai/mistral-large-2512 | mistralai |
 | stress_testing | `nemotron-3.5-super` | nvidia/nemotron-3.5-super-vl | nvidia |
 | verifier | `gemini-flash-lite-real` | google/gemini-3.1-flash-lite | google |
 | post_synthesis_verify | `sonar` | perplexity/sonar | perplexity |
 | expert_1 | `gpt-oss-120b` | openai/gpt-oss-120b | openai |
-| expert_2 | `mistral-medium` | mistralai/mistral-medium-3.1 | mistralai |
+| expert_2 | `ministral-14b` | mistralai/ministral-14b-2512 | mistralai |
 
 #### `iterative-critique-western-premium` — 11 roles
 | Role | Key | Model | Lab |
@@ -662,10 +662,10 @@
 | synthesis | `grok-4.3` | x-ai/grok-4.3 | x-ai |
 | deep_read | `gemini-3.7-flash` | google/gemini-3.7-flash | google |
 | fusion | `mistral-large-3` | mistralai/mistral-large-2512 | mistralai |
-| meta_evaluator | `gemini-3.8-flash` | google/gemini-3.8-flash | google |
-| scoring | `mistral-medium` | mistralai/mistral-medium-3.1 | mistralai |
+| meta_evaluator | `nemotron-3-ultra` | nvidia/nemotron-3-ultra-550b-a55b | nvidia |
+| scoring | `mistral-large-4` | mistralai/mistral-large-4-0 | mistralai |
 | stress_testing | `grok-4.6` | x-ai/grok-4.6 | x-ai |
-| verifier | `nemotron-3-ultra` | nvidia/nemotron-3-ultra-550b-a55b | nvidia |
+| verifier | `gemini-3.5-flash-lite` | google/gemini-3.5-flash-lite | google |
 | post_synthesis_verify | `sonar-pro` | perplexity/sonar-pro | perplexity |
 | expert_1 | `claude-haiku` | anthropic/claude-haiku-4.5 | anthropic |
 | expert_2 | `mistral-medium-3-5` | mistralai/mistral-medium-3-5 | mistralai |
@@ -678,9 +678,9 @@
 | primary | `qwen3.5-flash` | qwen/qwen3.5-flash-02-23 | qwen |
 | generator_1 | `gpt-oss-120b` | openai/gpt-oss-120b | openai |
 | generator_2 | `mistral-small-3.2-24b` | mistralai/mistral-small-3.2-24b-instruct | mistralai |
-| generator_3 | `mimo-v2.5` | xiaomi/mimo-v2.5 | xiaomi |
+| generator_3 | `mimo-v2.6-flash` | xiaomi/mimo-v2.6-flash | xiaomi |
 | critic_1 | `llama-4-scout` | meta-llama/llama-4-scout | meta-llama |
-| critic_2 | `hy3` | tencent/hy3 | tencent |
+| critic_2 | `hy4-flash` | tencent/hy4-flash | tencent |
 | critic_3 | `gemma-4-31b` | google/gemma-4-31b-it | google |
 | synthesis | `llama-4-maverick` | meta-llama/llama-4-maverick | meta-llama |
 | fusion | `qwen3.5-9b` | qwen/qwen3.5-9b | qwen |
@@ -712,18 +712,18 @@
 #### `jury-western-budget` — 14 roles
 | Role | Key | Model | Lab |
 |------|-----|-------|-----|
-| primary | `ministral-14b` | mistralai/ministral-14b-2512 | mistralai |
+| primary | `claude-haiku-5.5` | anthropic/claude-haiku-5.5 | anthropic |
 | generator_1 | `gpt-oss-120b` | openai/gpt-oss-120b | openai |
 | generator_2 | `mistral-small-3.2-24b` | mistralai/mistral-small-3.2-24b-instruct | mistralai |
-| generator_3 | `grok-build-0.1` | x-ai/grok-build-0.1 | x-ai |
+| generator_3 | `muse-ember` | meta/muse-ember | meta |
 | critic_1 | `llama-4-scout` | meta-llama/llama-4-scout | meta-llama |
-| critic_2 | `mistral-small` | mistralai/mistral-small-2603 | mistralai |
+| critic_2 | `ministral-3b` | mistralai/ministral-3b-2512 | mistralai |
 | critic_3 | `gemma-4-31b` | google/gemma-4-31b-it | google |
 | synthesis | `llama-4-maverick` | meta-llama/llama-4-maverick | meta-llama |
-| fusion | `muse-ember` | meta/muse-ember | meta |
+| fusion | `nemotron-3.5-super` | nvidia/nemotron-3.5-super-vl | nvidia |
 | meta_evaluator | `gpt-oss-20b` | openai/gpt-oss-20b | openai |
-| scoring | `ministral-3b` | mistralai/ministral-3b-2512 | mistralai |
-| stress_testing | `nemotron-3.5-super` | nvidia/nemotron-3.5-super-vl | nvidia |
+| scoring | `ministral-14b` | mistralai/ministral-14b-2512 | mistralai |
+| stress_testing | `mistral-small` | mistralai/mistral-small-2603 | mistralai |
 | verifier | `gemini-2.5-flash-lite` | google/gemini-2.5-flash-lite | google |
 | post_synthesis_verify | `sonar` | perplexity/sonar | perplexity |
 
@@ -732,16 +732,16 @@
 |------|-----|-------|-----|
 | primary | `claude-sonnet` | anthropic/claude-sonnet-5 | anthropic |
 | generator_1 | `gpt-5` | openai/gpt-5 | openai |
-| generator_2 | `hermes-4-405b` | nousresearch/hermes-4-405b | nousresearch |
+| generator_2 | `mistral-medium-3-5` | mistralai/mistral-medium-3-5 | mistralai |
 | generator_3 | `mistral-large-3` | mistralai/mistral-large-2512 | mistralai |
 | critic_1 | `gemini-pro-real` | google/gemini-3.1-pro-preview | google |
-| critic_2 | `codestral` | mistralai/codestral-2508 | mistralai |
+| critic_2 | `mistral-small` | mistralai/mistral-small-2603 | mistralai |
 | critic_3 | `nemotron-3-ultra` | nvidia/nemotron-3-ultra-550b-a55b | nvidia |
 | synthesis | `inkling-2-small` | thinkingmachines/inkling-2-small | thinkingmachines |
 | deep_read | `gemini-3.7-flash` | google/gemini-3.7-flash | google |
-| fusion | `mistral-medium` | mistralai/mistral-medium-3.1 | mistralai |
-| meta_evaluator | `llama-4-maverick` | meta-llama/llama-4-maverick | meta-llama |
-| scoring | `mistral-medium-3-5` | mistralai/mistral-medium-3-5 | mistralai |
+| fusion | `llama-4-maverick` | meta-llama/llama-4-maverick | meta-llama |
+| meta_evaluator | `gemini-flash-lite-real` | google/gemini-3.1-flash-lite | google |
+| scoring | `mistral-large-4` | mistralai/mistral-large-4-0 | mistralai |
 | stress_testing | `grok-4.6` | x-ai/grok-4.6 | x-ai |
 | verifier | `grok-4.3` | x-ai/grok-4.3 | x-ai |
 | post_synthesis_verify | `sonar-pro` | perplexity/sonar-pro | perplexity |
@@ -752,7 +752,7 @@
 | Role | Key | Model | Lab |
 |------|-----|-------|-----|
 | primary | `grok-4.3` | x-ai/grok-4.3 | x-ai |
-| perspective_cot | `mimo-v2.5` | xiaomi/mimo-v2.5 | xiaomi |
+| perspective_cot | `mimo-v2.6-flash` | xiaomi/mimo-v2.6-flash | xiaomi |
 | perspective_analysis | `qwen3.6-flash` | qwen/qwen3.6-flash | qwen |
 | synthesis | `llama-4-maverick` | meta-llama/llama-4-maverick | meta-llama |
 | constructive | `deepseek-v3` | deepseek/deepseek-v4-flash | deepseek |
@@ -761,7 +761,7 @@
 | minimalist | `mistral-small-3.2-24b` | mistralai/mistral-small-3.2-24b-instruct | mistralai |
 | fusion | `qwen3.5-9b` | qwen/qwen3.5-9b | qwen |
 | meta_evaluator | `qwen3.7-flash` | qwen/qwen3.7-flash | qwen |
-| scoring | `hy3` | tencent/hy3 | tencent |
+| scoring | `hy4-flash` | tencent/hy4-flash | tencent |
 | stress_testing | `glm-5.3-flash` | z-ai/glm-5.3-flash | z-ai |
 | verifier | `gemini-2.5-flash-lite` | google/gemini-2.5-flash-lite | google |
 | post_synthesis_verify | `sonar` | perplexity/sonar | perplexity |
@@ -789,11 +789,11 @@
 | Role | Key | Model | Lab |
 |------|-----|-------|-----|
 | primary | `qwen3.5-flash` | qwen/qwen3.5-flash-02-23 | qwen |
-| perspective_cot | `mimo-v2.5` | xiaomi/mimo-v2.5 | xiaomi |
+| perspective_cot | `mimo-v2.6-flash` | xiaomi/mimo-v2.6-flash | xiaomi |
 | perspective_analysis | `qwen3.6-flash` | qwen/qwen3.6-flash | qwen |
 | synthesis | `llama-4-maverick` | meta-llama/llama-4-maverick | meta-llama |
 | constructive | `stepfun-3.7-flash` | stepfun/step-3.7-flash | stepfun |
-| destructive | `ling-3.0-flash` | inclusionai/ling-3.0-flash | inclusionai |
+| destructive | `ling-3.1-flash` | inclusionai/ling-3.1-flash | inclusionai |
 | systemic | `gpt-oss-20b` | openai/gpt-oss-20b | openai |
 | minimalist | `mistral-small-3.2-24b` | mistralai/mistral-small-3.2-24b-instruct | mistralai |
 | fusion | `qwen3.5-9b` | qwen/qwen3.5-9b | qwen |
@@ -807,17 +807,17 @@
 | Role | Key | Model | Lab |
 |------|-----|-------|-----|
 | primary | `ministral-14b` | mistralai/ministral-14b-2512 | mistralai |
-| perspective_cot | `grok-build-0.1` | x-ai/grok-build-0.1 | x-ai |
-| perspective_analysis | `codestral` | mistralai/codestral-2508 | mistralai |
+| perspective_cot | `claude-haiku-5.5` | anthropic/claude-haiku-5.5 | anthropic |
+| perspective_analysis | `gemini-flash-lite-real` | google/gemini-3.1-flash-lite | google |
 | synthesis | `llama-4-maverick` | meta-llama/llama-4-maverick | meta-llama |
-| constructive | `gemini-flash-lite-real` | google/gemini-3.1-flash-lite | google |
+| constructive | `nemotron-3.5-super` | nvidia/nemotron-3.5-super-vl | nvidia |
 | destructive | `llama-4-scout` | meta-llama/llama-4-scout | meta-llama |
 | systemic | `gpt-oss-20b` | openai/gpt-oss-20b | openai |
 | minimalist | `mistral-small-3.2-24b` | mistralai/mistral-small-3.2-24b-instruct | mistralai |
 | fusion | `muse-ember` | meta/muse-ember | meta |
 | meta_evaluator | `gemma-3-12b` | google/gemma-3-12b-it | google |
 | scoring | `ministral-3b` | mistralai/ministral-3b-2512 | mistralai |
-| stress_testing | `nemotron-3.5-super` | nvidia/nemotron-3.5-super-vl | nvidia |
+| stress_testing | `gpt-oss-120b` | openai/gpt-oss-120b | openai |
 | verifier | `gemini-2.5-flash-lite` | google/gemini-2.5-flash-lite | google |
 | post_synthesis_verify | `sonar` | perplexity/sonar | perplexity |
 
@@ -825,16 +825,16 @@
 | Role | Key | Model | Lab |
 |------|-----|-------|-----|
 | primary | `grok-4.3` | x-ai/grok-4.3 | x-ai |
-| perspective_cot | `mistral-medium` | mistralai/mistral-medium-3.1 | mistralai |
-| perspective_analysis | `codestral` | mistralai/codestral-2508 | mistralai |
+| perspective_cot | `ministral-14b` | mistralai/ministral-14b-2512 | mistralai |
+| perspective_analysis | `gemini-flash-lite-real` | google/gemini-3.1-flash-lite | google |
 | synthesis | `llama-4-maverick` | meta-llama/llama-4-maverick | meta-llama |
-| constructive | `gemma-3-12b` | google/gemma-3-12b-it | google |
+| constructive | `llama-4-scout` | meta-llama/llama-4-scout | meta-llama |
 | destructive | `gpt-oss-120b` | openai/gpt-oss-120b | openai |
 | systemic | `claude-haiku-5.5` | anthropic/claude-haiku-5.5 | anthropic |
 | minimalist | `mistral-small-3.2-24b` | mistralai/mistral-small-3.2-24b-instruct | mistralai |
 | fusion | `muse-ember` | meta/muse-ember | meta |
 | meta_evaluator | `gpt-oss-20b` | openai/gpt-oss-20b | openai |
-| scoring | `ministral-14b` | mistralai/ministral-14b-2512 | mistralai |
+| scoring | `ministral-3b` | mistralai/ministral-3b-2512 | mistralai |
 | stress_testing | `nemotron-3.5-super` | nvidia/nemotron-3.5-super-vl | nvidia |
 | verifier | `gemini-2.5-flash-lite` | google/gemini-2.5-flash-lite | google |
 | post_synthesis_verify | `sonar` | perplexity/sonar | perplexity |
@@ -848,12 +848,12 @@
 | synthesis | `inkling-2-small` | thinkingmachines/inkling-2-small | thinkingmachines |
 | constructive | `claude-sonnet` | anthropic/claude-sonnet-5 | anthropic |
 | destructive | `nemotron-3-ultra` | nvidia/nemotron-3-ultra-550b-a55b | nvidia |
-| systemic | `hermes-4-405b` | nousresearch/hermes-4-405b | nousresearch |
+| systemic | `gemini-3.8-flash` | google/gemini-3.8-flash | google |
 | minimalist | `mistral-large-3` | mistralai/mistral-large-2512 | mistralai |
 | deep_read | `gemini-3.7-flash` | google/gemini-3.7-flash | google |
 | fusion | `mistral-medium-3-5` | mistralai/mistral-medium-3-5 | mistralai |
 | meta_evaluator | `llama-4-maverick` | meta-llama/llama-4-maverick | meta-llama |
-| scoring | `mistral-medium` | mistralai/mistral-medium-3.1 | mistralai |
+| scoring | `mistral-large-4` | mistralai/mistral-large-4-0 | mistralai |
 | stress_testing | `grok-4.6` | x-ai/grok-4.6 | x-ai |
 | verifier | `grok-4.3` | x-ai/grok-4.3 | x-ai |
 | post_synthesis_verify | `sonar-pro` | perplexity/sonar-pro | perplexity |
@@ -903,7 +903,7 @@
 | primary | `claude-sonnet` | anthropic/claude-sonnet-5 | anthropic |
 | synthesis | `inkling-2-small` | thinkingmachines/inkling-2-small | thinkingmachines |
 | deep_read | `gemini-3.7-flash` | google/gemini-3.7-flash | google |
-| fusion | `mistral-medium` | mistralai/mistral-medium-3.1 | mistralai |
+| fusion | `mistral-large-4` | mistralai/mistral-large-4-0 | mistralai |
 | meta_evaluator | `llama-4-maverick` | meta-llama/llama-4-maverick | meta-llama |
 | scoring | `mistral-medium-3-5` | mistralai/mistral-medium-3-5 | mistralai |
 | stress_testing | `grok-4.6` | x-ai/grok-4.6 | x-ai |
@@ -961,7 +961,7 @@
 | deep_read | `gemini-3.7-flash` | google/gemini-3.7-flash | google |
 | fusion | `nemotron-3-ultra` | nvidia/nemotron-3-ultra-550b-a55b | nvidia |
 | meta_evaluator | `llama-4-maverick` | meta-llama/llama-4-maverick | meta-llama |
-| scoring | `mistral-medium` | mistralai/mistral-medium-3.1 | mistralai |
+| scoring | `mistral-large-4` | mistralai/mistral-large-4-0 | mistralai |
 | stress_testing | `grok-4.6` | x-ai/grok-4.6 | x-ai |
 | verifier | `grok-4.3` | x-ai/grok-4.3 | x-ai |
 | post_synthesis_verify | `sonar-pro` | perplexity/sonar-pro | perplexity |
@@ -1011,7 +1011,7 @@
 | Role | Key | Model | Lab |
 |------|-----|-------|-----|
 | primary | `claude-sonnet` | anthropic/claude-sonnet-5 | anthropic |
-| synthesis | `mistral-medium` | mistralai/mistral-medium-3.1 | mistralai |
+| synthesis | `mistral-large-4` | mistralai/mistral-large-4-0 | mistralai |
 | deep_read | `sonar-reasoning-pro` | perplexity/sonar-reasoning-pro | perplexity |
 | fusion | `mistral-medium-3-5` | mistralai/mistral-medium-3-5 | mistralai |
 | meta_evaluator | `llama-4-maverick` | meta-llama/llama-4-maverick | meta-llama |
@@ -1054,7 +1054,7 @@
 | synthesis | `llama-4-maverick` | meta-llama/llama-4-maverick | meta-llama |
 | fusion | `ministral-3b` | mistralai/ministral-3b-2512 | mistralai |
 | meta_evaluator | `gpt-oss-20b` | openai/gpt-oss-20b | openai |
-| scoring | `codestral` | mistralai/codestral-2508 | mistralai |
+| scoring | `mistral-large-3` | mistralai/mistral-large-2512 | mistralai |
 | stress_testing | `nemotron-3.5-super` | nvidia/nemotron-3.5-super-vl | nvidia |
 | verifier | `gemini-2.5-flash-lite` | google/gemini-2.5-flash-lite | google |
 | post_synthesis_verify | `sonar` | perplexity/sonar | perplexity |
@@ -1065,7 +1065,7 @@
 | primary | `claude-sonnet` | anthropic/claude-sonnet-5 | anthropic |
 | synthesis | `inkling-2-small` | thinkingmachines/inkling-2-small | thinkingmachines |
 | deep_read | `gemini-3.7-flash` | google/gemini-3.7-flash | google |
-| fusion | `mistral-medium` | mistralai/mistral-medium-3.1 | mistralai |
+| fusion | `mistral-large-4` | mistralai/mistral-large-4-0 | mistralai |
 | meta_evaluator | `llama-4-maverick` | meta-llama/llama-4-maverick | meta-llama |
 | scoring | `mistral-medium-3-5` | mistralai/mistral-medium-3-5 | mistralai |
 | stress_testing | `grok-4.6` | x-ai/grok-4.6 | x-ai |
@@ -1079,7 +1079,7 @@
 |------|-----|-------|-----|
 | primary | `grok-4.3` | x-ai/grok-4.3 | x-ai |
 | synthesis | `llama-4-maverick` | meta-llama/llama-4-maverick | meta-llama |
-| expert_1 | `mimo-v2.5` | xiaomi/mimo-v2.5 | xiaomi |
+| expert_1 | `mimo-v2.6-flash` | xiaomi/mimo-v2.6-flash | xiaomi |
 | post_synthesis_verify | `sonar` | perplexity/sonar | perplexity |
 
 #### `self-refine-premium` — 4 roles
@@ -1095,7 +1095,7 @@
 |------|-----|-------|-----|
 | primary | `grok-4.3` | x-ai/grok-4.3 | x-ai |
 | synthesis | `llama-4-maverick` | meta-llama/llama-4-maverick | meta-llama |
-| expert_1 | `mistral-medium` | mistralai/mistral-medium-3.1 | mistralai |
+| expert_1 | `ministral-14b` | mistralai/ministral-14b-2512 | mistralai |
 | post_synthesis_verify | `sonar` | perplexity/sonar | perplexity |
 
 #### `self-refine-western-premium` — 4 roles
@@ -1113,11 +1113,11 @@
 |------|-----|-------|-----|
 | primary | `qwen3.5-flash` | qwen/qwen3.5-flash-02-23 | qwen |
 | synthesis | `llama-4-maverick` | meta-llama/llama-4-maverick | meta-llama |
-| fusion | `hy3` | tencent/hy3 | tencent |
+| fusion | `hy4-flash` | tencent/hy4-flash | tencent |
 | meta_evaluator | `qwen3.7-flash` | qwen/qwen3.7-flash | qwen |
 | scoring | `deepseek-v4-flash` | deepseek/deepseek-v4-flash | deepseek |
 | sd_adapt | `qwen3.5-9b` | qwen/qwen3.5-9b | qwen |
-| sd_implement | `mimo-v2.5` | xiaomi/mimo-v2.5 | xiaomi |
+| sd_implement | `mimo-v2.6-flash` | xiaomi/mimo-v2.6-flash | xiaomi |
 | sd_select | `seed-2.0-mini` | bytedance-seed/seed-2.0-mini | bytedance-seed |
 | stress_testing | `glm-5.3-flash` | z-ai/glm-5.3-flash | z-ai |
 | verifier | `gemini-2.5-flash-lite` | google/gemini-2.5-flash-lite | google |
@@ -1144,13 +1144,13 @@
 |------|-----|-------|-----|
 | primary | `ministral-14b` | mistralai/ministral-14b-2512 | mistralai |
 | synthesis | `llama-4-maverick` | meta-llama/llama-4-maverick | meta-llama |
-| fusion | `mistral-small-3.2-24b` | mistralai/mistral-small-3.2-24b-instruct | mistralai |
+| fusion | `ministral-3b` | mistralai/ministral-3b-2512 | mistralai |
 | meta_evaluator | `gpt-oss-20b` | openai/gpt-oss-20b | openai |
-| scoring | `ministral-3b` | mistralai/ministral-3b-2512 | mistralai |
+| scoring | `mistral-small-3.2-24b` | mistralai/mistral-small-3.2-24b-instruct | mistralai |
 | sd_adapt | `claude-haiku-5.5` | anthropic/claude-haiku-5.5 | anthropic |
-| sd_implement | `grok-build-0.1` | x-ai/grok-build-0.1 | x-ai |
-| sd_select | `muse-ember` | meta/muse-ember | meta |
-| stress_testing | `nemotron-3.5-super` | nvidia/nemotron-3.5-super-vl | nvidia |
+| sd_implement | `muse-ember` | meta/muse-ember | meta |
+| sd_select | `nemotron-3.5-super` | nvidia/nemotron-3.5-super-vl | nvidia |
+| stress_testing | `gemma-4-31b` | google/gemma-4-31b-it | google |
 | verifier | `gemini-2.5-flash-lite` | google/gemini-2.5-flash-lite | google |
 | post_synthesis_verify | `sonar` | perplexity/sonar | perplexity |
 
@@ -1160,7 +1160,7 @@
 | primary | `claude-sonnet` | anthropic/claude-sonnet-5 | anthropic |
 | synthesis | `inkling-2-small` | thinkingmachines/inkling-2-small | thinkingmachines |
 | deep_read | `gemini-3.7-flash` | google/gemini-3.7-flash | google |
-| fusion | `mistral-medium` | mistralai/mistral-medium-3.1 | mistralai |
+| fusion | `mistral-large-4` | mistralai/mistral-large-4-0 | mistralai |
 | meta_evaluator | `llama-4-maverick` | meta-llama/llama-4-maverick | meta-llama |
 | scoring | `mistral-medium-3-5` | mistralai/mistral-medium-3-5 | mistralai |
 | sd_adapt | `nemotron-3-ultra` | nvidia/nemotron-3-ultra-550b-a55b | nvidia |
@@ -1225,7 +1225,7 @@
 | deep_read | `gemini-3.7-flash` | google/gemini-3.7-flash | google |
 | fusion | `nemotron-3-ultra` | nvidia/nemotron-3-ultra-550b-a55b | nvidia |
 | meta_evaluator | `llama-4-maverick` | meta-llama/llama-4-maverick | meta-llama |
-| scoring | `mistral-medium` | mistralai/mistral-medium-3.1 | mistralai |
+| scoring | `mistral-large-4` | mistralai/mistral-large-4-0 | mistralai |
 | stress_testing | `grok-4.6` | x-ai/grok-4.6 | x-ai |
 | verifier | `grok-4.3` | x-ai/grok-4.3 | x-ai |
 | post_synthesis_verify | `sonar-pro` | perplexity/sonar-pro | perplexity |
@@ -1275,7 +1275,7 @@
 | primary | `claude-sonnet` | anthropic/claude-sonnet-5 | anthropic |
 | synthesis | `inkling-2-small` | thinkingmachines/inkling-2-small | thinkingmachines |
 | deep_read | `gemini-3.7-flash` | google/gemini-3.7-flash | google |
-| fusion | `mistral-medium` | mistralai/mistral-medium-3.1 | mistralai |
+| fusion | `mistral-large-4` | mistralai/mistral-large-4-0 | mistralai |
 | meta_evaluator | `llama-4-maverick` | meta-llama/llama-4-maverick | meta-llama |
 | scoring | `mistral-medium-3-5` | mistralai/mistral-medium-3-5 | mistralai |
 | stress_testing | `grok-4.6` | x-ai/grok-4.6 | x-ai |
@@ -1289,12 +1289,12 @@
 |------|-----|-------|-----|
 | primary | `qwen3.5-flash` | qwen/qwen3.5-flash-02-23 | qwen |
 | synthesis | `llama-4-maverick` | meta-llama/llama-4-maverick | meta-llama |
-| fusion | `hy3` | tencent/hy3 | tencent |
+| fusion | `hy4-flash` | tencent/hy4-flash | tencent |
 | meta_evaluator | `qwen3.7-flash` | qwen/qwen3.7-flash | qwen |
 | scoring | `deepseek-v4-flash` | deepseek/deepseek-v4-flash | deepseek |
 | stress_testing | `glm-5.3-flash` | z-ai/glm-5.3-flash | z-ai |
 | tot_backtrack | `qwen3.5-9b` | qwen/qwen3.5-9b | qwen |
-| tot_decompose | `mimo-v2.5` | xiaomi/mimo-v2.5 | xiaomi |
+| tot_decompose | `mimo-v2.6-flash` | xiaomi/mimo-v2.6-flash | xiaomi |
 | tot_evaluate | `seed-2.0-mini` | bytedance-seed/seed-2.0-mini | bytedance-seed |
 | verifier | `gemini-2.5-flash-lite` | google/gemini-2.5-flash-lite | google |
 | post_synthesis_verify | `sonar` | perplexity/sonar | perplexity |
@@ -1320,13 +1320,13 @@
 |------|-----|-------|-----|
 | primary | `ministral-14b` | mistralai/ministral-14b-2512 | mistralai |
 | synthesis | `llama-4-maverick` | meta-llama/llama-4-maverick | meta-llama |
-| fusion | `mistral-small-3.2-24b` | mistralai/mistral-small-3.2-24b-instruct | mistralai |
+| fusion | `ministral-3b` | mistralai/ministral-3b-2512 | mistralai |
 | meta_evaluator | `gpt-oss-20b` | openai/gpt-oss-20b | openai |
-| scoring | `ministral-3b` | mistralai/ministral-3b-2512 | mistralai |
+| scoring | `mistral-small-3.2-24b` | mistralai/mistral-small-3.2-24b-instruct | mistralai |
 | stress_testing | `nemotron-3.5-super` | nvidia/nemotron-3.5-super-vl | nvidia |
 | tot_backtrack | `claude-haiku-5.5` | anthropic/claude-haiku-5.5 | anthropic |
-| tot_decompose | `grok-build-0.1` | x-ai/grok-build-0.1 | x-ai |
-| tot_evaluate | `muse-ember` | meta/muse-ember | meta |
+| tot_decompose | `muse-ember` | meta/muse-ember | meta |
+| tot_evaluate | `gemma-4-31b` | google/gemma-4-31b-it | google |
 | verifier | `gemini-2.5-flash-lite` | google/gemini-2.5-flash-lite | google |
 | post_synthesis_verify | `sonar` | perplexity/sonar | perplexity |
 
@@ -1336,7 +1336,7 @@
 | primary | `claude-sonnet` | anthropic/claude-sonnet-5 | anthropic |
 | synthesis | `inkling-2-small` | thinkingmachines/inkling-2-small | thinkingmachines |
 | deep_read | `gemini-3.7-flash` | google/gemini-3.7-flash | google |
-| fusion | `mistral-medium` | mistralai/mistral-medium-3.1 | mistralai |
+| fusion | `mistral-large-4` | mistralai/mistral-large-4-0 | mistralai |
 | meta_evaluator | `llama-4-maverick` | meta-llama/llama-4-maverick | meta-llama |
 | scoring | `mistral-medium-3-5` | mistralai/mistral-medium-3-5 | mistralai |
 | stress_testing | `grok-4.6` | x-ai/grok-4.6 | x-ai |
@@ -1391,7 +1391,7 @@
 | synthesis | `gemini-3.7-flash` | google/gemini-3.7-flash | google |
 | primary | `muse-ember` | meta/muse-ember | meta |
 | writing_factcheck | `sonar-pro` | perplexity/sonar-pro | perplexity |
-| fusion | `mistral-medium` | mistralai/mistral-medium-3.1 | mistralai |
+| fusion | `mistral-large-4` | mistralai/mistral-large-4-0 | mistralai |
 | writing_assemble | `gpt-5` | openai/gpt-5 | openai |
 | writing_outline | `gemini-pro-real` | google/gemini-3.1-pro-preview | google |
 | post_synthesis_verify | `sonar-pro-search` | perplexity/sonar-pro-search | perplexity |

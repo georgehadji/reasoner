@@ -5053,10 +5053,10 @@
   {
    "id": "inclusionai/ling-3.1-flash",
    "pricing": {
-    "prompt": "0.000000045",
-    "completion": "0.000000135"
+    "prompt": "0.000000075",
+    "completion": "0.000000225"
    },
-   "context_length": 1000000,
+   "context_length": 1048576,
    "architecture": {
     "input_modalities": [
      "text"
@@ -5068,13 +5068,10 @@
    "supported_parameters": [
     "frequency_penalty",
     "include_reasoning",
-    "logit_bias",
     "logprobs",
     "max_tokens",
-    "min_p",
     "presence_penalty",
     "reasoning",
-    "repetition_penalty",
     "response_format",
     "seed",
     "stop",
@@ -16112,6 +16109,48 @@
      "none"
     ],
     "default_effort": "high"
+   }
+  },
+  {
+   "id": "tencent/hy4-flash",
+   "pricing": {
+    "prompt": "0.000000035",
+    "completion": "0.0000001405"
+   },
+   "context_length": 1048576,
+   "architecture": {
+    "input_modalities": [
+     "text",
+     "image"
+    ],
+    "output_modalities": [
+     "text"
+    ]
+   },
+   "supported_parameters": [
+    "frequency_penalty",
+    "include_reasoning",
+    "logit_bias",
+    "logprobs",
+    "max_tokens",
+    "min_p",
+    "presence_penalty",
+    "reasoning",
+    "repetition_penalty",
+    "response_format",
+    "seed",
+    "stop",
+    "structured_outputs",
+    "temperature",
+    "tool_choice",
+    "tools",
+    "top_k",
+    "top_logprobs",
+    "top_p"
+   ],
+   "reasoning": {
+    "mandatory": false,
+    "default_enabled": true
    }
   },
   {
