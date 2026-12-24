@@ -873,11 +873,16 @@ def parse_evidence_bundle(data: dict[str, Any]) -> EvidenceBundle:
     from reasoner.domain.core_types import EvidenceBundle
 
     try:
+        label = str(data.get("label", "UNKNOWN")).upper()
+        facts = [str(f).strip() for f in coerce_list(data.get("missing_facts")) if str(f).strip()]
+        if facts and label == "VERIFIED":
+            # A source can prove a rule, not that the user's unstated case meets it.
+            label = "HYPOTHESIS"
         return EvidenceBundle(
-            label=str(data.get("label", "UNKNOWN")).upper(),
+            label=label,
             checks_run=list(data.get("checks_run") or []),
             evidence_refs=list(data.get("evidence_refs") or []),
-            untested=str(data.get("untested") or ""),
+            untested="; ".join([str(data.get("untested") or ""), *facts]).removeprefix("; "),
             residual_risk=str(data.get("residual_risk") or ""),
             # Only our own code may stamp "sensor"; a model claiming it proves nothing.
             source="search" if data.get("source") == "search" else "model",

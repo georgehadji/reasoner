@@ -18,7 +18,7 @@ from reasoner.core.parsing import parse_evidence_bundles
 from reasoner.domain.core_types import EvidenceBundle
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.infrastructure.search.discovery import PerplexitySearchClient
-from reasoner.phases import iterative_critique, self_refine
+from reasoner.phases import _universal, iterative_critique, self_refine
 from reasoner.phases._universal import SYNTHESIS_SYSTEM, synthesis_prompt
 
 
@@ -156,3 +156,32 @@ async def test_searches_that_share_their_first_link_keep_separate_addresses():
     client = _search_client(_annotations(shared), _annotations(shared, other), {})
     found = [(await client.search(q))[0]["url"] for q in ("one", "two", "three")]
     assert found == [shared, other, "perplexity://synthetic/three"]
+
+
+@pytest.mark.parametrize(("facts", "label"), [
+    ([], "VERIFIED"), (None, "VERIFIED"), ([" "], "VERIFIED"),
+    (["whether the contract names a deadline"], "HYPOTHESIS"),
+    ("whether the contract names a deadline", "HYPOTHESIS"),
+])
+def test_a_claim_that_waits_on_a_fact_the_user_did_not_give_is_not_verified(facts, label):
+    """Live on 2026-12-24, "Yes, provided the risk is high" kept VERIFIED on a real source."""
+    url = "https://x.org/a"
+    raw = {"label": "VERIFIED", "source": "search", "evidence_refs": [url], "missing_facts": facts}
+    for shape in ({"c": raw}, [{"claim": "c", **raw}]):
+        bundle = apply_promotion_rules(parse_evidence_bundles(shape), {url})["c"]
+        assert bundle.label == label
+        assert ("contract" in bundle.untested) == (label == "HYPOTHESIS")
+
+
+def test_the_final_answer_label_drops_with_its_evidence():
+    url = "https://x.org/a"
+    example = SYNTHESIS_SYSTEM.replace('"missing_facts": []', '"missing_facts": ["the date"]')
+    with patch(f"{__name__}.SYNTHESIS_SYSTEM", example):
+        assert _labels_after_following_the_prompt(url, [url]) == ["HYPOTHESIS"]
+
+
+def test_every_synthesis_prompt_asks_for_missing_facts_and_unconfirmed_premises():
+    for module in (_universal, iterative_critique, self_refine):
+        system = module.SYNTHESIS_SYSTEM
+        assert '"missing_facts": []' in system
+        assert "takes something for granted" in system
