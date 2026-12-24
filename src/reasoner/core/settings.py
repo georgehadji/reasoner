@@ -554,6 +554,10 @@ class Settings:
     """SQLite file holding the Phase 6 learner's posteriors, shared by the
     workers of one host. Empty means ``~/.reasoner/acr/posteriors.db``."""
 
+    ACR_TELEMETRY_DB_PATH: str = os.getenv("ACR_TELEMETRY_DB_PATH", "")
+    """SQLite file holding one row per model call, read by the admin leaderboard.
+    Empty means ``~/.reasoner/acr/telemetry.db``. Written whatever ACR_ENABLED says."""
+
     ACR_BENCHMARKS_ENABLED: bool = os.getenv("ACR_BENCHMARKS_ENABLED", "false").lower() in ("1", "true", "yes")
     """Benchmark engine separate from learning (Phase 7)."""
 

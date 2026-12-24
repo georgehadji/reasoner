@@ -339,11 +339,15 @@ class LLMExecutor:
                     from reasoner.infrastructure.llm.registry import build_provider
                     temp_router = ProviderRouter(
                         primary=build_provider(model_id), verbose=False, direct_fallback=False,
+                        telemetry=getattr(self.router, "telemetry", None),
+                        run_id=getattr(self.router, "run_id", ""),
+                        preset_id=getattr(self.router, "preset_id", ""),
+                        method=getattr(self.router, "method", ""),
                     )
 
                     try:
                         raw, metadata = await temp_router.call(
-                            role="primary",
+                            role=role,
                             system_prompt=system_prompt,
                             user_prompt=user_prompt,
                             **kwargs,
@@ -356,7 +360,7 @@ class LLMExecutor:
                     if isinstance(raw, str) and metadata.get("finish_reason") == "length":
                         raw, metadata = await self._retry_after_truncation(
                             role, system_prompt, user_prompt, kwargs, raw, metadata,
-                            router=temp_router, call_role="primary", state=state,
+                            router=temp_router, state=state,
                         )
                     # Billed and counted whether or not the checks below reject it.
                     await self._account_call_cost(state, role, metadata)
@@ -629,7 +633,6 @@ class LLMExecutor:
         raw: str,
         metadata: dict[str, Any],
         router: Any = None,
-        call_role: str | None = None,
         state: PipelineState | None = None,
     ) -> tuple[str, dict[str, Any]]:
         """One-shot retry at a doubled budget when finish_reason="length".
@@ -671,7 +674,7 @@ class LLMExecutor:
         retry_kwargs = {**kwargs, "max_tokens": retry_budget}
         try:
             retried_raw, retried_metadata = await (router or self.router).call(
-                role=call_role or role, system_prompt=system_prompt, user_prompt=user_prompt,
+                role=role, system_prompt=system_prompt, user_prompt=user_prompt,
                 **retry_kwargs,
             )
         except asyncio.CancelledError:

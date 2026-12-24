@@ -452,6 +452,8 @@ NEURO_TENANT_RETENTION_DAYS: int = 90
 # (Stripe replays events for 30 days). Audit 7, decision D4.
 DEAD_LETTER_RETENTION_DAYS: int = 90
 FEEDBACK_RETENTION_DAYS: int = 90
+# The leaderboard looks back 7 days unless the admin asks for more.
+CALL_TELEMETRY_RETENTION_DAYS: int = 90
 # Audit 8 decision D10. Engineering defaults, not legal advice. query_log backs spend
 # rebuilds and billing questions, so it keeps a full year plus a month.
 AUTH_AUDIT_RETENTION_DAYS: int = 90

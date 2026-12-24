@@ -18,7 +18,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Coroutine, Mapping
 from dataclasses import replace
 from typing import Any
 
@@ -34,17 +34,26 @@ from reasoner.core.ports.model_registry_port import (
     get_model_registry_port,
 )
 from reasoner.core.ports.online_learning_port import OnlineLearningPort
+from reasoner.core.ports.telemetry_port import (
+    CallTelemetryStorePort,
+    get_call_telemetry_store,
+)
 from reasoner.domain.preset_core import get_preset_price_tier
-from reasoner.domain.telemetry import LLMCallTelemetry, ModelRoleStats
+from reasoner.domain.telemetry import (
+    NOT_THE_MODELS_FAULT,
+    LLMCallTelemetry,
+    ModelRoleStats,
+)
 
 logger = logging.getLogger(__name__)
 
 
 class RunCallRecorder:
-    """``CallTelemetryPort`` that keeps a run's calls for the learner.
+    """``CallTelemetryPort`` that keeps a run's calls for the learner and the leaderboard.
 
     Forwards each call to ``inner`` when that is a real call-telemetry store, so
-    attaching the recorder never hides calls from one.
+    attaching the recorder never hides calls from one. A failure that says nothing
+    about the model (circuit open, no credit) is not kept: it would lower its score.
     """
 
     def __init__(self, inner: Any = None) -> None:
@@ -52,7 +61,8 @@ class RunCallRecorder:
         self._inner = inner if hasattr(inner, "record_call") else None
 
     async def record_call(self, event: LLMCallTelemetry) -> None:
-        self.calls.append(event)
+        if event.fallback_reason not in NOT_THE_MODELS_FAULT:
+            self.calls.append(event)
         if self._inner is not None:
             await self._inner.record_call(event)
 
@@ -110,9 +120,12 @@ def run_arm_events(recorder: RunCallRecorder, state: Any, router: Any) -> list[L
     routing = dict(getattr(router, "routing_ids", None) or {})
     fallbacks = dict(getattr(router, "fallback_routing_ids", None) or {})
     primary = getattr(router, "primary_id", "") or ""
+    cascades = getattr(router, "cascading_routing_ids", None) or {}
 
     arms: dict[tuple[str, str], list[LLMCallTelemetry]] = defaultdict(list)
     for call in recorder.calls:
+        if call.role in cascades:
+            continue  # served by a cascade entry, not by the role's alias
         table = fallbacks if call.is_fallback else routing
         alias = table.get(call.role) or primary
         if alias:
@@ -217,6 +230,68 @@ async def _learn(
         degraded("acr_learning.observe", None, exc=exc)
 
 
+def _in_background(work: Coroutine[Any, Any, None]) -> asyncio.Task[None]:
+    task = asyncio.ensure_future(work)
+    _BACKGROUND.add(task)
+    task.add_done_callback(_BACKGROUND.discard)
+    return task
+
+
+def leaderboard_rows(
+    recorder: RunCallRecorder, state: Any, router: Any, registry: ModelRegistryPort | None = None,
+) -> list[LLMCallTelemetry]:
+    """The run's calls as the admin leaderboard groups them: every call, by alias.
+
+    A call whose served model matches none of its role's aliases (a direct-provider
+    fallback) keeps the served name rather than a wrong alias.
+    A successful call carries its perspective's critique and stress results.
+    """
+    registry = registry or get_model_registry_port()
+    tables = [
+        dict(getattr(router, name, None) or {}) for name in ("routing_ids", "fallback_routing_ids")
+    ]
+    primary = getattr(router, "primary_id", "") or ""
+    cascades = getattr(router, "cascading_routing_ids", None) or {}
+    quality = _perspective_quality(state)
+    rows = []
+    for call in recorder.calls:
+        served = call.model_id.lstrip("~")
+        aliases = [
+            *cascades.get(call.role, ()),
+            *(t.get(call.role) for t in (reversed(tables) if call.is_fallback else tables)),
+            primary,
+        ]
+        alias = next(
+            (a for a in aliases if a and registry.resolved_model_of(a) == served),
+            call.model_id,
+        )
+        critique, survived = quality.get(call.role, (None, None)) if call.success else (None, None)
+        rows.append(replace(
+            call, model_id=alias, critique_score=critique, stress_test_pass=survived,
+        ))
+    return rows
+
+
+async def _save_calls(store: CallTelemetryStorePort, rows: list[LLMCallTelemetry]) -> None:
+    try:
+        await store.record_calls(rows)
+    except Exception as exc:
+        degraded("call_telemetry.save", None, exc=exc)
+
+
+def save_run_calls(router: Any, state: Any) -> asyncio.Task[None] | None:
+    """Schedule the save of a run's calls, however the run ended. Never raises."""
+    store = get_call_telemetry_store()
+    recorder = getattr(router, "telemetry", None)
+    if store is None or not isinstance(recorder, RunCallRecorder) or not recorder.calls:
+        return None
+    try:
+        rows = leaderboard_rows(recorder, state, router)
+    except Exception as exc:
+        return degraded("call_telemetry.rows", None, exc=exc)
+    return _in_background(_save_calls(store, rows))
+
+
 def learn_from_run(
     learner: OnlineLearningPort | None,
     router: Any,
@@ -231,18 +306,17 @@ def learn_from_run(
     events = run_arm_events(recorder, state, router)
     if not events:
         return None
-    task = asyncio.ensure_future(
+    return _in_background(
         _learn(learner, events, dict(getattr(router, "routing_ids", None) or {}), preset_id, mode)
     )
-    _BACKGROUND.add(task)
-    task.add_done_callback(_BACKGROUND.discard)
-    return task
 
 
 __all__ = [
     "RunCallRecorder",
     "check_against_preset",
+    "leaderboard_rows",
     "learn_from_run",
     "run_arm_events",
+    "save_run_calls",
     "suggest_generator_routing",
 ]
