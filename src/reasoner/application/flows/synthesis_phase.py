@@ -61,7 +61,8 @@ def _allowed_citation_urls(state: PipelineState) -> set[str]:
     citations = (prism or {}).get("citations") or []
     urls.update(c.get("url", "") for c in citations if isinstance(c, dict))
     urls.update(_BARE_URL_RE.findall(state.problem or ""))
-    return {_norm_url(u) for u in urls if u}
+    # A search without source links stores a perplexity://synthetic/ placeholder: not a page.
+    return {_norm_url(u) for u in urls if u and u.lower().startswith(("http://", "https://"))}
 
 
 def enforce_citations(text: str, allowed_urls: set[str]) -> tuple[str, list[str]]:
