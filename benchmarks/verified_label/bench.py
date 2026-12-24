@@ -45,6 +45,7 @@ PLANNED = {"A": 400, "B": 150, "traps": 50}
 EVIDENCE_SAMPLE = 100
 CALL_TIMEOUT = 660  # above the server's own 600 s limit, so a paid answer is not abandoned
 MAX_WAIT = 900  # longest total wait for a free slot
+RETRY_WAIT = 35  # seconds; Reasoner blocks a failing model for 30
 OPENROUTER = "https://openrouter.ai/api/v1"
 # Reasoner's own search call (registry alias "sonar"), and its limit: 3 rounds of 3 queries.
 SEARCH_BODY = {
@@ -324,10 +325,15 @@ def load_meta(results: Path, questions: list[dict]) -> dict:
 # ── Runner ──────────────────────────────────────────────────────────
 
 
+_pause = time.sleep  # tests replace this
+
+
 def _attempt(name: str, system: System, q: dict, max_call_usd: float) -> dict:
     """One call and at most one retry. An unknown cost is charged at the maximum."""
     cost, error, start, seconds = 0.0, "", time.perf_counter(), None
-    for _ in range(2):
+    for attempt in range(2):
+        if attempt:
+            _pause(RETRY_WAIT)
         charged = False
         try:
             payload = system.call(q["question"] + system.suffix)

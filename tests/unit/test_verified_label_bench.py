@@ -13,6 +13,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "benchmarks" / "ver
 import bench  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def pauses(monkeypatch):
+    """Record the waits before a retry instead of sitting through them."""
+    waits = []
+    monkeypatch.setattr(bench, "_pause", waits.append, raising=False)
+    return waits
+
+
 def _perfect(questions, **changes):
     """Every system answers correctly; ``changes`` maps system -> {id: fields}."""
     rows = [{"system": s, "id": q["id"], "status": "ok", "answer": "x", "urls": [],
@@ -166,7 +174,7 @@ def test_cap_stops_before_it_can_be_passed_and_resume_repeats_nothing(tmp_path):
     assert len(seen) == len(set(seen)) == len(bench.load_results(out)) == 10
 
 
-def test_failed_calls_retry_once_and_are_charged_at_the_maximum(tmp_path):
+def test_failed_calls_retry_once_and_are_charged_at_the_maximum(tmp_path, pauses):
     calls = []
 
     def call(prompt):
@@ -176,6 +184,8 @@ def test_failed_calls_retry_once_and_are_charged_at_the_maximum(tmp_path):
     out = tmp_path / "r.jsonl"
     done = bench.run(bench.fake_questions(1, 0, 0), _system(call), out, cap_usd=9, max_call_usd=2)
     assert len(calls) == 2 and done["spent_usd"] == 4
+    # Reasoner blocks a failing model for 30 seconds, so an earlier retry is wasted.
+    assert len(pauses) == 1 and pauses[0] > 30
     assert bench.load_results(out)[0]["status"] == "error"
 
 
