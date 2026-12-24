@@ -204,6 +204,17 @@ _DELIMITER_FORGERY_RE = re.compile(
 )
 
 
+def source_for_prompt(result: dict) -> dict:
+    """*result* as a prompt lists it.
+
+    An answer built on several pages shows its numbered links, not one address: a
+    single "url" beside the text makes the model credit every fact to that page.
+    """
+    if not isinstance(result, dict) or not isinstance(result.get("links_by_marker"), dict):
+        return result
+    return {k: v for k, v in result.items() if k not in ("url", "citations")}
+
+
 def _wrap_external_content(text: str) -> str:
     """Wrap external/untrusted content in explicit delimiters.
 
@@ -304,6 +315,8 @@ def build_memory_context(state: PipelineState) -> str:
         # metadata a caller can write, so only identifier-shaped values print
         # (docs/plans/audit-remediation-2-2026-10-20.md SEC-13).
         meta_bits = [f"source={_meta_token(chunk.get('source')) or 'memory'}"]
+        if chunk.get("provenance") == "user_saved":
+            meta_bits.append("saved by the user, not checked")
         if (run_id := _meta_token(chunk.get("run_id"))):
             meta_bits.append(f"run={run_id}")
         if (model_id := _meta_token(chunk.get("model_id"))):

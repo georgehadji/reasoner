@@ -71,17 +71,16 @@ async def _auto_select_models(
     generate_images() falls through to its static presets.
     """
     try:
+        from reasoner.application.services.gate_service import build_subagent_router
         from reasoner.hypergate.models import SubAgentInput
         from reasoner.hypergate.sub_agents import ImageModelSelector
         from reasoner.infrastructure.llm.image_model_catalogue import select_models
-        from reasoner.infrastructure.llm.registry import build_provider
-        from reasoner.infrastructure.llm.router import ProviderRouter
 
-        sub_router = ProviderRouter(primary=build_provider("qwen3.5-flash"), verbose=False)
         out = await ImageModelSelector().execute(
-            SubAgentInput(problem=body.prompt, agent_name="image_model"), sub_router
+            SubAgentInput(problem=body.prompt, agent_name="image_model"),
+            build_subagent_router(),
         )
-        if out.error:
+        if out.error or not out.confidence:  # 0.0 is an unreadable reply, not a choice
             return None, None
         family = out.result.get("family", "general")
         # An explicit preset overrides the model's tier hint; the family still

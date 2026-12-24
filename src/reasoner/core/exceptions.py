@@ -194,6 +194,10 @@ class ProviderUnavailableError(ProviderError):
     retryable = True
 
 
+class ProviderCircuitOpenError(ProviderUnavailableError):
+    """The model's circuit breaker is open: no request was sent."""
+
+
 class ProviderCreditsExhaustedError(ProviderError):
     """
     The account behind the API key is out of credit (HTTP 402).

@@ -372,3 +372,34 @@ def test_selection_is_deterministic():
     assert select_models("photoreal", "budget", IMAGE_GEN_IMAGE_COUNT, False) == select_models(
         "photoreal", "budget", IMAGE_GEN_IMAGE_COUNT, False
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("reply", "picked"), [
+    (_j(family="vector", tier_hint="budget", confidence=0.9), True),
+    ("-1.0000000000000002e+308", False),  # unreadable: static presets, not "general"
+])
+async def test_the_image_route_uses_the_tested_sub_agent_model(monkeypatch, reply, picked):
+    from reasoner.api.routes import images
+    from reasoner.api.schemas import GenerateImageRequest
+    from reasoner.application.services import gate_service
+
+    asked = []
+    monkeypatch.setattr(
+        gate_service, "build_subagent_router", lambda: asked.append(1) or make_router(reply)
+    )
+    models, _ = await images._auto_select_models(GenerateImageRequest(prompt="a logo"), 2)
+    assert asked and bool(models) is picked
+
+
+def test_the_lone_sub_agent_router_has_its_measured_models(monkeypatch):
+    from reasoner.application.services import gate_service
+
+    registry = MagicMock()
+    registry.get_provider.side_effect = FakeProvider
+    monkeypatch.setattr(gate_service, "get_model_registry_port", lambda: registry)
+    router = gate_service.build_subagent_router()
+    assert router.primary.model == gate_service._HYPERGATE_ROLE_MODELS["hypergate_subagent"]
+    assert router.fallback_table["primary"].model == (
+        gate_service._HYPERGATE_ROLE_FALLBACKS["hypergate_subagent"]
+    )

@@ -4,6 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+# ``fallback_reason`` of a failed call that says nothing about the model: its
+# circuit was open so nothing was sent, or the account had no credit or key.
+NOT_THE_MODELS_FAULT = frozenset({"circuit_open", "account"})
+
 
 @dataclass(frozen=True)
 class LLMCallTelemetry:
@@ -35,7 +39,7 @@ class LLMCallTelemetry:
     success: bool                       # Non-empty, parseable response
     json_valid: bool | None = None      # If JSON was expected, did it parse?
     is_fallback: bool = False           # Was this a fallback call?
-    fallback_reason: str | None = None  # "timeout", "error", "empty"
+    fallback_reason: str | None = None  # "error", "empty", or one of NOT_THE_MODELS_FAULT
 
     # Circuit state
     circuit_state: str = "closed"       # "closed", "half_open", "open"

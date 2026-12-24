@@ -23,6 +23,7 @@ from reasoner.application.commands import RunPipelineCommand
 from reasoner.application.orchestrator import PipelineOrchestrator
 from reasoner.application.ports.run_outcome import RunOutcome
 from reasoner.application.services.adaptive_routing import build_adaptive_routing_service
+from reasoner.application.services.online_learning import save_run_calls
 from reasoner.application.services.pipeline_service import PipelineService
 from reasoner.application.services.preset_service import PresetService
 from reasoner.application.services.run_metering import track_run_spend
@@ -124,6 +125,9 @@ async def _answer_without_a_pipeline(
         if _settings.OPENROUTER_WEB_SEARCH_ENABLED:
             chunks = _stream_direct_answer(
                 preflight.router, req.problem, run_id, cancel_event,
+                conversation_history=preflight.conversation_history,
+                previous_synthesis=preflight.previous_synthesis,
+                turn_number=preflight.turn_number,
                 web_search=True,
                 preset_name=preflight.effective_preset_name,
             )
@@ -626,6 +630,7 @@ class PipelineExecutionService:
         conn_context = StreamingConnectionContext(run_id)
         stream = RunStream(run_id, sse_emit, conn_context.tracked_broadcast)
         state: PipelineState | None = None
+        preflight = None
         keepalive: asyncio.Future | None = None
         cancel_relay: asyncio.Future | None = None
         # An anonymous run has no account to authorise a stop, so its owner is the
@@ -735,6 +740,9 @@ class PipelineExecutionService:
                 "failed", state, f"{type(exc).__name__}: {redact_capped(str(exc))[:120]}"
             )
         finally:
+            # Here, not in postflight: leaving out failed and stopped runs would
+            # flatter the models that broke them.
+            save_run_calls(getattr(preflight, "router", None), state)
             for task in (keepalive, cancel_relay):
                 if task is not None:
                     task.cancel()

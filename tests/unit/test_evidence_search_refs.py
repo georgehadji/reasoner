@@ -11,6 +11,7 @@ from openai.types.chat import ChatCompletion
 from reasoner.application.flows.synthesis_phase import (
     _allowed_citation_urls,
     _retrieved_urls,
+    enforce_citations,
     finalize_solution,
 )
 from reasoner.application.services.evidence_service import apply_promotion_rules
@@ -20,6 +21,12 @@ from reasoner.domain.pipeline_state import PipelineState
 from reasoner.infrastructure.search.discovery import PerplexitySearchClient
 from reasoner.phases import _universal, iterative_critique, self_refine
 from reasoner.phases._universal import SYNTHESIS_SYSTEM, synthesis_prompt
+from reasoner.phases.article import (
+    article_draft_prompt,
+    article_outline_prompt,
+    article_verify_prompt,
+)
+from reasoner.phases.writing import writing_outline_prompt
 
 
 def _b(refs):
@@ -141,7 +148,7 @@ async def test_links_openrouter_returns_as_annotations_are_the_sources():
     client = _search_client(_annotations(*urls, urls[0], "javascript:alert(1)", "https://z.org/ c"))
     [result] = await client.search("gdpr deadline")
     assert (result["url"], result["title"], result["citations"]) == (
-        urls[0], f"Title of {urls[0]}", urls)
+        urls[0], "Perplexity result for: gdpr deadline", urls)
 
     state = PipelineState(problem="What is the deadline?", preset_name="research-premium")
     state.vetted_context = [result]
@@ -213,3 +220,58 @@ def test_every_synthesis_prompt_asks_for_missing_facts_and_unconfirmed_premises(
         assert "takes something for granted" in system
         assert '"answer_basis": {"claims": ["<claim>"], "missing_facts": []}' in system
         assert "narrower question" in system
+
+
+async def _two_page_answer(first="https://blog.example/a", second="https://official.example/b"):
+    [result] = await _search_client(_annotations(first, second)).search("gdpr deadline")
+    return result
+
+
+async def test_one_page_answer_keeps_its_title():
+    [result] = await _search_client(_annotations("https://x.org/a")).search("q")
+    assert result["title"] == "Title of https://x.org/a"
+    assert "links_by_marker" not in result
+
+
+async def test_markers_count_the_links_as_sent():
+    """A dropped or repeated link must not shift the number of the ones after it."""
+    a, b = "https://x.org/a", "https://y.org/b"
+    [result] = await _search_client(_annotations(a, "javascript:alert(1)", a, b)).search("q")
+    assert result["links_by_marker"] == {"[1]": a, "[3]": a, "[4]": b}
+
+
+@pytest.mark.parametrize("field", ["vetted_context", "web_discovery_results"])
+async def test_synthesis_does_not_credit_a_shared_answer_to_one_page(field):
+    result = await _two_page_answer()
+    state = PipelineState(problem="q", preset_name="research-premium")
+    setattr(state, field, [result])
+    prompt = synthesis_prompt(state)
+    assert '"url": "https://blog.example/a"' not in prompt
+    assert "Title of" not in prompt
+    assert '"[2]": "https://official.example/b"' in prompt
+
+
+@pytest.mark.parametrize("build", [
+    article_outline_prompt, article_draft_prompt, article_verify_prompt, writing_outline_prompt,
+])
+async def test_article_links_shown_to_the_model_survive_the_link_check(build):
+    result = await _two_page_answer()
+    state = PipelineState(problem="q")
+    state.writing_state["retrieved_sources"] = [result]
+    prompt = build(state)
+    assert '"[2]": "https://official.example/b"' in prompt
+    assert '"url": "https://blog.example/a"' not in prompt
+    text = "72 hours ([Official](https://official.example/b))"
+    assert enforce_citations(text, _allowed_citation_urls(state)) == (text, [])
+
+
+@pytest.mark.parametrize("bad", [12, "https://x.org/a", [None, {}, 3], True])
+def test_caller_context_of_any_type_does_not_stop_the_run(bad):
+    """/api/run-with-context puts the caller's items straight into the state."""
+    state = PipelineState(problem="q")
+    state.vetted_context = state.web_discovery_results = [
+        {"url": "https://ok.example/a", "citations": bad, "links_by_marker": bad},
+        {"url": 5},
+    ]
+    assert _retrieved_urls(state) == {"https://ok.example/a"}
+    assert "https://ok.example/a" in synthesis_prompt(state)

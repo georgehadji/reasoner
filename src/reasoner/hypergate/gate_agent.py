@@ -39,3 +39,5 @@ class GateDecision(BaseModel):
     augmentation_methods: list[str] | None = None
     alternatives: list[dict[str, Any]] | None = None
     stakes: dict[str, Any] | None = None  # serialized StakesProfile; None = not high-stakes
+    # False when a helper this verdict should rest on gave no answer.
+    cacheable: bool = Field(default=True, exclude=True)

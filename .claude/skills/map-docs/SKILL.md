@@ -71,6 +71,10 @@ folders:
 | `audits/audit-8-2026-11-23.md`, `audits/audit-8-2026-11-23/ws01.md` to `ws12.md` | Audit 8 production-readiness report and its 12 read-only workstream write-ups. |
 | `plans/production-readiness-audit-8-2026-11-23.md`, `plans/audit-remediation-8-2026-11-23.md` | Audit 8 method (Part A) and its remediation plan. |
 | `plans/audit-remediation-7-2026-11-20.md` | Remediation plan for the 20 findings of the 2026-11-20 ponytail audit. |
+| `plans/defect-hunt-2026-12-23-fix-plan.md` | Fix plan for the 17 defects of the 2026-12-23 infrastructure hunt; packages A, B and C are merged (PRs #387, #388, #390). Cite as "hunt 2026-12-23 D7": a plain `D7` means other findings. |
+| `plans/defect-audit-2026-12-16-fix-plan.md` | Fix plan for the 13 findings of the 2026-12-16 audit, as three PRs: A billing and auth, B run stream lifecycle, C LLM retry and accounting. |
+| `plans/method-audit-4-remediation-2026-12-15.md` | Fix plan for method audit 4: 20 numbered findings plus S1 to S14, in packages A to E. The matching tests are `tests/test_method_audit4_*.py`. |
+| `plans/method-product-decisions-2026-12-11.md` | The seven product decisions of the 2026-12-11 method audit: Cross-Language, Subagent and Image-Gen removed, PoT sandbox rules, how Coding and Research are described, Jury batch critique deleted. |
 | `plans/self-refine-review-fixes-2026-11-19.md` | Fix plan for the 8 `/code-review` findings on the Self-Refine PR (#248). |
 | `DEPLOY_ORACLE.md` | Deploy the compose stack on an Oracle Cloud Always Free Arm VM; a delta on `DEPLOY.md`. |
 

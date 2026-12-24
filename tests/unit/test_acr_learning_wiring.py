@@ -18,10 +18,13 @@ from reasoner.application.services import online_learning as ol
 from reasoner.application.services.adaptive_routing import AdaptiveRoutingService
 from reasoner.application.services.online_learning import (
     RunCallRecorder,
+    leaderboard_rows,
     learn_from_run,
     run_arm_events,
+    save_run_calls,
 )
 from reasoner.core import model_policy
+from reasoner.core.exceptions import ProviderCreditsExhaustedError
 from reasoner.core.learning_guard import GENERATOR_ROLES, LAB_FLOOR
 from reasoner.core.ports import metrics_port
 from reasoner.core.ports.model_registry_port import get_model_registry_port
@@ -36,6 +39,8 @@ from reasoner.domain.telemetry import LLMCallTelemetry
 from reasoner.infrastructure.learning.exploration import ExplorationPolicy
 from reasoner.infrastructure.learning.online_learner import OnlineLearner
 from reasoner.infrastructure.learning.posterior_store import SQLitePosteriorStore
+from reasoner.infrastructure.llm.base import LLMError
+from reasoner.infrastructure.llm.router import ProviderRouter
 from reasoner.infrastructure.persistence.feedback_store import FeedbackEntry
 
 
@@ -259,6 +264,160 @@ def test_arm_events_use_aliases_one_per_arm_and_quality_only_on_success():
     failed = events[("m-des", "destructive")]
     assert not failed.success and failed.critique_score is None
     assert events[("m-fb", "destructive")].critique_score == 2.0
+
+
+def test_leaderboard_rows_keep_every_call_under_the_alias_that_served_it():
+    """A call served by a model no alias of the role names keeps the served name;
+    filing it under the role's alias would credit the wrong model."""
+    served = {"m-con": "served/x", "m-des": "served/y", "m-fb": "served/z", "prim": "served/w"}
+    registry = SimpleNamespace(resolved_model_of=lambda alias: served[alias])
+    rec = RunCallRecorder()
+    rec.calls = [
+        _call("x", "constructive"), _call("x", "constructive"),
+        _call("y", "destructive", success=False),
+        _call("z", "destructive", fallback=True),
+        _call("w", "synthesis"),
+        _call("other", "constructive"),
+    ]
+    rows = leaderboard_rows(rec, _state(), _router(rec), registry)
+    assert [(r.model_id, r.critique_score) for r in rows] == [
+        ("m-con", 8.0), ("m-con", 8.0), ("m-des", None), ("m-fb", 2.0), ("prim", None),
+        ("served/other", 8.0),
+    ]
+    # A run that failed before it had a state still keeps its calls.
+    assert len(leaderboard_rows(rec, None, _router(rec), registry)) == 6
+
+
+class _Model:
+    """A provider that answers *reply*, or raises it."""
+
+    def __init__(self, model: str, reply) -> None:
+        self.model, self.reply = model, reply
+
+    async def complete_with_retry(self, *_args, **_kw):
+        if isinstance(self.reply, Exception):
+            raise self.reply
+        return self.reply
+
+    complete_once = complete_with_retry
+
+
+@pytest.mark.parametrize(
+    ("reply", "circuit_open", "kept"),
+    [
+        ("  ", False, [("v/bad", False, "empty"), ("v/ok", True, None)]),
+        (LLMError("boom"), False, [("v/bad", False, "error"), ("v/ok", True, None)]),
+        ("never sent", True, [("v/ok", True, None)]),
+        (ProviderCreditsExhaustedError("402"), False, []),  # run-fatal: no fallback
+    ],
+    ids=["empty", "error", "circuit-open", "no-credit"],
+)
+async def test_only_the_models_own_failures_count_against_it(
+    monkeypatch, reply, circuit_open, kept
+):
+    from unittest.mock import AsyncMock
+
+    def breaker(name):
+        shut = circuit_open and name == "llm:v/bad"
+        return SimpleNamespace(
+            can_execute=AsyncMock(return_value=not shut), record_success=AsyncMock(),
+            record_failure=AsyncMock(), release=AsyncMock(), state="closed",
+        )
+
+    monkeypatch.setattr("reasoner.circuit_breaker.get_circuit_breaker", breaker)
+    rec = RunCallRecorder()
+    router = ProviderRouter(
+        primary=_Model("v/bad", reply), fallback_table={"scoring": _Model("v/ok", "fine")},
+        telemetry=rec, direct_fallback=False,
+    )
+    await router.call("scoring", "s", "u")
+    assert [(c.model_id, c.success, c.fallback_reason) for c in rec.calls] == kept
+
+
+async def test_cascade_calls_are_recorded_under_the_real_role_and_alias(monkeypatch):
+    from reasoner.domain.pipeline_state import PipelineState
+    from reasoner.infrastructure.llm import registry as registry_mod
+    from reasoner.infrastructure.llm.executor import LLMExecutor
+
+    replies = {"cheap": "", "strong": "good answer"}
+    monkeypatch.setattr(registry_mod, "build_provider", lambda a: _Model(f"served/{a}", replies[a]))
+    rec = RunCallRecorder()
+    router = ProviderRouter(
+        primary=_Model("served/prim", "unused"), telemetry=rec, run_id="r1", preset_id="coding-budget",
+        cascading_routing={"coding_generate": ["cheap", "strong"]},
+    )
+    executor = LLMExecutor(
+        router=router, phase_configs={}, token_cache=None, caching_enabled=False,
+        cascading_routing=router.cascading_routing, cascading_quality_check=False,
+    )
+    await executor.execute(
+        role="coding_generate", system_prompt="S", user_prompt="P", state=PipelineState(problem="q"),
+    )
+    registry = SimpleNamespace(resolved_model_of=lambda alias: f"served/{alias}")
+    rows = leaderboard_rows(rec, None, router, registry)
+    assert [(r.model_id, r.role, r.success, r.run_id, r.preset_id) for r in rows] == [
+        ("cheap", "coding_generate", False, "r1", "coding-budget"),
+        ("strong", "coding_generate", True, "r1", "coding-budget"),
+    ]
+    # The learner scores the role's alias, which a cascade never calls.
+    assert run_arm_events(rec, None, router) == []
+
+
+async def test_a_store_that_cannot_open_its_file_leaves_no_thread_behind(tmp_path):
+    import sqlite3
+    import threading
+
+    from reasoner.infrastructure.telemetry.call_telemetry_store import SQLiteCallTelemetryStore
+
+    bad = tmp_path / "bad.db"
+    bad.write_bytes(b"not a database" * 100)
+    before = set(threading.enumerate())
+    with pytest.raises(sqlite3.DatabaseError):
+        await SQLiteCallTelemetryStore(str(bad)).record_calls([_call("x", "scoring")])
+    for thread in set(threading.enumerate()) - before:
+        thread.join(timeout=5)
+        assert not thread.is_alive()
+
+
+async def test_a_store_that_cannot_write_costs_the_rows_and_not_the_run(monkeypatch):
+    from reasoner.core.ports.telemetry_port import set_call_telemetry_store
+
+    class _Broken:
+        async def record_calls(self, events):
+            raise OSError("disk full")
+
+    sites = []
+    monkeypatch.setattr(ol, "degraded", lambda site, fb, **kw: sites.append(site) or fb)
+    rec = RunCallRecorder()
+    rec.calls = [_call("x", "constructive")]
+    assert save_run_calls(_router(rec), None) is None  # nothing bound
+    set_call_telemetry_store(_Broken())
+    try:
+        await save_run_calls(_router(rec), None)
+        assert save_run_calls(None, None) is None
+    finally:
+        set_call_telemetry_store(None)
+    assert sites == ["call_telemetry.save"]
+
+
+async def test_call_store_window_and_prune_cut_at_the_hour_not_the_day(tmp_path):
+    """Stored times have a "T" and SQLite's datetime() a space, so as text every
+    row of the cutoff's day passed as newer than the cutoff."""
+    from dataclasses import replace
+    from datetime import UTC, datetime, timedelta
+
+    from reasoner.infrastructure.telemetry.call_telemetry_store import SQLiteCallTelemetryStore
+
+    def at(call_id: str, **ago) -> LLMCallTelemetry:
+        stamp = (datetime.now(UTC) - timedelta(**ago)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return replace(_call("x", "scoring"), call_id=call_id, timestamp=stamp)
+
+    store = SQLiteCallTelemetryStore(str(tmp_path / "calls.db"))
+    # Two seconds past the cutoff: the same calendar day unless it is midnight.
+    await store.record_calls([at("new", minutes=1), at("old", hours=24, seconds=2)])
+    assert (await store.query_model_role_stats("served/x", "scoring", 24)).total_calls == 1
+    assert await store.prune_older_than(1) == 1
+    assert [r["call_id"] for r in await store.get_recent_calls()] == ["new"]
 
 
 async def test_learn_from_run_observes_off_path_and_ignores_plain_routers():

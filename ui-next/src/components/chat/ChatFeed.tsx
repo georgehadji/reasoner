@@ -42,6 +42,8 @@ export interface RenderedPhase {
 
 export interface ChatFeedMessage {
   id: string;
+  /** The run that wrote this answer, so a memory saved from it can be traced. */
+  runId?: string;
   role: 'user' | 'assistant' | 'error' | 'info';
   content: string;
   attachments?: Attachment[];
@@ -82,6 +84,9 @@ interface ChatFeedProps {
   errorPhases?: number[];
   onFeedback?: (messageId: string, rating: 'up' | 'down') => void;
   onContinueGenerating?: () => void;
+  /** Both get the question whose run failed. */
+  onRetry?: (question: ChatFeedMessage) => void;
+  onEditRetry?: (question: ChatFeedMessage) => void;
   currentPhaseName?: string;
 }
 
@@ -336,6 +341,8 @@ function ChatFeedComponent({
   errorPhases = [],
   onFeedback,
   onContinueGenerating,
+  onRetry,
+  onEditRetry,
   currentPhaseName,
 }: ChatFeedProps) {
   const [selectedImage, setSelectedImage] = useState<{ data: string; model?: string; alt: string } | null>(null);
@@ -436,14 +443,17 @@ function ChatFeedComponent({
           );
         }
         if (msg.role === 'error') {
+          const question = messages.slice(0, i).findLast((m) => m.role === 'user');
+          // Sent files are not kept, so a one-click retry would run without them.
+          const canRetry = msg.errorRetryable && question && !question.attachments?.length;
           return (
             <div key={msg.id} className={cn('flex w-full justify-start', ENTER)} style={enterDelay(i)}>
               <ErrorMessage
                 content={msg.content}
                 errorType={msg.errorType}
                 retryable={msg.errorRetryable}
-                onRetry={msg.errorRetryable ? () => { /* retry handled by parent */ } : undefined}
-                onEditRetry={() => { /* edit retry handled by parent */ }}
+                onRetry={onRetry && canRetry ? () => onRetry(question) : undefined}
+                onEditRetry={onEditRetry && question ? () => onEditRetry(question) : undefined}
               />
             </div>
           );
@@ -470,7 +480,7 @@ function ChatFeedComponent({
           }
           return (
             <div key={msg.id} className={cn('flex w-full justify-center', ENTER)} style={enterDelay(i)}>
-              <div className="max-w-[min(100%,var(--measure))] rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--surface-2)] px-[var(--space-4)] py-[var(--space-2)] text-[length:var(--text-sm)] leading-[var(--lh-ui)] text-[var(--text-muted)]">
+              <div role="status" className="max-w-[min(100%,var(--measure))] rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--surface-2)] px-[var(--space-4)] py-[var(--space-2)] text-[length:var(--text-sm)] leading-[var(--lh-ui)] text-[var(--text-muted)]">
                 {msg.content}
               </div>
             </div>

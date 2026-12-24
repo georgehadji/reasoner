@@ -13,6 +13,7 @@ from reasoner.phases._shared import (
     _wrap_external_content,
     _wrap_user_input,
     get_language_instruction,
+    source_for_prompt,
 )
 
 # ── Retrieval Planning ────────────────────────────────────────────────────────
@@ -84,7 +85,9 @@ ARTICLE_DRAFT_SYSTEM = (
 
 def article_draft_prompt(state: PipelineState) -> str:
     sources = state.writing_state.get("retrieved_sources", [])
-    sources_truncated = sources[:ARTICLE_MAX_SOURCES_FOR_CLAIM_EXTRACTION]
+    sources_truncated = [
+        source_for_prompt(s) for s in sources[:ARTICLE_MAX_SOURCES_FOR_CLAIM_EXTRACTION]
+    ]
     sources_text = (
         json.dumps(sources_truncated, indent=2, ensure_ascii=False)
         if sources_truncated
@@ -186,7 +189,9 @@ ARTICLE_VERIFY_SYSTEM_SONAR = (
 def article_verify_prompt(state: PipelineState, use_sonar: bool = False) -> str:
     article = state.writing_state.get("final_article", "")
     sources = state.writing_state.get("retrieved_sources", [])
-    sources_truncated = sources[:ARTICLE_MAX_SOURCES_FOR_CLAIM_EXTRACTION]
+    sources_truncated = [
+        source_for_prompt(s) for s in sources[:ARTICLE_MAX_SOURCES_FOR_CLAIM_EXTRACTION]
+    ]
 
     if use_sonar:
         # Sonar searches live — skip pre-retrieved sources to save tokens
@@ -245,7 +250,9 @@ ARTICLE_OUTLINE_SYSTEM = (
 
 def article_outline_prompt(state: PipelineState) -> str:
     sources = state.writing_state.get("retrieved_sources", [])
-    sources_truncated = sources[:ARTICLE_MAX_SOURCES_FOR_CLAIM_EXTRACTION]
+    sources_truncated = [
+        source_for_prompt(s) for s in sources[:ARTICLE_MAX_SOURCES_FOR_CLAIM_EXTRACTION]
+    ]
     sources_text = (
         json.dumps(sources_truncated, indent=2, ensure_ascii=False)
         if sources_truncated

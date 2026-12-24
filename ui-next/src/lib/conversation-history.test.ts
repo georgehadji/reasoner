@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { conversationToMessages, saveFailureNotice } from './conversation-history';
+import { conversationToMessages, lastFinishedTurn, saveFailureNotice } from './conversation-history';
 import { Conversation } from './types';
 
 describe('conversationToMessages', () => {
@@ -66,6 +66,29 @@ describe('conversationToMessages', () => {
     });
     expect(messages[1].phases).toHaveLength(1);
   });
+
+  it('shows notes apart from errors', () => {
+    const conversation: Conversation = {
+      id: 'conv-3',
+      conversation_id: 'thread-3',
+      turn_number: 1,
+      timestamp: '2026-04-22T12:00:00.000Z',
+      problem: 'Explain the issue',
+      phases: [],
+      errors: ['PhaseError: failed'],
+      notes: ['1 link was removed.'],
+      preset: 'balanced',
+      method: 'multi_perspective',
+      total_tokens: null,
+    };
+
+    const messages = conversationToMessages(conversation, () => '');
+
+    expect(messages.map((m) => [m.role, m.content]).slice(2)).toEqual([
+      ['info', '1 link was removed.'],
+      ['error', 'PhaseError: failed'],
+    ]);
+  });
 });
 
 describe('saveFailureNotice', () => {
@@ -78,5 +101,30 @@ describe('saveFailureNotice', () => {
     expect(other.offerClear).toBe(false);
     expect(other.content).toBe('This conversation could not be saved on this device.');
     expect(saveFailureNotice(null).offerClear).toBe(false);
+  });
+});
+
+describe('lastFinishedTurn', () => {
+  const done = [
+    { role: 'user', content: 'VAT?' },
+    { role: 'assistant', content: 'Quarterly', runId: 'run-1' },
+  ];
+
+  it('returns the question with its own answer and run', () => {
+    const turn = { prompt: 'VAT?', response: 'Quarterly', runId: 'run-1' };
+    expect(lastFinishedTurn(done)).toEqual(turn);
+    expect(lastFinishedTurn([...done, { role: 'info', content: 'note' }])).toEqual(turn);
+  });
+
+  it('never pairs a new question with the previous answer', () => {
+    const asked = [...done, { role: 'user', content: 'Trademark?' }];
+    expect(lastFinishedTurn(asked)).toBeUndefined();
+    expect(lastFinishedTurn([...asked, { role: 'assistant', content: 'Regis', isStreaming: true }])).toBeUndefined();
+    expect(lastFinishedTurn([...asked, { role: 'assistant', content: '' }])).toBeUndefined();
+    expect(lastFinishedTurn([])).toBeUndefined();
+  });
+
+  it('waits for a resumed run', () => {
+    expect(lastFinishedTurn([...done, { role: 'assistant', content: '', isStreaming: true }])).toBeUndefined();
   });
 });

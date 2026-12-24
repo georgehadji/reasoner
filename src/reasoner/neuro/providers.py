@@ -210,6 +210,32 @@ class ResilientReasoning:
         }
 
 
+# A provider's "input too long" answer is a 400 or 413. Below this many characters
+# the length is not the reason, so the error stands.
+_MIN_SHORTENED_CHARS = 2000
+
+
+async def _embed_once(
+    provider: EmbeddingProvider, text: str, attempt_timeout: float | None
+) -> list[float]:
+    """One provider's answer, halving a text it calls too long.
+
+    *attempt_timeout* covers all the halvings together, so a provider that answers
+    400 for another reason cannot use up the caller's budget.
+
+    A long text is the caller's input, not an outage: counting it opened the
+    breaker for every tenant, and the entry was never searchable.
+    """
+    async with asyncio.timeout(attempt_timeout):
+        while True:
+            try:
+                return _non_empty(await provider.embed(text))
+            except httpx.HTTPStatusError as exc:
+                if exc.response.status_code not in (400, 413) or len(text) <= _MIN_SHORTENED_CHARS:
+                    raise
+                text = text[: len(text) // 2]
+
+
 def _non_empty(vector: list[float]) -> list[float]:
     # A 200 with no data came back as [] and counted as success: the entry was
     # stored but never searchable, and no fallback was tried (E-1).
@@ -229,33 +255,35 @@ class ResilientEmbedding:
         self.active_label = self.primary.label
         self.failed_over = False
 
-    async def embed(self, text: str) -> list[float]:
+    async def embed(self, text: str, attempt_timeout: float | None = None) -> list[float]:
+        """Embed *text*. *attempt_timeout* bounds each provider for a caller with a
+        budget of its own (recall); others keep the provider's own HTTP timeout."""
         if not text.strip():
             # Nothing to embed. Asking a provider counted its empty reply as a
             # failure, and a few blank recalls opened the breaker for every tenant.
             return []
         if not self.breaker.should_skip():
             try:
-                result = _non_empty(await self.primary.embed(text))
+                result = await _embed_once(self.primary, text, attempt_timeout)
                 await self.breaker.record_success()
                 self.active_label = self.primary.label
                 self.failed_over = False
                 return result
             except Exception as e:
                 await self.breaker.record_failure()
-                log.warning(f"Primary embedding failed ({self.primary.label}): {e}")
+                log.warning(f"Primary embedding failed ({self.primary.label}): {e!r}")
         else:
             log.info(f"Primary embedding skipped (circuit open, retry in {self.breaker.retry_in:.0f}s)")
 
         for i, fb in enumerate(self.fallbacks):
             try:
-                result = _non_empty(await fb.embed(text))
+                result = await _embed_once(fb, text, attempt_timeout)
                 self.active_label = fb.label
                 self.failed_over = True
                 log.info(f"Embedding served by fallback [{i}]: {fb.label}")
                 return result
             except Exception as e:
-                log.warning(f"Fallback [{i}] embedding failed ({fb.label}): {e}")
+                log.warning(f"Fallback [{i}] embedding failed ({fb.label}): {e!r}")
 
         raise RuntimeError("All embedding providers failed (primary + all fallbacks)")
 

@@ -276,6 +276,24 @@ memory and to refuse new writes for it (DAT-13). Workers on different hosts must
 therefore mount the same `data_dir`; with separate directories an erased user's
 memory stays live on the other hosts.
 
+**Saved health entries.** The memory panel's Learn button used to store health
+questions. New ones are refused, but the old entries stay until you remove them.
+Run this once after the deploy, with the backend stopped, and make a backup first
+(see Backups): deletion cannot be undone.
+
+```bash
+docker compose stop backend
+docker compose run --rm --no-deps -e PYTHONPATH=src --entrypoint python backend -m reasoner.neuro.purge_health          # count only
+docker compose run --rm --no-deps -e PYTHONPATH=src --entrypoint python backend -m reasoner.neuro.purge_health --apply  # delete
+docker compose start backend
+```
+
+It matches words, so it can also remove a harmless saved answer that says, for
+example, "symptom", and it misses an answer that names only a drug. A run is
+judged by its question, so a run's answer about health is kept when the question
+names no health word ("And with alcohol?"); the command prints how many such
+copies it kept. Backups made before the cleanup still hold the entries.
+
 **History layout (PER-12).** History is stored per owner under
 `history/<owner_key>/`. After the first deploy of this version run, once:
 

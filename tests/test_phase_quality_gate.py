@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -65,6 +66,7 @@ def harness(monkeypatch):
     router.describe.return_value = "test-router"
 
     calls = SimpleNamespace(
+        router=router,
         phase_runs=0, reset=[], monitor=None, persisted=[], preflight_error=None, block_phase=None,
         phase_error=None, critical=False,
     )
@@ -512,3 +514,49 @@ async def test_phase_events_carry_the_run_id(harness, monkeypatch):
     await _run(harness)
 
     assert seen and set(seen) == {"quality-gate-test"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fails", [False, True])
+async def test_a_runs_model_calls_reach_the_admin_leaderboard(
+    harness, monkeypatch, tmp_path, fails,
+):
+    """Nothing wrote the store the leaderboard reads, so it was always empty.
+
+    A failed run counts too: leaving it out would flatter the model that broke it.
+    """
+    from reasoner.api.routes import admin
+    from reasoner.application.services import online_learning as ol
+    from reasoner.bootstrap import init_call_telemetry
+    from reasoner.core.ports.telemetry_port import set_call_telemetry_store
+    from reasoner.core.settings import settings
+    from reasoner.domain.telemetry import LLMCallTelemetry
+
+    monkeypatch.setattr(settings, "ACR_TELEMETRY_DB_PATH", str(tmp_path / "new" / "calls.db"))
+    monkeypatch.setattr(admin, "_require_admin", lambda request: None)
+    harness.router.telemetry = ol.RunCallRecorder()
+    harness.router.routing_ids = {"scoring": "claude-sonnet"}
+    harness.router.fallback_routing_ids = {}
+    harness.router.primary_id = "claude-sonnet"
+    now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    for i in range(5):  # the leaderboard skips models with fewer calls
+        await harness.router.telemetry.record_call(LLMCallTelemetry(
+            call_id=f"c{i}", run_id="r", timestamp=now, model_id="served/unknown",
+            role="scoring", preset_id="p", method="m", phase=0, latency_ms=10.0,
+            input_tokens=1, output_tokens=1, cost_usd=0.0, success=i > 0,
+        ))
+    if fails:
+        harness.phase_error, harness.critical = RuntimeError("boom"), True
+
+    init_call_telemetry()
+    try:
+        _events, outcome = await _execute(harness)
+        await asyncio.gather(*ol._BACKGROUND)
+    finally:
+        set_call_telemetry_store(None)
+
+    assert outcome.status == ("failed" if fails else "completed")
+    board = (await admin.acr_leaderboard(None, "scoring"))["leaderboard"]
+    assert [(r["model_id"], r["total_calls"], r["success_rate"]) for r in board] == [
+        ("served/unknown", 5, 0.8)
+    ]

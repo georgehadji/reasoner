@@ -17,6 +17,7 @@ import re
 from typing import Literal
 
 from reasoner.core.constants import (
+    HYPERGATE_AGENT_DEADLINE_SECONDS,
     HYPERGATE_AMBIGUOUS_FLOOR,
     HYPERGATE_DIRECT_THRESHOLD,
     HYPERGATE_METHOD_THRESHOLD,
@@ -25,6 +26,7 @@ from reasoner.core.constants import (
 )
 from reasoner.domain.stakes import StakesDomain, StakesProfile
 from reasoner.hypergate import jev_router
+from reasoner.hypergate.base_sub_agent import BaseSubAgent
 from reasoner.hypergate.gate_agent import GateDecision
 from reasoner.hypergate.models import HyperContext, SubAgentInput, SubAgentOutput
 from reasoner.hypergate.stakes_patterns import match_stakes
@@ -82,9 +84,15 @@ _FACTUAL_PATTERNS: list[re.Pattern[str]] = [
     # Question words only at the start: "can you tell me what is wrong with
     # my plan" is not a lookup (FLOW-5). The noun phrases below can sit anywhere.
     re.compile(r"^\s*(what\s+is|who\s+is|where\s+is|when\s+is|how\s+many|define|explain)\s+(the\s+)?\w+", re.I),
-    re.compile(r"\b(capital\s+of|president\s+of|invented)\s+\w+", re.I),
+    # Anchored too: "we need capital of 2M" and "we invented a battery" are not lookups.
+    re.compile(
+        r"^\s*((what|who|when|which|name)\b.*\b|(the\s+)?)(capital\s+of|president\s+of|invented)\s+\w+",
+        re.I,
+    ),
     re.compile(r"^\s*(τι\s+είναι|ποιο\s+είναι|ποιος\s+είναι|πού\s+είναι|πότε\s+είναι|πόσα|πόσες|πόσους|ορίζω|εξήγησε)\s+(το\s+|η\s+|ο\s+)?\w+", re.I),
-    re.compile(r"\b(πρωτεύουσα\s+της|πρόεδρος\s+της|εφεύρε)\s+\w+", re.I),
+    re.compile(
+        r"^\s*(ποι\w+\b.*\b|(η\s+|ο\s+)?)(πρωτεύουσα\s+της|πρόεδρος\s+της|εφεύρε)\s+\w+", re.I
+    ),
 ]
 
 # A question about Reasoner itself. It holds nothing to reason about, so in the
@@ -127,6 +135,26 @@ _INCUMBENT_ROLE = re.compile(
     r"|προπονητής|ιδιοκτήτης|πρωταθλητής)",
     re.I,
 )
+
+# Values that change by the day even when the question names no time ("what is
+# the price of bitcoin?"). Never a direct answer; the sub-agents route them.
+_LIVE_DATA = re.compile(
+    r"\b(prices?|weather|forecast|stocks?|scores?|standings|followers|subscribers|news|market\s+cap"
+    r"|(exchange|interest|inflation|mortgage|unemployment)\s+rates?"
+    r"|btc|eth|bitcoin|ethereum|crypto\w*"
+    r"|τιμ(ή|ές)|καιρ(ός|ό|ού)|ισοτιμί\w*|μετοχ\w*|νέα|κρυπτονομίσμα\w*)\b",
+    re.I,
+)
+
+# The asker's own situation, or a request for analysis. One lookup phrase inside
+# such a prompt ("our churn rate is now 5%") does not make it a lookup.
+_NOT_A_LOOKUP = re.compile(
+    r"\b(my|our|we|should|why|strateg(y|ies)|plan|improve|analy[sz]e|evaluate|assess"
+    r"|μου|μας|γιατί|πρέπει|στρατηγικ\w*|ανάλυσ\w*|ανέλυσ\w*)\b",
+    re.I,
+)
+# A longer prompt carries more than one live value to look up.
+_REALTIME_MAX_CHARS = 100
 
 # Abstract concept patterns that should NEVER be treated as simple factual lookups.
 # When these concepts appear, the query needs multi-phase reasoning even if it looks
@@ -209,12 +237,31 @@ _NAMED_METHOD_RE = re.compile(
 )
 
 
+# Read against the clause before the verb: "don't use the debate method" refuses
+# the method, "how do teachers use the Socratic method" and "why using the
+# scientific method matters" ask about it. None of them selects a pipeline.
+_REFUSED = re.compile(
+    r"\b(don['’]?t|not|never|without|avoid|instead\s+of|rather\s+than)\b", re.I
+)
+_ASKED_ABOUT = re.compile(
+    r"^\s*((explain|describe|tell\s+me)\s+)?(how|why|when|who|should|does|do|did)\b", re.I
+)
+_TOPIC_LEAD = re.compile(r"\b(why|about|of|explain|is)\s*$", re.I)
+
+
 def named_method(problem: str) -> str | None:
     """The method key the user asked for by name, or None."""
-    match = _NAMED_METHOD_RE.search(problem)
-    if not match:
-        return None
-    return next(key for key in _NAMED_METHODS if match.group(key))
+    for match in _NAMED_METHOD_RE.finditer(problem):
+        clause = re.split(r"[.,;:!?\n]", problem[: match.start()])[-1]
+        finite_verb = match.group().split()[0].lower() in ("use", "apply", "run", "try")
+        if (
+            _REFUSED.search(clause)
+            or _TOPIC_LEAD.search(clause)
+            or (finite_verb and _ASKED_ABOUT.match(clause))
+        ):
+            continue
+        return next(key for key in _NAMED_METHODS if match.group(key))
+    return None
 
 
 def _is_creative_writing(problem: str) -> bool:
@@ -236,6 +283,11 @@ def _is_creative_writing(problem: str) -> bool:
 logger = logging.getLogger(__name__)
 
 
+def _is_live(problem: str) -> bool:
+    """The answer depends on when the question is asked."""
+    return any(p.search(problem) for p in (_TEMPORAL_MARKER, _INCUMBENT_ROLE, _LIVE_DATA))
+
+
 def fast_path(problem: str) -> GateDecision | None:
     """The regex fast paths, in order; None when none fires.
 
@@ -244,7 +296,9 @@ def fast_path(problem: str) -> GateDecision | None:
     """
     problem_hash = hashlib.sha256(problem.encode()).hexdigest()
 
-    if len(problem.strip()) < 10:
+    # A CJK character counts twice: a full question can fit in seven of them.
+    length = sum(2 if ord(c) >= 0x2E80 else 1 for c in problem.strip())
+    if length < 10 and not _is_live(problem):
         return GateDecision(
             action="direct", confidence=1.0, reasoning="Very short prompt, assumed direct",
             complexity="simple"
@@ -289,7 +343,11 @@ def fast_path(problem: str) -> GateDecision | None:
         return decision
 
     # Fast-path: obvious real-time data queries (prices, live news, weather, scores)
-    if any(p.search(problem) for p in _REALTIME_PATTERNS):
+    if (
+        len(problem) <= _REALTIME_MAX_CHARS
+        and not _NOT_A_LOOKUP.search(problem)
+        and any(p.search(problem) for p in _REALTIME_PATTERNS)
+    ):
         decision = GateDecision(
             action="web_search",
             method=None,
@@ -305,15 +363,15 @@ def fast_path(problem: str) -> GateDecision | None:
 
     # Fast-path: simple factual lookups (e.g., "What is X?")
     # Skip if the question contains deep/abstract concepts that need multi-phase
-    # reasoning, or depends on when it is asked (_TEMPORAL_MARKER, _INCUMBENT_ROLE).
+    # reasoning, or depends on when it is asked (_is_live).
     is_deep_concept = any(p.search(problem) for p in _DEEP_CONCEPT_PATTERNS)
-    is_time_bound = bool(_TEMPORAL_MARKER.search(problem) or _INCUMBENT_ROLE.search(problem))
     if (
         any(p.search(problem) for p in _FACTUAL_PATTERNS)
         and len(problem) < 60
         and not is_deep_concept
-        and not is_time_bound
+        and not _is_live(problem)
         and not _ADVICE_MARKER.search(problem)
+        and not _NOT_A_LOOKUP.search(problem)
     ):
         decision = GateDecision(
             action="direct",
@@ -347,6 +405,14 @@ def _failed_output(agent_name: str, exc: BaseException) -> SubAgentOutput:
         duration_ms=0.0,
         error=str(exc),
     )
+
+
+def _stakes_mode() -> str:
+    """"shadow" or "active"; anything else, a typo included, is "off"."""
+    from reasoner.core.settings import settings
+
+    mode = settings.STAKES_POLICY_MODE
+    return mode if mode in ("shadow", "active") else "off"
 
 
 class HyperGateAgent:
@@ -393,11 +459,9 @@ class HyperGateAgent:
         decision: GateDecision,
         model_domain: StakesDomain = StakesDomain.NONE,
     ) -> GateDecision:
-        from reasoner.core.settings import settings
-
-        mode = settings.STAKES_POLICY_MODE
-        if mode not in ("shadow", "active") or named_method(problem):
-            return decision  # off, a typo, or a method the user chose
+        mode = _stakes_mode()
+        if mode == "off" or named_method(problem):
+            return decision  # off, or a method the user chose
         # The regex is the floor: a hit counts even when the detector failed or
         # said "none". The detector only adds what the regex missed.
         domain = match_stakes(problem)
@@ -457,6 +521,11 @@ class HyperGateAgent:
         if decision is None:
             decision = await self._run_tiebreaker(ctx)
 
+        stakes = ctx.stakes_output
+        if stakes is not None and (stakes.error or not stakes.confidence):
+            # The detector gave no verdict; the next request must ask it again.
+            decision = decision.model_copy(update={"cacheable": False})
+
         jev_router.log_route(problem, attempt, decision)
         logger.info(
             "HyperGateAgent hash=%s action=%s method=%s confidence=%.2f",
@@ -481,19 +550,35 @@ class HyperGateAgent:
         except ValueError:
             return StakesDomain.NONE
 
-    # ── Phase 1: all 6 sub-agents in parallel ────────────────────────
+    # ── Phase 1: the sub-agents in parallel ──────────────────────────
 
     async def _run_phase1(self, problem: str) -> HyperContext:
         inp = SubAgentInput(problem=problem, agent_name="phase1")
-        results = await asyncio.gather(
-            self._lang.execute(inp, self.router),
-            self._complexity.execute(inp, self.router),
-            self._direct.execute(inp, self.router),
-            self._web.execute(inp, self.router),
-            self._method.execute(inp, self.router),
-            self._stakes.execute(inp, self.router),
-            return_exceptions=True,
-        )
+        agents: list[BaseSubAgent] = [self._complexity, self._direct, self._web, self._method]
+        if _stakes_mode() != "off":
+            agents.append(self._stakes)  # paid for only when its verdict is read
+
+        # Language is a hint for the TieBreaker, so nothing waits for it.
+        lang = asyncio.ensure_future(self._lang.execute(inp, self.router))
+        try:
+            # One hung helper fails alone; the callers' own deadline would have
+            # thrown away every answer.
+            results: list[SubAgentOutput | BaseException] = await asyncio.gather(
+                *(
+                    asyncio.wait_for(
+                        agent.execute(inp, self.router), HYPERGATE_AGENT_DEADLINE_SECONDS
+                    )
+                    for agent in agents
+                ),
+                return_exceptions=True,
+            )
+            language = (
+                lang.result()  # execute() never raises
+                if lang.done()
+                else _failed_output("language_detector", TimeoutError("slower than the others"))
+            )
+        finally:
+            lang.cancel()
 
         def _unwrap(res: SubAgentOutput | BaseException, name: str) -> SubAgentOutput:
             if isinstance(res, BaseException):
@@ -501,22 +586,17 @@ class HyperGateAgent:
                 return _failed_output(name, res)
             return res
 
-        lang_out, cpx_out, dir_out, web_out, mth_out, stk_out = (
-            _unwrap(results[0], "language_detector"),
-            _unwrap(results[1], "complexity_estimator"),
-            _unwrap(results[2], "direct_detector"),
-            _unwrap(results[3], "web_detector"),
-            _unwrap(results[4], "method_classifier"),
-            _unwrap(results[5], "stakes_detector"),
-        )
+        outputs = [
+            _unwrap(r, a.AGENT_NAME) for r, a in zip(results, agents, strict=True)
+        ]
         return HyperContext(
             problem=problem,
-            lang_output=lang_out,
-            complexity_output=cpx_out,
-            direct_output=dir_out,
-            web_output=web_out,
-            method_output=mth_out,
-            stakes_output=stk_out,
+            lang_output=language,
+            complexity_output=outputs[0],
+            direct_output=outputs[1],
+            web_output=outputs[2],
+            method_output=outputs[3],
+            stakes_output=outputs[4] if len(outputs) > 4 else None,
         )
 
     # ── Synthesis (pure Python, no LLM) ─────────────────────────────
@@ -566,9 +646,11 @@ class HyperGateAgent:
             for p in _RESEARCH_INDICATORS
         ) if ctx.problem else False
 
-        # Step 1 — direct answer
+        # Step 1 — direct answer. Not when live data is needed: a model cannot
+        # answer that from memory, however simple the question looks.
         if (
             is_direct
+            and not (needs_search and web_conf >= HYPERGATE_WEB_THRESHOLD)
             and direct_conf >= HYPERGATE_DIRECT_THRESHOLD
             and complexity == "simple"
             and not direct_method_conflict
