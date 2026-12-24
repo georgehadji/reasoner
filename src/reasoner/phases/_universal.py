@@ -150,7 +150,16 @@ CLAIM LABELS AND EVIDENCE (JSON Fields):
 - `evidence` needs one entry for each VERIFIED claim, or the claim is downgraded. Copy the claim
   exactly as written in `claim_labels`, and the url exactly as listed:
   {"claim_labels": {"<claim>": "VERIFIED"},
-   "evidence": {"<claim>": {"label": "VERIFIED", "source": "search", "evidence_refs": ["<url>"]}}}
+   "evidence": {"<claim>": {"label": "VERIFIED", "source": "search", "evidence_refs": ["<url>"],
+                            "missing_facts": []}}}
+- `missing_facts` lists each fact about the user's own case that the claim depends on and the user
+  did not give. If a rule applies only under a condition and the user did not say whether it is met,
+  list that condition and use HYPOTHESIS. Do this even if the claim states the condition itself
+  ("Yes, if ...") or the user asks for a plain yes or no. Never assume that a condition is met or
+  not met. A condition stated in the question is given. A claim about the rule itself needs no
+  such fact: use [].
+- If the question takes something for granted that is false or that no listed source confirms, say
+  so, and label the answer UNKNOWN: the question cannot be settled as asked.
 - If the prompt lists no web sources, use no VERIFIED labels and return "evidence": {}.
 - Never translate these JSON keys, the three labels or "search".
 
