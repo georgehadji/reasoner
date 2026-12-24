@@ -66,9 +66,10 @@ os.environ.setdefault("MAINTENANCE_LOOP_ENABLED", "false")
 # user had claimed last time. One fresh file per process (each xdist worker).
 import tempfile  # noqa: E402
 
-os.environ.setdefault(
-    "EVENT_STORE_DB_PATH", os.path.join(tempfile.mkdtemp(prefix="reasoner-test-"), "events.db"),
-)
+_db_dir = tempfile.mkdtemp(prefix="reasoner-test-")
+os.environ.setdefault("EVENT_STORE_DB_PATH", os.path.join(_db_dir, "events.db"))
+# Same reason: its default is under the developer's home directory.
+os.environ.setdefault("ACR_TELEMETRY_DB_PATH", os.path.join(_db_dir, "call_telemetry.db"))
 
 import asyncio
 

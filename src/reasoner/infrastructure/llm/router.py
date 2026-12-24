@@ -21,7 +21,12 @@ from reasoner.core.constants import (
     TIMEOUTS,
 )
 from reasoner.core.constants_limits import DIRECT_FALLBACK_BUDGET_S
-from reasoner.core.exceptions import ProviderError, ProviderUnavailableError, is_run_fatal
+from reasoner.core.exceptions import (
+    ProviderCircuitOpenError,
+    ProviderError,
+    ProviderUnavailableError,
+    is_run_fatal,
+)
 from reasoner.infrastructure.llm.base import (
     BaseLLMProvider,
     is_provider_fault,
@@ -230,7 +235,7 @@ async def _call_with_circuit(
 
     # Check circuit BEFORE acquiring the semaphore (lightweight check).
     if not await circuit.can_execute():
-        raise ProviderUnavailableError(f"Circuit open for {provider.model}")
+        raise ProviderCircuitOpenError(f"Circuit open for {provider.model}")
 
     semaphore = _get_llm_semaphore(provider.model)
     try:
@@ -291,7 +296,7 @@ async def _call_with_tools_circuit(
     circuit = get_circuit_breaker(f"llm:{provider.model}")
 
     if not await circuit.can_execute():
-        raise ProviderUnavailableError(f"Circuit open for {provider.model}")
+        raise ProviderCircuitOpenError(f"Circuit open for {provider.model}")
 
     semaphore = _get_llm_semaphore(provider.model)
     try:
@@ -574,15 +579,18 @@ class ProviderRouter:
                 single_attempt=single_attempt,
             )
             latency = (time.perf_counter() - start) * 1000
-            # Successful call — emit telemetry asynchronously (best-effort)
+            # An empty reply is a failed call: call() rejects it and falls back.
+            answered = bool(result and result.strip())
+            # Emit telemetry asynchronously (best-effort)
             if self.telemetry or _HAS_ACR_METRICS:
                 await self._emit_telemetry(
-                    role=role, provider=provider, success=True,
+                    role=role, provider=provider, success=answered,
                     latency_ms=latency, is_fallback=single_attempt,
+                    fallback_reason=None if answered else "empty",
                     circuit_state="closed",
                 )
             return result
-        except Exception:
+        except Exception as exc:
             latency = (time.perf_counter() - start) * 1000
             # Determine circuit state
             from reasoner.circuit_breaker import get_circuit_breaker
@@ -592,7 +600,11 @@ class ProviderRouter:
                 await self._emit_telemetry(
                     role=role, provider=provider, success=False,
                     latency_ms=latency, is_fallback=single_attempt,
-                    fallback_reason="error",
+                    fallback_reason=(
+                        "circuit_open" if isinstance(exc, ProviderCircuitOpenError)
+                        else "account" if is_run_fatal(exc)
+                        else "error"
+                    ),
                     circuit_state=circuit_state,
                 )
             raise
