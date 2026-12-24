@@ -15,7 +15,6 @@ from reasoner.domain.pricing import MODEL_CATALOGUE
 from reasoner.infrastructure.llm.reasoning_effort import (
     EFFORT_LADDER,
     floor_max_tokens,
-    reasoning_is_mandatory,
     clamp_effort,
     clamp_extra_body,
     supported_efforts,
@@ -117,14 +116,25 @@ class TestFloorMaxTokens:
         for effort in EFFORT_LADDER:
             assert floor_max_tokens("openai/gpt-5", 4096, effort) >= 4096
 
-    def test_default_enabled_alone_does_not_trigger_a_raise(self):
-        """anthropic/claude-sonnet-5 advertises default_enabled but reports
-        reasoning_tokens: 0 on a live call. It is the primary of 19 presets, so
-        keying on default_enabled would inflate most traffic in the system."""
-        if not MODEL_CATALOGUE.get("anthropic/claude-sonnet-5"):
-            pytest.skip("anthropic/claude-sonnet-5 absent from catalogue snapshot")
-        assert not reasoning_is_mandatory("anthropic/claude-sonnet-5")
-        assert floor_max_tokens("anthropic/claude-sonnet-5", 256, None) == 256
+    @pytest.mark.parametrize(("model", "budget"), [
+        ("openai/gpt-5", 1536), ("z-ai/glm-5.2", 1024), ("qwen/qwen3.7-max", 1536),
+        ("anthropic/claude-sonnet-5", 1536), ("x-ai/grok-4.6", 1280),
+    ])
+    def test_a_model_that_thinks_by_default_keeps_its_whole_reply_budget(self, model, budget):
+        """Live on 2026-12-24 these returned empty or cut-off replies at these budgets.
+        Doubling the budget was not enough for scoring on glm-5.2."""
+        assert floor_max_tokens(model, budget, None) >= budget + 4096
+
+    def test_a_requested_effort_makes_an_optional_thinker_think(self):
+        """deepseek-v4-pro thinks only when asked, and the registry asks for "high"."""
+        assert floor_max_tokens("deepseek/deepseek-v4-pro", 2560, "high") >= 2560 + 8192
+        assert floor_max_tokens("deepseek/deepseek-v4-pro", 2560, None) == 2560
+
+    def test_no_room_is_added_when_thinking_is_off_or_the_budget_is_large(self):
+        assert floor_max_tokens("anthropic/claude-sonnet-5", 256, "none") == 256
+        assert floor_max_tokens("mistralai/mistral-large-2512", 1536, None) == 1536
+        assert floor_max_tokens("openai/gpt-5", 12_000, "high") == 16_384
+        assert floor_max_tokens("openai/gpt-5", 32_768, "high") == 32_768
 
     def test_unknown_model_is_untouched(self):
         assert floor_max_tokens("not-a-real-model/nope", 256, "high") == 256
