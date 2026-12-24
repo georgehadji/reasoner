@@ -410,6 +410,16 @@ def require_neuro_key(request: Request) -> None:
         raise HTTPException(status_code=403, detail="Neuro access required")
 
 
+def _run_stored_turn(entries: list[dict], prompt: str) -> bool:
+    """Whether a run already stored its own answer to *prompt*."""
+    head = f"User: {prompt.strip()}\nAssistant: "
+    return any(
+        (e.get("metadata") or {}).get("provenance") == "pipeline_synthesis"
+        and str(e.get("content", "")).startswith(head)
+        for e in entries
+    )
+
+
 def _wall_clock() -> float:
     """Epoch seconds. Erasure markers are shared between processes, and a
     monotonic clock is only meaningful inside one, so their expiry is wall
@@ -755,7 +765,9 @@ class NeuroService:
 
         query_embedding: list[float] = []
         try:
-            query_embedding = await embedder.embed(req.prompt)
+            query_embedding = await embedder.embed(
+                req.prompt, attempt_timeout=TIMEOUTS.EMBEDDING_ATTEMPT
+            )
         except Exception as exc:
             if not all_chunks:
                 raise
@@ -828,9 +840,13 @@ class NeuroService:
             return LearnResponse(
                 status="dropped_anonymous", session_id="", entry_number=0, agent_id=None
             )
-        if match_stakes(req.prompt) is StakesDomain.HEALTH:
-            # Special-category data (GDPR Art. 9) is never stored. Checked here so
-            # every way in is covered, the panel's Learn button included.
+        user_saved = (req.metadata or {}).get("provenance") == "user_saved"
+        # Special-category data (GDPR Art. 9) is never stored. Checked here so
+        # every way in is covered, the panel's Learn button included. A saved
+        # answer is checked too: a follow-up question often names no health word.
+        # A false match there costs little, since the run stores its own synthesis.
+        texts = (req.prompt, req.response) if user_saved else (req.prompt,)
+        if any(match_stakes(text) is StakesDomain.HEALTH for text in texts):
             return LearnResponse(
                 status="dropped_health", session_id="", entry_number=0, agent_id=req.agent_id
             )
@@ -843,6 +859,12 @@ class NeuroService:
         tenant = await tenants.get(key)
         if tenants.is_erased(key):
             return self._dropped_for_erased_owner(key, req)
+        if user_saved and _run_stored_turn(tenant["l2"].entries, req.prompt):
+            # A second copy would take another recall slot, without the run and
+            # model ids that let a bad lineage be revoked.
+            return LearnResponse(
+                status="already_saved", session_id="", entry_number=0, agent_id=req.agent_id
+            )
         # ingest_async(), not ingest(): this runs inside an async request
         # handler, and SessionManager's own docstring says as much -- the
         # sync ingest() has no await points, so its open()/write()/flush()
@@ -1022,7 +1044,9 @@ def create_neuro_router(config: NeuroConfig | None = None) -> APIRouter:
     async def learn(req: LearnRequest, owner: str | None = Depends(_scoped_owner("write"))):
         req.agent_id = _store_id(req.agent_id, req.western, owner)
         # The server says where an entry came from. The caller's own metadata is
-        # kept apart, or it could pass its text off as a run's synthesis.
+        # kept apart, or it could pass its text off as a run's synthesis. The
+        # panel's run_id lands there too: unverified, but enough to find the
+        # entry when that run is revoked.
         req.metadata = {
             "provenance": "user_saved",
             "schema_version": NEURO_PROVENANCE_SCHEMA_VERSION,

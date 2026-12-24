@@ -28,7 +28,7 @@ class _FakeEmbedding:
     async def health_check(self) -> bool:
         return True
 
-    async def embed(self, text: str) -> list[float]:
+    async def embed(self, text: str, **_) -> list[float]:
         digest = hashlib.sha256(text.lower().encode()).digest()
         return [b / 255.0 for b in digest[:16]]
 

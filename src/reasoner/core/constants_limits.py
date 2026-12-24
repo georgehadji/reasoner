@@ -433,7 +433,7 @@ YOUTUBE_WATCH_BASE_URL: str = "https://www.youtube.com/watch?v="
 class Timeouts:
     HEALTH_CHECK: float = 5.0
     EMBEDDING: float = 15.0
-    # One provider's share of a fallback chain. Two of them must fit in
+    # One provider's share of a fallback chain during recall. Two of them must fit in
     # NEURO_RECALL_TIMEOUT_SECONDS (10s), or recall is cancelled before the
     # fallback is tried and the breaker never counts the failure.
     EMBEDDING_ATTEMPT: float = 4.0

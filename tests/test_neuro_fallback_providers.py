@@ -107,18 +107,15 @@ def _chain(threshold: int = 3) -> ResilientEmbedding:
 
 
 @pytest.mark.asyncio
-async def test_a_hanging_primary_falls_back_and_opens_the_breaker(monkeypatch):
-    from reasoner.neuro import providers
-
+async def test_a_hanging_primary_falls_back_and_opens_the_breaker():
     async def hang(text):
         await asyncio.sleep(30)
 
-    monkeypatch.setattr(type(providers.TIMEOUTS), "EMBEDDING_ATTEMPT", 0.02)
     chain = _chain(threshold=2)
     chain.primary.embed = hang
     chain.fallbacks[0].embed = AsyncMock(return_value=[1.0])
     for _ in range(2):
-        assert await asyncio.wait_for(chain.embed("x"), 5) == [1.0]
+        assert await asyncio.wait_for(chain.embed("x", attempt_timeout=0.02), 5) == [1.0]
     assert chain.breaker.is_open
 
 
@@ -153,4 +150,43 @@ async def test_a_text_that_is_too_long_is_shortened_and_is_not_an_outage():
     chain.primary.embed = AsyncMock(side_effect=answer(400))
     chain.fallbacks[0].embed = AsyncMock(return_value=[2.0])
     assert await chain.embed("short") == [2.0]
+    assert chain.breaker.failure_count == 1
+
+
+@pytest.mark.asyncio
+async def test_only_a_caller_with_a_budget_gets_the_short_limit(monkeypatch):
+    """The recall limit also cut off document chunks, which then got another model's vector."""
+    from reasoner.neuro import providers
+
+    async def slow(text):
+        await asyncio.sleep(0.1)
+        return [1.0]
+
+    monkeypatch.setattr(type(providers.TIMEOUTS), "EMBEDDING_ATTEMPT", 0.01)
+    chain = _chain()
+    chain.primary.embed = slow
+    chain.fallbacks[0].embed = AsyncMock(return_value=[2.0, 2.0])
+    assert await chain.embed("chunk") == [1.0]
+    assert await chain.embed("query", attempt_timeout=0.01) == [2.0, 2.0]
+
+
+@pytest.mark.asyncio
+async def test_the_shortening_retries_share_one_limit():
+    import httpx
+
+    calls = []
+
+    async def refuse(text):
+        calls.append(len(text))
+        await asyncio.sleep(0.1)
+        request = httpx.Request("POST", "http://embed.test")
+        raise httpx.HTTPStatusError(
+            "no such model", request=request, response=httpx.Response(400, request=request)
+        )
+
+    chain = _chain()
+    chain.primary.embed = refuse
+    chain.fallbacks[0].embed = AsyncMock(return_value=[2.0])
+    assert await chain.embed("x" * 60_000, attempt_timeout=0.15) == [2.0]
+    assert len(calls) <= 2
     assert chain.breaker.failure_count == 1
