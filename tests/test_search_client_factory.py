@@ -186,10 +186,54 @@ async def test_an_adapter_raises_without_a_key_and_on_a_failed_call(module, name
         api_key=key
     )
     adapter._api_key = key  # an empty argument falls back to the environment
-    adapter._client = AsyncMock()
-    adapter._client.get.side_effect = adapter._client.post.side_effect = httpx.ConnectError("down")
+    adapter._get = adapter._post = AsyncMock(side_effect=httpx.ConnectError("down"))
     with pytest.raises(ProviderUnavailableError):
         await adapter.search("q")
+
+
+@pytest.mark.parametrize("module,name,url", [
+    ("tavily_adapter", "TavilyAdapter", "_TAVILY_SEARCH"),
+    ("brave_adapter", "BraveSearchAdapter", "_BRAVE_BASE"),
+])
+async def test_a_search_leaves_no_connection_open(monkeypatch, module, name, url):
+    """No flow closes its adapter, so the request has to close its own connection."""
+    import asyncio
+    import importlib
+
+    closed_by_client = asyncio.Event()
+
+    async def serve(reader, writer):
+        head = await reader.readuntil(b"\r\n\r\n")
+        length = [h for h in head.lower().split(b"\r\n") if h.startswith(b"content-length:")]
+        if length:
+            await reader.readexactly(int(length[0].split(b":")[1]))
+        writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}")
+        await writer.drain()
+        if not await reader.read():  # end of stream: the client hung up
+            closed_by_client.set()
+        writer.close()
+
+    server = await asyncio.start_server(serve, "127.0.0.1", 0)
+    try:
+        port = server.sockets[0].getsockname()[1]
+        mod = importlib.import_module(f"reasoner.infrastructure.search.{module}")
+        monkeypatch.setattr(mod, url, f"http://127.0.0.1:{port}/")
+        adapter = getattr(mod, name)(api_key="k")  # still referenced: no garbage collection
+        assert await adapter.search("q") == []
+        await asyncio.wait_for(closed_by_client.wait(), 3)
+    finally:
+        server.close()
+
+
+async def test_search_clients_share_one_ssl_context(monkeypatch):
+    """Loading the CA store blocks the event loop, so it must happen once, not per search."""
+    from reasoner.infrastructure import search
+
+    seen = []
+    monkeypatch.setattr(search.httpx, "AsyncClient", lambda **kw: seen.append(kw["verify"]))
+    search.request_client(timeout=1.0)
+    search.request_client(timeout=2.0)
+    assert seen[0] is seen[1]
 
 
 _FLOW_SEARCHES = [
