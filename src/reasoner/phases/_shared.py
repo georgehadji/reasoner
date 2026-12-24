@@ -204,6 +204,17 @@ _DELIMITER_FORGERY_RE = re.compile(
 )
 
 
+def source_for_prompt(result: dict) -> dict:
+    """*result* as a prompt lists it.
+
+    An answer built on several pages shows its numbered links, not one address: a
+    single "url" beside the text makes the model credit every fact to that page.
+    """
+    if not isinstance(result, dict) or not isinstance(result.get("links_by_marker"), dict):
+        return result
+    return {k: v for k, v in result.items() if k not in ("url", "citations")}
+
+
 def _wrap_external_content(text: str) -> str:
     """Wrap external/untrusted content in explicit delimiters.
 
