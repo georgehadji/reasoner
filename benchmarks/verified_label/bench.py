@@ -107,6 +107,9 @@ def parse_reasoner(payload: dict) -> dict:
     text = payload.get("synthesis") or ""
     if not text.strip():
         raise ValueError("empty synthesis")
+    if not payload.get("citations"):  # the API fills it for Prism runs only
+        links = re.findall(r"https?://[^\s()<>\[\]\"'`]+", text)
+        payload = {**payload, "citations": list(dict.fromkeys(u.rstrip(".,;:!?") for u in links))}
     finals = [(k.split(":", 1)[1], v) for k, v in (payload.get("claim_labels") or {}).items()
               if k.strip().upper().startswith("FINAL ANSWER:")]
     if len(finals) == 1 and finals[0][0].strip():

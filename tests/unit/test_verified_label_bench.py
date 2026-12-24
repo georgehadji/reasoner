@@ -579,3 +579,11 @@ def test_run_command_asks_all_four_systems(
     assert {(r["status"], r["label"]) for r in rows} == {("ok", "VERIFIED")}
     saved = out.read_text() + bench._meta_path(out).read_text()
     assert "key-a" not in saved and "key-b" not in saved
+
+
+def test_reasoner_links_come_from_the_answer_when_the_api_lists_none():
+    text = "See [the GDPR](https://a.test/x). Also https://b.test/y, and https://a.test/x."
+    payload = {"synthesis": text, "claim_labels": {"FINAL ANSWER: 72 hours": "VERIFIED"}}
+    assert bench.parse_reasoner(payload)["urls"] == ["https://a.test/x", "https://b.test/y"]
+    listed = {**payload, "citations": [{"url": "https://c.test"}]}
+    assert bench.parse_reasoner(listed)["urls"] == ["https://c.test"]
