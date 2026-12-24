@@ -343,7 +343,11 @@ _MODEL_WHITELIST: dict[str, dict[str, Any]] = {
     # ═══════════════════════════════════════════════════════════════
     # Thinking Machines Lab
     # ═══════════════════════════════════════════════════════════════
-    "inkling-small":    {"model": "thinkingmachines/inkling-small", "price_in": 0.45, "price_out": 1.2, "context": 524288},  # 276B/12B MoE multimodal — $0.50/$1.20 per M, 512K ctx
+    "inkling-2-small":  {"model": "thinkingmachines/inkling-2-small", "price_in": 0.15, "price_out": 0.5, "context": 1048576},  # 594B/17B MoE multimodal, reasoning mandatory
+    "inkling-small": {  # retired 2026-12
+        "model": "thinkingmachines/inkling-2-small",
+        "price_in": 0.15, "price_out": 0.5, "context": 1048576,
+    },
     # ═══════════════════════════════════════════════════════════════
     # Tencent
     # ═══════════════════════════════════════════════════════════════
@@ -686,6 +690,7 @@ DEPRECATED_ALIASES: dict[str, str | None] = {
     # compares full entries so the distinction cannot rot.
     "deepseek-v3": None,  # serves v4-flash, but WITHOUT reasoning.effort=high
     "deepseek-v4-flash-0424": "deepseek-v4-flash",
+    "inkling-small": "inkling-2-small",  # OpenRouter dropped the original in 2026-12
     "qwen3-turbo": "qwen3.5-flash",
     "qwen3-max": "qwen3.7-plus",
     "qwen3-plus": "qwen3.7-plus",

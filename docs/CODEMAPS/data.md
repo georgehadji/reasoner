@@ -1,4 +1,4 @@
-<!-- Generated: 2026-12-17 | Files scanned: 541 | Token estimate: ~400 -->
+<!-- Generated: 2026-12-24 | Files scanned: 541 | Token estimate: ~400 -->
 
 # Data Models — Reasoner
 

@@ -51,9 +51,9 @@ export const METHOD_ORDER_BY_COST: Record<'budget' | 'premium', readonly MethodS
     'coding', 'writing', 'research', 'article',
   ],
   premium: [
-    'sot', 'pot', 'scientific', 'analogical', 'self-refine', 'pre-mortem', 'cove', 'tot',
-    'self-discover', 'socratic', 'dialectical', 'bayesian', 'delphi', 'research',
-    'brainstorming', 'debate', 'iterative-critique', 'jury', 'multi-perspective', 'coding',
+    'sot', 'pot', 'scientific', 'analogical', 'pre-mortem', 'cove', 'tot', 'self-discover',
+    'socratic', 'dialectical', 'bayesian', 'self-refine', 'delphi', 'brainstorming',
+    'debate', 'research', 'jury', 'iterative-critique', 'multi-perspective', 'coding',
     'writing', 'article',
   ],
 };

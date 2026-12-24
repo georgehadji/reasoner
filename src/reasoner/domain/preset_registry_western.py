@@ -27,7 +27,7 @@ WESTERN_PRESETS: dict[str, dict] = {
         'primary_id': 'claude-sonnet',
         'routing': {
             'systemic': 'mistral-large-3',
-            'synthesis': 'inkling-small',
+            'synthesis': 'inkling-2-small',
             'deep_read': 'gemini-3.7-flash',
             'fusion': 'mistral-medium',
             'meta_evaluator': 'llama-4-maverick',
@@ -36,20 +36,23 @@ WESTERN_PRESETS: dict[str, dict] = {
             'verifier': 'grok-4.3',
             'post_synthesis_verify': 'sonar-pro',
         },
+        'fallback_routing': {
+            'synthesis': 'gemini-3.8-flash',
+        },
         'tags': ['premium', 'creative', 'reasoning', 'western-only'],
     },
     'article-western-budget': {
         'method': 'article',
         'primary_id': 'ministral-3b',
         'routing': {
-            'synthesis': 'inkling-small',
+            'synthesis': 'gemini-flash-lite-real',
             'primary': 'muse-ember',
             'writing_draft': 'claude-sonnet',
             'writing_factcheck': 'sonar',
             'writing_assemble': 'gpt-4o-mini',
             'article_sot_skeleton': 'llama-4-maverick',
             'article_critic': 'ministral-14b',
-            'article_revise': 'gemini-2.5-flash-lite',
+            'article_revise': 'nemotron-3.5-super',
             'article_humanize': 'claude-haiku-5.5',
             'article_verifier': 'mistral-small',
             'fusion': 'llama-4-scout',
@@ -135,7 +138,7 @@ WESTERN_PRESETS: dict[str, dict] = {
         'routing': {
             'constructive': 'gpt-5',
             'destructive': 'mistral-medium-3-5',
-            'synthesis': 'inkling-small',
+            'synthesis': 'inkling-2-small',
             'deep_read': 'gemini-3.7-flash',
             'fusion': 'nemotron-3-ultra',
             'meta_evaluator': 'llama-4-maverick',
@@ -143,6 +146,9 @@ WESTERN_PRESETS: dict[str, dict] = {
             'stress_testing': 'grok-4.6',
             'verifier': 'grok-4.3',
             'post_synthesis_verify': 'sonar-pro',
+        },
+        'fallback_routing': {
+            'synthesis': 'gemini-3.8-flash',
         },
         'tags': ['premium', 'analytical', 'probabilistic', 'western-only'],
     },
@@ -177,7 +183,7 @@ WESTERN_PRESETS: dict[str, dict] = {
         'routing': {
             'brainstorm_cluster': 'gpt-5',
             'brainstorm_develop': 'gemini-pro-real',
-            'synthesis': 'inkling-small',
+            'synthesis': 'inkling-2-small',
             'deep_read': 'gemini-3.7-flash',
             'fusion': 'mistral-medium',
             'meta_evaluator': 'llama-4-maverick',
@@ -185,6 +191,9 @@ WESTERN_PRESETS: dict[str, dict] = {
             'stress_testing': 'grok-4.6',
             'verifier': 'grok-4.3',
             'post_synthesis_verify': 'sonar-pro',
+        },
+        'fallback_routing': {
+            'synthesis': 'gemini-3.8-flash',
         },
         'tags': ['premium', 'creative', 'western-only'],
     },
@@ -198,10 +207,10 @@ WESTERN_PRESETS: dict[str, dict] = {
             'coding_spec': 'gpt-4o-mini',
             'coding_tests': 'gemini-2.5-flash-lite',
             'fusion': 'ministral-3b',
-            'meta_evaluator': 'inkling-small',
+            'meta_evaluator': 'gemini-flash-lite-real',
             'scoring': 'mistral-small-3.2-24b',
             'stress_testing': 'muse-ember',
-            'verifier': 'gemini-flash-lite-real',
+            'verifier': 'grok-build-0.1',
             'post_synthesis_verify': 'sonar',
         },
         'fallback_routing': {
@@ -277,7 +286,7 @@ WESTERN_PRESETS: dict[str, dict] = {
         'method': 'cove',
         'primary_id': 'claude-sonnet',
         'routing': {
-            'synthesis': 'inkling-small',
+            'synthesis': 'inkling-2-small',
             'cove_answer': 'mistral-medium',
             'cove_revise': 'ministral-3b',
             'cove_verify': 'gpt-5',
@@ -290,6 +299,7 @@ WESTERN_PRESETS: dict[str, dict] = {
             'post_synthesis_verify': 'sonar-pro',
         },
         'fallback_routing': {
+            'synthesis': 'gemini-3.8-flash',
             'cove_revise': 'mistral-small-2603',
         },
         'tags': ['premium', 'verification', 'fact-checking', 'western-only'],
@@ -324,7 +334,7 @@ WESTERN_PRESETS: dict[str, dict] = {
             'constructive': 'claude-sonnet',
             'destructive': 'mistral-medium',
             'systemic': 'gemini-pro-real',
-            'synthesis': 'inkling-small',
+            'synthesis': 'inkling-2-small',
             'deep_read': 'gemini-3.7-flash',
             'fusion': 'claude-haiku',
             'meta_evaluator': 'llama-4-maverick',
@@ -334,6 +344,7 @@ WESTERN_PRESETS: dict[str, dict] = {
             'post_synthesis_verify': 'sonar-pro',
         },
         'fallback_routing': {
+            'synthesis': 'gemini-3.8-flash',
             'primary': 'codestral',
         },
         'tags': ['premium', 'argumentative', 'robust', 'western-only'],
@@ -360,7 +371,7 @@ WESTERN_PRESETS: dict[str, dict] = {
         'method': 'delphi',
         'primary_id': 'claude-sonnet',
         'routing': {
-            'synthesis': 'inkling-small',
+            'synthesis': 'inkling-2-small',
             'deep_read': 'gemini-3.7-flash',
             'fusion': 'mistral-medium',
             'meta_evaluator': 'llama-4-maverick',
@@ -373,10 +384,11 @@ WESTERN_PRESETS: dict[str, dict] = {
             'expert_3': 'gpt-oss-120b',
             'expert_4': 'mistral-large-3',
         },
-        'tags': ['premium', 'collaborative', 'forecasting', 'western-only'],
         'fallback_routing': {
+            'synthesis': 'gemini-3.8-flash',
             'expert_3': 'mistral-small',
         },
+        'tags': ['premium', 'collaborative', 'forecasting', 'western-only'],
     },
     'dialectical-western-budget': {
         'method': 'dialectical',
@@ -400,7 +412,7 @@ WESTERN_PRESETS: dict[str, dict] = {
         'routing': {
             'constructive': 'gpt-5',
             'destructive': 'mistral-medium-3-5',
-            'synthesis': 'inkling-small',
+            'synthesis': 'inkling-2-small',
             'deep_read': 'gemini-3.7-flash',
             'fusion': 'nemotron-3-ultra',
             'meta_evaluator': 'llama-4-maverick',
@@ -408,6 +420,9 @@ WESTERN_PRESETS: dict[str, dict] = {
             'stress_testing': 'grok-4.6',
             'verifier': 'grok-4.3',
             'post_synthesis_verify': 'sonar-pro',
+        },
+        'fallback_routing': {
+            'synthesis': 'gemini-3.8-flash',
         },
         'tags': [
             'premium',
@@ -442,7 +457,7 @@ WESTERN_PRESETS: dict[str, dict] = {
             'synthesis': 'grok-4.3',
             'deep_read': 'gemini-3.7-flash',
             'fusion': 'mistral-large-3',
-            'meta_evaluator': 'gemini-2.5-flash',
+            'meta_evaluator': 'gemini-3.8-flash',
             'scoring': 'mistral-medium',
             'stress_testing': 'grok-4.6',
             'verifier': 'nemotron-3-ultra',
@@ -488,21 +503,22 @@ WESTERN_PRESETS: dict[str, dict] = {
         'primary_id': 'claude-sonnet',
         'routing': {
             'generator_1': 'gpt-5',
-            'generator_2': 'mistral-medium-3-5',
+            'generator_2': 'hermes-4-405b',
             'generator_3': 'mistral-large-3',
             'critic_1': 'gemini-pro-real',
             'critic_2': 'codestral',
             'critic_3': 'nemotron-3-ultra',
-            'synthesis': 'inkling-small',
+            'synthesis': 'inkling-2-small',
             'deep_read': 'gemini-3.7-flash',
-            'fusion': 'grok-build-0.1',
-            'meta_evaluator': 'gemini-flash-lite-real',
-            'scoring': 'mistral-medium',
+            'fusion': 'mistral-medium',
+            'meta_evaluator': 'llama-4-maverick',
+            'scoring': 'mistral-medium-3-5',
             'stress_testing': 'grok-4.6',
             'verifier': 'grok-4.3',
             'post_synthesis_verify': 'sonar-pro',
         },
         'fallback_routing': {
+            'synthesis': 'gemini-3.8-flash',
             'generator_1': 'mistral-large-3',
             'generator_2': 'nemotron-3-ultra',
             'generator_3': 'gemini-pro-real',
@@ -517,15 +533,15 @@ WESTERN_PRESETS: dict[str, dict] = {
         'primary_id': 'grok-4.3',
         'routing': {
             'perspective_cot': 'mistral-medium',
-            'perspective_analysis': 'inkling-small',
+            'perspective_analysis': 'codestral',
             'synthesis': 'llama-4-maverick',
             'constructive': 'gemma-3-12b',
             'destructive': 'gpt-oss-120b',
             'systemic': 'claude-haiku-5.5',
             'minimalist': 'mistral-small-3.2-24b',
-            'fusion': 'ministral-14b',
+            'fusion': 'muse-ember',
             'meta_evaluator': 'gpt-oss-20b',
-            'scoring': 'mistral-small',
+            'scoring': 'ministral-14b',
             'stress_testing': 'nemotron-3.5-super',
             'verifier': 'gemini-2.5-flash-lite',
             'post_synthesis_verify': 'sonar',
@@ -542,7 +558,7 @@ WESTERN_PRESETS: dict[str, dict] = {
         'routing': {
             'perspective_cot': 'gemini-pro-real',
             'perspective_analysis': 'gpt-5.6-terra',
-            'synthesis': 'inkling-small',
+            'synthesis': 'inkling-2-small',
             'constructive': 'claude-sonnet',
             'destructive': 'nemotron-3-ultra',
             'systemic': 'hermes-4-405b',
@@ -556,6 +572,7 @@ WESTERN_PRESETS: dict[str, dict] = {
             'post_synthesis_verify': 'sonar-pro',
         },
         'fallback_routing': {
+            'synthesis': 'gemini-3.8-flash',
             'primary': 'codestral',
         },
         'tags': ['premium', 'balanced', 'multilingual', 'western-only'],
@@ -565,7 +582,7 @@ WESTERN_PRESETS: dict[str, dict] = {
         'primary_id': 'ministral-14b',
         'routing': {
             'perspective_cot': 'grok-build-0.1',
-            'perspective_analysis': 'inkling-small',
+            'perspective_analysis': 'codestral',
             'synthesis': 'llama-4-maverick',
             'constructive': 'gemini-flash-lite-real',
             'destructive': 'llama-4-scout',
@@ -598,7 +615,7 @@ WESTERN_PRESETS: dict[str, dict] = {
         'method': 'pot',
         'primary_id': 'claude-sonnet',
         'routing': {
-            'synthesis': 'inkling-small',
+            'synthesis': 'inkling-2-small',
             'deep_read': 'gemini-3.7-flash',
             'fusion': 'mistral-medium',
             'meta_evaluator': 'llama-4-maverick',
@@ -606,6 +623,9 @@ WESTERN_PRESETS: dict[str, dict] = {
             'stress_testing': 'grok-4.6',
             'verifier': 'grok-4.3',
             'post_synthesis_verify': 'sonar-pro',
+        },
+        'fallback_routing': {
+            'synthesis': 'gemini-3.8-flash',
         },
         'tags': [
             'premium',
@@ -634,7 +654,7 @@ WESTERN_PRESETS: dict[str, dict] = {
         'primary_id': 'claude-sonnet',
         'routing': {
             'destructive': 'mistral-medium-3-5',
-            'synthesis': 'inkling-small',
+            'synthesis': 'inkling-2-small',
             'deep_read': 'gemini-3.7-flash',
             'fusion': 'nemotron-3-ultra',
             'meta_evaluator': 'llama-4-maverick',
@@ -642,6 +662,9 @@ WESTERN_PRESETS: dict[str, dict] = {
             'stress_testing': 'grok-4.6',
             'verifier': 'grok-4.3',
             'post_synthesis_verify': 'sonar-pro',
+        },
+        'fallback_routing': {
+            'synthesis': 'gemini-3.8-flash',
         },
         'tags': ['premium', 'risk-assessment', 'strategic', 'western-only'],
     },
@@ -673,7 +696,7 @@ WESTERN_PRESETS: dict[str, dict] = {
             'synthesis': 'mistral-medium',
             'deep_read': 'sonar-reasoning-pro',
             'fusion': 'mistral-medium-3-5',
-            'meta_evaluator': 'inkling-small',
+            'meta_evaluator': 'llama-4-maverick',
             'scoring': 'sonar-deep-research',
             'stress_testing': 'grok-4.6',
             'verifier': 'grok-4.3',
@@ -704,7 +727,7 @@ WESTERN_PRESETS: dict[str, dict] = {
         'method': 'scientific',
         'primary_id': 'claude-sonnet',
         'routing': {
-            'synthesis': 'inkling-small',
+            'synthesis': 'inkling-2-small',
             'deep_read': 'gemini-3.7-flash',
             'fusion': 'mistral-medium',
             'meta_evaluator': 'llama-4-maverick',
@@ -712,6 +735,9 @@ WESTERN_PRESETS: dict[str, dict] = {
             'stress_testing': 'grok-4.6',
             'verifier': 'grok-4.3',
             'post_synthesis_verify': 'sonar-pro',
+        },
+        'fallback_routing': {
+            'synthesis': 'gemini-3.8-flash',
         },
         'tags': ['premium', 'scientific', 'structured', 'western-only'],
     },
@@ -736,7 +762,7 @@ WESTERN_PRESETS: dict[str, dict] = {
         'method': 'self_discover',
         'primary_id': 'claude-sonnet',
         'routing': {
-            'synthesis': 'inkling-small',
+            'synthesis': 'inkling-2-small',
             'deep_read': 'gemini-3.7-flash',
             'fusion': 'mistral-medium',
             'meta_evaluator': 'llama-4-maverick',
@@ -747,6 +773,9 @@ WESTERN_PRESETS: dict[str, dict] = {
             'stress_testing': 'grok-4.6',
             'verifier': 'grok-4.3',
             'post_synthesis_verify': 'sonar-pro',
+        },
+        'fallback_routing': {
+            'synthesis': 'gemini-3.8-flash',
         },
         'tags': ['premium', 'reasoning', 'self-improvement', 'western-only'],
     },
@@ -799,7 +828,7 @@ WESTERN_PRESETS: dict[str, dict] = {
         'routing': {
             'constructive': 'gpt-5',
             'destructive': 'mistral-medium-3-5',
-            'synthesis': 'inkling-small',
+            'synthesis': 'inkling-2-small',
             'deep_read': 'gemini-3.7-flash',
             'fusion': 'nemotron-3-ultra',
             'meta_evaluator': 'llama-4-maverick',
@@ -807,6 +836,9 @@ WESTERN_PRESETS: dict[str, dict] = {
             'stress_testing': 'grok-4.6',
             'verifier': 'grok-4.3',
             'post_synthesis_verify': 'sonar-pro',
+        },
+        'fallback_routing': {
+            'synthesis': 'gemini-3.8-flash',
         },
         'tags': ['premium', 'educational', 'inquisitive', 'western-only'],
     },
@@ -833,7 +865,7 @@ WESTERN_PRESETS: dict[str, dict] = {
         'method': 'sot',
         'primary_id': 'claude-sonnet',
         'routing': {
-            'synthesis': 'inkling-small',
+            'synthesis': 'inkling-2-small',
             'deep_read': 'gemini-3.7-flash',
             'fusion': 'mistral-medium',
             'meta_evaluator': 'llama-4-maverick',
@@ -841,6 +873,9 @@ WESTERN_PRESETS: dict[str, dict] = {
             'stress_testing': 'grok-4.6',
             'verifier': 'grok-4.3',
             'post_synthesis_verify': 'sonar-pro',
+        },
+        'fallback_routing': {
+            'synthesis': 'gemini-3.8-flash',
         },
         'tags': [
             'premium',
@@ -870,7 +905,7 @@ WESTERN_PRESETS: dict[str, dict] = {
         'method': 'tot',
         'primary_id': 'claude-sonnet',
         'routing': {
-            'synthesis': 'inkling-small',
+            'synthesis': 'inkling-2-small',
             'deep_read': 'gemini-3.7-flash',
             'fusion': 'mistral-medium',
             'meta_evaluator': 'llama-4-maverick',
@@ -883,6 +918,7 @@ WESTERN_PRESETS: dict[str, dict] = {
             'post_synthesis_verify': 'sonar-pro',
         },
         'fallback_routing': {
+            'synthesis': 'gemini-3.8-flash',
             'tot_backtrack': 'mistral-small-2603',
             'tot_evaluate': 'mistral-small-2603',
         },

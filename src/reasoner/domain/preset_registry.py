@@ -87,7 +87,7 @@ _REGISTRY: dict[str, dict] = {
         "routing": {
             "perspective_cot": "gemini-pro-real",  # 🇺🇸 Google — $2.000/$12.000 per M, 1048K ctx (was claude-sonnet; one model per phase)
             "perspective_analysis": "gpt-5.6-terra",  # 🇺🇸 OpenAI — $2.000/$12.000 per M, 1050K ctx (was claude-sonnet; one model per phase)
-            "synthesis": "inkling-small",  # 🇺🇸 Thinking Machines — $0.450/$1.200 per M, 524K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
+            "synthesis": "inkling-2-small",  # 🇺🇸 Thinking Machines — $0.15/$0.50 per M, 1M ctx; honours temperature (phase target 0.5) (was inkling-small; retired 2026-12)
             # ── Per-perspective cross-bloc diversity (1🇺🇸 + 2🇨🇳 + 1🇪🇺) ──
             "constructive":  "claude-sonnet",    # 🇺🇸 Anthropic — $3/$15 per M
             "destructive":   "deepseek-v4-pro",  # 🇨🇳 DeepSeek — $0.435/$0.87 per M
@@ -110,6 +110,7 @@ _REGISTRY: dict[str, dict] = {
         # catch-all). glm-5.3 is CN, cross-bloc from US OpenAI as the
         # routing philosophy requires, and premium-tier.
         "fallback_routing": {
+            "synthesis": "gemini-3.8-flash",  # US Google; primary is over the 10x limit
             "primary": "glm-5.3",  # CN Zhipu -- cross-bloc from gpt-5
         },
         "tags": ["premium", "balanced", "multilingual"],
@@ -149,7 +150,7 @@ _REGISTRY: dict[str, dict] = {
             "constructive": "claude-sonnet",     # 🇺🇸 Anthropic — strongest argumentation
             "destructive":  "deepseek-v4-pro",   # 🇨🇳 DeepSeek — adversarial reasoning
             "systemic":     "gemini-pro-real",   # 🇺🇸 Google (real) — judging; "claude-sonnet" alias now routes to Anthropic, would duplicate constructive
-            "synthesis": "inkling-small",  # 🇺🇸 Thinking Machines — $0.450/$1.200 per M, 524K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
+            "synthesis": "inkling-2-small",  # 🇺🇸 Thinking Machines — $0.15/$0.50 per M, 1M ctx; honours temperature (phase target 0.5) (was inkling-small; retired 2026-12)
         # ── Reasoning model assignments (premium, v3.4) ──
         "deep_read":      "gemini-3.7-flash",    # Google 🇺🇸 — AA Intel 56.0 vs 47.7, 1M ctx, $0.375/$1.875 (5.3x cheaper)
         "fusion":         "qwen3.8-max",  # 🇨🇳 Qwen — $2.00/$6.00 per M, 1M ctx (was qwen3-max-real; retired by OpenRouter 2026-11)
@@ -167,6 +168,7 @@ _REGISTRY: dict[str, dict] = {
         # catch-all). glm-5.3 is CN, cross-bloc from US OpenAI as the
         # routing philosophy requires, and premium-tier.
         "fallback_routing": {
+            "synthesis": "gemini-3.8-flash",  # US Google; primary is over the 10x limit
             "primary": "glm-5.3",  # CN Zhipu -- cross-bloc from gpt-5
         },
         "tags": ["premium", "argumentative", "robust"],
@@ -212,7 +214,7 @@ _REGISTRY: dict[str, dict] = {
         "critic_1":       "gemini-pro-real",       # 🇺🇸 Google — $2/$12
         "critic_2":       "hy4",    # 🇨🇳 Tencent — $0.417/$1.25 per M, 1M ctx (was qwen3-max-thinking; retired 2026-11)
         "critic_3":       "nemotron-3-ultra",      # 🇺🇸 NVIDIA — $0.625/$3.125
-            "synthesis": "inkling-small",  # 🇺🇸 Thinking Machines — $0.450/$1.200 per M, 524K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
+            "synthesis": "inkling-2-small",  # 🇺🇸 Thinking Machines — $0.15/$0.50 per M, 1M ctx; honours temperature (phase target 0.5) (was inkling-small; retired 2026-12)
         # ── Reasoning model assignments (premium, v3.4) ──
         "deep_read":      "gemini-3.7-flash",    # Google 🇺🇸 — AA Intel 56.0 vs 47.7, 1M ctx, $0.375/$1.875 (5.3x cheaper)
         "fusion":         "deepseek-v4-pro",
@@ -223,6 +225,7 @@ _REGISTRY: dict[str, dict] = {
         "post_synthesis_verify": "sonar-pro",  # added v3.5
         },
         "fallback_routing": {
+            "synthesis": "gemini-3.8-flash",  # US Google; primary is over the 10x limit
             "generator_1": "hy4",  # 🇨🇳 Tencent — $0.417/$1.25 per M, 1M ctx (was qwen3-max-thinking; retired 2026-11)
             "generator_2": "nemotron-3-ultra",
             "generator_3": "gemini-pro-real",
@@ -303,7 +306,7 @@ _REGISTRY: dict[str, dict] = {
         "method": "scientific",
         "primary_id": "claude-sonnet",
         "routing": {
-            "synthesis": "inkling-small",  # 🇺🇸 Thinking Machines — $0.450/$1.200 per M, 524K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
+            "synthesis": "inkling-2-small",  # 🇺🇸 Thinking Machines — $0.15/$0.50 per M, 1M ctx; honours temperature (phase target 0.5) (was inkling-small; retired 2026-12)
         # ── Reasoning model assignments (premium, v3.4) ──
         "deep_read":      "gemini-3.7-flash",    # Google 🇺🇸 — AA Intel 56.0 vs 47.7, 1M ctx, $0.375/$1.875 (5.3x cheaper)
         "fusion":         "deepseek-v4-pro",
@@ -312,6 +315,9 @@ _REGISTRY: dict[str, dict] = {
         "stress_testing": "grok-4.6",             # xAI 🇺🇸 — AA Intel 60.9 vs 37.6 for 4.3, $2/$6, 500K ctx
         "verifier":       "grok-4.3",           # xAI 🇺🇸 — record 78% non-hallucination (AA Omniscience), 1M ctx, same price
         "post_synthesis_verify": "sonar-pro",  # added v3.5
+        },
+        "fallback_routing": {
+            "synthesis": "gemini-3.8-flash",  # US Google; primary is over the 10x limit
         },
         "tags": ["premium", "scientific", "structured"],
     },
@@ -340,7 +346,7 @@ _REGISTRY: dict[str, dict] = {
         # ── Flow roles (FLOW-2): these ran on the primary model before ──
         "constructive":   "gpt-5",                 # 🇺🇸 OpenAI — $1.25/$10
         "destructive":    "qwen3.7-max",           # 🇨🇳 Qwen — $1.475/$4.425
-            "synthesis": "inkling-small",  # 🇺🇸 Thinking Machines — $0.450/$1.200 per M, 524K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
+            "synthesis": "inkling-2-small",  # 🇺🇸 Thinking Machines — $0.15/$0.50 per M, 1M ctx; honours temperature (phase target 0.5) (was inkling-small; retired 2026-12)
         # ── Reasoning model assignments (premium, v3.4) ──
         "deep_read":      "gemini-3.7-flash",    # Google 🇺🇸 — AA Intel 56.0 vs 47.7, 1M ctx, $0.375/$1.875 (5.3x cheaper)
         "fusion":         "deepseek-v4-pro",
@@ -349,6 +355,9 @@ _REGISTRY: dict[str, dict] = {
         "stress_testing": "grok-4.6",             # xAI 🇺🇸 — AA Intel 60.9 vs 37.6 for 4.3, $2/$6, 500K ctx
         "verifier":       "grok-4.3",           # xAI 🇺🇸 — record 78% non-hallucination (AA Omniscience), 1M ctx, same price
         "post_synthesis_verify": "sonar-pro",  # added v3.5
+        },
+        "fallback_routing": {
+            "synthesis": "gemini-3.8-flash",  # US Google; primary is over the 10x limit
         },
         "tags": ["premium", "educational", "inquisitive"],
     },
@@ -375,7 +384,7 @@ _REGISTRY: dict[str, dict] = {
         "routing": {
         # ── Flow roles (FLOW-2): these ran on the primary model before ──
         "destructive":    "qwen3.7-max",           # 🇨🇳 Qwen — $1.475/$4.425
-            "synthesis": "inkling-small",  # 🇺🇸 Thinking Machines — $0.450/$1.200 per M, 524K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
+            "synthesis": "inkling-2-small",  # 🇺🇸 Thinking Machines — $0.15/$0.50 per M, 1M ctx; honours temperature (phase target 0.5) (was inkling-small; retired 2026-12)
         # ── Reasoning model assignments (premium, v3.4) ──
         "deep_read":      "gemini-3.7-flash",    # Google 🇺🇸 — AA Intel 56.0 vs 47.7, 1M ctx, $0.375/$1.875 (5.3x cheaper)
         "fusion":         "deepseek-v4-pro",
@@ -384,6 +393,9 @@ _REGISTRY: dict[str, dict] = {
         "stress_testing": "grok-4.6",             # xAI 🇺🇸 — AA Intel 60.9 vs 37.6 for 4.3, $2/$6, 500K ctx
         "verifier":       "grok-4.3",           # xAI 🇺🇸 — record 78% non-hallucination (AA Omniscience), 1M ctx, same price
         "post_synthesis_verify": "sonar-pro",  # added v3.5
+        },
+        "fallback_routing": {
+            "synthesis": "gemini-3.8-flash",  # US Google; primary is over the 10x limit
         },
         "tags": ["premium", "risk-assessment", "strategic"],
     },
@@ -422,7 +434,7 @@ _REGISTRY: dict[str, dict] = {
         # ── Flow roles (FLOW-2): these ran on the primary model before ──
         "constructive":   "gpt-5",                 # 🇺🇸 OpenAI — $1.25/$10
         "destructive":    "qwen3.7-max",           # 🇨🇳 Qwen — $1.475/$4.425
-            "synthesis": "inkling-small",  # 🇺🇸 Thinking Machines — $0.450/$1.200 per M, 524K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
+            "synthesis": "inkling-2-small",  # 🇺🇸 Thinking Machines — $0.15/$0.50 per M, 1M ctx; honours temperature (phase target 0.5) (was inkling-small; retired 2026-12)
         # ── Reasoning model assignments (premium, v3.4) ──
         "deep_read":      "gemini-3.7-flash",    # Google 🇺🇸 — AA Intel 56.0 vs 47.7, 1M ctx, $0.375/$1.875 (5.3x cheaper)
         "fusion":         "deepseek-v4-pro",
@@ -431,6 +443,9 @@ _REGISTRY: dict[str, dict] = {
         "stress_testing": "grok-4.6",             # xAI 🇺🇸 — AA Intel 60.9 vs 37.6 for 4.3, $2/$6, 500K ctx
         "verifier":       "grok-4.3",           # xAI 🇺🇸 — record 78% non-hallucination (AA Omniscience), 1M ctx, same price
         "post_synthesis_verify": "sonar-pro",  # added v3.5
+        },
+        "fallback_routing": {
+            "synthesis": "gemini-3.8-flash",  # US Google; primary is over the 10x limit
         },
         "tags": ["premium", "analytical", "probabilistic"],
     },
@@ -459,7 +474,7 @@ _REGISTRY: dict[str, dict] = {
         # ── Flow roles (FLOW-2): these ran on the primary model before ──
         "constructive":   "gpt-5",                 # 🇺🇸 OpenAI — $1.25/$10
         "destructive":    "qwen3.7-max",           # 🇨🇳 Qwen — $1.475/$4.425
-            "synthesis": "inkling-small",  # 🇺🇸 Thinking Machines — $0.450/$1.200 per M, 524K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
+            "synthesis": "inkling-2-small",  # 🇺🇸 Thinking Machines — $0.15/$0.50 per M, 1M ctx; honours temperature (phase target 0.5) (was inkling-small; retired 2026-12)
         # ── Reasoning model assignments (premium, v3.4) ──
         "deep_read":      "gemini-3.7-flash",    # Google 🇺🇸 — AA Intel 56.0 vs 47.7, 1M ctx, $0.375/$1.875 (5.3x cheaper)
         "fusion":         "deepseek-v4-pro",
@@ -468,6 +483,9 @@ _REGISTRY: dict[str, dict] = {
         "stress_testing": "grok-4.6",             # xAI 🇺🇸 — AA Intel 60.9 vs 37.6 for 4.3, $2/$6, 500K ctx
         "verifier":       "grok-4.3",           # xAI 🇺🇸 — record 78% non-hallucination (AA Omniscience), 1M ctx, same price
         "post_synthesis_verify": "sonar-pro",  # added v3.5
+        },
+        "fallback_routing": {
+            "synthesis": "gemini-3.8-flash",  # US Google; primary is over the 10x limit
         },
         "tags": ["premium", "argumentative", "philosophical"],
     },
@@ -494,7 +512,7 @@ _REGISTRY: dict[str, dict] = {
         "routing": {
         # ── Flow roles (FLOW-2): these ran on the primary model before ──
         "systemic":       "mistral-large-3",       # 🇪🇺 Mistral — $0.50/$1.50
-            "synthesis": "inkling-small",  # 🇺🇸 Thinking Machines — $0.450/$1.200 per M, 524K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
+            "synthesis": "inkling-2-small",  # 🇺🇸 Thinking Machines — $0.15/$0.50 per M, 1M ctx; honours temperature (phase target 0.5) (was inkling-small; retired 2026-12)
         # ── Reasoning model assignments (premium, v3.4) ──
         "deep_read":      "gemini-3.7-flash",    # Google 🇺🇸 — AA Intel 56.0 vs 47.7, 1M ctx, $0.375/$1.875 (5.3x cheaper)
         "fusion":         "deepseek-v4-pro",
@@ -503,6 +521,9 @@ _REGISTRY: dict[str, dict] = {
         "stress_testing": "grok-4.6",             # xAI 🇺🇸 — AA Intel 60.9 vs 37.6 for 4.3, $2/$6, 500K ctx
         "verifier":       "grok-4.3",           # xAI 🇺🇸 — record 78% non-hallucination (AA Omniscience), 1M ctx, same price
         "post_synthesis_verify": "sonar-pro",  # added v3.5
+        },
+        "fallback_routing": {
+            "synthesis": "gemini-3.8-flash",  # US Google; primary is over the 10x limit
         },
         "tags": ["premium", "creative", "reasoning"],
     },
@@ -546,7 +567,7 @@ _REGISTRY: dict[str, dict] = {
         "method": "delphi",
         "primary_id": "claude-sonnet",
         "routing": {
-            "synthesis": "inkling-small",  # 🇺🇸 Thinking Machines — $0.450/$1.200 per M, 524K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
+            "synthesis": "inkling-2-small",  # 🇺🇸 Thinking Machines — $0.15/$0.50 per M, 1M ctx; honours temperature (phase target 0.5) (was inkling-small; retired 2026-12)
         # ── Reasoning model assignments (premium, v3.4) ──
         "deep_read":      "gemini-3.7-flash",    # Google 🇺🇸 — AA Intel 56.0 vs 47.7, 1M ctx, $0.375/$1.875 (5.3x cheaper)
         "fusion":         "deepseek-v4-pro",
@@ -579,6 +600,9 @@ _REGISTRY: dict[str, dict] = {
         "expert_3":       "hy4",  # 🇨🇳 Tencent — $0.417/$1.25 per M, 1M ctx (was qwen3-max-thinking; retired 2026-11)
         "expert_4":       "mistral-large-3",
         },
+        "fallback_routing": {
+            "synthesis": "gemini-3.8-flash",  # US Google; primary is over the 10x limit
+        },
         "tags": ["premium", "collaborative", "forecasting"],
     },
     "cove-budget": {
@@ -603,7 +627,7 @@ _REGISTRY: dict[str, dict] = {
         "method": "cove",
         "primary_id": "claude-sonnet",
         "routing": {
-            "synthesis": "inkling-small",  # 🇺🇸 Thinking Machines — $0.450/$1.200 per M, 524K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
+            "synthesis": "inkling-2-small",  # 🇺🇸 Thinking Machines — $0.15/$0.50 per M, 1M ctx; honours temperature (phase target 0.5) (was inkling-small; retired 2026-12)
         # ── Reasoning model assignments (premium, v3.4) ──
         "cove_answer":    "deepseek-v4-pro",
         "cove_revise":    "deepseek-v4-flash",
@@ -620,6 +644,7 @@ _REGISTRY: dict[str, dict] = {
         # costs over FALLBACK_MAX_PRICE_RATIO x these roles, so the router
         # skipped it and one empty reply failed the phase (2026-11-10).
         "fallback_routing": {
+            "synthesis": "gemini-3.8-flash",  # US Google; primary is over the 10x limit
             "cove_revise": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN DeepSeek
         },
         "tags": ["premium", "verification", "fact-checking"],
@@ -643,7 +668,7 @@ _REGISTRY: dict[str, dict] = {
         "method": "sot",
         "primary_id": "claude-sonnet",
         "routing": {
-            "synthesis": "inkling-small",  # 🇺🇸 Thinking Machines — $0.450/$1.200 per M, 524K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
+            "synthesis": "inkling-2-small",  # 🇺🇸 Thinking Machines — $0.15/$0.50 per M, 1M ctx; honours temperature (phase target 0.5) (was inkling-small; retired 2026-12)
         # ── Reasoning model assignments (premium, v3.4) ──
         "deep_read":      "gemini-3.7-flash",    # Google 🇺🇸 — AA Intel 56.0 vs 47.7, 1M ctx, $0.375/$1.875 (5.3x cheaper)
         "fusion":         "deepseek-v4-pro",
@@ -652,6 +677,9 @@ _REGISTRY: dict[str, dict] = {
         "stress_testing": "grok-4.6",             # xAI 🇺🇸 — AA Intel 60.9 vs 37.6 for 4.3, $2/$6, 500K ctx
         "verifier":       "grok-4.3",           # xAI 🇺🇸 — record 78% non-hallucination (AA Omniscience), 1M ctx, same price
         "post_synthesis_verify": "sonar-pro",  # added v3.5
+        },
+        "fallback_routing": {
+            "synthesis": "gemini-3.8-flash",  # US Google; primary is over the 10x limit
         },
         "tags": ["premium", "structured-thinking", "outlining"],
     },
@@ -677,7 +705,7 @@ _REGISTRY: dict[str, dict] = {
         "method": "tot",
         "primary_id": "claude-sonnet",
         "routing": {
-            "synthesis": "inkling-small",  # 🇺🇸 Thinking Machines — $0.450/$1.200 per M, 524K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
+            "synthesis": "inkling-2-small",  # 🇺🇸 Thinking Machines — $0.15/$0.50 per M, 1M ctx; honours temperature (phase target 0.5) (was inkling-small; retired 2026-12)
         # ── Reasoning model assignments (premium, v3.4) ──
         "deep_read":      "gemini-3.7-flash",    # Google 🇺🇸 — AA Intel 56.0 vs 47.7, 1M ctx, $0.375/$1.875 (5.3x cheaper)
         "fusion":         "deepseek-v4-pro",
@@ -694,6 +722,7 @@ _REGISTRY: dict[str, dict] = {
         # costs over FALLBACK_MAX_PRICE_RATIO x these roles, so the router
         # skipped it and one empty reply failed the phase (2026-11-10).
         "fallback_routing": {
+            "synthesis": "gemini-3.8-flash",  # US Google; primary is over the 10x limit
             "tot_backtrack": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN DeepSeek
             "tot_evaluate": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN Qwen
         },
@@ -718,7 +747,7 @@ _REGISTRY: dict[str, dict] = {
         "method": "pot",
         "primary_id": "claude-sonnet",
         "routing": {
-            "synthesis": "inkling-small",  # 🇺🇸 Thinking Machines — $0.450/$1.200 per M, 524K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
+            "synthesis": "inkling-2-small",  # 🇺🇸 Thinking Machines — $0.15/$0.50 per M, 1M ctx; honours temperature (phase target 0.5) (was inkling-small; retired 2026-12)
         # ── Reasoning model assignments (premium, v3.4) ──
         "deep_read":      "gemini-3.7-flash",    # Google 🇺🇸 — AA Intel 56.0 vs 47.7, 1M ctx, $0.375/$1.875 (5.3x cheaper)
         "fusion":         "deepseek-v4-pro",
@@ -727,6 +756,9 @@ _REGISTRY: dict[str, dict] = {
         "stress_testing": "grok-4.6",             # xAI 🇺🇸 — AA Intel 60.9 vs 37.6 for 4.3, $2/$6, 500K ctx
         "verifier":       "grok-4.3",           # xAI 🇺🇸 — record 78% non-hallucination (AA Omniscience), 1M ctx, same price
         "post_synthesis_verify": "sonar-pro",  # added v3.5
+        },
+        "fallback_routing": {
+            "synthesis": "gemini-3.8-flash",  # US Google; primary is over the 10x limit
         },
         "tags": ["premium", "programming", "code-generation"],
     },
@@ -752,7 +784,7 @@ _REGISTRY: dict[str, dict] = {
         "method": "self_discover",
         "primary_id": "claude-sonnet",
         "routing": {
-            "synthesis": "inkling-small",  # 🇺🇸 Thinking Machines — $0.450/$1.200 per M, 524K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
+            "synthesis": "inkling-2-small",  # 🇺🇸 Thinking Machines — $0.15/$0.50 per M, 1M ctx; honours temperature (phase target 0.5) (was inkling-small; retired 2026-12)
         # ── Reasoning model assignments (premium, v3.4) ──
         "deep_read":      "gemini-3.7-flash",    # Google 🇺🇸 — AA Intel 56.0 vs 47.7, 1M ctx, $0.375/$1.875 (5.3x cheaper)
         "fusion":         "qwen3.6-27b",  # 🇨🇳 Qwen — $0.600/$3.600 per M, 262K ctx (was deepseek-v4-pro; one model per phase)
@@ -764,6 +796,9 @@ _REGISTRY: dict[str, dict] = {
         "stress_testing": "grok-4.6",             # xAI 🇺🇸 — AA Intel 60.9 vs 37.6 for 4.3, $2/$6, 500K ctx
         "verifier":       "grok-4.3",           # xAI 🇺🇸 — record 78% non-hallucination (AA Omniscience), 1M ctx, same price
         "post_synthesis_verify": "sonar-pro",  # added v3.5
+        },
+        "fallback_routing": {
+            "synthesis": "gemini-3.8-flash",  # US Google; primary is over the 10x limit
         },
         "tags": ["premium", "reasoning", "self-improvement"],
     },
@@ -1036,7 +1071,7 @@ _REGISTRY: dict[str, dict] = {
         "routing": {
             "brainstorm_cluster": "gpt-5",  # 🇺🇸 OpenAI — $1.250/$10.000 per M, 400K ctx (was claude-sonnet; one model per phase)
             "brainstorm_develop": "gemini-pro-real",  # 🇺🇸 Google — $2.000/$12.000 per M, 1048K ctx (was claude-sonnet; one model per phase)
-            "synthesis": "inkling-small",  # 🇺🇸 Thinking Machines — $0.450/$1.200 per M, 524K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
+            "synthesis": "inkling-2-small",  # 🇺🇸 Thinking Machines — $0.15/$0.50 per M, 1M ctx; honours temperature (phase target 0.5) (was inkling-small; retired 2026-12)
         # ── Reasoning model assignments (premium, v3.4) ──
         "deep_read":      "gemini-3.7-flash",    # Google 🇺🇸 — AA Intel 56.0 vs 47.7, 1M ctx, $0.375/$1.875 (5.3x cheaper)
         "fusion":         "deepseek-v4-pro",
@@ -1045,6 +1080,9 @@ _REGISTRY: dict[str, dict] = {
         "stress_testing": "grok-4.6",             # xAI 🇺🇸 — AA Intel 60.9 vs 37.6 for 4.3, $2/$6, 500K ctx
         "verifier":       "grok-4.3",           # xAI 🇺🇸 — record 78% non-hallucination (AA Omniscience), 1M ctx, same price
         "post_synthesis_verify": "sonar-pro",  # added v3.5
+        },
+        "fallback_routing": {
+            "synthesis": "gemini-3.8-flash",  # US Google; primary is over the 10x limit
         },
         "tags": ["premium", "creative"],
     },

@@ -53,7 +53,9 @@ OVERRIDES: dict[str, dict[str, str]] = {}
 
 # Search-grounded models are kept where a base preset put them, never used as
 # a stand-in for a plain chat model.
-_NO_SUBSTITUTE_PREFIXES = ("sonar",)
+# inkling-2-small stays in the synthesis slots the base presets give it: it always
+# reasons, and its low price would otherwise win slots it was never tried in.
+_NO_SUBSTITUTE_PREFIXES = ("sonar", "inkling-2-small")
 _MAX_LEAVES = 50_000
 
 
