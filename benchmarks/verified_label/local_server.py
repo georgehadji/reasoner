@@ -26,14 +26,31 @@ os.environ.update({
     "NEURO_CONTEXT_IN_PROMPTS": "false", "STAKES_POLICY_MODE": "off",
     "SPEND_CAP_PER_RUN_USD": "0.5", "USE_SUBAGENT_SYNTHESIS": "false",
     "JWT_SECRET_KEY": secrets.token_urlsafe(32)})
-for name in ("DATABASE_URL", "SUPABASE_URL"):
-    os.environ.pop(name, None)
+# Other saved keys go too: Reasoner falls back to them, outside the OpenRouter key's limit.
+for name in list(os.environ):
+    if name in ("DATABASE_URL", "SUPABASE_URL") or (
+            name.endswith(("_API_KEY", "_AUTH_TOKEN")) and name != "OPENROUTER_API_KEY"):
+        del os.environ[name]
 sys.path[:0] = [str(Path.cwd()), str(Path.cwd() / "src")]
+
+
+def check_key() -> None:
+    """Ask OpenRouter whether it accepts the key. Free, and stops a run that would only fail."""
+    import httpx
+
+    reply = httpx.get("https://openrouter.ai/api/v1/key", timeout=30, headers={
+        "Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}"})
+    if reply.status_code != 200:
+        sys.exit(f"OpenRouter refused the key (HTTP {reply.status_code}). Nothing was run.")
+    left = reply.json()["data"].get("limit_remaining")
+    print("OpenRouter accepts the key. Credit left:",
+          "NO LIMIT SET" if left is None else f"${left:.2f}", flush=True)
 
 
 def main() -> int:
     if len(sys.argv) < 2 or not os.environ.get("OPENROUTER_API_KEY"):
         sys.exit("Give a command to run, and set OPENROUTER_API_KEY")
+    check_key()
     import uvicorn
 
     from reasoner.application.services import spend_limit_service
