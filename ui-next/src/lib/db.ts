@@ -86,6 +86,7 @@ export async function saveConversation(data: Conversation, owner?: string | null
     problem: data.problem,
     phases: data.phases,
     errors: data.errors || [],
+    notes: data.notes,
     preset: data.preset || 'unknown',
     method: data.method || 'multi-perspective',
     total_tokens: data.total_tokens || null,
