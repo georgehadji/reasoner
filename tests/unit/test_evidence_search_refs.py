@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from reasoner.application.flows.synthesis_phase import finalize_solution
+from reasoner.application.flows.synthesis_phase import _allowed_citation_urls, finalize_solution
 from reasoner.application.services.evidence_service import apply_promotion_rules
 from reasoner.core.parsing import parse_evidence_bundles
 from reasoner.domain.core_types import EvidenceBundle
@@ -79,3 +79,12 @@ def test_the_prompts_evidence_example_earns_verified_only_for_a_retrieved_page()
 def test_every_method_with_its_own_synthesis_prompt_gets_the_evidence_format():
     for system in (iterative_critique.SYNTHESIS_SYSTEM, self_refine.SYNTHESIS_SYSTEM):
         assert '"evidence_refs": ["<url>"]' in system
+
+
+def test_the_search_clients_placeholder_address_is_not_a_page():
+    """PerplexitySearchClient makes one up when a search returns no source links."""
+    placeholder = "perplexity://synthetic/gdpr_deadline"
+    assert _labels_after_following_the_prompt(placeholder, [placeholder]) == ["HYPOTHESIS"]
+    state = PipelineState(problem="What is the deadline?")
+    state.web_discovery_results = [{"url": placeholder}, {"url": "HTTPS://x.org/a"}, {"url": None}]
+    assert _allowed_citation_urls(state) == {"HTTPS://x.org/a"}
