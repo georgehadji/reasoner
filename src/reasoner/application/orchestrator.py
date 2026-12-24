@@ -24,7 +24,7 @@ from reasoner.application.ports.service_protocols import (
 )
 from reasoner.application.services.online_learning import RunCallRecorder, learn_from_run
 from reasoner.core import model_policy
-from reasoner.core.constants import DEFAULT_CLI_PRESET, GATE_TIMEOUT_SECONDS
+from reasoner.core.constants import DEFAULT_CLI_PRESET, DEFAULT_PRESET, GATE_TIMEOUT_SECONDS
 from reasoner.core.degrade import degraded
 from reasoner.core.ports.model_registry_port import get_model_registry_port
 from reasoner.core.ports.online_learning_port import (
@@ -167,6 +167,14 @@ class PipelineOrchestrator:
         agent_model = getattr(initial_state, "agent_model", None) if initial_state else None
         custom_routing = getattr(req, "routing", None)
 
+        # Naming a preset asks for that pipeline, so the gate is not asked whether
+        # to skip it. The default preset is what an omitted one looks like, and a
+        # follow-up only carries its conversation's preset ("thanks" stays direct).
+        turn_number = getattr(initial_state, "turn_number", 1) if initial_state else 1
+        run_gate = not getattr(req, "force_pipeline", False) and (
+            is_auto or raw_preset in (DEFAULT_PRESET, DEFAULT_CLI_PRESET) or turn_number > 1
+        )
+
         # ── ACR Telemetry + Run ID ──
         run_id = str(__import__("uuid").uuid4())
         # Every router built below records its calls, so the run's end can turn
@@ -293,7 +301,7 @@ class PipelineOrchestrator:
 
         async def _run_hypergate():
             nonlocal gate_decision_fb
-            if not getattr(req, "force_pipeline", False):
+            if run_gate:
                 # Was a verbatim copy of gate_service's override block, minus
                 # its fallback entries -- so this path kept logging
                 # "fallback 'N/A'" long after /api/gate had been fixed. One
@@ -334,7 +342,7 @@ class PipelineOrchestrator:
             _guard(_run_hypergate(), "HyperGate", _gate_timeout),
         )
 
-        if gate_decision_fb is None and not getattr(req, "force_pipeline", False):
+        if gate_decision_fb is None and run_gate:
             # Gate produced nothing (stalled or errored) — keep the existing
             # conservative behaviour and run the full pipeline.
             logger.warning("HyperGate produced no decision. Falling back to default pipeline.")
@@ -364,16 +372,15 @@ class PipelineOrchestrator:
             decision.gate_reasoning = gate_decision_fb.reasoning
             decision.gate_alternatives = gate_decision_fb.alternatives
 
-            if gate_decision_fb.action == "direct" and not has_uploads:
-                decision.action = "direct"
+            if gate_decision_fb.action in ("direct", "web_search") and not has_uploads:
+                # The caller may force web grounding on an answer the gate would
+                # give from memory.
+                forced = getattr(req, "web_search", False)
+                decision.action = "web_search" if forced else gate_decision_fb.action
                 history = getattr(initial_state, "conversation_history", None)
                 decision.conversation_history = history
                 decision.previous_synthesis = getattr(initial_state, "previous_synthesis", "")
-                decision.turn_number = getattr(initial_state, "turn_number", 1)
-                return decision
-
-            if gate_decision_fb.action == "web_search" and not has_uploads:
-                decision.action = "web_search"
+                decision.turn_number = turn_number
                 return decision
 
             # Auto-method: rebuild router with gate-selected method (skip if ACR already applied)

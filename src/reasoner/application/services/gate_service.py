@@ -169,6 +169,17 @@ def build_hypergate_router(base: ProviderRouter) -> ProviderRouter:
     )
 
 
+def build_subagent_router() -> ProviderRouter:
+    """Router for a HyperGate sub-agent that runs alone, outside the gate."""
+    registry = get_model_registry_port()
+    role = "hypergate_subagent"
+    return ProviderRouter(
+        primary=registry.get_provider(_HYPERGATE_ROLE_MODELS[role]),
+        fallback_table={"primary": registry.get_provider(_HYPERGATE_ROLE_FALLBACKS[role])},
+        verbose=False,
+    )
+
+
 # ── L2 gate decision cache (W5) ───────────────────────────────────────
 #
 # Lives here, not in HyperGateAgent, for the reason its own stub comment gave
@@ -213,8 +224,10 @@ def _is_cacheable(decision: GateDecision) -> bool:
     is a statement about one bad minute upstream, not about the problem, and
     must never outlive it.
     """
-    return decision.confidence >= HYPERGATE_METHOD_THRESHOLD and (
-        "fallback" not in (decision.reasoning or "").lower()
+    return (
+        decision.cacheable
+        and decision.confidence >= HYPERGATE_METHOD_THRESHOLD
+        and "fallback" not in (decision.reasoning or "").lower()
     )
 
 
@@ -225,12 +238,14 @@ async def run_gate_cached(gate: HyperGateAgent, problem: str) -> GateDecision:
     backend, a stored payload that no longer validates against GateDecision. The
     cache is an optimisation and may never be the reason a request fails.
     """
+    from reasoner.application.services.stakes_service import stakes_mode
+
     cache = get_shared_cache_port() if HYPERGATE_CACHE_ENABLED else None
     key = ""
     if cache is not None:
         key = (
             f"{_GATE_CACHE_PREFIX}{hashlib.sha256(problem.encode()).hexdigest()}"
-            f":{routing_fingerprint(gate.router)}"
+            f":{routing_fingerprint(gate.router)}:stakes-{stakes_mode()}"
         )
         try:
             raw = await cache.get(key)
@@ -343,4 +358,4 @@ async def decide_route(problem: str, preset: str) -> dict[str, Any]:
     }
 
 
-__all__ = ["build_hypergate_router", "decide_route", "run_gate_cached"]
+__all__ = ["build_hypergate_router", "build_subagent_router", "decide_route", "run_gate_cached"]
