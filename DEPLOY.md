@@ -289,8 +289,10 @@ docker compose start backend
 ```
 
 It matches words, so it can also remove a harmless saved answer that says, for
-example, "symptom", and it misses an answer that names only a drug. Backups made
-before the cleanup still hold the entries.
+example, "symptom", and it misses an answer that names only a drug. A run is
+judged by its question, so a run's answer about health is kept when the question
+names no health word ("And with alcohol?"); the command prints how many such
+copies it kept. Backups made before the cleanup still hold the entries.
 
 **History layout (PER-12).** History is stored per owner under
 `history/<owner_key>/`. After the first deploy of this version run, once:
