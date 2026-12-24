@@ -59,10 +59,15 @@ class SQLiteCallTelemetryStore:
     async def _connect(self) -> aiosqlite.Connection:
         """Get a database connection with the table created."""
         conn = await aiosqlite.connect(self._db_path)
-        conn.row_factory = aiosqlite.Row
-        await conn.execute("PRAGMA journal_mode=WAL")
-        await conn.execute("PRAGMA synchronous=NORMAL")
-        await self._ensure_table(conn)
+        try:
+            conn.row_factory = aiosqlite.Row
+            await conn.execute("PRAGMA journal_mode=WAL")
+            await conn.execute("PRAGMA synchronous=NORMAL")
+            await self._ensure_table(conn)
+        except BaseException:
+            # Unclosed, it keeps a non-daemon thread that blocks the worker's exit.
+            await conn.close()
+            raise
         return conn
 
     async def _ensure_table(self, conn: aiosqlite.Connection) -> None:

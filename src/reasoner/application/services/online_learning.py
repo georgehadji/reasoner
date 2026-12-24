@@ -39,7 +39,11 @@ from reasoner.core.ports.telemetry_port import (
     get_call_telemetry_store,
 )
 from reasoner.domain.preset_core import get_preset_price_tier
-from reasoner.domain.telemetry import LLMCallTelemetry, ModelRoleStats
+from reasoner.domain.telemetry import (
+    NOT_THE_MODELS_FAULT,
+    LLMCallTelemetry,
+    ModelRoleStats,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -48,7 +52,8 @@ class RunCallRecorder:
     """``CallTelemetryPort`` that keeps a run's calls for the learner and the leaderboard.
 
     Forwards each call to ``inner`` when that is a real call-telemetry store, so
-    attaching the recorder never hides calls from one.
+    attaching the recorder never hides calls from one. A failure that says nothing
+    about the model (circuit open, no credit) is not kept: it would lower its score.
     """
 
     def __init__(self, inner: Any = None) -> None:
@@ -56,7 +61,8 @@ class RunCallRecorder:
         self._inner = inner if hasattr(inner, "record_call") else None
 
     async def record_call(self, event: LLMCallTelemetry) -> None:
-        self.calls.append(event)
+        if event.fallback_reason not in NOT_THE_MODELS_FAULT:
+            self.calls.append(event)
         if self._inner is not None:
             await self._inner.record_call(event)
 
@@ -114,9 +120,12 @@ def run_arm_events(recorder: RunCallRecorder, state: Any, router: Any) -> list[L
     routing = dict(getattr(router, "routing_ids", None) or {})
     fallbacks = dict(getattr(router, "fallback_routing_ids", None) or {})
     primary = getattr(router, "primary_id", "") or ""
+    cascades = getattr(router, "cascading_routing_ids", None) or {}
 
     arms: dict[tuple[str, str], list[LLMCallTelemetry]] = defaultdict(list)
     for call in recorder.calls:
+        if call.role in cascades:
+            continue  # served by a cascade entry, not by the role's alias
         table = fallbacks if call.is_fallback else routing
         alias = table.get(call.role) or primary
         if alias:
@@ -233,8 +242,8 @@ def leaderboard_rows(
 ) -> list[LLMCallTelemetry]:
     """The run's calls as the admin leaderboard groups them: every call, by alias.
 
-    A call whose served model matches none of its role's aliases (a cascade tier,
-    a direct-provider fallback) keeps the served name rather than a wrong alias.
+    A call whose served model matches none of its role's aliases (a direct-provider
+    fallback) keeps the served name rather than a wrong alias.
     A successful call carries its perspective's critique and stress results.
     """
     registry = registry or get_model_registry_port()
@@ -242,13 +251,18 @@ def leaderboard_rows(
         dict(getattr(router, name, None) or {}) for name in ("routing_ids", "fallback_routing_ids")
     ]
     primary = getattr(router, "primary_id", "") or ""
+    cascades = getattr(router, "cascading_routing_ids", None) or {}
     quality = _perspective_quality(state)
     rows = []
     for call in recorder.calls:
         served = call.model_id.lstrip("~")
-        aliases = [t.get(call.role) for t in (reversed(tables) if call.is_fallback else tables)]
+        aliases = [
+            *cascades.get(call.role, ()),
+            *(t.get(call.role) for t in (reversed(tables) if call.is_fallback else tables)),
+            primary,
+        ]
         alias = next(
-            (a for a in (*aliases, primary) if a and registry.resolved_model_of(a) == served),
+            (a for a in aliases if a and registry.resolved_model_of(a) == served),
             call.model_id,
         )
         critique, survived = quality.get(call.role, (None, None)) if call.success else (None, None)
