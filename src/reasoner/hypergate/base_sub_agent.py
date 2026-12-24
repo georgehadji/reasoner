@@ -193,6 +193,11 @@ class BaseSubAgent(ABC):
         return raw, meta
 
     @staticmethod
+    def _as_bool(value: Any) -> bool:
+        """A model's boolean. bool("false") is True, so text is read, not cast."""
+        return value is True or str(value).strip().lower() == "true"
+
+    @staticmethod
     def _extract_json(text: str) -> dict[str, Any]:
         """Extract the first valid JSON object from raw LLM text."""
         # Strip fenced code blocks first, then fall through to raw scan.
@@ -213,5 +218,9 @@ class BaseSubAgent(ABC):
                     safe_json_loads(json.dumps(obj), max_depth=50)
                     return obj  # type: ignore[return-value]
                 except (json.JSONDecodeError, JSONDepthExceededError):
+                    # A cut-off or malformed reply object: an object nested in it
+                    # (a runner-up method) is not the reply. Prose braces go on.
+                    if re.match(r'\{\s*"', text[i:]):
+                        break
                     continue
         raise ValueError(f"No JSON found in: {text[:200]!r}")

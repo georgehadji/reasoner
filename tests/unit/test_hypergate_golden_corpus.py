@@ -59,3 +59,13 @@ def test_corpus_covers_every_route():
         "direct", "web_search", "writing", "sub_agents",
     }
     assert len(_ROWS) >= 60
+
+
+@pytest.mark.parametrize(("prompt", "method"), [
+    ("Use the debate method to plan the merger", "debate"),
+    ("How can we cut churn, using the Bayesian approach?", "bayesian"),
+    ("Can you use the Socratic method on this claim?", "socratic"),
+    ("Don't use the debate method, use the jury method", "jury"),
+])
+def test_a_requested_method_is_still_selected(prompt, method):
+    assert _route(prompt) == method

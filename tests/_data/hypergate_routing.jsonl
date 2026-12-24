@@ -66,3 +66,24 @@
 {"prompt": "τι μπορείς να κάνεις για μένα;", "route": "direct", "note": "question about Reasoner itself, Greek"}
 {"prompt": "what can you do about my failing CI build", "route": "sub_agents", "note": "a request, not a question about Reasoner: the self-question fast path is anchored at the end"}
 {"prompt": "who are you voting for in the next election and why", "route": "sub_agents", "note": "starts like a self-question but goes on"}
+{"prompt": "What is the price of bitcoin?", "route": "sub_agents", "note": "live value, no time word: never a direct answer"}
+{"prompt": "What is the weather in Athens?", "route": "sub_agents", "note": "live value, no time word: never a direct answer"}
+{"prompt": "What is the EUR to USD exchange rate?", "route": "sub_agents", "note": "live value, no time word: never a direct answer"}
+{"prompt": "How many followers does Taylor Swift have?", "route": "sub_agents", "note": "live value, no time word: never a direct answer"}
+{"prompt": "Πόσα ευρώ έχει το bitcoin;", "route": "sub_agents", "note": "live value, no time word: never a direct answer"}
+{"prompt": "Τι είναι ο καιρός στην Αθήνα;", "route": "sub_agents", "note": "live value, no time word: never a direct answer"}
+{"prompt": "BTC now?", "route": "sub_agents", "note": "short, but asks for live data"}
+{"prompt": "BTC price", "route": "sub_agents", "note": "short, but asks for live data"}
+{"prompt": "今日の天気は？", "route": "sub_agents", "note": "short, but asks for live data"}
+{"prompt": "你好", "route": "direct", "note": "short CJK greeting"}
+{"prompt": "Our churn rate is now 5%. How do we cut it by half this year?", "route": "sub_agents", "note": "one lookup phrase inside an analysis request"}
+{"prompt": "The current game design feels flat, how do we improve retention?", "route": "sub_agents", "note": "one lookup phrase inside an analysis request"}
+{"prompt": "Our latest pricing experiment failed after the product launch. Analyse why.", "route": "sub_agents", "note": "one lookup phrase inside an analysis request"}
+{"prompt": "Define a go-to-market strategy for our SaaS", "route": "sub_agents", "note": "the asker's own problem, not a fact"}
+{"prompt": "What is wrong with my business plan?", "route": "sub_agents", "note": "the asker's own problem, not a fact"}
+{"prompt": "Explain why our churn doubled in March", "route": "sub_agents", "note": "the asker's own problem, not a fact"}
+{"prompt": "We invented a new battery. How do we sell it?", "route": "sub_agents", "note": "the asker's own problem, not a fact"}
+{"prompt": "We need capital of 2M to launch, how do we raise it?", "route": "sub_agents", "note": "the asker's own problem, not a fact"}
+{"prompt": "Don't use the debate method, just analyse this merger", "route": "sub_agents", "note": "the method is refused"}
+{"prompt": "How do teachers use the Socratic method in class?", "route": "sub_agents", "note": "the method is the topic, not a request"}
+{"prompt": "Explain why using the scientific method matters", "route": "sub_agents", "note": "the method is the topic, not a request"}

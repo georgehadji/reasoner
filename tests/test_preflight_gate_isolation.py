@@ -199,3 +199,70 @@ async def test_force_pipeline_never_builds_the_gate(_no_providers, _dev_env):
 
     gate_cls.assert_not_called()
     assert decision.action == "pipeline"
+
+
+async def _preflight(action: str = "direct", state=None, **fields):
+    from reasoner.hypergate.gate_agent import GateDecision
+
+    class _Gate(_FakeGate):
+        async def decide(self, problem: str):
+            return GateDecision(action=action, confidence=1.0, reasoning="r")
+
+    async def _no_recall(*args, **kwargs):
+        return []
+
+    orch = _orchestrator()
+    command = _command("Define a pricing strategy")
+    vars(command).update(fields)
+    with patch.object(type(orch), "_recall_neuro_context", new=_no_recall), patch(
+        "reasoner.application.orchestrator.HyperGateAgent", _Gate
+    ):
+        return await orch.preflight(command, state)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("preset", "turn", "action"), [
+    ("debate-premium", 1, "pipeline"),
+    ("debate-premium", 2, "direct"),  # a follow-up only carries the preset
+    ("multi-perspective-budget", 1, "direct"),  # the default: same as none given
+    ("auto-budget", 1, "direct"),
+])
+async def test_a_named_preset_runs_its_pipeline(_no_providers, _dev_env, preset, turn, action):
+    state = SimpleNamespace(turn_number=turn)
+    assert (await _preflight(state=state, preset=preset)).action == action
+
+
+@pytest.mark.asyncio
+async def test_forced_web_search_is_never_answered_from_memory(_no_providers, _dev_env):
+    assert (await _preflight(web_search=True)).action == "web_search"
+
+
+@pytest.mark.asyncio
+async def test_a_web_search_follow_up_keeps_the_conversation(_no_providers, _dev_env, monkeypatch):
+    import reasoner.api.execution.pipeline as mod
+
+    history = [{"role": "user", "content": "Tell me about Tesla"}]
+    state = SimpleNamespace(
+        turn_number=2, conversation_history=history, previous_synthesis="A car maker"
+    )
+    decision = await _preflight("web_search", state=state)
+    seen: dict = {}
+
+    async def _direct(*args, **kwargs):
+        seen.update(kwargs)
+        yield 'data: {"type": "done", "errors": []}\n\n'
+
+    async def _emit(chunk):
+        return None
+
+    from reasoner.core.settings import settings
+
+    monkeypatch.setattr(settings, "OPENROUTER_WEB_SEARCH_ENABLED", True)
+    monkeypatch.setattr(mod, "_stream_direct_answer", _direct)
+    await mod._answer_without_a_pipeline(
+        decision, SimpleNamespace(problem="its price now?"), "r", None, SimpleNamespace(emit=_emit)
+    )
+    assert seen["web_search"] is True
+    assert seen["conversation_history"] == history
+    assert seen["previous_synthesis"] == "A car maker"
+    assert seen["turn_number"] == 2
