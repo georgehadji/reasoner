@@ -22,6 +22,8 @@ interface SessionEntry {
 interface NeuroPanelProps {
   /** Conversation ID to scope Neuro memory to the current thread */
   conversationId?: string | null;
+  /** The conversation's runs use only US and EU models, so its memory is in the Western store */
+  western?: boolean;
   /** Last user message for manual Learn */
   lastUserPrompt?: string;
   /** Last assistant response for manual Neuro Learn */
@@ -34,7 +36,15 @@ const READY: Feature = { status: 'ok', error: null };
 const LOADING: Feature = { status: 'loading', error: null };
 const failed = (error: string): Feature => ({ status: 'error', error });
 
-export function NeuroPanel({ conversationId, lastUserPrompt, lastAssistantResponse }: NeuroPanelProps) {
+/** What the backend did with a Learn request (neuro/server.py ingest). */
+const LEARN_STATUS: Record<string, string> = {
+  learned: 'Learned successfully',
+  dropped_health: 'Not saved: health questions are never stored',
+  dropped_erased: 'Not saved: your data was erased recently',
+  dropped_anonymous: 'Not saved: start a conversation first',
+};
+
+export function NeuroPanel({ conversationId, western = false, lastUserPrompt, lastAssistantResponse }: NeuroPanelProps) {
   const isMounted = useRef(true);
   useEffect(() => {
     isMounted.current = true;
@@ -71,13 +81,13 @@ export function NeuroPanel({ conversationId, lastUserPrompt, lastAssistantRespon
     setRecall(LOADING);
     setRecallResults([]);
     try {
-      const data = await neuroRecall(query.trim(), conversationId || undefined);
+      const data = await neuroRecall(query.trim(), conversationId || undefined, western);
       setRecallResults(data.chunks || []);
       setRecall(READY);
     } catch (err) {
       setRecall(failed(err instanceof Error ? err.message : 'Recall failed'));
     }
-  }, [query, conversationId]);
+  }, [query, conversationId, western]);
 
   const handleLearn = useCallback(async () => {
     if (!lastUserPrompt || !lastAssistantResponse) {
@@ -87,19 +97,19 @@ export function NeuroPanel({ conversationId, lastUserPrompt, lastAssistantRespon
     setLearn(LOADING);
     setLearnStatus(null);
     try {
-      const data = await neuroLearn(lastUserPrompt, lastAssistantResponse, conversationId || undefined);
-      setLearnStatus(data.status === 'ok' ? 'Learned successfully' : `Status: ${data.status}`);
+      const data = await neuroLearn(lastUserPrompt, lastAssistantResponse, conversationId || undefined, western);
+      setLearnStatus(LEARN_STATUS[data.status] ?? `Status: ${data.status}`);
       setTimeout(() => setLearnStatus(null), 3000);
       setLearn(READY);
     } catch (err) {
       setLearn(failed(err instanceof Error ? err.message : 'Learn failed'));
     }
-  }, [lastUserPrompt, lastAssistantResponse, conversationId]);
+  }, [lastUserPrompt, lastAssistantResponse, conversationId, western]);
 
   const loadRecent = useCallback(async (offset = 0) => {
     setRecent(LOADING);
     try {
-      const data = await neuroSessions(conversationId || undefined, 10, offset);
+      const data = await neuroSessions(conversationId || undefined, 10, offset, western);
       if (!isMounted.current) return;
       const entries = data.entries || [];
       if (offset === 0) {
@@ -114,7 +124,7 @@ export function NeuroPanel({ conversationId, lastUserPrompt, lastAssistantRespon
       if (!isMounted.current) return;
       setRecent(failed(err instanceof Error ? err.message : 'Failed to load recent memory'));
     }
-  }, [conversationId]);
+  }, [conversationId, western]);
 
   // Self-contained rather than calling `loadRecent(0)`: an Effect must not
   // synchronously trigger a setState chain, which is what calling the (also
@@ -127,7 +137,7 @@ export function NeuroPanel({ conversationId, lastUserPrompt, lastAssistantRespon
     async function loadInitialPage() {
       setRecent(LOADING);
       try {
-        const data = await neuroSessions(conversationId || undefined, 10, 0);
+        const data = await neuroSessions(conversationId || undefined, 10, 0, western);
         if (ignore || !isMounted.current) return;
         const entries = data.entries || [];
         setRecentEntries(entries);
@@ -143,7 +153,7 @@ export function NeuroPanel({ conversationId, lastUserPrompt, lastAssistantRespon
     return () => {
       ignore = true;
     };
-  }, [activeTab, conversationId]);
+  }, [activeTab, conversationId, western]);
 
   const canLearn = !!lastUserPrompt && !!lastAssistantResponse;
 

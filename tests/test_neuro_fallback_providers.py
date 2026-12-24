@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import asyncio
+
 import pytest
 
 from reasoner.neuro.config import ProviderConfig, ResilientProviderConfig
@@ -94,3 +96,61 @@ class TestOpenAIEmbedding:
         assert call_args[1]["json"]["model"] == "text-embedding-3-small"
         assert call_args[1]["json"]["input"] == "hello"
         assert "Authorization" in call_args[1]["headers"]
+
+
+def _chain(threshold: int = 3) -> ResilientEmbedding:
+    return ResilientEmbedding(ResilientProviderConfig(
+        primary=ProviderConfig(provider="openrouter", model="main"),
+        fallbacks=[ProviderConfig(provider="openrouter", model="backup")],
+        circuit_breaker_threshold=threshold,
+    ))
+
+
+@pytest.mark.asyncio
+async def test_a_hanging_primary_falls_back_and_opens_the_breaker(monkeypatch):
+    from reasoner.neuro import providers
+
+    async def hang(text):
+        await asyncio.sleep(30)
+
+    monkeypatch.setattr(type(providers.TIMEOUTS), "EMBEDDING_ATTEMPT", 0.02)
+    chain = _chain(threshold=2)
+    chain.primary.embed = hang
+    chain.fallbacks[0].embed = AsyncMock(return_value=[1.0])
+    for _ in range(2):
+        assert await asyncio.wait_for(chain.embed("x"), 5) == [1.0]
+    assert chain.breaker.is_open
+
+
+def test_two_embedding_attempts_fit_in_the_recall_budget():
+    from reasoner.core.constants_limits import TIMEOUTS
+    from reasoner.core.settings import settings
+
+    assert 2 * TIMEOUTS.EMBEDDING_ATTEMPT < settings.NEURO_RECALL_TIMEOUT_SECONDS
+
+
+@pytest.mark.asyncio
+async def test_a_text_that_is_too_long_is_shortened_and_is_not_an_outage():
+    import httpx
+
+    def answer(status: int) -> httpx.HTTPStatusError:
+        request = httpx.Request("POST", "http://embed.test")
+        return httpx.HTTPStatusError("no", request=request, response=httpx.Response(status, request=request))
+
+    async def limited(text):
+        if len(text) > 8000:
+            raise answer(400)
+        return [1.0]
+
+    chain = _chain()
+    chain.primary.embed = limited
+    chain.fallbacks[0].embed = AsyncMock(side_effect=AssertionError("fallback used"))
+    for _ in range(3):
+        assert await chain.embed("x" * 45_000) == [1.0]
+    assert chain.breaker.failure_count == 0
+
+    # A 400 on a short text is a real fault, and still counts.
+    chain.primary.embed = AsyncMock(side_effect=answer(400))
+    chain.fallbacks[0].embed = AsyncMock(return_value=[2.0])
+    assert await chain.embed("short") == [2.0]
+    assert chain.breaker.failure_count == 1

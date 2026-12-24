@@ -134,12 +134,34 @@ def _resolve_env(value) -> str:
     return str(value) if value is not None else ""
 
 
+# Only these need an address here; the other provider classes know their own.
+_DEFAULT_API_BASE = {
+    "openrouter": OPENROUTER_BASE_URL,
+    "perplexity": PERPLEXITY_BASE_URL,
+    "ollama": settings.OLLAMA_BASE_URL,
+}
+_API_KEY_ENV = {
+    "openrouter": "OPENROUTER_API_KEY",
+    "perplexity": "PERPLEXITY_API_KEY",
+    "openai": "OPENAI_API_KEY",
+    "anthropic": "ANTHROPIC_API_KEY",
+    "google": "GOOGLE_API_KEY",
+    "huggingface": "HF_TOKEN",
+}
+
+
+def _default_api_key(provider: str) -> str:
+    """The provider's own key: another provider's must never be sent to it."""
+    return os.environ.get(_API_KEY_ENV.get(provider, ""), "")
+
+
 def _build_provider(data: dict) -> ProviderConfig:
+    provider = data.get("provider", "openrouter")
     return ProviderConfig(
-        provider=data.get("provider", "openrouter"),
+        provider=provider,
         model=data.get("model", ""),
-        api_key=_resolve_env(data.get("api_key", os.environ.get("OPENROUTER_API_KEY", ""))),
-        api_base=_resolve_env(data.get("api_base", OPENROUTER_BASE_URL)),
+        api_key=_resolve_env(data.get("api_key", _default_api_key(provider))),
+        api_base=_resolve_env(data.get("api_base", _DEFAULT_API_BASE.get(provider, ""))),
         timeout=data.get("timeout", 30.0),
         extra=data.get("extra", {}),
     )
@@ -277,25 +299,24 @@ def _apply_defaults(cfg: NeuroConfig) -> NeuroConfig:
         p.provider = "openrouter"
     if not p.model:
         p.model = settings.NEURO_REASONING_MODEL
-    if not p.api_base and p.provider == "openrouter":
-        p.api_base = OPENROUTER_BASE_URL
-    if not p.api_key:
-        p.api_key = os.environ.get("OPENROUTER_API_KEY", "")
+    p.api_base = p.api_base or _DEFAULT_API_BASE.get(p.provider, "")
+    p.api_key = p.api_key or _default_api_key(p.provider)
 
     # Reasoning fallbacks (value-for-money, cross-provider redundancy)
     if not cfg.reasoning.fallbacks:
         fallbacks = settings.neuro_reasoning_fallbacks
+        fallback_key = p.api_key if p.provider == "openrouter" else _default_api_key("openrouter")
         cfg.reasoning.fallbacks = [
             ProviderConfig(
                 provider="openrouter",
                 model=fallbacks[0] if len(fallbacks) > 0 else MODEL_GROK_43,
-                api_key=p.api_key,
+                api_key=fallback_key,
                 api_base=OPENROUTER_BASE_URL,
             ),
             ProviderConfig(
                 provider="openrouter",
                 model=fallbacks[1] if len(fallbacks) > 1 else MODEL_CLAUDE_HAIKU,
-                api_key=p.api_key,
+                api_key=fallback_key,
                 api_base=OPENROUTER_BASE_URL,
             ),
         ]
@@ -306,31 +327,24 @@ def _apply_defaults(cfg: NeuroConfig) -> NeuroConfig:
         e.provider = "openrouter"
     if not e.model:
         e.model = settings.NEURO_EMBEDDING_MODEL
-    if not e.api_base:
-        if e.provider == "openrouter":
-            e.api_base = OPENROUTER_BASE_URL
-        elif e.provider == "perplexity":
-            e.api_base = PERPLEXITY_BASE_URL
-    if not e.api_key:
-        if e.provider == "perplexity":
-            e.api_key = os.environ.get("PERPLEXITY_API_KEY", "")
-        else:
-            e.api_key = os.environ.get("OPENROUTER_API_KEY", "")
+    e.api_base = e.api_base or _DEFAULT_API_BASE.get(e.provider, "")
+    e.api_key = e.api_key or _default_api_key(e.provider)
 
     # Embedding fallbacks (value-for-money, cross-provider redundancy)
     if not cfg.embedding.fallbacks:
         fallbacks = settings.neuro_embedding_fallbacks
+        fallback_key = e.api_key if e.provider == "openrouter" else _default_api_key("openrouter")
         cfg.embedding.fallbacks = [
             ProviderConfig(
                 provider="openrouter",
                 model=fallbacks[0] if len(fallbacks) > 0 else "openai/text-embedding-3-small",
-                api_key=e.api_key,
+                api_key=fallback_key,
                 api_base=OPENROUTER_BASE_URL,
             ),
             ProviderConfig(
                 provider="openrouter",
                 model=fallbacks[1] if len(fallbacks) > 1 else "baai/bge-m3",
-                api_key=e.api_key,
+                api_key=fallback_key,
                 api_base=OPENROUTER_BASE_URL,
             ),
         ]

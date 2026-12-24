@@ -304,6 +304,8 @@ def build_memory_context(state: PipelineState) -> str:
         # metadata a caller can write, so only identifier-shaped values print
         # (docs/plans/audit-remediation-2-2026-10-20.md SEC-13).
         meta_bits = [f"source={_meta_token(chunk.get('source')) or 'memory'}"]
+        if chunk.get("provenance") == "user_saved":
+            meta_bits.append("saved by the user, not checked")
         if (run_id := _meta_token(chunk.get("run_id"))):
             meta_bits.append(f"run={run_id}")
         if (model_id := _meta_token(chunk.get("model_id"))):

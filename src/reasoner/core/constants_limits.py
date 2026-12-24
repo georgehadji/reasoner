@@ -433,6 +433,11 @@ YOUTUBE_WATCH_BASE_URL: str = "https://www.youtube.com/watch?v="
 class Timeouts:
     HEALTH_CHECK: float = 5.0
     EMBEDDING: float = 15.0
+    # One provider's share of a fallback chain. Two of them must fit in
+    # NEURO_RECALL_TIMEOUT_SECONDS (10s), or recall is cancelled before the
+    # fallback is tried and the breaker never counts the failure.
+    EMBEDDING_ATTEMPT: float = 4.0
+    MEMORY_RERANK: float = 3.0
     SEARCH_CLIENT: float = 30.0
     SCRAPER: float = 30.0
     WIDGET: float = 10.0
@@ -453,6 +458,12 @@ class Timeouts:
 # should be generously above the sum of phase timeouts.
 # Neuro tenant directories untouched this long are deleted by the maintenance cron.
 NEURO_TENANT_RETENTION_DAYS: int = 90
+# Stamped on every memory entry this server attributes; recall into a run drops
+# entries below it, because an unattributed entry cannot be revoked.
+NEURO_PROVENANCE_SCHEMA_VERSION: int = 1
+# Entries re-embedded per learn after a provider failover (or a model change)
+# left them in another vector space.
+NEURO_REEMBED_PER_LEARN: int = 5
 # Rows older than this have no use beyond being records, which the payment provider keeps
 # (Stripe replays events for 30 days). Audit 7, decision D4.
 DEAD_LETTER_RETENTION_DAYS: int = 90

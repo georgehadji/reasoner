@@ -25,6 +25,7 @@ from reasoner.application.ports.service_protocols import (
 from reasoner.application.services.online_learning import RunCallRecorder, learn_from_run
 from reasoner.core import model_policy
 from reasoner.core.constants import DEFAULT_CLI_PRESET, DEFAULT_PRESET, GATE_TIMEOUT_SECONDS
+from reasoner.core.constants_limits import NEURO_PROVENANCE_SCHEMA_VERSION
 from reasoner.core.degrade import degraded
 from reasoner.core.ports.model_registry_port import get_model_registry_port
 from reasoner.core.ports.online_learning_port import (
@@ -41,11 +42,6 @@ from reasoner.pipeline import ReasonerPipeline
 from reasoner.presets import get_preset_price_tier
 
 logger = logging.getLogger(__name__)
-
-# Provenance schema version for Neuro `learn` metadata. Chunks written before v1
-# carry no run/model attribution, so they cannot be revoked by lineage and are
-# dropped on recall rather than replayed. Bump when the metadata shape changes.
-NEURO_PROVENANCE_SCHEMA_VERSION = 1
 
 
 def _synthesis_model_of(state: PipelineState) -> str:

@@ -15,13 +15,20 @@ from pathlib import Path
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from reasoner.core import model_policy
 from reasoner.core.constant_time import constant_time_equals
+from reasoner.core.constants_limits import (
+    NEURO_PROVENANCE_SCHEMA_VERSION,
+    NEURO_REEMBED_PER_LEARN,
+    TIMEOUTS,
+)
 from reasoner.core.rerank import rerank_memory_chunks
 from reasoner.core.settings import settings
+from reasoner.domain.stakes import StakesDomain
+from reasoner.hypergate.stakes_patterns import match_stakes
 from reasoner.neuro.cache import ContextChunk, L1Cache, L2Index, read_l2_entries
 from reasoner.neuro.compression import smart_compress
 from reasoner.neuro.config import (
@@ -78,6 +85,7 @@ class LearnRequest(BaseModel):
     response: str = Field(..., description="The agent's response")
     agent_id: str | None = Field(None, description="Agent ID for tenant isolation")
     metadata: dict | None = Field(None, description="Optional metadata")
+    western: bool = False  # use the conversation's Western-only store
 
 
 class LearnResponse(BaseModel):
@@ -95,6 +103,7 @@ class RecallRequest(BaseModel):
     compression: Literal["none", "minimal", "aggressive"] = Field(
         "none", description="Compression level"
     )
+    western: bool = False  # use the conversation's Western-only store
 
 
 class RecallChunkResponse(BaseModel):
@@ -150,8 +159,8 @@ class TenantManager:
         #                already in flight when the user was erased cannot
         #                re-create their memory when it finishes.
         self._erasing: dict[str, asyncio.Event] = {}
-        # key -> future of the tenant being built (first touch), see get().
-        self._building: dict[str, asyncio.Future] = {}
+        # key -> task building the tenant (first touch), see get().
+        self._building: dict[str, asyncio.Task] = {}
         self._erased_until: dict[str, float] = {}
         # Cross-worker view of the same fact: marker files under
         # <data_dir>/agents/.erased, read through a short-lived cache.
@@ -255,20 +264,20 @@ class TenantManager:
                 self._last_access[key] = now
                 return self._tenants[key]
 
-            # First touch: one caller builds, concurrent callers for the same
-            # tenant await its future. The build runs outside self._lock so
-            # disk IO for one tenant never blocks lookups of the others.
-            pending = self._building.get(key)
-            if pending is None:
-                pending = self._building[key] = asyncio.get_running_loop().create_future()
-                builder = True
-            else:
-                builder = False
+            # First touch: concurrent callers for one tenant share a build task. It
+            # runs outside self._lock so disk IO for one tenant never blocks
+            # lookups of the others, and belongs to no caller: awaited directly, one
+            # caller's timeout cancelled the build for all of them.
+            build = self._building.get(key)
+            if build is None:
+                build = self._building[key] = asyncio.create_task(self._build(key, agent_id))
+                build.add_done_callback(lambda t: t.cancelled() or t.exception())
 
-        if not builder:
-            # None means an erasure discarded the build: look up again.
-            return await pending or await self.get(agent_id)
+        # None means an erasure discarded the build: look up again.
+        return await asyncio.shield(build) or await self.get(agent_id)
 
+    async def _build(self, key: str, agent_id: str | None) -> dict | None:
+        """Load a tenant from disk and register it; None if an erasure began meanwhile."""
         try:
             data_dir = get_agent_data_dir(self.config, agent_id)
             l1_dir = data_dir / "cache" / "l1"
@@ -277,7 +286,7 @@ class TenantManager:
             # L1Cache/L2Index.__init__ each do a synchronous glob+read of their
             # tenant's cache dir (_load()), so construction is offloaded to a
             # thread: first-touch of a new tenant never stalls the event loop.
-            def _build() -> tuple:
+            def _open() -> tuple:
                 for d in (l1_dir, l2_dir):
                     d.mkdir(parents=True, exist_ok=True)
                 return (
@@ -286,7 +295,7 @@ class TenantManager:
                     SessionManager(data_dir, SessionConfig()),
                 )
 
-            l1, l2, sessions = await asyncio.to_thread(_build)
+            l1, l2, sessions = await asyncio.to_thread(_open)
             tenant = {
                 "data_dir": data_dir,
                 "l1": l1,
@@ -299,27 +308,15 @@ class TenantManager:
             async with self._lock:
                 # An erasure that began during the build must not see this
                 # tenant resurrected from files it is deleting.
-                if self._erasing_event(key) is None:
-                    if len(self._tenants) >= self.MAX_TENANTS:
-                        self._evict_lru_locked()
-                    self._tenants[key] = tenant
-                    self._last_access[key] = time.monotonic()
-                    erased = False
-                else:
-                    erased = True
-        except BaseException as exc:
+                if self._erasing_event(key) is not None:
+                    return None
+                if len(self._tenants) >= self.MAX_TENANTS:
+                    self._evict_lru_locked()
+                self._tenants[key] = tenant
+                self._last_access[key] = time.monotonic()
+            return tenant
+        finally:
             self._building.pop(key, None)
-            pending.set_exception(
-                exc if isinstance(exc, Exception) else RuntimeError("tenant build cancelled")
-            )
-            pending.exception()  # mark retrieved when nobody else awaits
-            raise
-        self._building.pop(key, None)
-        if erased:
-            pending.set_result(None)
-            return await self.get(agent_id)
-        pending.set_result(tenant)
-        return tenant
 
     def _erasing_event(self, key: str) -> asyncio.Event | None:
         for prefix, event in self._erasing.items():
@@ -720,7 +717,8 @@ class NeuroService:
         start = time.perf_counter()
         persona = get_persona(config, req.persona, req.agent_id)
         key = tenant_key(owner, req.agent_id)
-        if key is None or tenants.is_erased(key):
+        if key is None or not req.prompt.strip() or tenants.is_erased(key):
+            # A blank query would match every session.
             # No owner and no conversation: no tenant (tenants.get(None) is the
             # shared "default" one, which every anonymous caller could read).
             # Nothing to recall for an owner being / just erased either, and
@@ -742,7 +740,9 @@ class NeuroService:
         # HOT, L1 and L2 read and parse files (a reload re-parses a whole index), so
         # they run off the event loop, which every other request on this worker
         # shares (audit 8 WS5-8: 17-148 ms for the hot scan alone).
-        hot_results = await asyncio.to_thread(sessions.search_hot, req.prompt, max_results=3)
+        hot_results = await asyncio.to_thread(
+            sessions.search_hot, req.prompt, max_results=min(3, req.max_results)
+        )
         for hr in hot_results:
             all_chunks.append(
                 ContextChunk(
@@ -753,20 +753,28 @@ class NeuroService:
                 )
             )
 
-        query_embedding = await embedder.embed(req.prompt)
+        query_embedding: list[float] = []
+        try:
+            query_embedding = await embedder.embed(req.prompt)
+        except Exception as exc:
+            if not all_chunks:
+                raise
+            log.warning("Recall without semantic search, embedding failed: %s", exc)
 
-        # L1/L2 search
+        # L1/L2 search. A learn writes both tiers, so L2 is asked for enough to
+        # replace the entries L1 already returned.
         remaining = req.max_results - len(all_chunks)
-        if remaining > 0:
-            all_chunks.extend(await asyncio.to_thread(
+        if query_embedding and remaining > 0:
+            l1_hits = await asyncio.to_thread(
                 l1.search, query_embedding, top_k=remaining, persona=persona,
-            ))
-
-        remaining = req.max_results - len(all_chunks)
-        if remaining > 0:
-            all_chunks.extend(await asyncio.to_thread(
+            )
+            l2_hits = await asyncio.to_thread(
                 l2.search, query_embedding, top_k=remaining, persona=persona,
-            ))
+            )
+            seen = {c.content for c in l1_hits}
+            all_chunks.extend(
+                [*l1_hits, *(c for c in l2_hits if c.content not in seen)][:remaining]
+            )
 
         # No L3 scan: the maintenance cron archives sessions without a
         # summarizer, so archived summaries were empty, and L3 chunks carried no
@@ -776,11 +784,12 @@ class NeuroService:
         # Optional: cross-encoder rerank for higher precision
         if len(all_chunks) > 1 and settings.COHERE_RERANK_ENABLED:
             try:
-                all_chunks = await rerank_memory_chunks(
-                    req.prompt, all_chunks, top_k=req.max_results
+                all_chunks = await asyncio.wait_for(
+                    rerank_memory_chunks(req.prompt, all_chunks, top_k=req.max_results),
+                    TIMEOUTS.MEMORY_RERANK,
                 )
             except Exception as exc:
-                log.warning("Memory rerank failed in recall: %s", exc)
+                log.warning("Memory rerank failed in recall: %r", exc)
 
         # Apply compression if requested (results are cached by content hash + level)
         if req.compression != "none":
@@ -818,6 +827,12 @@ class NeuroService:
             # writing to the shared "default" one let any caller read it back.
             return LearnResponse(
                 status="dropped_anonymous", session_id="", entry_number=0, agent_id=None
+            )
+        if match_stakes(req.prompt) is StakesDomain.HEALTH:
+            # Special-category data (GDPR Art. 9) is never stored. Checked here so
+            # every way in is covered, the panel's Learn button included.
+            return LearnResponse(
+                status="dropped_health", session_id="", entry_number=0, agent_id=req.agent_id
             )
         # The owner may be erased moments ago (GDPR Art. 17); a run that was
         # already in flight must not write their memory back. Checked again
@@ -870,6 +885,7 @@ class NeuroService:
                     embedding=embedding,
                     metadata=req.metadata or {},
                 )
+            await self._reembed_foreign(tenant, key, embedder, len(embedding))
         except Exception as exc:
             log.warning(
                 "Memory indexing failed for learn (session %s): %s", result["session_id"], exc
@@ -881,6 +897,29 @@ class NeuroService:
             entry_number=result["entry_number"],
             agent_id=req.agent_id,
         )
+
+    async def _reembed_foreign(self, tenant: dict, key: str, embedder, dim: int) -> None:
+        """Bring back entries a failover stored in another model's vector space.
+
+        Search skips a vector of another size, so without this whatever was
+        learned during an outage stayed unfindable for good.
+        """
+        if getattr(embedder, "failed_over", False):
+            return  # *dim* is the fallback's: the other entries are the good ones
+        l2 = tenant["l2"]
+        foreign = [e for e in l2.entries if e.get("embedding") and len(e["embedding"]) != dim]
+        for entry in foreign[-NEURO_REEMBED_PER_LEARN:]:
+            vector = await embedder.embed(entry["content"])
+            if len(vector) != dim or self.tenants.is_erased(key):
+                return
+            async with tenant["index_lock"]:
+                await l2.add(
+                    entry["content"],
+                    source=entry.get("source", "l2-memory"),
+                    embedding=vector,
+                    metadata=entry.get("metadata"),
+                    created_at=entry.get("created_at"),
+                )
 
     async def list_sessions(
         self,
@@ -896,8 +935,10 @@ class NeuroService:
         tenant = await self.tenants.get(key)
         # Reads every hot session file on disk -- offload, same reason as
         # the tenant construction and health() fixes above.
-        entries = await asyncio.to_thread(tenant["sessions"].list_recent_entries, limit, offset)
-        return {"entries": entries, "total": len(entries)}
+        sessions = tenant["sessions"]
+        entries = await asyncio.to_thread(sessions.list_recent_entries, limit, offset)
+        total = await asyncio.to_thread(sessions.count_hot_entries)
+        return {"entries": entries, "total": total}
 
 
 _service: NeuroService | None = None
@@ -961,6 +1002,11 @@ def create_neuro_router(config: NeuroConfig | None = None) -> APIRouter:
             return None
         return str(getattr(user, "id", "")) or None
 
+    def _store_id(agent_id: str | None, western: bool, owner: str | None) -> str | None:
+        """The id a run of this conversation uses, so the panel sees the same store."""
+        with model_policy.restrict_blocs(model_policy.WESTERN_BLOCS if western else None):
+            return model_policy.memory_agent_id(agent_id, owner)
+
     @router.get("/health", response_model=NeuroHealthResponse)
     async def health():
         return await service.health()
@@ -969,21 +1015,32 @@ def create_neuro_router(config: NeuroConfig | None = None) -> APIRouter:
     async def recall(
         req: RecallRequest, owner: str | None = Depends(_scoped_owner("history:read"))
     ):
+        req.agent_id = _store_id(req.agent_id, req.western, owner)
         return await service.recall_chunks(req, owner=owner)
 
     @router.post("/learn")
     async def learn(req: LearnRequest, owner: str | None = Depends(_scoped_owner("write"))):
+        req.agent_id = _store_id(req.agent_id, req.western, owner)
+        # The server says where an entry came from. The caller's own metadata is
+        # kept apart, or it could pass its text off as a run's synthesis.
+        req.metadata = {
+            "provenance": "user_saved",
+            "schema_version": NEURO_PROVENANCE_SCHEMA_VERSION,
+            **({"client": req.metadata} if req.metadata else {}),
+        }
         return await service.ingest(req, owner=owner)
 
     @router.get("/sessions")
     async def list_sessions(
         agent_id: str | None = None,
-        limit: int = 20,
-        offset: int = 0,
+        limit: int = Query(20, ge=1, le=100),
+        offset: int = Query(0, ge=0),
+        western: bool = False,
         owner: str | None = Depends(_scoped_owner("history:read")),
     ):
         return await service.list_sessions(
-            agent_id=agent_id, limit=limit, offset=offset, owner=owner
+            agent_id=_store_id(agent_id, western, owner),
+            limit=limit, offset=offset, owner=owner,
         )
 
     return router
