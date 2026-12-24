@@ -42,6 +42,8 @@ export interface RenderedPhase {
 
 export interface ChatFeedMessage {
   id: string;
+  /** The run that wrote this answer, so a memory saved from it can be traced. */
+  runId?: string;
   role: 'user' | 'assistant' | 'error' | 'info';
   content: string;
   attachments?: Attachment[];

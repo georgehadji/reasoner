@@ -27,9 +27,10 @@ import { ChatFeed, ChatFeedMessage, RenderedPhase } from '@/components/chat/Chat
 import { ChatErrorBoundary } from '@/components/chat/ChatErrorBoundary';
 import { PhaseEvent, Conversation, ConversationSummary, RunFollowupRequest, ConversationTurn, GateResponse } from '@/lib/types';
 import { METHOD_PHASES, LIMITS, PIPELINE_DEFAULTS } from '@/lib/config';
+import { isWesternPreset } from '@/lib/methods';
 import { buildMarkdownFromPhases } from '@/lib/markdown';
 import { loadConversation, saveConversation } from '@/lib/db';
-import { conversationToMessages, saveFailureNotice } from '@/lib/conversation-history';
+import { conversationToMessages, lastFinishedTurn, saveFailureNotice } from '@/lib/conversation-history';
 import { readSSEStream } from '@/lib/sse-reader';
 import { AttachmentUploadError, uploadAttachments, type UploadedAttachment } from '@/lib/attachments';
 import { copyToClipboard } from '@/lib/utils';
@@ -240,6 +241,8 @@ export default function ChatPage() {
   // at every site that writes the ref, right below each write.
   const conversationIdRef = useRef<string | null>(null);
   const [conversationId, setConversationId] = useState<string | null>(null);
+  // Whether the open conversation's last run was Western-only: the memory panel reads that store.
+  const [westernRun, setWesternRun] = useState(false);
 
   // Auto-selected method from HyperGate — populated from the 'start' SSE event.
   const [autoSelectedMethod, setAutoSelectedMethod] = useState<string>(PIPELINE_DEFAULTS.method);
@@ -910,9 +913,11 @@ export default function ChatPage() {
     // Generate a client-side run ID so WebSocket can subscribe to the same pipeline
     const clientRunId = 'run-' + (crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`);
     ticket.clientRunId = clientRunId;
+    dispatchMessages({ type: 'UPDATE_MESSAGE', payload: { messageId: assistantId, updates: { runId: clientRunId } } });
 
     // Resolved once: the request and the saved history record must name the same preset.
     const runPreset = opts?.presetOverride || getAutoPreset();
+    setWesternRun(isWesternPreset(runPreset));
 
     try {
       const state = useAppStore.getState();
@@ -1076,6 +1081,7 @@ export default function ChatPage() {
     setPhaseOpenMode('auto');
     conversationIdRef.current = null;
     setConversationId(null);
+    setWesternRun(false);
   }
 
   async function handleResume(pipelineId: string) {
@@ -1171,6 +1177,7 @@ export default function ChatPage() {
     if (run.isActive()) handleStop();
     conversationIdRef.current = conv.conversation_id || conv.id;
     setConversationId(conversationIdRef.current);
+    setWesternRun(isWesternPreset(conv.preset));
     const loadedMessages = conversationToMessages(conv, buildMarkdownFromPhases) as ChatFeedMessage[];
     // Dispatch action to set loaded messages
     dispatchMessages({ type: 'SET_MESSAGES', payload: loadedMessages });
@@ -1216,6 +1223,8 @@ export default function ChatPage() {
     }
   }
 
+  const learnableTurn = lastFinishedTurn(messages);
+
   return (
     // `.site`: the app takes the site palette (charcoal in both schemes); its
     // role remap re-skins the sidebar, composer and phase cards without touching them.
@@ -1227,8 +1236,10 @@ export default function ChatPage() {
         onNew={handleNew}
         onResume={handleResume}
         conversationId={conversationId}
-        lastUserPrompt={messages.filter((m) => m.role === 'user').at(-1)?.content}
-        lastAssistantResponse={messages.filter((m) => m.role === 'assistant' && !m.isStreaming).at(-1)?.content}
+        western={westernRun}
+        lastUserPrompt={learnableTurn?.prompt}
+        lastAssistantResponse={learnableTurn?.response}
+        lastRunId={learnableTurn?.runId}
       />
 
       <div className="relative flex flex-1 flex-col sm:ml-0 overflow-hidden">

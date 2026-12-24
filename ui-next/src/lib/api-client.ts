@@ -117,11 +117,13 @@ export async function resumePipelineStream(pipelineId: string, signal?: AbortSig
   return resp.body;
 }
 
-export async function neuroSessions(agent_id?: string, limit = LIMITS.neuroSessionsLimit, offset = 0) {
+/** `western`: the conversation's runs are Western-only, so its memory is in a separate store. */
+export async function neuroSessions(agent_id?: string, limit = LIMITS.neuroSessionsLimit, offset = 0, western = false) {
   const params = new URLSearchParams();
   if (agent_id) params.set('agent_id', agent_id);
   params.set('limit', String(limit));
   params.set('offset', String(offset));
+  if (western) params.set('western', 'true');
   return fetchJSON<{
     entries: Array<{
       timestamp: string;
@@ -133,19 +135,19 @@ export async function neuroSessions(agent_id?: string, limit = LIMITS.neuroSessi
   }>(`${API.NEURO_SESSIONS}?${params}`);
 }
 
-export async function neuroRecall(query: string, agent_id?: string) {
+export async function neuroRecall(query: string, agent_id?: string, western = false) {
   return fetchJSON<{ chunks: Array<{ content: string; source: string; relevance: number }>; total_found: number }>(API.NEURO_RECALL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ prompt: query, agent_id, max_results: LIMITS.neuroRecallMaxResults }),
+    body: JSON.stringify({ prompt: query, agent_id, max_results: LIMITS.neuroRecallMaxResults, western }),
   });
 }
 
-export async function neuroLearn(prompt: string, response: string, agent_id?: string) {
+export async function neuroLearn(prompt: string, response: string, agent_id?: string, run_id?: string, western = false) {
   return fetchJSON<{ status: string; session_id: string }>(API.NEURO_LEARN, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ prompt, response, agent_id }),
+    body: JSON.stringify({ prompt, response, agent_id, western, metadata: run_id ? { run_id } : undefined }),
   });
 }
 

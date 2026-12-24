@@ -23,7 +23,8 @@ def _expire_tenant_dir(agent_dir: Path, agents_root: Path, retention_days: int) 
     if resolved == agents_root.resolve() or not resolved.is_relative_to(agents_root.resolve()):
         return False
     newest = max(
-        (p.lstat().st_mtime for p in resolved.rglob("*") if not p.is_symlink()),
+        # Files only: archiving between tiers touches the directories.
+        (p.lstat().st_mtime for p in resolved.rglob("*") if not p.is_symlink() and p.is_file()),
         default=resolved.stat().st_mtime,
     )
     if time.time() - newest < retention_days * 86400:
