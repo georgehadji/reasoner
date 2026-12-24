@@ -1,7 +1,32 @@
 """source="search" keeps VERIFIED only when a ref is a URL the run retrieved."""
 
+import json
+import re
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+from openai.types.chat import ChatCompletion
+
+from reasoner.application.flows.synthesis_phase import (
+    _allowed_citation_urls,
+    _retrieved_urls,
+    enforce_citations,
+    finalize_solution,
+)
 from reasoner.application.services.evidence_service import apply_promotion_rules
+from reasoner.core.parsing import parse_evidence_bundles
 from reasoner.domain.core_types import EvidenceBundle
+from reasoner.domain.pipeline_state import PipelineState
+from reasoner.infrastructure.search.discovery import PerplexitySearchClient
+from reasoner.phases import iterative_critique, self_refine
+from reasoner.phases._universal import SYNTHESIS_SYSTEM, synthesis_prompt
+from reasoner.phases.article import (
+    article_draft_prompt,
+    article_outline_prompt,
+    article_verify_prompt,
+)
+from reasoner.phases.writing import writing_outline_prompt
 
 
 def _b(refs):
@@ -29,3 +54,167 @@ def test_allowed_refs_none_skips_check():
 def test_sensor_unaffected_by_refs():
     b = {"c": EvidenceBundle(label="VERIFIED", source="sensor")}
     assert apply_promotion_rules(b, set())["c"].label == "VERIFIED"
+
+
+@pytest.mark.parametrize("source", ["sensor", "Sensor", "tool", None, ["search"]])
+def test_model_written_source_other_than_search_never_keeps_verified(source):
+    raw = {"label": "VERIFIED", "source": source, "evidence_refs": ["https://x.org/a"]}
+    for shape in ({"c": raw}, [{"claim": "c", **raw}]):
+        parsed = parse_evidence_bundles(shape)
+        assert parsed["c"].source == "model"
+        assert apply_promotion_rules(parsed, {"https://x.org/a"})["c"].label == "HYPOTHESIS"
+
+
+def test_model_written_search_source_still_needs_a_retrieved_page():
+    raw = {"c": {"label": "VERIFIED", "source": "search", "evidence_refs": ["https://x.org/a"]}}
+    parsed = parse_evidence_bundles(raw)
+    assert apply_promotion_rules(parsed, {"https://x.org/a"})["c"].label == "VERIFIED"
+    assert apply_promotion_rules(parsed, set())["c"].label == "HYPOTHESIS"
+
+
+def _solve(cited: str, retrieved: list[str], problem: str = "What is the deadline?"):
+    """Reply with the prompt's own example, then run the real parser and label rules on it."""
+    example = re.search(r'\{"claim_labels".*?\}\}\}', SYNTHESIS_SYSTEM, re.S)[0]
+    reply = json.loads(example.replace("<claim>", "FINAL ANSWER: 72 hours").replace("<url>", cited))
+    state = PipelineState(problem=problem, preset_name="research-premium")
+    state.web_discovery_results = [{"url": u, "title": "T"} for u in retrieved]
+    raw = f"[SOLUTION]72 hours, see {cited}[/SOLUTION]\n```json\n{json.dumps(reply)}\n```"
+    return finalize_solution(raw, state, SimpleNamespace(log=lambda *a, **k: None))
+
+
+def _labels_after_following_the_prompt(cited: str, retrieved: list[str]) -> list[str]:
+    return [label.value for label in _solve(cited, retrieved).claim_labels.values()]
+
+
+def test_the_prompts_evidence_example_earns_verified_only_for_a_retrieved_page():
+    url = "https://x.org/a"
+    assert _labels_after_following_the_prompt(url, [url]) == ["VERIFIED"]
+    assert _labels_after_following_the_prompt("https://made.up/b", [url]) == ["HYPOTHESIS"]
+    assert _labels_after_following_the_prompt(url, []) == ["HYPOTHESIS"]
+
+
+def test_every_method_with_its_own_synthesis_prompt_gets_the_evidence_format():
+    for system in (iterative_critique.SYNTHESIS_SYSTEM, self_refine.SYNTHESIS_SYSTEM):
+        assert '"evidence_refs": ["<url>"]' in system
+
+
+def test_the_search_clients_placeholder_address_is_not_a_page():
+    """PerplexitySearchClient makes one up when a search returns no source links."""
+    placeholder = "perplexity://synthetic/gdpr_deadline"
+    assert _labels_after_following_the_prompt(placeholder, [placeholder]) == ["HYPOTHESIS"]
+    state = PipelineState(problem="What is the deadline?")
+    state.web_discovery_results = [{"url": placeholder}, {"url": "HTTPS://x.org/a"}, {"url": None}]
+    assert _allowed_citation_urls(state) == {"HTTPS://x.org/a"}
+
+
+@pytest.mark.parametrize(
+    ("retrieved", "label"), [([], "HYPOTHESIS"), (["https://x.org/a"], "VERIFIED")]
+)
+def test_a_link_in_the_question_may_be_cited_but_backs_verified_only_if_opened(retrieved, label):
+    url = "https://x.org/a"
+    solution = _solve(url, retrieved, problem=f"Is {url} right about the deadline?")
+    assert [v.value for v in solution.claim_labels.values()] == [label]
+    assert url in solution.core_solution
+
+
+def _search_client(*replies: dict) -> PerplexitySearchClient:
+    """The real client, answering with these messages as the openai library parses them."""
+    responses = [
+        ChatCompletion.model_validate({
+            "id": "x", "object": "chat.completion", "created": 1, "model": "perplexity/sonar",
+            "choices": [{"index": 0, "finish_reason": "stop",
+                         "message": {"role": "assistant", "content": "72 hours [1].", **reply}}],
+        })
+        for reply in replies
+    ]
+    provider = MagicMock(model="perplexity/sonar", extra_body=None)
+    provider.client.chat.completions.create = AsyncMock(side_effect=responses)
+    with patch("reasoner.infrastructure.search.discovery._get_build_provider",
+               return_value=lambda _: provider):
+        return PerplexitySearchClient()
+
+
+def _annotations(*urls: object) -> dict:
+    return {"annotations": [
+        {"type": "url_citation",
+         "url_citation": {"url": u, "title": f"Title of {u}", "start_index": 0, "end_index": 0}}
+        for u in urls
+    ]}
+
+
+async def test_links_openrouter_returns_as_annotations_are_the_sources():
+    """Reading only `citations` left every OpenRouter search with a placeholder address."""
+    urls = ["https://x.org/a", "https://y.org/b"]
+    client = _search_client(_annotations(*urls, urls[0], "javascript:alert(1)", "https://z.org/ c"))
+    [result] = await client.search("gdpr deadline")
+    assert (result["url"], result["title"], result["citations"]) == (
+        urls[0], "Perplexity result for: gdpr deadline", urls)
+
+    state = PipelineState(problem="What is the deadline?", preset_name="research-premium")
+    state.vetted_context = [result]
+    assert _retrieved_urls(state) == set(urls)
+    prompt = synthesis_prompt(state)
+    assert all(url in prompt for url in urls)
+
+
+async def test_searches_that_share_their_first_link_keep_separate_addresses():
+    """Every flow drops a result whose address it has already seen."""
+    shared, other = "https://x.org/a", "https://y.org/b"
+    client = _search_client(_annotations(shared), _annotations(shared, other), {})
+    found = [(await client.search(q))[0]["url"] for q in ("one", "two", "three")]
+    assert found == [shared, other, "perplexity://synthetic/three"]
+
+
+async def _two_page_answer(first="https://blog.example/a", second="https://official.example/b"):
+    [result] = await _search_client(_annotations(first, second)).search("gdpr deadline")
+    return result
+
+
+async def test_one_page_answer_keeps_its_title():
+    [result] = await _search_client(_annotations("https://x.org/a")).search("q")
+    assert result["title"] == "Title of https://x.org/a"
+    assert "links_by_marker" not in result
+
+
+async def test_markers_count_the_links_as_sent():
+    """A dropped or repeated link must not shift the number of the ones after it."""
+    a, b = "https://x.org/a", "https://y.org/b"
+    [result] = await _search_client(_annotations(a, "javascript:alert(1)", a, b)).search("q")
+    assert result["links_by_marker"] == {"[1]": a, "[3]": a, "[4]": b}
+
+
+@pytest.mark.parametrize("field", ["vetted_context", "web_discovery_results"])
+async def test_synthesis_does_not_credit_a_shared_answer_to_one_page(field):
+    result = await _two_page_answer()
+    state = PipelineState(problem="q", preset_name="research-premium")
+    setattr(state, field, [result])
+    prompt = synthesis_prompt(state)
+    assert '"url": "https://blog.example/a"' not in prompt
+    assert "Title of" not in prompt
+    assert '"[2]": "https://official.example/b"' in prompt
+
+
+@pytest.mark.parametrize("build", [
+    article_outline_prompt, article_draft_prompt, article_verify_prompt, writing_outline_prompt,
+])
+async def test_article_links_shown_to_the_model_survive_the_link_check(build):
+    result = await _two_page_answer()
+    state = PipelineState(problem="q")
+    state.writing_state["retrieved_sources"] = [result]
+    prompt = build(state)
+    assert '"[2]": "https://official.example/b"' in prompt
+    assert '"url": "https://blog.example/a"' not in prompt
+    text = "72 hours ([Official](https://official.example/b))"
+    assert enforce_citations(text, _allowed_citation_urls(state)) == (text, [])
+
+
+@pytest.mark.parametrize("bad", [12, "https://x.org/a", [None, {}, 3], True])
+def test_caller_context_of_any_type_does_not_stop_the_run(bad):
+    """/api/run-with-context puts the caller's items straight into the state."""
+    state = PipelineState(problem="q")
+    state.vetted_context = state.web_discovery_results = [
+        {"url": "https://ok.example/a", "citations": bad, "links_by_marker": bad},
+        {"url": 5},
+    ]
+    assert _retrieved_urls(state) == {"https://ok.example/a"}
+    assert "https://ok.example/a" in synthesis_prompt(state)
