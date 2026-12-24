@@ -35,7 +35,7 @@ class _FakeEmbedding:
     async def health_check(self) -> bool:
         return True
 
-    async def embed(self, text: str) -> list[float]:
+    async def embed(self, text: str, **_) -> list[float]:
         digest = hashlib.sha256(text.lower().encode()).digest()
         return [b / 255.0 for b in digest[:16]]
 
@@ -323,7 +323,7 @@ class _SlowEmbedding(_FakeEmbedding):
         self.entered = asyncio.Event()
         self.release = asyncio.Event()
 
-    async def embed(self, text: str) -> list[float]:
+    async def embed(self, text: str, **_) -> list[float]:
         self.entered.set()
         await self.release.wait()
         return await super().embed(text)

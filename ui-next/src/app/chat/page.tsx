@@ -30,7 +30,7 @@ import { METHOD_PHASES, LIMITS, PIPELINE_DEFAULTS } from '@/lib/config';
 import { isWesternPreset } from '@/lib/methods';
 import { buildMarkdownFromPhases } from '@/lib/markdown';
 import { loadConversation, saveConversation } from '@/lib/db';
-import { conversationToMessages, saveFailureNotice } from '@/lib/conversation-history';
+import { conversationToMessages, lastFinishedTurn, saveFailureNotice } from '@/lib/conversation-history';
 import { readSSEStream } from '@/lib/sse-reader';
 import { AttachmentUploadError, uploadAttachments, type UploadedAttachment } from '@/lib/attachments';
 import { copyToClipboard } from '@/lib/utils';
@@ -913,6 +913,7 @@ export default function ChatPage() {
     // Generate a client-side run ID so WebSocket can subscribe to the same pipeline
     const clientRunId = 'run-' + (crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`);
     ticket.clientRunId = clientRunId;
+    dispatchMessages({ type: 'UPDATE_MESSAGE', payload: { messageId: assistantId, updates: { runId: clientRunId } } });
 
     // Resolved once: the request and the saved history record must name the same preset.
     const runPreset = opts?.presetOverride || getAutoPreset();
@@ -1222,6 +1223,8 @@ export default function ChatPage() {
     }
   }
 
+  const learnableTurn = lastFinishedTurn(messages);
+
   return (
     // `.site`: the app takes the site palette (charcoal in both schemes); its
     // role remap re-skins the sidebar, composer and phase cards without touching them.
@@ -1234,8 +1237,9 @@ export default function ChatPage() {
         onResume={handleResume}
         conversationId={conversationId}
         western={westernRun}
-        lastUserPrompt={messages.filter((m) => m.role === 'user').at(-1)?.content}
-        lastAssistantResponse={messages.filter((m) => m.role === 'assistant' && !m.isStreaming).at(-1)?.content}
+        lastUserPrompt={learnableTurn?.prompt}
+        lastAssistantResponse={learnableTurn?.response}
+        lastRunId={learnableTurn?.runId}
       />
 
       <div className="relative flex flex-1 flex-col sm:ml-0 overflow-hidden">

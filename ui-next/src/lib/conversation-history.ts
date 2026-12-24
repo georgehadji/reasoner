@@ -2,6 +2,7 @@ import { Conversation } from './types';
 
 export interface LoadedConversationMessage {
   id: string;
+  runId?: string;
   role: 'user' | 'assistant' | 'error' | 'info';
   content: string;
   phases?: Array<{ index: number; phase: number; name: string; data: unknown }>;
@@ -45,6 +46,7 @@ export function conversationToMessages(
 
   messages.push({
     id: `a-${conversation.id}`,
+    runId: conversation.pipeline_id,
     role: 'assistant',
     content: conversation.response_content || buildMarkdownFromPhases(conversation.phases),
     phases: renderedPhases.length > 0 ? renderedPhases : undefined,
@@ -59,6 +61,22 @@ export function conversationToMessages(
   }
 
   return messages;
+}
+
+/**
+ * The latest question with its own finished answer, for the memory panel's Learn.
+ * Undefined while that answer is missing or still streaming: pairing the newest
+ * question with an earlier answer saved a wrong memory.
+ */
+export function lastFinishedTurn(
+  messages: Array<{ role: string; content: string; isStreaming?: boolean; runId?: string }>,
+): { prompt: string; response: string; runId?: string } | undefined {
+  const asked = messages.map((m) => m.role).lastIndexOf('user');
+  if (asked < 0) return undefined;
+  const answers = messages.slice(asked + 1).filter((m) => m.role === 'assistant');
+  const answer = answers.at(-1);
+  if (!answer?.content || answers.some((m) => m.isStreaming)) return undefined;
+  return { prompt: messages[asked].content, response: answer.content, runId: answer.runId };
 }
 
 /**

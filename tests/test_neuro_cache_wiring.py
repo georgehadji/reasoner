@@ -27,7 +27,7 @@ class _FakeEmbedding:
     async def health_check(self):
         return True
 
-    async def embed(self, text: str) -> list[float]:
+    async def embed(self, text: str, **_) -> list[float]:
         digest = hashlib.sha256(text.lower().encode()).digest()
         return [b / 255.0 for b in digest[:16]]
 
@@ -820,7 +820,7 @@ class _SizedEmbedding(_FakeEmbedding):
     def __init__(self, dim: int = 8):
         self.dim, self.seen, self.failed_over = dim, [], False
 
-    async def embed(self, text: str) -> list[float]:
+    async def embed(self, text: str, **_) -> list[float]:
         self.seen.append(text)
         return [1.0] * self.dim
 
@@ -853,7 +853,7 @@ async def test_recall_honours_max_results_and_ignores_a_blank_prompt(matching):
 async def test_recall_keeps_text_matches_when_embedding_is_down(matching):
     await _learn(matching, "tax question")
 
-    async def down(text):
+    async def down(text, **_):
         raise RuntimeError("all embedding providers failed")
 
     matching.embedder.embed = down
@@ -1021,3 +1021,53 @@ def test_yaml_providers_use_their_own_address_and_key(monkeypatch):
     assert (reason.api_base, reason.api_key) == ("", "OPENAI-key")  # "" = the class's own URL
     for fallback in (*cfg.embedding.fallbacks, *cfg.reasoning.fallbacks):
         assert (fallback.api_base, fallback.api_key) == (OPENROUTER_BASE_URL, "OPENROUTER-key")
+
+
+async def test_recall_bounds_each_embedding_attempt(matching):
+    limits = []
+
+    async def embed(text, attempt_timeout=None):
+        limits.append(attempt_timeout)
+        return [1.0] * 8
+
+    matching.embedder.embed = embed
+    await _learn(matching, "q")
+    await matching.recall("q", agent_id="c", owner=OWNER)
+    assert limits == [None, ns.TIMEOUTS.EMBEDDING_ATTEMPT]
+
+
+def test_learn_refuses_an_answer_about_health(client, tmp_path):
+    resp = client.post("/api/neuro/learn", json={
+        "prompt": "And with alcohol?", "agent_id": AGENT,
+        "response": "Avoid it: the side effects of ibuprofen get worse.",
+    })
+    assert resp.json()["status"] == "dropped_health"
+    assert not [p for p in tmp_path.rglob("*") if p.is_file() and b"ibuprofen" in p.read_bytes()]
+
+
+async def test_a_runs_own_synthesis_is_judged_by_its_question(matching):
+    """A run about code may say 'diagnose' or 'symptom'; its memory must still be kept."""
+    await matching.learn(
+        "Why does my server leak?", "Diagnose it with a heap dump.", "c",
+        {**ATTRIBUTED, "provenance": "pipeline_synthesis"}, OWNER,
+    )
+    tenant = await matching.tenants.get(ns.tenant_key(OWNER, "c"))
+    assert len(tenant["l2"].entries) == 1
+
+
+async def test_learn_does_not_copy_a_turn_the_run_stored(matching):
+    run = {**ATTRIBUTED, "provenance": "pipeline_synthesis"}
+    await matching.learn("How do I file VAT?", "Quarterly.", "c", run, OWNER)
+
+    async def save(prompt):
+        saved = {"provenance": "user_saved", "schema_version": 1, "client": {"run_id": "r1"}}
+        req = ns.LearnRequest(prompt=prompt, response="# Full", agent_id="c", metadata=saved)
+        return (await matching.ingest(req, owner=OWNER)).status
+
+    assert await save("How do I file VAT?") == "already_saved"
+    tenant = await matching.tenants.get(ns.tenant_key(OWNER, "c"))
+    assert [e["metadata"]["run_id"] for e in tenant["l2"].entries] == ["r1"]
+
+    # A turn no run stored is kept, and the run that wrote it can be found.
+    assert await save("How do I file") == "learned"
+    assert tenant["l2"].entries[-1]["metadata"]["client"] == {"run_id": "r1"}

@@ -28,6 +28,8 @@ interface NeuroPanelProps {
   lastUserPrompt?: string;
   /** Last assistant response for manual Neuro Learn */
   lastAssistantResponse?: string;
+  /** The run that wrote that response */
+  lastRunId?: string;
 }
 
 /** One feature's lifecycle and its own error: recall, learn and recent no longer share one (U9). */
@@ -39,12 +41,13 @@ const failed = (error: string): Feature => ({ status: 'error', error });
 /** What the backend did with a Learn request (neuro/server.py ingest). */
 const LEARN_STATUS: Record<string, string> = {
   learned: 'Learned successfully',
-  dropped_health: 'Not saved: health questions are never stored',
+  already_saved: 'Already in memory: the run saved this answer',
+  dropped_health: 'Not saved: health topics are never stored',
   dropped_erased: 'Not saved: your data was erased recently',
   dropped_anonymous: 'Not saved: start a conversation first',
 };
 
-export function NeuroPanel({ conversationId, western = false, lastUserPrompt, lastAssistantResponse }: NeuroPanelProps) {
+export function NeuroPanel({ conversationId, western = false, lastUserPrompt, lastAssistantResponse, lastRunId }: NeuroPanelProps) {
   const isMounted = useRef(true);
   useEffect(() => {
     isMounted.current = true;
@@ -97,14 +100,14 @@ export function NeuroPanel({ conversationId, western = false, lastUserPrompt, la
     setLearn(LOADING);
     setLearnStatus(null);
     try {
-      const data = await neuroLearn(lastUserPrompt, lastAssistantResponse, conversationId || undefined, western);
+      const data = await neuroLearn(lastUserPrompt, lastAssistantResponse, conversationId || undefined, lastRunId, western);
       setLearnStatus(LEARN_STATUS[data.status] ?? `Status: ${data.status}`);
       setTimeout(() => setLearnStatus(null), 3000);
       setLearn(READY);
     } catch (err) {
       setLearn(failed(err instanceof Error ? err.message : 'Learn failed'));
     }
-  }, [lastUserPrompt, lastAssistantResponse, conversationId, western]);
+  }, [lastUserPrompt, lastAssistantResponse, lastRunId, conversationId, western]);
 
   const loadRecent = useCallback(async (offset = 0) => {
     setRecent(LOADING);

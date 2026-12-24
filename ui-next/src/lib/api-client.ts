@@ -143,11 +143,11 @@ export async function neuroRecall(query: string, agent_id?: string, western = fa
   });
 }
 
-export async function neuroLearn(prompt: string, response: string, agent_id?: string, western = false) {
+export async function neuroLearn(prompt: string, response: string, agent_id?: string, run_id?: string, western = false) {
   return fetchJSON<{ status: string; session_id: string }>(API.NEURO_LEARN, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ prompt, response, agent_id, western }),
+    body: JSON.stringify({ prompt, response, agent_id, western, metadata: run_id ? { run_id } : undefined }),
   });
 }
 

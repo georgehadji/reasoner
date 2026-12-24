@@ -32,6 +32,7 @@ interface SidebarProps {
   western?: boolean;
   lastUserPrompt?: string;
   lastAssistantResponse?: string;
+  lastRunId?: string;
 }
 
 function formatDateGroup(dateStr: string): string {
@@ -98,6 +99,7 @@ function SidebarComponent({
   western,
   lastUserPrompt,
   lastAssistantResponse,
+  lastRunId,
 }: SidebarProps) {
   const collapsed = useAppStore((s) => s.sidebarCollapsed);
   const toggleSidebar = useAppStore((s) => s.toggleSidebar);
@@ -323,6 +325,7 @@ function SidebarComponent({
               western={western}
               lastUserPrompt={lastUserPrompt}
               lastAssistantResponse={lastAssistantResponse}
+              lastRunId={lastRunId}
             />
           ) : (
             <>
@@ -519,6 +522,7 @@ export const Sidebar = React.memo(SidebarComponent, (prev, next) => {
     prev.conversationId === next.conversationId &&
     prev.western === next.western &&
     prev.lastUserPrompt === next.lastUserPrompt &&
-    prev.lastAssistantResponse === next.lastAssistantResponse
+    prev.lastAssistantResponse === next.lastAssistantResponse &&
+    prev.lastRunId === next.lastRunId
   );
 });
