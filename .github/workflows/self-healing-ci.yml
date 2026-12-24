@@ -196,13 +196,16 @@ jobs:
           # -n/--dist used to come from pytest.ini addopts; it is set per
           # invocation now. --dist loadscope must accompany -n: see
           # requirements-dev.txt.
-          coverage run -m pytest tests/ -v \
+          # --cov, not `coverage run`: the latter measures only the controller
+          # process, and the tests run in the xdist workers.
+          pytest tests/ -v \
             -m "not slow and not integration" \
             -n auto --dist loadscope \
             --timeout=60 \
+            --cov=src/reasoner \
+            --cov-report=xml \
+            --cov-report=html \
             --tb=short
-          coverage xml
-          coverage html
           
       - name: Check Coverage Gate
         run: |
