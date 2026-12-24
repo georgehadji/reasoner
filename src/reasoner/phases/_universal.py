@@ -143,6 +143,17 @@ CITATION REQUIREMENTS:
   references and no placeholder names.
 - Include all sources used in a "sources" array in the JSON output.
 
+CLAIM LABELS AND EVIDENCE (JSON Fields):
+- `claim_labels` maps each key claim to VERIFIED, HYPOTHESIS or UNKNOWN.
+- Use VERIFIED only when the text of a listed web source directly states or proves the claim.
+  A source on the same topic is not enough: use HYPOTHESIS, or UNKNOWN if it cannot be settled.
+- `evidence` needs one entry for each VERIFIED claim, or the claim is downgraded. Copy the claim
+  exactly as written in `claim_labels`, and the url exactly as listed:
+  {"claim_labels": {"<claim>": "VERIFIED"},
+   "evidence": {"<claim>": {"label": "VERIFIED", "source": "search", "evidence_refs": ["<url>"]}}}
+- If the prompt lists no web sources, use no VERIFIED labels and return "evidence": {}.
+- Never translate these JSON keys, the three labels or "search".
+
 LAYOUT HINTS (JSON Field):
 - Provide a `layout_hints` object with keys: `primary_theme_color` (hex), `suggested_layout` ("standard"|"academic"|"executive"), and `important_sections` (array of section headers).
 
