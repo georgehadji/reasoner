@@ -27,8 +27,6 @@ from reasoner.core.constants_limits import (
 )
 from reasoner.core.rerank import rerank_memory_chunks
 from reasoner.core.settings import settings
-from reasoner.domain.stakes import StakesDomain
-from reasoner.hypergate.stakes_patterns import match_stakes
 from reasoner.neuro.cache import ContextChunk, L1Cache, L2Index, read_l2_entries
 from reasoner.neuro.compression import smart_compress
 from reasoner.neuro.config import (
@@ -39,6 +37,7 @@ from reasoner.neuro.config import (
     western_embedding_config,
 )
 from reasoner.neuro.providers import create_resilient_embedding, create_resilient_reasoning
+from reasoner.neuro.purge_health import health_match
 from reasoner.neuro.sessions import SessionConfig, SessionManager
 from reasoner.utils.atomic_file import atomic_write_text
 
@@ -842,11 +841,8 @@ class NeuroService:
             )
         user_saved = (req.metadata or {}).get("provenance") == "user_saved"
         # Special-category data (GDPR Art. 9) is never stored. Checked here so
-        # every way in is covered, the panel's Learn button included. A saved
-        # answer is checked too: a follow-up question often names no health word.
-        # A false match there costs little, since the run stores its own synthesis.
-        texts = (req.prompt, req.response) if user_saved else (req.prompt,)
-        if any(match_stakes(text) is StakesDomain.HEALTH for text in texts):
+        # every way in is covered, the panel's Learn button included.
+        if health_match(req.prompt, req.response, req.metadata):
             return LearnResponse(
                 status="dropped_health", session_id="", entry_number=0, agent_id=req.agent_id
             )
