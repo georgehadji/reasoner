@@ -3,16 +3,23 @@
 import json
 import re
 from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from openai.types.chat import ChatCompletion
 
-from reasoner.application.flows.synthesis_phase import _allowed_citation_urls, finalize_solution
+from reasoner.application.flows.synthesis_phase import (
+    _allowed_citation_urls,
+    _retrieved_urls,
+    finalize_solution,
+)
 from reasoner.application.services.evidence_service import apply_promotion_rules
 from reasoner.core.parsing import parse_evidence_bundles
 from reasoner.domain.core_types import EvidenceBundle
 from reasoner.domain.pipeline_state import PipelineState
+from reasoner.infrastructure.search.discovery import PerplexitySearchClient
 from reasoner.phases import iterative_critique, self_refine
-from reasoner.phases._universal import SYNTHESIS_SYSTEM
+from reasoner.phases._universal import SYNTHESIS_SYSTEM, synthesis_prompt
 
 
 def _b(refs):
@@ -101,3 +108,51 @@ def test_a_link_in_the_question_may_be_cited_but_backs_verified_only_if_opened(r
     solution = _solve(url, retrieved, problem=f"Is {url} right about the deadline?")
     assert [v.value for v in solution.claim_labels.values()] == [label]
     assert url in solution.core_solution
+
+
+def _search_client(*replies: dict) -> PerplexitySearchClient:
+    """The real client, answering with these messages as the openai library parses them."""
+    responses = [
+        ChatCompletion.model_validate({
+            "id": "x", "object": "chat.completion", "created": 1, "model": "perplexity/sonar",
+            "choices": [{"index": 0, "finish_reason": "stop",
+                         "message": {"role": "assistant", "content": "72 hours [1].", **reply}}],
+        })
+        for reply in replies
+    ]
+    provider = MagicMock(model="perplexity/sonar", extra_body=None)
+    provider.client.chat.completions.create = AsyncMock(side_effect=responses)
+    with patch("reasoner.infrastructure.search.discovery._get_build_provider",
+               return_value=lambda _: provider):
+        return PerplexitySearchClient()
+
+
+def _annotations(*urls: object) -> dict:
+    return {"annotations": [
+        {"type": "url_citation",
+         "url_citation": {"url": u, "title": f"Title of {u}", "start_index": 0, "end_index": 0}}
+        for u in urls
+    ]}
+
+
+async def test_links_openrouter_returns_as_annotations_are_the_sources():
+    """Reading only `citations` left every OpenRouter search with a placeholder address."""
+    urls = ["https://x.org/a", "https://y.org/b"]
+    client = _search_client(_annotations(*urls, urls[0], "javascript:alert(1)", "https://z.org/ c"))
+    [result] = await client.search("gdpr deadline")
+    assert (result["url"], result["title"], result["citations"]) == (
+        urls[0], f"Title of {urls[0]}", urls)
+
+    state = PipelineState(problem="What is the deadline?", preset_name="research-premium")
+    state.vetted_context = [result]
+    assert _retrieved_urls(state) == set(urls)
+    prompt = synthesis_prompt(state)
+    assert all(url in prompt for url in urls)
+
+
+async def test_searches_that_share_their_first_link_keep_separate_addresses():
+    """Every flow drops a result whose address it has already seen."""
+    shared, other = "https://x.org/a", "https://y.org/b"
+    client = _search_client(_annotations(shared), _annotations(shared, other), {})
+    found = [(await client.search(q))[0]["url"] for q in ("one", "two", "three")]
+    assert found == [shared, other, "perplexity://synthetic/three"]
