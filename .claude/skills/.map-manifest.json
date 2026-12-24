@@ -683,6 +683,7 @@
       "src/reasoner/neuro/compression.py",
       "src/reasoner/neuro/config.py",
       "src/reasoner/neuro/providers.py",
+      "src/reasoner/neuro/purge_health.py",
       "src/reasoner/neuro/server.py",
       "src/reasoner/neuro/sessions.py"
     ]

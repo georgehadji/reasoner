@@ -22,6 +22,7 @@ folders:
 | `server.py` (25KB) | The internal API: `/neuro/recall`, `/neuro/learn`, audit, health; compression cache. Mounted via `create_neuro_router()`. |
 | `sessions.py` (21KB) | "The Live Wire" — `SessionManager` captures every prompt/response as it happens; no manual save. |
 | `cli.py` | `neuro` CLI: status, start. |
+| `purge_health.py` | `health_match()`, the rule that keeps health text out of memory, and the one-off command that removes entries stored before it: `python -m reasoner.neuro.purge_health [--apply]`. |
 
 ## healing/ — self-healing loop
 
