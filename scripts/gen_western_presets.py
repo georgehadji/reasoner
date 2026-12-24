@@ -56,8 +56,7 @@ OVERRIDES: dict[str, dict[str, str]] = {}
 # a stand-in for a plain chat model.
 # inkling-2-small stays in the synthesis slots the base presets give it: it always
 # reasons, and its low price would otherwise win slots it was never tried in.
-# OpenRouter withdraws codestral on 2026-12-31.
-_NO_SUBSTITUTE_PREFIXES = ("sonar", "inkling-2-small", "codestral")
+_NO_SUBSTITUTE_PREFIXES = ("sonar", "inkling-2-small")
 _MAX_LEAVES = 50_000
 
 
