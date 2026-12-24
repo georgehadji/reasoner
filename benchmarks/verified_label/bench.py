@@ -1,12 +1,13 @@
 """Runner and scorer for the VERIFIED-label benchmark.
 
 Compares Reasoner (A) with one model (B1), the same model with search (B2) and
-an equal-cost vote (B3). Only ``run`` contacts a server: it SPENDS MONEY and so far
-knows only Reasoner. It reads the account key from REASONER_API_KEY.
+an equal-cost vote (B3). Only ``run`` contacts a server, and it SPENDS MONEY. It reads
+REASONER_API_KEY for A and OPENROUTER_API_KEY for the other three.
 
     python benchmarks/verified_label/bench.py demo
     python benchmarks/verified_label/bench.py run --questions Q --results R \
-        --preset research-premium --cap-usd 5 --max-call-usd 0.6 --server COMMIT=abc123 \
+        --preset research-premium --rival-model anthropic/claude-sonnet-5 \
+        --cap-usd 5 --max-call-usd 0.6 --server COMMIT=abc123 \
         NEURO_CONTEXT_IN_PROMPTS=false STAKES_POLICY_MODE=off SPEND_CAP_PER_RUN_USD=0.5
     python benchmarks/verified_label/bench.py sheets --questions Q --results R --out DIR
     python benchmarks/verified_label/bench.py score --questions Q --results R \
@@ -44,12 +45,33 @@ PLANNED = {"A": 400, "B": 150, "traps": 50}
 EVIDENCE_SAMPLE = 100
 CALL_TIMEOUT = 660  # above the server's own 600 s limit, so a paid answer is not abandoned
 MAX_WAIT = 900  # longest total wait for a free slot
+OPENROUTER = "https://openrouter.ai/api/v1"
+# Reasoner's own search call (registry alias "sonar"), and its limit: 3 rounds of 3 queries.
+SEARCH_BODY = {
+    "model": "perplexity/sonar", "max_tokens": 2048,
+    "web_search_options": {"search_context_size": "low"},
+    "search_domain_filter": ["-reddit.com", "-facebook.com", "-pinterest.com", "-quora.com"],
+    "search_recency_filter": "year", "return_sources": True}
+SEARCH_ROUNDS, SEARCHES_PER_ROUND = 3, 3
+SEARCH_TOOL = {"type": "function", "function": {
+    "name": "web_search", "description": "Search the web. Returns a summary and its source links.",
+    "parameters": {"type": "object", "properties": {"query": {"type": "string"}},
+                   "required": ["query"]}}}
+SEARCH_SYSTEM = (
+    "You answer factual and legal questions. Search before you answer, prefer primary and "
+    "official sources, and search again if sources disagree or do not settle the question. "
+    f"You have {SEARCH_ROUNDS} rounds of up to {SEARCHES_PER_ROUND} searches.")
 SERVER_SETTINGS = ("COMMIT", "NEURO_CONTEXT_IN_PROMPTS", "STAKES_POLICY_MODE",
                    "SPEND_CAP_PER_RUN_USD")
 
 REASONER_SUFFIX = (
     "\n\nGive one short final answer. Add it to claim_labels as a claim that starts with "
     '"FINAL ANSWER: ", labelled VERIFIED, HYPOTHESIS or UNKNOWN.'
+)
+CLOSED_BOOK_SUFFIX = (
+    "\n\nGive one short final answer. Use VERIFIED only if you are certain it is correct, "
+    "HYPOTHESIS if it is likely but unproven, and UNKNOWN if it cannot be settled. "
+    "End with two lines:\nFINAL ANSWER: <answer>\nLABEL: <VERIFIED, HYPOTHESIS or UNKNOWN>"
 )
 BASELINE_SUFFIX = (
     "\n\nGive one short final answer. Use VERIFIED only if a source you retrieved supports it, "
@@ -107,41 +129,154 @@ class RefusedError(Exception):
     """The server turned the call away before running it: nothing spent, nothing to score."""
 
 
-def reasoner_system(base_url: str, api_key: str, preset: str, server: dict[str, str]) -> System:
-    """Live Reasoner. ``server`` records settings that the API does not report."""
+def _client(base_url: str, api_key: str):
     import httpx
 
     url = urlsplit(base_url)
     local = url.hostname in ("localhost", "127.0.0.1", "::1")
     if not url.hostname or not (url.scheme == "https" or (url.scheme == "http" and local)):
         raise ValueError("Use https, or http on this computer only: the request carries a key")
-    client = httpx.Client(base_url=base_url, headers={"Authorization": f"Bearer {api_key}"},
-                          timeout=httpx.Timeout(CALL_TIMEOUT, connect=10))
+    return httpx.Client(base_url=base_url, headers={"Authorization": f"Bearer {api_key}"},
+                        timeout=httpx.Timeout(CALL_TIMEOUT, connect=10))
+
+
+def _post(client, path: str, body: dict) -> dict:
+    """POST, waiting while the server is busy. A refusal raises RefusedError."""
+    import httpx
+
+    deadline = time.monotonic() + MAX_WAIT
+    while True:
+        try:
+            reply = client.post(path, json=body)
+        except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+            raise RefusedError(f"cannot reach {client.base_url.host}: {exc}") from exc
+        if reply.status_code not in (429, 503):
+            break
+        pause = reply.headers.get("Retry-After", "")
+        if not pause.isdigit() or int(pause) > 60 or time.monotonic() + int(pause) > deadline:
+            break
+        time.sleep(int(pause))
+    if reply.status_code != 200 and (reply.status_code < 500 or reply.status_code == 503):
+        raise RefusedError(f"HTTP {reply.status_code}: {reply.text[:300]}")
+    reply.raise_for_status()
+    return reply.json()
+
+
+def reasoner_system(base_url: str, api_key: str, preset: str, server: dict[str, str]) -> System:
+    """Live Reasoner. ``server`` records settings that the API does not report."""
+    client = _client(base_url, api_key)
 
     def call(prompt: str) -> dict:
         # force_pipeline stops the router from swapping the preset for a direct answer.
-        body = {"problem": prompt, "preset": preset, "no_cache": True, "force_pipeline": True}
-        deadline = time.monotonic() + MAX_WAIT
-        while True:
-            try:
-                reply = client.post("/api/agent/run/sync", json=body)
-            except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
-                raise RefusedError(f"cannot reach {url.hostname}: {exc}") from exc
-            if reply.status_code not in (429, 503):
-                break
-            pause = reply.headers.get("Retry-After", "")
-            if not pause.isdigit() or int(pause) > 60 or time.monotonic() + int(pause) > deadline:
-                break
-            time.sleep(int(pause))
-        if reply.status_code != 200 and (reply.status_code < 500 or reply.status_code == 503):
-            raise RefusedError(f"HTTP {reply.status_code}: {reply.text[:300]}")
-        reply.raise_for_status()
-        payload = reply.json()
+        payload = _post(client, "/api/agent/run/sync", {
+            "problem": prompt, "preset": preset, "no_cache": True, "force_pipeline": True})
         # 0 is the API's default when a run ends without a cost, so it means unknown.
         return {**payload, "total_cost_usd": payload.get("total_cost_usd") or None}
 
     return System(call, parse_reasoner, REASONER_SUFFIX,
                   {"url": base_url, "preset": preset, "server": server})
+
+
+def _total(costs: list[float | None]) -> float | None:
+    return None if None in costs else sum(costs)
+
+
+def rival_systems(api_key: str, model: str, samples: int,
+                  base_url: str = OPENROUTER) -> dict[str, System]:
+    """One model alone (B1), with Reasoner's search (B2), and B2 asked several times (B3)."""
+    if samples < 3 or samples % 2 == 0:
+        raise ValueError("--samples must be an odd number, 3 or more")
+    client = _client(base_url, api_key)
+
+    def chat(body: dict) -> tuple[dict, float | None]:
+        data = _post(client, "/chat/completions", {"usage": {"include": True}, **body})
+        choice = (data.get("choices") or [{}])[0]
+        if "message" not in choice or data.get("error") or choice.get("error"):
+            raise ValueError(f"no answer: {data.get('error') or choice.get('error')}")
+        usage = data.get("usage") or {}
+        # With an own provider key, "cost" is only OpenRouter's fee, so it is not the cost.
+        cost = None if usage.get("is_byok") else usage.get("cost")
+        return {**choice["message"], "citations": data.get("citations") or []}, cost
+
+    def ask(messages: list[dict], **extra) -> tuple[dict, float | None]:
+        return chat({"model": model, "max_tokens": 8000, "messages": messages, **extra})
+
+    def search(query: str) -> tuple[dict, float | None]:
+        found, cost = chat({**SEARCH_BODY, "messages": [{"role": "user", "content": query}]})
+        noted = [a.get("url_citation", {}).get("url") for a in found.get("annotations") or []]
+        links = [u for u in [*found["citations"], *noted] if isinstance(u, str) and u]
+        return {"summary": found.get("content") or "", "sources": list(dict.fromkeys(links))}, cost
+
+    def alone(prompt: str) -> dict:
+        reply, cost = ask([{"role": "user", "content": prompt}])
+        return {"text": reply.get("content"), "total_cost_usd": cost}
+
+    def with_search(prompt: str) -> dict:
+        messages = [{"role": "system", "content": SEARCH_SYSTEM},
+                    {"role": "user", "content": prompt}]
+        costs, links, queries = [], [], []
+        for left in range(SEARCH_ROUNDS, -1, -1):
+            reply, cost = ask(messages, tools=[SEARCH_TOOL],
+                              tool_choice="auto" if left else "none")
+            costs.append(cost)
+            wanted = reply.get("tool_calls") or []
+            if not wanted or not left:
+                break
+            # The whole message goes back: some models need their reasoning returned with it.
+            messages.append({k: v for k, v in reply.items() if k != "citations"})
+            for i, tool in enumerate(wanted):
+                try:
+                    query = json.loads(tool["function"]["arguments"])["query"]
+                except (ValueError, KeyError, TypeError):
+                    query = ""
+                if i >= SEARCHES_PER_ROUND or not isinstance(query, str) or not query.strip():
+                    found = {"error": "not run: give one query, within the limit"}
+                else:
+                    try:
+                        found, cost = search(query)
+                    except RefusedError:
+                        raise
+                    except Exception as exc:  # Reasoner also carries on after a failed search
+                        found, cost = {"error": f"search failed: {exc}", "sources": []}, None
+                    costs.append(cost)
+                    queries.append(query)
+                    links += found["sources"]
+                messages.append({"role": "tool", "tool_call_id": tool["id"],
+                                 "content": json.dumps(found, ensure_ascii=False)})
+        return {"text": reply.get("content"), "citations": list(dict.fromkeys(links)),
+                "queries": queries, "total_cost_usd": _total(costs)}
+
+    def vote(prompt: str) -> dict:
+        with ThreadPoolExecutor(samples) as pool:
+            tries = list(pool.map(with_search, [prompt] * samples))
+        parsed = [parse_baseline(t) for t in tries]
+        costs = [t["total_cost_usd"] for t in tries]
+        group = list(range(samples))
+        if len({p["answer"].casefold().rstrip(".") for p in parsed}) > 1:
+            listed = "\n".join(f"{i}. {p['answer']}" for i, p in enumerate(parsed, 1))
+            reply, cost = ask([{"role": "user", "content": (
+                f"{prompt.removesuffix(BASELINE_SUFFIX)}\n\nProposed answers:\n{listed}\n\n"
+                "Do not judge which is right. Find the largest set of answers that mean the "
+                "same thing. End with one line: SAME: <their numbers, separated by commas>")}])
+            costs.append(cost)
+            line = re.search(r"SAME:([ \d,]+)\W*$", reply.get("content") or "")
+            if not line:
+                raise ValueError("the vote could not be counted")
+            group = sorted({int(n) - 1 for n in re.findall(r"\d+", line[1])} & set(group))
+        firm = [i for i in group if parsed[i]["label"] == "VERIFIED"]
+        agreed = 2 * len(group) > samples
+        label = ("VERIFIED" if 2 * len(firm) > samples else "HYPOTHESIS") if agreed else "UNKNOWN"
+        best = parsed[(firm or group or [0])[0]]
+        return {"text": f"FINAL ANSWER: {best['answer'].splitlines()[0]}\nLABEL: {label}",
+                "citations": list(dict.fromkeys(u for i in group for u in parsed[i]["urls"])),
+                "samples": tries, "total_cost_usd": _total(costs)}
+
+    config = {"url": base_url, "model": model}
+    searching = {**config, "system": SEARCH_SYSTEM, "search": SEARCH_BODY,
+                 "rounds": SEARCH_ROUNDS, "per_round": SEARCHES_PER_ROUND}
+    return {"B1": System(alone, parse_baseline, CLOSED_BOOK_SUFFIX, config),
+            "B2": System(with_search, parse_baseline, BASELINE_SUFFIX, searching),
+            "B3": System(vote, parse_baseline, BASELINE_SUFFIX, {**searching, "samples": samples})}
 
 
 # ── Files ───────────────────────────────────────────────────────────
@@ -236,19 +371,20 @@ def run(questions: list[dict], systems: dict[str, System], out: Path, *, cap_usd
         _meta_path(out).write_text(json.dumps(meta, indent=2), encoding="utf-8")
         rows = []
     done = {(r["system"], r["id"]) for r in rows}
-    spent = sum(r["cost_usd"] for r in rows)
+    spent, dearest = sum(r["cost_usd"] for r in rows), 0.0
     jobs = [(n, q) for n in systems for q in questions if (n, q["id"]) not in done]
     random.Random(seed).shuffle(jobs)
     todo, inflight = deque(jobs), set()
 
     with out.open("a", encoding="utf-8") as sink, ThreadPoolExecutor(workers) as pool:
         def record(future) -> None:
-            nonlocal spent
+            nonlocal spent, dearest
             inflight.discard(future)
             row = future.result()
             sink.write(json.dumps(row, ensure_ascii=False) + "\n")
             sink.flush()
             spent += row["cost_usd"]
+            dearest = max(dearest, row["cost_usd"])
 
         try:
             while todo or inflight:
@@ -260,6 +396,8 @@ def run(questions: list[dict], systems: dict[str, System], out: Path, *, cap_usd
                     break  # the next call could pass the cap
                 for future in wait(inflight, return_when=FIRST_COMPLETED).done:
                     record(future)
+                if dearest > 2 * max_call_usd:  # the cap relies on this limit
+                    raise RefusedError(f"one question cost ${dearest:.2f}: raise --max-call-usd")
         finally:
             for future in as_completed(list(inflight)):  # already paid for: keep it
                 if future.exception() is None:
@@ -547,15 +685,20 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="VERIFIED-label benchmark")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("demo", help="run everything on invented data")
-    live = commands.add_parser("run", help="SPENDS MONEY: ask a live Reasoner server")
+    live = commands.add_parser("run", help="SPENDS MONEY: ask the live systems")
     live.add_argument("--questions", type=Path, required=True)
     live.add_argument("--results", type=Path, required=True)
     live.add_argument("--url", default="http://localhost:8003")
-    live.add_argument("--preset", required=True)
+    live.add_argument("--systems", nargs="+", choices=SYSTEMS, default=list(SYSTEMS))
+    live.add_argument("--preset", help="Reasoner preset, for A")
+    live.add_argument("--rival-model", help="OpenRouter model id, for B1, B2 and B3")
+    live.add_argument("--rival-url", default=OPENROUTER, help=argparse.SUPPRESS)
+    live.add_argument("--samples", type=int, default=5, help="B3 answers per question")
     live.add_argument("--cap-usd", type=float, required=True, help="stop before passing this")
-    live.add_argument("--max-call-usd", type=float, required=True, help="most one run can cost")
+    live.add_argument("--max-call-usd", type=float, required=True,
+                      help="most one answer can cost (B3 is the dearest)")
     live.add_argument("--workers", type=int, default=2)
-    live.add_argument("--server", nargs="+", required=True, metavar="NAME=VALUE",
+    live.add_argument("--server", nargs="+", default=[], metavar="NAME=VALUE",
                       help=f"settings the server runs with: {', '.join(SERVER_SETTINGS)}")
     for name in ("sheets", "score"):
         cmd = commands.add_parser(name)
@@ -576,12 +719,20 @@ def main() -> None:
         with tempfile.TemporaryDirectory() as folder:
             report = demo(Path(folder))
     elif args.command == "run":
-        if not (key := os.environ.get("REASONER_API_KEY")):
-            parser.error("set REASONER_API_KEY")
+        chosen = set(args.systems)
         try:
-            server = _server_settings(args.server, args.max_call_usd)
-            system = reasoner_system(args.url, key, args.preset, server)
-            report = run(load_questions(args.questions), {"A": system}, args.results,
+            systems = {}
+            if "A" in chosen:
+                if not (args.preset and (key := os.environ.get("REASONER_API_KEY"))):
+                    raise ValueError("A needs --preset and REASONER_API_KEY")
+                server = _server_settings(args.server, args.max_call_usd)
+                systems["A"] = reasoner_system(args.url, key, args.preset, server)
+            if chosen - {"A"}:
+                if not (args.rival_model and (key := os.environ.get("OPENROUTER_API_KEY"))):
+                    raise ValueError("B1, B2 and B3 need --rival-model and OPENROUTER_API_KEY")
+                systems |= rival_systems(key, args.rival_model, args.samples, args.rival_url)
+            systems = {name: systems[name] for name in SYSTEMS if name in chosen}
+            report = run(load_questions(args.questions), systems, args.results,
                          cap_usd=args.cap_usd, max_call_usd=args.max_call_usd,
                          workers=args.workers)
         except (RefusedError, ValueError) as exc:

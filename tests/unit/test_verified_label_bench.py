@@ -261,7 +261,7 @@ def fake_reasoner():
             pass
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
     yield f"http://127.0.0.1:{server.server_port}", seen, script
     server.shutdown()
     server.server_close()
@@ -370,9 +370,212 @@ def test_run_command_end_to_end(tmp_path, fake_reasoner, monkeypatch, capsys):
     monkeypatch.setenv("REASONER_API_KEY", "test-key")
     monkeypatch.setattr(sys, "argv", [
         "bench", "run", "--questions", str(qfile), "--results", str(out), "--url", url,
-        "--preset", "research-premium", "--cap-usd", "9", "--max-call-usd", "0.6",
+        "--systems", "A", "--preset", "research-premium", "--cap-usd", "9", "--max-call-usd", "0.6",
         "--server", "COMMIT=abc", "NEURO_CONTEXT_IN_PROMPTS=false", "STAKES_POLICY_MODE=off",
         "SPEND_CAP_PER_RUN_USD=0.5"])
     bench.main()
     assert json.loads(capsys.readouterr().out)["remaining"] == 0
     assert len(seen) == 3
+
+
+# ── Rivals, against a fake OpenRouter on this computer ──────────────
+
+
+def _final(answer="72 hours", label="VERIFIED"):
+    return {"content": f"Why.\nFINAL ANSWER: {answer}\nLABEL: {label}"}
+
+
+def _wants(*queries):
+    return {"content": None, "reasoning_details": [{"id": "keep-me"}], "tool_calls": [
+        {"id": f"t{i}", "type": "function", "function": {
+            "name": "web_search", "arguments": json.dumps({"query": q})}}
+        for i, q in enumerate(queries)]}
+
+
+@pytest.fixture
+def fake_openrouter():
+    """``answer(body)`` gives the model's message; every call costs 0.01."""
+    seen, brain = [], {}
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):  # noqa: N802
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            seen.append(body)
+            message = brain["answer"](body)
+            extra = message.pop("_top", {})
+            status = extra.pop("status", 200)
+            data = json.dumps({"choices": [{"message": {"role": "assistant", **message}}],
+                               "usage": {"cost": 0.01}, **extra}).encode()
+            self.send_response(status)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_port}", seen, brain
+    server.shutdown()
+    server.server_close()
+
+
+def _is_search(body):
+    return body["model"] == bench.SEARCH_BODY["model"]
+
+
+def _found(url="https://eur-lex.europa.eu/x"):
+    return {"content": "72 hours", "annotations": [
+        {"type": "url_citation", "url_citation": {"url": url, "title": "T"}}]}
+
+
+def _rivals(url, samples=3):
+    return bench.rival_systems("test-key", "lab/strong", samples, url)
+
+
+def _ask(system, question="Deadline?"):
+    payload = system.call(question + system.suffix)
+    return payload, system.parse(payload)
+
+
+def test_rivals_use_the_same_search_as_reasoner():
+    from reasoner.infrastructure.llm.registry import _MODEL_WHITELIST
+
+    sonar = _MODEL_WHITELIST["sonar"]
+    assert bench.SEARCH_BODY == {"model": sonar["model"], "max_tokens": 2048, **sonar["extra_body"]}
+
+
+def test_b1_answers_without_search(fake_openrouter):
+    url, seen, brain = fake_openrouter
+    brain["answer"] = lambda body: _final()
+    payload, got = _ask(_rivals(url)["B1"])
+    assert (got["answer"], got["label"], got["urls"]) == ("72 hours", "VERIFIED", [])
+    assert payload["total_cost_usd"] == 0.01
+    assert len(seen) == 1 and "tools" not in seen[0] and seen[0]["usage"] == {"include": True}
+
+
+def test_b2_searches_then_answers_with_every_cost_and_link(fake_openrouter):
+    url, seen, brain = fake_openrouter
+
+    def answer(body):
+        if _is_search(body):
+            return {**_found(), "_top": {"citations": ["https://b.test", "https://b.test"]}}
+        return _final() if body["messages"][-1]["role"] == "tool" else _wants("gdpr breach", "")
+
+    brain["answer"] = answer
+    payload, got = _ask(_rivals(url)["B2"])
+    assert got["urls"] == ["https://b.test", "https://eur-lex.europa.eu/x"]
+    assert payload["queries"] == ["gdpr breach"]
+    assert payload["total_cost_usd"] == pytest.approx(0.03)
+    history = seen[-1]["messages"]
+    assert history[2]["reasoning_details"] == [{"id": "keep-me"}]
+    assert [m["tool_call_id"] for m in history[3:]] == ["t0", "t1"]
+    assert "not run" in history[4]["content"]
+
+
+def test_b2_cannot_search_more_than_reasoner(fake_openrouter):
+    url, seen, brain = fake_openrouter
+    brain["answer"] = lambda body: (
+        _found() if _is_search(body) else
+        _final() if body["tool_choice"] == "none" else _wants("a", "b", "c", "d", "e"))
+    payload, got = _ask(_rivals(url)["B2"])
+    assert len(payload["queries"]) == sum(map(_is_search, seen)) == 9
+    assert got["label"] == "VERIFIED"
+
+
+def test_b2_survives_a_failed_search_but_its_cost_is_unknown(fake_openrouter):
+    url, _, brain = fake_openrouter
+    brain["answer"] = lambda body: (
+        {"_top": {"status": 500}} if _is_search(body) else
+        _final(label="UNKNOWN") if body["messages"][-1]["role"] == "tool" else _wants("a"))
+    payload, got = _ask(_rivals(url)["B2"])
+    assert (got["label"], got["urls"], payload["total_cost_usd"]) == ("UNKNOWN", [], None)
+
+
+@pytest.mark.parametrize(("replies", "same", "expected"), [
+    (["A:VERIFIED", "a.:VERIFIED", "A:HYPOTHESIS"], None, ("A", "VERIFIED")),
+    (["A:VERIFIED", "A:HYPOTHESIS", "A:HYPOTHESIS"], None, ("A", "HYPOTHESIS")),
+    (["A:VERIFIED", "B:VERIFIED", "a too:VERIFIED"], "SAME: 1, 3", ("A", "VERIFIED")),
+    (["A:VERIFIED", "B:VERIFIED", "C:VERIFIED"], "SAME: 1", ("A", "UNKNOWN")),
+])
+def test_b3_needs_a_majority_of_verified_answers(fake_openrouter, replies, same, expected):
+    url, seen, brain = fake_openrouter
+    left, lock = list(replies), threading.Lock()
+
+    def answer(body):
+        if "Proposed answers" in body["messages"][-1]["content"]:
+            assert "VERIFIED" not in body["messages"][-1]["content"]
+            # Samples arrive in any order, so find each answer's number in the list.
+            shown = {x.split(". ", 1)[1]: x.split(". ")[0]
+                     for x in body["messages"][-1]["content"].splitlines() if ". " in x[:4]}
+            picked = [replies[int(n) - 1].split(":")[0] for n in same[6:].split(",")]
+            return {"content": "SAME: " + ", ".join(shown[a] for a in picked)}
+        with lock:
+            return _final(*left.pop(0).split(":"))
+
+    brain["answer"] = answer
+    payload, got = _ask(_rivals(url)["B3"])
+    assert got["label"] == expected[1]
+    if expected[1] != "UNKNOWN":
+        assert got["answer"].rstrip(".").casefold().startswith(expected[0].casefold())
+    assert len(payload["samples"]) == 3
+    assert payload["total_cost_usd"] == pytest.approx(0.01 * len(seen))
+
+
+@pytest.mark.parametrize("extra", [{"usage": {}}, {"usage": {"cost": 0.001, "is_byok": True}}])
+def test_rival_cost_that_is_not_the_full_price_is_unknown(fake_openrouter, extra):
+    url, _, brain = fake_openrouter
+    brain["answer"] = lambda body: {**_final(), "_top": dict(extra)}
+    assert _ask(_rivals(url)["B1"])[0]["total_cost_usd"] is None
+
+
+def test_rival_errors_inside_a_normal_reply_and_refusals_are_noticed(fake_openrouter):
+    url, _, brain = fake_openrouter
+    brain["answer"] = lambda body: {"_top": {"choices": [], "error": {"message": "overloaded"}}}
+    with pytest.raises(ValueError, match="overloaded"):
+        _ask(_rivals(url)["B1"])
+    brain["answer"] = lambda body: {"_top": {"status": 402}}
+    for name in ("B1", "B2", "B3"):
+        with pytest.raises(bench.RefusedError, match="402"):
+            _ask(_rivals(url)[name])
+
+
+@pytest.mark.parametrize("samples", [1, 4])
+def test_votes_that_could_tie_are_refused(samples):
+    with pytest.raises(ValueError, match="odd"):
+        _rivals("http://localhost", samples)
+
+
+def test_a_question_that_breaks_the_cost_limit_stops_the_run(tmp_path):
+    def call(prompt):
+        return {"text": "FINAL ANSWER: x\nLABEL: UNKNOWN", "total_cost_usd": 5.0}
+
+    out = tmp_path / "r.jsonl"
+    with pytest.raises(bench.RefusedError, match="max-call-usd"):
+        bench.run(bench.fake_questions(9, 0, 0), _system(call), out, cap_usd=99, max_call_usd=1,
+                  workers=1)
+    assert len(bench.load_results(out)) == 1
+
+
+def test_run_command_asks_all_four_systems(
+        tmp_path, fake_reasoner, fake_openrouter, monkeypatch, capsys):
+    rival_url, _, brain = fake_openrouter
+    brain["answer"] = lambda body: _final()
+    qfile, out = tmp_path / "q.jsonl", tmp_path / "r.jsonl"
+    qfile.write_text("\n".join(map(json.dumps, bench.fake_questions(2, 0, 0))), encoding="utf-8")
+    monkeypatch.setenv("REASONER_API_KEY", "key-a")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "key-b")
+    monkeypatch.setattr(sys, "argv", [
+        "bench", "run", "--questions", str(qfile), "--results", str(out),
+        "--url", fake_reasoner[0], "--rival-url", rival_url, "--preset", "research-premium",
+        "--rival-model", "lab/strong", "--samples", "3", "--cap-usd", "9", "--max-call-usd", "0.6",
+        "--server", "COMMIT=abc", "NEURO_CONTEXT_IN_PROMPTS=false", "STAKES_POLICY_MODE=off",
+        "SPEND_CAP_PER_RUN_USD=0.5"])
+    bench.main()
+    assert json.loads(capsys.readouterr().out)["remaining"] == 0
+    rows = bench.load_results(out)
+    assert sorted(r["system"] for r in rows) == ["A", "A", "B1", "B1", "B2", "B2", "B3", "B3"]
+    assert {(r["status"], r["label"]) for r in rows} == {("ok", "VERIFIED")}
+    saved = out.read_text() + bench._meta_path(out).read_text()
+    assert "key-a" not in saved and "key-b" not in saved
