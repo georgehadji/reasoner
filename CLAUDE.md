@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 1. Project Overview
 
-**Reasoner** (Adaptive Reasoning Architecture) is a production-grade AI reasoning orchestrator that decomposes complex problems into structured multi-phase pipelines, leverages <!-- gen:models -->206<!-- /gen --> directly registered model aliases (<!-- gen:reasoning_models -->159<!-- /gen --> for reasoning, <!-- gen:image_models -->47<!-- /gen --> for image generation) drawn from a <!-- gen:catalogue -->517<!-- /gen -->-model OpenRouter catalogue, from diverse training ecosystems in parallel, applies independent critique, stress-tests solutions, and synthesizes actionable recommendations with epistemic labeling (`VERIFIED` / `HYPOTHESIS` / `UNKNOWN`).
+**Reasoner** (Adaptive Reasoning Architecture) is a production-grade AI reasoning orchestrator that decomposes complex problems into structured multi-phase pipelines, leverages <!-- gen:models -->207<!-- /gen --> directly registered model aliases (<!-- gen:reasoning_models -->160<!-- /gen --> for reasoning, <!-- gen:image_models -->47<!-- /gen --> for image generation) drawn from a <!-- gen:catalogue -->517<!-- /gen -->-model OpenRouter catalogue, from diverse training ecosystems in parallel, applies independent critique, stress-tests solutions, and synthesizes actionable recommendations with epistemic labeling (`VERIFIED` / `HYPOTHESIS` / `UNKNOWN`).
 
 - **Version:** 2.2 (Python package 2.1.0) | **Python:** 3.12+ | **Frontend:** Next.js 16 / React 19 / TypeScript 5
 
@@ -107,7 +107,7 @@ src/reasoner/
 │   └── preset_registry.py  # <!-- gen:presets -->90<!-- /gen --> preset configs with model routing and fallbacks
 ├── infrastructure/         # Adapters implementing Core ports
 │   ├── llm/
-│   │   ├── registry.py     # _MODEL_WHITELIST (<!-- gen:models -->206<!-- /gen --> aliases), _REGISTRY, build_provider()
+│   │   ├── registry.py     # _MODEL_WHITELIST (<!-- gen:models -->207<!-- /gen --> aliases), _REGISTRY, build_provider()
 │   │   ├── router.py       # ProviderRouter: role-based routing, fallback chain
 │   │   └── providers/      # OpenAICompatibleProvider, OpenRouterProvider, etc.
 │   ├── persistence/        # EventStore (SQLite), snapshots, postgres_store
@@ -322,7 +322,7 @@ Every count below must match exactly: a ratchet fails when the number rises and 
 |------|-------|-------|
 | Import-linter contract 1 (layers) | 24 | `pr-architecture.yml`, `scripts/count_importlinter_exceptions.py --contract 1` |
 | Import-linter contract 2 (`application -> infrastructure`) | 45 | same, `--contract 2` |
-| Ruff | 1797 | `test.yml`, `scripts/ruff_ratchet.py` |
+| Ruff | 1768 | `test.yml`, `scripts/ruff_ratchet.py` |
 | mypy | 423 | `test.yml`, `scripts/mypy_ratchet.py` |
 | Silent failures | 71 | `test.yml`, `scripts/silent_failure_ratchet.py` |
 | Vulture | 250 | `test.yml`, `scripts/vulture_ratchet.py` |

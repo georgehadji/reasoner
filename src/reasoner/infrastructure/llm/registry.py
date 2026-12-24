@@ -59,6 +59,9 @@ _MODEL_WHITELIST: dict[str, dict[str, Any]] = {
     "gpt-5.5":          {"model": "openai/gpt-5.5", "price_in": 5.0, "price_out": 30.0, "context": 1050000},             # frontier — $5/$30 per M, AI^2 Intel 54.8, 1M ctx
     "gpt-5.5-pro":      {"model": "openai/gpt-5.5-pro", "price_in": 30.0, "price_out": 180.0, "context": 1050000},         # max reasoning — $30/$180 per M, 1M ctx
     # ── GPT-5 base (Mar 2026) — DISTINCT from 5.5 ──
+    "gpt-6.1-terra": {
+        "model": "openai/gpt-6.1-terra", "price_in": 1.0, "price_out": 5.0, "context": 1050000,
+    },
     "gpt-5":            {"model": "openai/gpt-5", "price_in": 1.25, "price_out": 10.0, "context": 400000},               # $1.25/$10 per M, 400K ctx
     "gpt-5-pro":        {"model": "openai/gpt-5-pro", "price_in": 15.0, "price_out": 120.0, "context": 400000},           # $15/$120 per M, 400K ctx
     "gpt-5-mini":       {"model": "openai/gpt-5-mini", "price_in": 0.25, "price_out": 2.0, "context": 400000},          # $0.25/$2 per M, 400K ctx
@@ -167,8 +170,14 @@ _MODEL_WHITELIST: dict[str, dict[str, Any]] = {
     "mistral-medium-3-5": {"model": "mistralai/mistral-medium-3-5", "price_in": 1.5, "price_out": 7.5, "context": 262144},    # $1.50/$7.50 per M, 262K ctx — newer mid tier
     "mistral-small":      {"model": "mistralai/mistral-small-2603", "price_in": 0.15, "price_out": 0.6, "context": 262144},    # v3.3: $0.15/$0.60 per M, 262K ctx
     "mistral-small-2603": {"model": "mistralai/mistral-small-2603", "price_in": 0.15, "price_out": 0.6, "context": 262144},    # explicit alias for preset pinning
-    "codestral":          {"model": "mistralai/codestral-2508", "price_in": 0.3, "price_out": 0.9, "context": 256000},        # v3.5: was 2501 (dead) -> 2508
-    "codestral-2508":     {"model": "mistralai/codestral-2508", "price_in": 0.3, "price_out": 0.9, "context": 256000},
+    "codestral": {  # ends 2026-12-31; serves mistral-large-4
+        "model": "mistralai/mistral-large-4-0",
+        "price_in": 0.7, "price_out": 2.1, "context": 1048576,
+    },
+    "codestral-2508": {  # ends 2026-12-31; serves mistral-large-4
+        "model": "mistralai/mistral-large-4-0",
+        "price_in": 0.7, "price_out": 2.1, "context": 1048576,
+    },
     # Was keyed "ministral-8b", which named neither the right family nor the
     # right size — the real Ministral 3 8B is a different model and is not in
     # this registry.
@@ -734,6 +743,8 @@ DEPRECATED_ALIASES: dict[str, str | None] = {
     "gemini-2.5-flash": "gemini-3.5-flash-lite",
     "grok-build-0.1": "grok-4.3",
     "mistral-medium": "mistral-large-4",
+    "codestral": "mistral-large-4",
+    "codestral-2508": "mistral-large-4",
     "inkling-small": "inkling-2-small",  # OpenRouter dropped the original in 2026-12
     "qwen3-turbo": "qwen3.5-flash",
     "qwen3-max": "qwen3.7-plus",

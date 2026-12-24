@@ -324,12 +324,14 @@ def test_every_registry_served_id_is_in_the_catalogue():
     assert not missing, f"registry serves ids absent from the bundled catalogue: {missing}"
 
 
-# Ids OpenRouter withdrew in 2026-12: every call was a 404, then a fallback.
+# Ids OpenRouter withdrew in 2026-12 (every call was a 404, then a fallback).
 _RETIRED_2026_12 = (
     "thinkingmachines/inkling-small", "mistralai/mistral-medium-3.1", "xiaomi/mimo-v2.5",
     "xiaomi/mimo-v2.5-pro", "x-ai/grok-build-0.1", "tencent/hy3", "nousresearch/hermes-4-405b",
-    "google/gemini-2.5-flash", "inclusionai/ling-3.0-flash",
+    "google/gemini-2.5-flash", "inclusionai/ling-3.0-flash", "mistralai/codestral-2508",
 )
+# Still served, with an announced end date: 2027-01-28 and 2027-02-09.
+_ENDING = ("google/gemini-3.7-flash", "google/gemini-3.6-flash", "openai/gpt-5")
 
 
 def _all_routed_aliases() -> set[str]:
@@ -350,7 +352,7 @@ def test_nothing_routes_to_a_retired_model():
     from reasoner.domain.pricing import MODEL_CATALOGUE
 
     served = {resolved_model_of(a) for a in _all_routed_aliases()}
-    assert not served & set(_RETIRED_2026_12)
+    assert not served & {*_RETIRED_2026_12, *_ENDING}
     assert not {m for m in served if "/" in m} - MODEL_CATALOGUE.keys()
 
 
