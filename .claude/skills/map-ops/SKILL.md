@@ -36,6 +36,7 @@ folders:
 | `lock_requirements.sh` | Regenerates both hash-locked lockfiles (`requirements.lock.txt`, `requirements-sandbox-worker.lock.txt`) with pip-compile; run under Python 3.15. |
 | `pin_base_images.sh` | Pins every bare `FROM`/`image:` reference in tracked Dockerfiles, compose files and workflow services to its current digest (bash 3.2 and BSD sed safe); already pinned references are left to Dependabot. |
 | `caddy_smoke.sh` | `caddy validate` on `Caddyfile.prod`, rejects explicit redirects, then one HTTPS request through it to a stub upstream (test.yml `caddy` job, `ci-local.sh deploy`). Needs docker. |
+| `ci_docker_mirror.sh` | CI only: points the runner's Docker daemon at `mirror.gcr.io`, because anonymous Docker Hub pulls from shared runners fail. Used by two `test.yml` jobs. |
 | `update_mindmap_meta.py` | Post-commit: patches live counts into `ARCHITECTURE_MINDMAP.md` and regenerates `ui-next/src/lib/capabilities.generated.ts`. |
 | `update_openrouter_catalogue.py` | Refreshes the bundled OpenRouter model catalogue. |
 | `validate_presets.py` | Validates every preset in the registry. |
@@ -93,6 +94,8 @@ folders:
 | `alembic/versions/20261201_001200_pipeline_owners.py` | `pipeline_owners` table for `PostgresPipelineOwnershipRepository`; copies the rows of the SQLite file at `EVENT_STORE_DB_PATH` once (audit 8 WS6-4). |
 | `alembic/versions/20261201_001300_scrub_deletion_log_user_agent.py` | Nulls `account_deletion_log.user_agent`; the column stays for rolling deploys (audit 8 D10). |
 | `alembic/versions/20261203_000100_subscription_past_due_since.py` | Adds `subscriptions.past_due_since` and backfills it for rows already `past_due`; the start of the 7-day grace window (audit 8 WS3-10). Current head. |
+| `alembic/versions/20261216_000100_subscription_activated_at.py` | Adds `subscriptions.activated_at`, set when a row first holds a live status, so refunding a row that was never live does not claw back credits. Existing rows are backfilled as activated. |
+| `alembic/versions/20261217_000100_aggregates_read_model.py` | Rebuilds `aggregates` rows that version-0 records (audit copies, refused runs) had written; the table is the read model of the replayed stream only. |
 
 ## sdk/ — published TypeScript client
 
