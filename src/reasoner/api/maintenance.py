@@ -15,6 +15,7 @@ from collections.abc import Awaitable, Callable
 
 from reasoner.core.constants_limits import (
     AUTH_AUDIT_RETENTION_DAYS,
+    CALL_TELEMETRY_RETENTION_DAYS,
     DEAD_LETTER_RETENTION_DAYS,
     FEEDBACK_RETENTION_DAYS,
     MAINTENANCE_INTERVAL_SECONDS,
@@ -57,6 +58,14 @@ async def _prune_feedback() -> dict:
     from reasoner.api.routes.feedback import _feedback_store
 
     return {"pruned": await _feedback_store.prune_older_than(FEEDBACK_RETENTION_DAYS)}
+
+
+async def _prune_call_telemetry() -> dict:
+    from reasoner.infrastructure.telemetry.call_telemetry_store import SQLiteCallTelemetryStore
+
+    return {
+        "pruned": await SQLiteCallTelemetryStore().prune_older_than(CALL_TELEMETRY_RETENTION_DAYS)
+    }
 
 
 def _quota_repo():
@@ -146,6 +155,7 @@ def _jobs() -> list[tuple[str, Callable[[], Awaitable[dict]]]]:
         ("maintenance.past_due_grace", _expire_past_due_grace),
         ("maintenance.dead_letter_prune", _prune_dead_letters),
         ("maintenance.feedback_prune", _prune_feedback),
+        ("maintenance.call_telemetry_prune", _prune_call_telemetry),
         ("maintenance.query_log_prune", _prune_query_log),
         ("maintenance.auth_audit_prune", _prune_auth_audit),
         ("maintenance.processed_webhooks_prune", _prune_processed_webhooks),

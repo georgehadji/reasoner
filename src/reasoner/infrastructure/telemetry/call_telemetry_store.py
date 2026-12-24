@@ -3,12 +3,24 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import aiosqlite
 
+from reasoner.core.settings import settings
 from reasoner.domain.telemetry import LLMCallTelemetry, ModelRoleStats
+
+
+def _cutoff(**ago: float) -> str:
+    """That long ago, in the stored format.
+
+    SQLite's datetime() writes a space where it has "T", so comparing against it
+    as text put the cutoff up to a day early.
+    """
+    return (datetime.now(UTC) - timedelta(**ago)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 class SQLiteCallTelemetryStore:
@@ -27,9 +39,11 @@ class SQLiteCallTelemetryStore:
 
         Args:
             db_path: Path to the SQLite database file.
-                     Defaults to ``~/.reasoner/acr/telemetry.db``.
+                     Defaults to ``ACR_TELEMETRY_DB_PATH``, then
+                     ``~/.reasoner/acr/telemetry.db``.
         """
-        if db_path is None:
+        db_path = db_path or settings.ACR_TELEMETRY_DB_PATH
+        if not db_path:
             db_path = str(
                 Path.home() / ".reasoner" / "acr" / "telemetry.db"
             )
@@ -95,9 +109,13 @@ class SQLiteCallTelemetryStore:
 
     async def record_call(self, event: LLMCallTelemetry) -> None:
         """Persist a single LLM call telemetry event."""
+        await self.record_calls([event])
+
+    async def record_calls(self, events: Sequence[LLMCallTelemetry]) -> None:
+        """Persist *events* in one transaction."""
         conn = await self._connect()
         try:
-            await conn.execute(
+            await conn.executemany(
                 f"""
                 INSERT OR REPLACE INTO {self.TABLE} (
                     call_id, run_id, timestamp, model_id, role,
@@ -107,31 +125,46 @@ class SQLiteCallTelemetryStore:
                     critique_score, stress_test_pass, vendor, bloc
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (
-                    event.call_id,
-                    event.run_id,
-                    event.timestamp,
-                    event.model_id,
-                    event.role,
-                    event.preset_id,
-                    event.method,
-                    event.phase,
-                    event.latency_ms,
-                    event.input_tokens,
-                    event.output_tokens,
-                    event.cost_usd,
-                    1 if event.success else 0,
-                    1 if event.json_valid else 0 if event.json_valid is not None else None,
-                    1 if event.is_fallback else 0,
-                    event.fallback_reason,
-                    event.circuit_state,
-                    event.critique_score,
-                    1 if event.stress_test_pass else 0 if event.stress_test_pass is not None else None,
-                    event.vendor,
-                    event.bloc,
-                ),
+                [
+                    (
+                        event.call_id,
+                        event.run_id,
+                        event.timestamp,
+                        event.model_id,
+                        event.role,
+                        event.preset_id,
+                        event.method,
+                        event.phase,
+                        event.latency_ms,
+                        event.input_tokens,
+                        event.output_tokens,
+                        event.cost_usd,
+                        1 if event.success else 0,
+                        1 if event.json_valid else 0 if event.json_valid is not None else None,
+                        1 if event.is_fallback else 0,
+                        event.fallback_reason,
+                        event.circuit_state,
+                        event.critique_score,
+                        1 if event.stress_test_pass else 0 if event.stress_test_pass is not None else None,
+                        event.vendor,
+                        event.bloc,
+                    )
+                    for event in events
+                ],
             )
             await conn.commit()
+        finally:
+            await conn.close()
+
+    async def prune_older_than(self, days: int) -> int:
+        """Delete calls older than *days*; returns how many."""
+        conn = await self._connect()
+        try:
+            cursor = await conn.execute(
+                "DELETE FROM llm_call_telemetry WHERE timestamp < ?", (_cutoff(days=days),),
+            )
+            await conn.commit()
+            return cursor.rowcount
         finally:
             await conn.close()
 
@@ -165,9 +198,9 @@ class SQLiteCallTelemetryStore:
                 FROM {self.TABLE}
                 WHERE model_id = ?
                   AND role = ?
-                  AND timestamp >= datetime('now', ?)
+                  AND timestamp >= ?
                 """,
-                (model_id, role, f"-{window_hours} hours"),
+                (model_id, role, _cutoff(hours=window_hours)),
             )
             row = await cursor.fetchone()
             if row is None or row["total_calls"] == 0:
@@ -229,13 +262,13 @@ class SQLiteCallTelemetryStore:
                              THEN CAST(stress_test_pass AS FLOAT) ELSE NULL END) AS stress_test_pass_rate
                 FROM {self.TABLE}
                 WHERE role = ?
-                  AND timestamp >= datetime('now', ?)
+                  AND timestamp >= ?
                 GROUP BY model_id
                 HAVING total_calls >= 5
                 ORDER BY successful_calls DESC
                 LIMIT ?
                 """,
-                (role, f"-{window_hours} hours", limit),
+                (role, _cutoff(hours=window_hours), limit),
             )
             rows = await cursor.fetchall()
             results: list[ModelRoleStats] = []
