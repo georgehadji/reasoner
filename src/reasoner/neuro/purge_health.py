@@ -39,21 +39,27 @@ def health_match(prompt: str, response: str, metadata: dict | None) -> str | Non
     """
     if match_stakes(prompt) is StakesDomain.HEALTH:
         return "question"
-    from_run = (metadata or {}).get("provenance") == "pipeline_synthesis"
-    if not from_run and match_stakes(response) is StakesDomain.HEALTH:
+    meta = metadata or {}
+    # Runs stored before the provenance label existed carry their preset instead.
+    label = meta.get("provenance", "pipeline_synthesis" if "preset" in meta else None)
+    if label != "pipeline_synthesis" and match_stakes(response) is StakesDomain.HEALTH:
         return "answer"
     return None
 
 
-def _match(record: object) -> str | None:
-    """health_match for a session exchange or an L1/L2 entry. Raises on another shape."""
+def _parts(record: object) -> tuple[str, str, dict | None]:
+    """(prompt, response, metadata) of an exchange or an L1/L2 entry. Raises on another shape."""
     if not isinstance(record, dict) or record.get("_type") == "unparsed":
         raise ValueError("not a memory record")
     if "content" in record:
-        prompt, _, response = str(record["content"]).partition("\nAssistant: ")
+        # The last marker, not the first: a question may hold a pasted chat, and
+        # all of the question must be checked. An answer that holds the marker
+        # is then partly checked as question, which can only remove more.
+        prompt, _, response = str(record["content"]).rpartition("\nAssistant: ")
+        prompt = prompt or response  # no marker: check it all as question
     else:
         prompt, response = str(record.get("prompt", "")), str(record.get("response", ""))
-    return health_match(prompt, response, record.get("metadata"))
+    return prompt, response, record.get("metadata")
 
 
 def _replace(path: Path, data: bytes, seen: os.stat_result) -> None:
@@ -83,6 +89,7 @@ class HealthPurge:
     def __init__(self, apply: bool):
         self.apply = apply
         self.found: Counter[tuple[str, str]] = Counter()  # (store, matching part) -> copies
+        self.kept: Counter[str] = Counter()  # store -> run copies with a health word in the answer
         self.problems: list[str] = []  # what could not be checked or changed
 
     def tenant(self, root: Path) -> None:
@@ -113,18 +120,25 @@ class HealthPurge:
             return self._index
         return None
 
+    def _is_health(self, store: str, record: object) -> bool:
+        prompt, response, metadata = _parts(record)
+        part = health_match(prompt, response, metadata)
+        if part:
+            self.found[store, part] += 1
+        elif match_stakes(response) is StakesDomain.HEALTH:
+            self.kept[store] += 1
+        return part is not None
+
     def _keep(self, store: str, path: Path, lines: Iterable[str]) -> Iterator[str]:
         for number, line in enumerate(lines, 1):
             if not line.strip():
                 continue
             try:
-                part = _match(json.loads(line))
+                remove = self._is_health(store, json.loads(line))
             except ValueError:
                 self.problems.append(f"{path}: line {number} is unreadable, kept")
-                part = None
-            if part:
-                self.found[store, part] += 1
-            else:
+                remove = False
+            if not remove:
                 yield line
 
     def _session(self, path: Path) -> None:
@@ -156,11 +170,9 @@ class HealthPurge:
         _replace(path, json.dumps(summary, indent=2).encode(), seen)
 
     def _bundle(self, path: Path) -> None:
-        part = _match(json.loads(path.read_text(encoding="utf-8")))
-        if part:
-            self.found["recall cache (L1)", part] += 1
-            if self.apply:
-                path.unlink()
+        record = json.loads(path.read_text(encoding="utf-8"))
+        if self._is_health("recall cache (L1)", record) and self.apply:
+            path.unlink()
 
     def _index(self, path: Path) -> None:
         # The raw records, not the loaded index: a superseded line still holds text.
@@ -212,6 +224,8 @@ def main(argv: list[str] | None = None) -> int:
     total = sum(purge.found.values())
     # One saved answer usually has a session copy, an L2 copy and, for a day, an L1 copy.
     print(f"{total} stored copies matched")
+    for store, count in sorted(purge.kept.items()):
+        print(f"  {store}: {count} run copies kept: a health word in the answer only")
     for problem in purge.problems:
         print(f"NOT DONE {problem}", file=sys.stderr)
     if apply:

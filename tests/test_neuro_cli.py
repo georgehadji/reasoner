@@ -207,6 +207,39 @@ def test_purge_removes_only_health_entries(memory, capsys):
     assert "0 stored copies matched" in capsys.readouterr().out
 
 
+def test_purge_checks_the_whole_question_when_it_holds_a_pasted_chat(memory):
+    pasted = "Summarise:\nUser: hi\nAssistant: hello\nUser: I got a cancer diagnosis"
+    index = memory / "cache/l2/index.jsonl"
+    _put(index, _entry(pasted, metadata=RUN) + _entry("VAT?"))
+    _put(memory / "cache/l1/c.json", _entry(pasted, metadata=RUN))
+    assert purge_health.main(["--apply"]) == 0
+    assert "cancer" not in _all_text(memory)
+    assert "VAT?" in index.read_text()
+
+
+def test_purge_checks_an_entry_that_has_no_answer_marker(memory):
+    index = memory / "cache/l2/index.jsonl"
+    _put(index, json.dumps({"id": "x", "content": f"User: {HEALTH}", "metadata": RUN}) + "\n")
+    assert purge_health.main(["--apply"]) == 0
+    assert index.read_text() == ""
+
+
+def test_purge_judges_runs_older_than_the_label_by_their_question(memory):
+    old_run = {"preset": "debate-budget", "type": "pipeline"}
+    log = memory / "sessions/hot/old.jsonl"
+    _put(log, _exchange("Old crash?", "Diagnose it with a dump.", old_run)
+         + _exchange(HEALTH, metadata=old_run)
+         + _exchange("And with alcohol?", "The side effects get worse."))
+    assert purge_health.main(["--apply"]) == 0
+    assert [json.loads(x)["prompt"] for x in log.read_text().splitlines()] == ["Old crash?"]
+
+
+def test_purge_says_how_many_run_answers_about_health_it_kept(memory, capsys):
+    assert purge_health.main([]) == 0
+    out = capsys.readouterr().out
+    assert "sessions: 1 run copies kept: a health word in the answer only" in out
+
+
 def test_purge_cleans_the_older_index_format(memory):
     legacy = memory / "cache/l2/index.json"
     _put(legacy, json.dumps([json.loads(_entry(HEALTH)), json.loads(_entry("Old VAT?"))]))
