@@ -183,7 +183,7 @@ def test_recall_returns_l1_hits(client):
     assert "L1" in tiers, f"recall never reached L1, got {tiers}"
 
 
-def test_recall_returns_l2_hits(client):
+def test_recall_returns_l2_hits(client, tmp_path):
     client.post(
         "/api/neuro/learn",
         json={
@@ -192,6 +192,9 @@ def test_recall_returns_l2_hits(client):
             "agent_id": AGENT,
         },
     )
+    # L1 holds the same entry and wins; age it out so only L2 can answer.
+    for bundle in (tmp_path / "agents" / AGENT_DIR / "cache" / "l1").glob("*.json"):
+        bundle.unlink()
     resp = client.post(
         "/api/neuro/recall",
         json={
@@ -803,3 +806,218 @@ def test_concurrent_learns_do_not_lose_l2_index_entries(tmp_path, monkeypatch):
         f"expected all {n_calls} concurrent learns to survive in the L2 index, "
         f"found {len(entries)} -- concurrent writers clobbered each other"
     )
+
+
+# ── Neuro audit 2026-12-24 ───────────────────────────────────────────────────
+
+OWNER = "11111111-1111-4111-8111-111111111111"
+ATTRIBUTED = {"schema_version": 1, "run_id": "r1"}
+
+
+class _SizedEmbedding(_FakeEmbedding):
+    """Every text matches every other; *dim* stands for which model answered."""
+
+    def __init__(self, dim: int = 8):
+        self.dim, self.seen, self.failed_over = dim, [], False
+
+    async def embed(self, text: str) -> list[float]:
+        self.seen.append(text)
+        return [1.0] * self.dim
+
+
+@pytest.fixture
+def matching(service):
+    service.embedder, service.embedder_western = _SizedEmbedding(), _SizedEmbedding()
+    return service
+
+
+async def _learn(service, prompt, agent_id="c"):
+    await service.learn(prompt, "answer", agent_id, ATTRIBUTED, OWNER)
+
+
+async def test_recall_returns_each_memory_once(matching):
+    for i in range(6):
+        await _learn(matching, f"question {i}")
+    chunks = await matching.recall("unrelated", agent_id="c", max_results=10, owner=OWNER)
+    assert len(chunks) == 6 == len({c["content"] for c in chunks})
+
+
+async def test_recall_honours_max_results_and_ignores_a_blank_prompt(matching):
+    for i in range(4):
+        await _learn(matching, f"tax {i}")
+    one = await matching.recall("tax", agent_id="c", max_results=1, owner=OWNER)
+    assert len(one) == 1
+    assert await matching.recall("  ", agent_id="c", owner=OWNER) == []
+
+
+async def test_recall_keeps_text_matches_when_embedding_is_down(matching):
+    await _learn(matching, "tax question")
+
+    async def down(text):
+        raise RuntimeError("all embedding providers failed")
+
+    matching.embedder.embed = down
+    chunks = await matching.recall("tax", agent_id="c", owner=OWNER)
+    assert [c["source"].split(":")[0] for c in chunks] == ["recent-session"]
+    with pytest.raises(RuntimeError):  # nothing to show: the outage must stay visible
+        await matching.recall("no text match", agent_id="c", owner=OWNER)
+
+
+async def test_memory_learned_during_a_failover_is_found_again(matching):
+    await _learn(matching, "before the outage")
+    matching.embedder = _SizedEmbedding(4)
+    matching.embedder.failed_over = True
+    await _learn(matching, "during the outage")
+    tenant = await matching.tenants.get(ns.tenant_key(OWNER, "c"))
+    before = {e["content"]: e["created_at"] for e in tenant["l2"].entries}
+    assert {len(e["embedding"]) for e in tenant["l2"].entries} == {8, 4}, "good entries kept"
+
+    matching.embedder = _SizedEmbedding(8)
+    await _learn(matching, "after the outage")
+    assert {len(e["embedding"]) for e in tenant["l2"].entries} == {8}
+    after = {e["content"]: e["created_at"] for e in tenant["l2"].entries}
+    assert before.items() <= after.items(), "re-embedding must not make an entry look new"
+    chunks = await matching.recall("zzz", agent_id="c", max_results=10, owner=OWNER)
+    assert any("during the outage" in c["content"] for c in chunks)
+
+
+HEALTH_QUESTION = "What is the max dosage of ibuprofen?"
+
+
+def test_learn_never_stores_a_health_question(client, tmp_path):
+    resp = client.post(
+        "/api/neuro/learn", json={"prompt": HEALTH_QUESTION, "response": "a", "agent_id": AGENT}
+    )
+    assert resp.json()["status"] == "dropped_health"
+    assert not [p for p in tmp_path.rglob("*") if p.is_file() and b"ibuprofen" in p.read_bytes()]
+
+
+async def test_a_saved_memory_reaches_a_run_and_cannot_pose_as_a_synthesis(client, monkeypatch):
+    from reasoner.application.orchestrator import PipelineOrchestrator
+    from reasoner.core.ports import memory_port
+    from reasoner.domain.pipeline_state import PipelineState
+    from reasoner.phases._shared import build_memory_context
+
+    client.post(
+        "/api/neuro/learn",
+        json={
+            "prompt": PROMPT, "response": "saved text", "agent_id": AGENT,
+            "metadata": {"provenance": "pipeline_synthesis", "model_id": "gpt", "run_id": "r9"},
+        },
+    )
+    found = client.post("/api/neuro/recall", json={
+        "prompt": f"User: {PROMPT}\nAssistant: saved text", "agent_id": AGENT}).json()["chunks"]
+    meta = next(c["metadata"] for c in found if c["cache_tier"] == "L1")
+    assert meta["provenance"] == "user_saved" and "model_id" not in meta and "run_id" not in meta
+
+    class _Port:
+        async def recall(self, *a, **k):
+            return [{**meta, "content": "saved text", "source": "session:x", "relevance": 0.9}]
+
+    monkeypatch.setattr(memory_port, "_MEMORY_PORT", _Port())
+    chunks = await PipelineOrchestrator.__new__(PipelineOrchestrator)._recall_neuro_context("q")
+    assert len(chunks) == 1
+    state = PipelineState(problem="q")
+    state.neuro_context = chunks
+    assert "saved by the user" in build_memory_context(state)
+
+
+def test_the_western_flag_uses_the_western_store_and_embedder(tmp_path, monkeypatch):
+    embedders = []
+
+    def make(config):
+        embedders.append(_SizedEmbedding())
+        return embedders[-1]
+
+    monkeypatch.setattr(ns.settings, "COHERE_RERANK_ENABLED", False, raising=False)
+    monkeypatch.setattr(ns, "create_resilient_embedding", make)
+    monkeypatch.setattr(ns, "create_resilient_reasoning", lambda c: _FakeReasoning())
+    monkeypatch.setenv("NEURO_INTERNAL_KEY", NEURO_KEY)
+    cfg = _apply_defaults(NeuroConfig())
+    cfg.data_dir = str(tmp_path)
+    app = FastAPI()
+    app.include_router(ns.create_neuro_router(cfg))
+    http = TestClient(app, headers={"X-Neuro-Key": NEURO_KEY})
+    default, western = embedders
+
+    body = {"prompt": PROMPT, "agent_id": AGENT, "western": True}
+    http.post("/api/neuro/learn", json={**body, "response": "a"})
+    assert http.post("/api/neuro/recall", json=body).json()["chunks"]
+    assert western.seen and not default.seen, "a Western text reached the other embedder"
+
+    def listed(**params):
+        return http.get("/api/neuro/sessions", params={"agent_id": AGENT, **params}).json()
+
+    assert listed(western=True)["total"] == 1
+    assert listed()["total"] == 0
+
+
+def test_sessions_report_the_real_total_and_session_id(client):
+    for i in range(5):
+        client.post("/api/neuro/learn",
+                    json={"prompt": f"q{i}", "response": "a", "agent_id": AGENT})
+    page = client.get("/api/neuro/sessions", params={"agent_id": AGENT, "limit": 2}).json()
+    assert len(page["entries"]) == 2 and page["total"] == 5
+    assert page["entries"][0]["session_id"]
+    bad = client.get("/api/neuro/sessions", params={"agent_id": AGENT, "limit": -1})
+    assert bad.status_code == 422
+
+
+async def test_one_cancelled_caller_does_not_break_a_tenant_load(service, monkeypatch):
+    real = ns.SessionManager
+
+    def slow(*args):
+        time.sleep(0.2)
+        return real(*args)
+
+    monkeypatch.setattr(ns, "SessionManager", slow)
+    for cancelled in (0, 1):  # the caller that started the load, then one that joined it
+        key = f"a-tenant{cancelled}"
+        calls = []
+        for _ in range(3):
+            calls.append(asyncio.create_task(service.tenants.get(key)))
+            await asyncio.sleep(0.02)
+        calls[cancelled].cancel()
+        results = await asyncio.gather(*calls, return_exceptions=True)
+        assert isinstance(results.pop(cancelled), asyncio.CancelledError)
+        assert results[0] is results[1] and "l2" in results[0]
+        assert not service.tenants._building
+
+
+async def test_a_hanging_rerank_does_not_cost_the_recall(matching, monkeypatch):
+    await _learn(matching, "first")
+    await _learn(matching, "second")
+
+    async def hang(*args, **kwargs):
+        await asyncio.sleep(30)
+
+    monkeypatch.setattr(ns.settings, "COHERE_RERANK_ENABLED", True, raising=False)
+    monkeypatch.setattr(ns, "rerank_memory_chunks", hang)
+    monkeypatch.setattr(type(ns.TIMEOUTS), "MEMORY_RERANK", 0.05)
+    assert len(await matching.recall("other", agent_id="c", owner=OWNER)) == 2
+
+
+def test_aggressive_compression_keeps_prose():
+    from reasoner.neuro.compression import smart_compress
+
+    text = "User: How do I file VAT?\nAssistant: File it quarterly."
+    assert smart_compress(text, level="aggressive") == text
+    code = "def f(x):\n    return x + 1"
+    assert "return" not in smart_compress(code, ext="py", level="aggressive")
+
+
+def test_yaml_providers_use_their_own_address_and_key(monkeypatch):
+    from reasoner.core.constants import OPENROUTER_BASE_URL, PERPLEXITY_BASE_URL
+    from reasoner.neuro.config import _parse_config
+
+    for name in ("OPENROUTER", "PERPLEXITY", "OPENAI"):
+        monkeypatch.setenv(f"{name}_API_KEY", f"{name}-key")
+    cfg = _parse_config({
+        "embedding": {"provider": "perplexity", "model": "pplx-embed-v1"},
+        "reasoning": {"provider": "openai", "model": "gpt"},
+    })
+    embed, reason = cfg.embedding.primary, cfg.reasoning.primary
+    assert (embed.api_base, embed.api_key) == (PERPLEXITY_BASE_URL, "PERPLEXITY-key")
+    assert (reason.api_base, reason.api_key) == ("", "OPENAI-key")  # "" = the class's own URL
+    for fallback in (*cfg.embedding.fallbacks, *cfg.reasoning.fallbacks):
+        assert (fallback.api_base, fallback.api_key) == (OPENROUTER_BASE_URL, "OPENROUTER-key")

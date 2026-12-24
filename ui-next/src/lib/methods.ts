@@ -64,6 +64,11 @@ export function methodsByCost(tier: string) {
   return [...METHOD_OPTIONS].sort((a, b) => order.indexOf(a.slug) - order.indexOf(b.slug));
 }
 
+/** Same id rule as the backend's core/model_policy.run_blocs. */
+export function isWesternPreset(preset: string | null | undefined): boolean {
+  return !!preset?.includes('-western-');
+}
+
 /** The preset for a run: HyperGate's `auto-…` family, or the picked method's. */
 export function presetFor(method: MethodSlug | null, westernOnly: boolean, tier: string): string {
   return `${method ?? 'auto'}-${westernOnly ? 'western-' : ''}${tier}`;

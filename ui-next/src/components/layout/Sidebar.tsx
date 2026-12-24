@@ -28,6 +28,8 @@ interface SidebarProps {
   onNew: () => void;
   onResume?: (pipelineId: string) => void;
   conversationId?: string | null;
+  /** The open conversation's last run was Western-only (its memory store is separate). */
+  western?: boolean;
   lastUserPrompt?: string;
   lastAssistantResponse?: string;
 }
@@ -93,6 +95,7 @@ function SidebarComponent({
   onNew,
   onResume,
   conversationId,
+  western,
   lastUserPrompt,
   lastAssistantResponse,
 }: SidebarProps) {
@@ -317,6 +320,7 @@ function SidebarComponent({
           {neuroPanelOpen ? (
             <NeuroPanel
               conversationId={conversationId}
+              western={western}
               lastUserPrompt={lastUserPrompt}
               lastAssistantResponse={lastAssistantResponse}
             />
@@ -513,6 +517,7 @@ export const Sidebar = React.memo(SidebarComponent, (prev, next) => {
   return (
     prev.conversations.length === next.conversations.length &&
     prev.conversationId === next.conversationId &&
+    prev.western === next.western &&
     prev.lastUserPrompt === next.lastUserPrompt &&
     prev.lastAssistantResponse === next.lastAssistantResponse
   );

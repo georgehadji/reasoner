@@ -83,6 +83,49 @@ async def test_archive_moves_session_to_warm(tmp_path):
     assert mgr.stats["warm_sessions"] == 1
 
 
+async def test_an_unreadable_hot_session_is_kept(tmp_path, monkeypatch):
+    """A read error looked like an empty session, and empty sessions are deleted."""
+    mgr = SessionManager(tmp_path)
+    _old_hot_session(mgr, "s1")
+    log = mgr.hot_dir / "s1.jsonl"
+    real = type(log).read_text
+
+    def broken(self, *args, **kwargs):
+        if self == log:
+            raise OSError("I/O error")
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(type(log), "read_text", broken)
+    assert await mgr.archive_hot_sessions() == []
+    assert log.exists()
+
+
+async def test_a_session_of_torn_lines_only_is_kept(tmp_path):
+    mgr = SessionManager(tmp_path)
+    _old_hot_session(mgr, "s1")
+    log = mgr.hot_dir / "s1.jsonl"
+    old = log.stat().st_mtime
+    log.write_text('{"_type": "exchange", "prompt": "half')
+    os.utime(log, (old, old))
+    assert await mgr.archive_hot_sessions() == []
+    assert log.exists()
+
+
+async def test_archiving_does_not_restart_the_retention_clock(tmp_path):
+    """Idle memory lived about 123 days instead of 90: each move looked like use."""
+    from reasoner.api.cron import _expire_tenant_dir
+
+    root = tmp_path / "agents"
+    mgr = SessionManager(root / "t1")
+    _old_hot_session(mgr, "s1")
+    last_use = time.time() - 91 * 86400
+    os.utime(mgr.hot_dir / "s1.jsonl", (last_use, last_use))
+    assert len(await mgr.archive_hot_sessions()) == 1
+    assert mgr.archive_warm_to_cold() == ["s1"]
+    assert not _expire_tenant_dir(root / "t1", root, 95)
+    assert _expire_tenant_dir(root / "t1", root, 90)
+
+
 # ── M4: a metered release carries the claim time ─────────────────────────────
 
 async def test_metered_quota_release_passes_the_claim_time():
