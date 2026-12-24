@@ -322,3 +322,15 @@ def test_every_registry_served_id_is_in_the_catalogue():
     # Local providers (ollama/*) are served off-gateway and are absent by design.
     missing = [m for m in missing if not m.startswith("ollama/")]
     assert not missing, f"registry serves ids absent from the bundled catalogue: {missing}"
+
+
+def test_no_preset_uses_the_retired_inkling_small():
+    """OpenRouter dropped it, so every call was a 404 and then a fallback to a costlier model."""
+    from reasoner.domain.pricing import MODEL_CATALOGUE
+
+    routed = {m for p in PRESETS.values() for m in (p["primary_id"], *p["routing"].values())}
+    assert "inkling-small" not in routed
+    assert "inkling-2-small" in routed
+    served = {_MODEL_WHITELIST[a]["model"] for a in ("inkling-small", "inkling-2-small")}
+    assert served == {"thinkingmachines/inkling-2-small"}  # saved requests keep working
+    assert served <= MODEL_CATALOGUE.keys()

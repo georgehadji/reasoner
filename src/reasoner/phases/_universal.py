@@ -134,8 +134,8 @@ LANGUAGE RULE (CRITICAL):
 FORMAT RULES:
 - Use this exact format: [SOLUTION]...prose with structured headings and citations...[/SOLUTION] followed by a JSON block in ```json...```
 - If you cannot produce the [SOLUTION] tag, return ONLY the JSON block; the pipeline will synthesize prose for you.
-- Output valid JSON inside the fence with fields: critical_insights, action_blueprint, open_questions, claim_labels,
-  answer_basis, meta_audit, sources, layout_hints, evidence.
+- Output valid JSON inside the fence with fields: critical_insights, action_blueprint,
+  open_questions, claim_labels, answer_basis, meta_audit, sources, layout_hints, evidence.
 
 CITATION REQUIREMENTS:
 - After each claim from a source, link it as [the source's real title](its url).
@@ -162,8 +162,8 @@ CLAIM LABELS AND EVIDENCE (JSON Fields):
   such fact: use [].
 - Answer the question as asked. Never swap it for a narrower question that you can settle, like
   "not because of X alone" when the user asked whether at all.
-- `answer_basis` is about the question, not your wording. `claims` copies each claim that answers it,
-  exactly as written in `claim_labels`. `missing_facts` lists each fact about the user's own case
+- `answer_basis` is about the question, not your wording. `claims` copies each claim that answers
+  it, exactly as written in `claim_labels`. `missing_facts` lists each fact about the user's own case
   that could change the answer and that the user did not give. If you list any, those claims cannot
   be VERIFIED. Use [] if the question can be settled without them.
 - If the question takes something for granted that is false or that no listed source confirms, say
