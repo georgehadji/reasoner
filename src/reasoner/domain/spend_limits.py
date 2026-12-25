@@ -67,10 +67,10 @@ TIER_SPEND_LIMITS: dict[SubscriptionTier, TierSpendLimits] = {
     # preset's worst-case estimate without a matching update here: the old
     # 0.05 sat *below* the typical budget preset's own worst-case estimate,
     # so it rejected normal free-tier runs outright rather than only genuine
-    # outliers. Measured across all 25 budget presets: 13/25 clear 0.05,
-    # 23/25 clear 0.07. The two that remain rejected (article-budget,
-    # iterative-critique-budget) are real outliers and stay rejected on the
-    # free tier, which is correct and not fixed here.
+    # outliers. 0.07 in turn refused research-budget ($0.0734). Measured
+    # 2026-12-26: 44 of the 46 budget presets clear 0.08. The two Article ones
+    # (~$0.18) are real outliers and stay rejected on the free tier, which is
+    # correct. tests/unit/test_spend_limits.py fails when that set changes.
     #
     # MEASURING THIS: estimate_run_cost() resolves per-model pricing through
     # the model-registry port, which the composition roots inject
@@ -81,10 +81,10 @@ TIER_SPEND_LIMITS: dict[SubscriptionTier, TierSpendLimits] = {
     # makes it look like no preset can ever pass at any cap. Inject the port
     # before trusting a number from this estimator.
     #
-    # ~7 budget runs/month at this ceiling (was ~10 at 0.05). Still enough to
+    # ~6 budget runs/month at this ceiling (was ~7 at 0.07). Still enough to
     # evaluate the product, bounded enough that a few thousand free accounts
     # stay affordable.
-    SubscriptionTier.FREE: TierSpendLimits(per_run_usd=0.07, monthly_usd=0.50),
+    SubscriptionTier.FREE: TierSpendLimits(per_run_usd=0.08, monthly_usd=0.50),
     # monthly_usd equals the tier's credit allowance (domain/credits.py
     # TIER_MONTHLY_CREDITS / CREDITS_PER_USD, both are USD of model spend), so a
     # user can spend what the plan grants. At $8 against 25,000 credits ($25) the

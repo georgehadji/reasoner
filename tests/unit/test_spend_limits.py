@@ -6,6 +6,7 @@ import pytest
 
 from reasoner.application.services import spend_limit_service as svc
 from reasoner.domain.pipeline_state import PipelineState
+from reasoner.domain.preset_registry import PRESETS
 from reasoner.domain.saas import SubscriptionTier
 from reasoner.domain.spend_limits import (
     TIER_SPEND_LIMITS,
@@ -166,6 +167,15 @@ class TestEstimate:
 
     def test_real_presets_estimate_above_zero(self):
         assert svc.estimate_run_cost("debate-premium") > 0
+
+    def test_the_free_plan_can_run_every_budget_preset_but_article(self, no_global_cap):
+        """Research was refused for $0.0034 over the ceiling, and nothing failed."""
+        assert svc.pricing_data_available()
+        refused = {
+            p for p in PRESETS
+            if "budget" in p and svc.check_run_allowed(p, SubscriptionTier.FREE)
+        }
+        assert refused == {"article-budget", "article-western-budget"}
 
 
 class TestSpendTracker:
