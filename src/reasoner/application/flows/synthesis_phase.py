@@ -26,6 +26,7 @@ from reasoner.parsing import (
     extract_json,
     extract_solution_prose,
     parse_evidence_bundles,
+    parse_missing_facts,
     strip_json_fences,
 )
 from reasoner.sanitization import clean_llm_artifacts_with_report, scrub_strings
@@ -268,9 +269,7 @@ def finalize_solution(raw: str, state: PipelineState, services: WorkflowServices
     # reports what the question itself still needs. If it does not say exactly which
     # claims are the answer, every claim is capped.
     basis = json_data.get("answer_basis")
-    if isinstance(basis, dict) and any(
-        str(f).strip() for f in coerce_list(basis.get("missing_facts"))
-    ):
+    if isinstance(basis, dict) and parse_missing_facts(basis.get("missing_facts")):
         answers = {str(c) for c in coerce_list(basis.get("claims"))}
         if not answers or not answers <= clean_labels.keys():
             answers = set(clean_labels)

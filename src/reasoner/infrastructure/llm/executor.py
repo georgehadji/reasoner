@@ -664,7 +664,12 @@ class LLMExecutor:
             return raw, metadata
 
         retry_budget = min(current_budget * 2, TRUNCATION_RETRY_MAX_TOKENS)
-        if retry_budget <= current_budget:
+        # The provider adds room for thinking up to this same ceiling, so a first
+        # reply that already reached it would only be repeated, and billed again.
+        if (
+            retry_budget <= current_budget
+            or (metadata.get("output_tokens") or 0) >= TRUNCATION_RETRY_MAX_TOKENS
+        ):
             return raw, metadata
 
         logger.warning(

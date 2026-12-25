@@ -167,6 +167,8 @@ async def test_searches_that_share_their_first_link_keep_separate_addresses():
 
 @pytest.mark.parametrize(("facts", "label"), [
     ([], "VERIFIED"), (None, "VERIFIED"), ([" "], "VERIFIED"),
+    ("none", "VERIFIED"), (["None."], "VERIFIED"), (["N/A"], "VERIFIED"), ({}, "VERIFIED"),
+    ([None], "VERIFIED"), (False, "VERIFIED"),
     (["whether the contract names a deadline"], "HYPOTHESIS"),
     ("whether the contract names a deadline", "HYPOTHESIS"),
 ])
@@ -191,6 +193,8 @@ def test_the_final_answer_label_drops_with_its_evidence():
     ({"claims": ["A"], "missing_facts": []}, ["VERIFIED", "VERIFIED"]),
     (None, ["VERIFIED", "VERIFIED"]),
     ("not an object", ["VERIFIED", "VERIFIED"]),
+    ({"claims": ["A"], "missing_facts": "None"}, ["VERIFIED", "VERIFIED"]),
+    ({"claims": ["A"], "missing_facts": {}}, ["VERIFIED", "VERIFIED"]),
     ({"claims": ["A"], "missing_facts": ["what the firm does"]}, ["HYPOTHESIS", "VERIFIED"]),
     ({"claims": "A", "missing_facts": "what the firm does"}, ["HYPOTHESIS", "VERIFIED"]),
     # The answer cannot be told apart from the other claims, so none is safe.

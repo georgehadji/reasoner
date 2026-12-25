@@ -166,6 +166,15 @@ def coerce_list(value: Any) -> list[Any]:
     return [value]
 
 
+_NO_FACTS = frozenset({"", "none", "n/a", "na", "null", "nothing", "nil", "-"})
+
+
+def parse_missing_facts(value: Any) -> list[str]:
+    """The facts a model lists as missing; "none" in words means an empty list."""
+    facts = [str(f).strip() for f in coerce_list(value or None) if f]
+    return [f for f in facts if f.rstrip(".").lower() not in _NO_FACTS]
+
+
 def coerce_verdict(value: Any) -> str:
     """A model-written verdict such as ``"Accept"``, normalised to ``"ACCEPT"`` (FLOW-7)."""
     return str(value or "").strip().upper()
@@ -874,7 +883,7 @@ def parse_evidence_bundle(data: dict[str, Any]) -> EvidenceBundle:
 
     try:
         label = str(data.get("label", "UNKNOWN")).upper()
-        facts = [str(f).strip() for f in coerce_list(data.get("missing_facts")) if str(f).strip()]
+        facts = parse_missing_facts(data.get("missing_facts"))
         if facts and label == "VERIFIED":
             # A source can prove a rule, not that the user's unstated case meets it.
             label = "HYPOTHESIS"
