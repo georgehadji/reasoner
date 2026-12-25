@@ -279,3 +279,50 @@ def test_caller_context_of_any_type_does_not_stop_the_run(bad):
     ]
     assert _retrieved_urls(state) == {"https://ok.example/a"}
     assert "https://ok.example/a" in synthesis_prompt(state)
+
+
+async def test_the_prism_loop_keeps_every_page_of_an_answer(monkeypatch):
+    """It kept one address per answer, so every fact was credited to that page."""
+    from reasoner.application.flows import research_phases
+
+    a, b = "https://blog.example/a", "https://official.example/b"
+    client = _search_client(_annotations(a), _annotations(a, b), _annotations(a, b))
+    monkeypatch.setattr(research_phases.settings, "PRISM_CLASSIFIER_ENABLED", False)
+    monkeypatch.setattr(research_phases.settings, "PRISM_RESEARCHER_ENABLED", True)
+    monkeypatch.setattr(research_phases.settings, "PRISM_FILE_SEARCH_ENABLED", False)
+    monkeypatch.setattr(
+        research_phases, "get_search_client_for_method", AsyncMock(return_value=(client, None))
+    )
+    planner = AsyncMock(side_effect=[
+        (json.dumps({"action": "webSearch", "queries": ["one", "two"]}), {}),
+        (json.dumps({"action": "done"}), {}),
+    ])
+    state = PipelineState(problem="q", method="research", preset_name="research-budget")
+    await research_phases.run_research_web_search_phase(
+        state, SimpleNamespace(log=lambda *a, **k: None, call_llm=planner)
+    )
+
+    links = '"[1]": "https://blog.example/a", "[2]": "https://official.example/b"'
+    prompt = synthesis_prompt(state)
+    assert f"links_by_marker: {{{links}}}" in prompt
+    assert f"Perplexity result for: two — {b}" not in prompt
+    assert '"[2]": "https://official.example/b"' in planner.await_args.kwargs["user_prompt"]
+    # Deep Read and vetting work on this copy, so it carries the links as well.
+    assert [r.get("links_by_marker") for r in state.web_discovery_results].count(None) == 1
+    state.web_discovery_results = []
+    assert _retrieved_urls(state) == {a, b}
+
+
+def test_prism_does_not_merge_text_into_an_answer_built_on_several_pages():
+    from reasoner.application.flows.prism_research import _add_citation, _Citation
+
+    url = "https://x.org/a"
+    pages = {"links_by_marker": {"[1]": url, "[2]": "https://y.org/b"}}
+    citations, by_url = [], {}
+    answer = _Citation(url, "Answer", "72 hours [2].", "web", pages)
+    assert _add_citation(citations, by_url, answer)
+    same = _Citation(url, "Answer", "72 hours [2].", "web", pages)
+    assert not _add_citation(citations, by_url, same)
+    assert _add_citation(citations, by_url, _Citation(url, "Page", "Page text.", "scraped"))
+    assert not _add_citation(citations, by_url, _Citation(url, "Page", "More text.", "scraped"))
+    assert [c.snippet for c in citations] == ["72 hours [2].", "Page text.\n\nMore text."]

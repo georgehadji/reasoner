@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 import unicodedata
 from datetime import UTC, date, datetime
@@ -520,7 +521,11 @@ def build_synthesis_context(state: PipelineState, *, numbered_citations: bool = 
         # "[delimiter removed]" noise. Uploaded-file snippets are neutralized
         # where they are collected (prism_research._action_uploads_search).
         for i, c in enumerate(citations, 1):
-            parts.append(f"[{i}] {c['title']} — {c['url']}\n    {c['snippet']}")
+            shown = source_for_prompt(c)
+            address = c["url"]
+            if shown is not c:
+                address = f"links_by_marker: {json.dumps(shown['links_by_marker'])}"
+            parts.append(f"[{i}] {c['title']} — {address}\n    {c['snippet']}")
         if numbered_citations:
             parts.append(
                 "\nWhen making a claim supported by the above sources, "
