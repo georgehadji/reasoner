@@ -57,7 +57,7 @@ async def run_research_web_search_phase(
         # phases that still consume vetted_context
         prism = state.method_state.get("prism")
         state.remainder.web_discovery_results = [
-            {"url": c["url"], "title": c["title"], "snippet": c["snippet"]}
+            {k: v for k, v in c.items() if k != "source_type"}
             for c in prism.get("citations", [])
         ]
         return
