@@ -326,3 +326,26 @@ def test_prism_does_not_merge_text_into_an_answer_built_on_several_pages():
     assert _add_citation(citations, by_url, _Citation(url, "Page", "Page text.", "scraped"))
     assert not _add_citation(citations, by_url, _Citation(url, "Page", "More text.", "scraped"))
     assert [c.snippet for c in citations] == ["72 hours [2].", "Page text.\n\nMore text."]
+
+
+def test_the_prism_block_shows_a_greek_address_as_it_is():
+    """The model copies the address; an escaped one matches no retrieved page."""
+    url = "https://el.wikipedia.org/wiki/Αθήνα"
+    links = {"[1]": url, "[2]": "https://y.org/b"}
+    state = PipelineState(problem="q", method="research", preset_name="research-budget")
+    state.method_state.set("prism", {"citations": [
+        {"url": url, "title": "T", "snippet": "s [1]", "links_by_marker": links},
+    ]})
+    assert f'"[1]": "{url}"' in synthesis_prompt(state)
+
+
+async def test_a_page_the_scraper_could_not_read_is_not_a_source(monkeypatch):
+    from reasoner.application.flows.prism_research import _action_scrape
+    from reasoner.core.ports import scraper_port
+
+    pages = [
+        {"url": "https://x.org/a", "title": "", "content": "", "success": False},
+        {"url": "https://y.org/b", "title": "B", "content": "Page text."},
+    ]
+    monkeypatch.setattr(scraper_port, "scrape_urls", AsyncMock(return_value=pages))
+    assert [c.url for c in await _action_scrape(["a", "b"])] == ["https://y.org/b"]

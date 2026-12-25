@@ -402,6 +402,9 @@ async def _action_scrape(urls: list[str]) -> list[_Citation]:
     try:
         scraped = await scrape_urls(urls[:_MAX_SCRAPE_URLS])
         for s in scraped:
+            # A page that could not be read comes back with no text: not a source.
+            if not s.get("content"):
+                continue
             results.append(_Citation(
                 url=s.get("url", ""),
                 title=s.get("title", "Scraped content"),

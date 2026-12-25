@@ -524,7 +524,8 @@ def build_synthesis_context(state: PipelineState, *, numbered_citations: bool = 
             shown = source_for_prompt(c)
             address = c["url"]
             if shown is not c:
-                address = f"links_by_marker: {json.dumps(shown['links_by_marker'])}"
+                links = json.dumps(shown["links_by_marker"], ensure_ascii=False)
+                address = f"links_by_marker: {links}"
             parts.append(f"[{i}] {c['title']} — {address}\n    {c['snippet']}")
         if numbered_citations:
             parts.append(
