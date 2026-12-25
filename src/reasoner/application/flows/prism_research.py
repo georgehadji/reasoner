@@ -6,7 +6,7 @@ import asyncio
 import json
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from reasoner.application.flows.base import WorkflowServices
@@ -20,7 +20,7 @@ from reasoner.core.settings import settings
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.parsing import ParseError, extract_json
 from reasoner.phases import prism_research_system
-from reasoner.phases._shared import _wrap_external_content, _wrap_user_input
+from reasoner.phases._shared import _wrap_external_content, _wrap_user_input, source_for_prompt
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +37,34 @@ class _Citation:
     title: str
     snippet: str
     source_type: str  # "web" | "academic" | "discussion" | "file" | "scraped"
+    # The search result's "citations" and "links_by_marker", when it rests on several pages.
+    pages: dict[str, Any] = field(default_factory=dict)
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"url": self.url, "title": self.title, "snippet": self.snippet,
+                "source_type": self.source_type, **self.pages}
+
+
+def _add_citation(
+    citations: list[_Citation], by_url: dict[str, _Citation], new: _Citation
+) -> bool:
+    """Add *new*, or merge its text into the citation of the same page. True if added.
+
+    An answer built on several pages stays on its own: its [n] markers count its own
+    links, so text merged with it would be credited to the wrong page.
+    """
+    if new in citations:
+        return False
+    norm = "" if new.pages else _normalize_url(new.url)
+    existing = by_url.get(norm) if norm else None
+    if existing is None:
+        if norm:
+            by_url[norm] = new
+        citations.append(new)
+        return True
+    if new.snippet and new.snippet not in existing.snippet:
+        existing.snippet = f"{existing.snippet}\n\n{new.snippet}"[:TRUNCATION.CONTENT]
+    return False
 
 
 async def _rank_citations(
@@ -77,7 +105,7 @@ async def run_prism_standalone(
     router: LLMPort,
     search_client: SearchServicePort,
     mode: ResearchMode = "balanced",
-) -> tuple[list[dict[str, str]], str]:
+) -> tuple[list[dict[str, Any]], str]:
     """Standalone Prism loop for simple web-search path (no PipelineState needed).
 
     Returns (citations, summary) where citations are dicts with url/title/snippet/source_type.
@@ -143,23 +171,10 @@ async def run_prism_standalone(
             new_citations = []
 
         for c in new_citations:
-            norm = _normalize_url(c.url)
-            if not norm:
-                citations.append(c)
-                continue
-            existing = by_url.get(norm)
-            if existing is None:
-                by_url[norm] = c
-                citations.append(c)
-            elif c.snippet and c.snippet not in existing.snippet:
-                existing.snippet = f"{existing.snippet}\n\n{c.snippet}"[:TRUNCATION.CONTENT]
+            _add_citation(citations, by_url, c)
 
     ranked_citations = await _rank_citations(problem, citations)
-    citation_dicts = [
-        {"url": c.url, "title": c.title, "snippet": c.snippet, "source_type": c.source_type}
-        for c in ranked_citations
-    ]
-    return citation_dicts, data.get("summary", "")
+    return [c.as_dict() for c in ranked_citations], data.get("summary", "")
 
 
 async def run_prism_research_phase(
@@ -273,17 +288,10 @@ async def run_prism_research_phase(
         # Deduplicate and merge
         added = 0
         for c in new_citations:
-            norm = _normalize_url(c.url)
-            if not norm:
-                citations.append(c)
-                added += 1
+            if not _add_citation(citations, by_url, c):
                 continue
-            existing = by_url.get(norm)
-            if existing is None:
-                by_url[norm] = c
-                citations.append(c)
-                added += 1
-
+            added += 1
+            if c.url:
                 # Emit SourceAdded event via pending_events
                 state.pending_events.append({
                     "type": "source_added",
@@ -292,8 +300,6 @@ async def run_prism_research_phase(
                     "source_type": c.source_type,
                     "relevance_score": 1.0,
                 })
-            elif c.snippet and c.snippet not in existing.snippet:
-                existing.snippet = f"{existing.snippet}\n\n{c.snippet}"[:TRUNCATION.CONTENT]
 
         services.log("RESEARCH", f"Action {action} added {added} new citations (total: {len(citations)})", state)
         # Saved every iteration: a phase timeout cancels this loop, and
@@ -319,10 +325,7 @@ def _store_citations(
 ) -> None:
     state.method_state.set("prism", {
         **(state.method_state.get("prism") or {}),
-        "citations": [
-            {"url": c.url, "title": c.title, "snippet": c.snippet, "source_type": c.source_type}
-            for c in citations
-        ],
+        "citations": [c.as_dict() for c in citations],
         "iteration_log": iteration_log,
     })
 
@@ -337,8 +340,8 @@ def _build_iteration_prompt(
     # Snippets let the planner judge what the sources say, not only their
     # titles; web-authored, so the whole list is wrapped.
     sources_str = _wrap_external_content(json.dumps(
-        [{"title": c.title, "url": c.url, "type": c.source_type,
-          "snippet": c.snippet[:_PLANNER_SNIPPET_CHARS]} for c in citations],
+        [source_for_prompt({"title": c.title, "url": c.url, "type": c.source_type,
+          "snippet": c.snippet[:_PLANNER_SNIPPET_CHARS], **c.pages}) for c in citations],
         indent=2,
         ensure_ascii=False,
     )) if citations else "No sources gathered yet."
@@ -380,6 +383,8 @@ async def _action_web_search(
                     title=r.get("title", "Unknown"),
                     snippet=r.get("snippet", r.get("content", ""))[:500],
                     source_type=source_type if source_type else "web",
+                    pages={k: r[k] for k in ("citations", "links_by_marker") if k in r}
+                    if isinstance(r.get("links_by_marker"), dict) else {},
                 ))
         except Exception as exc:
             logger.warning("Web search query failed '%s': %s", q, exc)
