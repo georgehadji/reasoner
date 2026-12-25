@@ -106,6 +106,7 @@ def test_fallbacks_also_honour_the_phase_temperature(preset_id):
         # Provider denylist: refuses to send temperature at all.
         ("gpt-5.6-luna", False),
         ("gpt-5", False),
+        ("gpt-6.1-terra", False),
         ("o3", False),
         ("claude-opus", False),
         ("claude-fable-5", False),
@@ -114,7 +115,7 @@ def test_fallbacks_also_honour_the_phase_temperature(preset_id):
         # Genuinely tunable.
         ("deepseek-v4-flash", True),
         ("llama-4-maverick", True),
-        ("gemini-3.7-flash", True),
+        ("gemini-3.8-flash", True),
         # OpenAI open-weight DOES accept temperature -- the "gpt-" denylist
         # prefix must not swallow it.
         ("gpt-oss-120b", True),

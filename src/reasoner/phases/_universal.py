@@ -135,7 +135,8 @@ LANGUAGE RULE (CRITICAL):
 FORMAT RULES:
 - Use this exact format: [SOLUTION]...prose with structured headings and citations...[/SOLUTION] followed by a JSON block in ```json...```
 - If you cannot produce the [SOLUTION] tag, return ONLY the JSON block; the pipeline will synthesize prose for you.
-- Output valid JSON inside the fence with fields: critical_insights, action_blueprint, open_questions, claim_labels, meta_audit, sources, layout_hints, evidence.
+- Output valid JSON inside the fence with fields: critical_insights, action_blueprint,
+  open_questions, claim_labels, answer_basis, meta_audit, sources, layout_hints, evidence.
 
 CITATION REQUIREMENTS:
 - After each claim from a source, link it as [the source's real title](its url).
@@ -151,7 +152,23 @@ CLAIM LABELS AND EVIDENCE (JSON Fields):
 - `evidence` needs one entry for each VERIFIED claim, or the claim is downgraded. Copy the claim
   exactly as written in `claim_labels`, and the url exactly as listed:
   {"claim_labels": {"<claim>": "VERIFIED"},
-   "evidence": {"<claim>": {"label": "VERIFIED", "source": "search", "evidence_refs": ["<url>"]}}}
+   "answer_basis": {"claims": ["<claim>"], "missing_facts": []},
+   "evidence": {"<claim>": {"label": "VERIFIED", "source": "search", "evidence_refs": ["<url>"],
+                            "missing_facts": []}}}
+- `missing_facts` lists each fact about the user's own case that the claim depends on and the user
+  did not give. If a rule applies only under a condition and the user did not say whether it is met,
+  list that condition and use HYPOTHESIS. Do this even if the claim states the condition itself
+  ("Yes, if ...") or the user asks for a plain yes or no. Never assume that a condition is met or
+  not met. A condition stated in the question is given. A claim about the rule itself needs no
+  such fact: use [].
+- Answer the question as asked. Never swap it for a narrower question that you can settle, like
+  "not because of X alone" when the user asked whether at all.
+- `answer_basis` is about the question, not your wording. `claims` copies each claim that answers
+  it, exactly as written in `claim_labels`. `missing_facts` lists each fact about the user's own case
+  that could change the answer and that the user did not give. If you list any, those claims cannot
+  be VERIFIED. Use [] if the question can be settled without them.
+- If the question takes something for granted that is false or that no listed source confirms, say
+  so, and label the answer UNKNOWN: the question cannot be settled as asked.
 - A source with `links_by_marker` rests on several pages: a fact marked [2] in its text comes from
   the "[2]" link, so cite that link. A fact with no marker there has no page: do not use VERIFIED.
 - If the prompt lists no web sources, use no VERIFIED labels and return "evidence": {}.
@@ -172,7 +189,7 @@ CIRCUIT BREAKER:
 SYNTHESIS_OUTPUT_FORMAT = (
     "Use this exact format: [SOLUTION]...prose with structured headings and citations..."
     "[/SOLUTION] ```json...``` with fields: critical_insights, action_blueprint, open_questions, "
-    "claim_labels, meta_audit, sources, layout_hints, evidence."
+    "claim_labels, answer_basis, meta_audit, sources, layout_hints, evidence."
 )
 
 

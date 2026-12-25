@@ -8,8 +8,8 @@
 export const CAPABILITIES = {
   methods: 22,
   presets: 90,
-  directModels: 156,
-  routableModels: 515,
+  directModels: 160,
+  routableModels: 517,
   providerAdapters: 8,
   testFiles: 384,
   generatedAt: '2026-12-24',

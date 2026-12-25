@@ -105,6 +105,6 @@ def test_google_registry_uses_current_stable_gemini_model_ids():
     # "claude-sonnet" is a deliberate cross-vendor alias to claude-sonnet-5
     # (v3.4) and "gemini-flash" doesn't exist as a key (dedup fix, see
     # registry.py comment above the Google block) — real Google IDs live
-    # under "gemini-pro-real" / "gemini-2.5-flash".
+    # under "gemini-pro-real" / "gemini-3.5-flash-lite".
     assert _REGISTRY["gemini-pro-real"]["model"] == "google/gemini-3.1-pro-preview"
-    assert _REGISTRY["gemini-2.5-flash"]["model"] == "google/gemini-2.5-flash"
+    assert _REGISTRY["gemini-3.5-flash-lite"]["model"] == "google/gemini-3.5-flash-lite"
