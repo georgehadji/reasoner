@@ -51,11 +51,13 @@ def _norm_url(url: str) -> str:
 
 def _retrieved_urls(state: PipelineState) -> set[str]:
     """Every web page this run retrieved: the only URLs that can back VERIFIED."""
+    prism = state.method_state.get("prism") if getattr(state, "method_state", None) else None
     results = [
         *(state.vetted_context or []),
         *(state.web_discovery_results or []),
         # Writing and Article keep their sources here, not in web_discovery_results.
         *(state.writing_state.get("retrieved_sources") or []),
+        *((prism or {}).get("citations") or []),
     ]
     urls: list = []
     for r in results:
@@ -64,9 +66,6 @@ def _retrieved_urls(state: PipelineState) -> set[str]:
             # /api/run-with-context can send any type here.
             pages = r.get("citations")
             urls += [r.get("url"), *(pages if isinstance(pages, list) else [])]
-    prism = state.method_state.get("prism") if getattr(state, "method_state", None) else None
-    citations = (prism or {}).get("citations") or []
-    urls += [c.get("url") for c in citations if isinstance(c, dict)]
     # A search without source links stores a perplexity://synthetic/ placeholder: not a page.
     return {
         _norm_url(u) for u in urls
