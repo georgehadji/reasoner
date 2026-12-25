@@ -26,6 +26,7 @@ keeps the dependency one-way.
 
 from __future__ import annotations
 
+from reasoner.core.constants_limits import TRUNCATION_RETRY_MAX_TOKENS
 from reasoner.domain.pricing import MODEL_CATALOGUE
 
 # Ordered most to least thinking. Index distance on this ladder is what
@@ -107,8 +108,9 @@ _REASONING_ROOM: dict[str, int] = {
 }
 
 # Budgets are not raised past this: the largest already have room for thinking, and
-# some models accept no more output than this.
-_ROOM_CEILING = 16384
+# some models accept no more output than this. The executor's truncation retry stops
+# at the same limit, and relies on that to know when a retry cannot get more room.
+_ROOM_CEILING = TRUNCATION_RETRY_MAX_TOKENS
 
 
 def floor_max_tokens(served_model: str, max_tokens: int, effort: str | None) -> int:
