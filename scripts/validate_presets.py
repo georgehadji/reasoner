@@ -86,7 +86,7 @@ _LABS: dict[str, str] = {
     "mistral": "Mistral", "ministral": "Mistral", "codestral": "Mistral",
     "devstral": "Mistral", "minimax": "MiniMax", "nvidia": "NVIDIA",
     "nemotron": "NVIDIA", "sonar": "Perplexity", "llama": "Meta",
-    "mimo": "Xiaomi", "seed-": "ByteDance", "hy3": "Tencent",
+    "mimo": "Xiaomi", "seed-": "ByteDance", "hy4": "Tencent",
     "hy-mt": "Tencent",
     "qianfan": "Baidu", "nex-": "NexAGI", "arcee": "Arcee",
     "tngtech": "TNG", "flux.": "BFL", "riverflow": "Sourceful",

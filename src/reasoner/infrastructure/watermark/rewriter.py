@@ -67,7 +67,6 @@ _REWRITE_CANDIDATES: tuple[str, ...] = (
     "gpt-5.5",           # US / openai
     "kimi-k2-6",         # CN / moonshotai
     "claude-sonnet",        # US (resolves cross-vendor -- see _vendor_of)
-    "mistral-medium",    # EU / mistralai
 )
 
 

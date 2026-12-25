@@ -26,6 +26,7 @@ from reasoner.parsing import (
     extract_json,
     extract_solution_prose,
     parse_evidence_bundles,
+    parse_missing_facts,
     strip_json_fences,
 )
 from reasoner.sanitization import clean_llm_artifacts_with_report, scrub_strings
@@ -263,6 +264,18 @@ def finalize_solution(raw: str, state: PipelineState, services: WorkflowServices
     # Parse evidence bundles
     raw_evidence = json_data.get("evidence", {})
     evidence_bundles = parse_evidence_bundles(raw_evidence)
+
+    # A narrower answer can be proven while the question stays open, so the model
+    # reports what the question itself still needs. If it does not say exactly which
+    # claims are the answer, every claim is capped.
+    basis = json_data.get("answer_basis")
+    if isinstance(basis, dict) and parse_missing_facts(basis.get("missing_facts")):
+        answers = {str(c) for c in coerce_list(basis.get("claims"))}
+        if not answers or not answers <= clean_labels.keys():
+            answers = set(clean_labels)
+        for claim in answers & evidence_bundles.keys():
+            if evidence_bundles[claim].label == "VERIFIED":
+                evidence_bundles[claim].label = "HYPOTHESIS"
 
     # Apply promotion rules: model-sourced VERIFIED is capped at HYPOTHESIS
     # This import is lazy to avoid circular dependency at module level

@@ -322,3 +322,41 @@ def test_every_registry_served_id_is_in_the_catalogue():
     # Local providers (ollama/*) are served off-gateway and are absent by design.
     missing = [m for m in missing if not m.startswith("ollama/")]
     assert not missing, f"registry serves ids absent from the bundled catalogue: {missing}"
+
+
+# Ids OpenRouter withdrew in 2026-12 (every call was a 404, then a fallback).
+_RETIRED_2026_12 = (
+    "thinkingmachines/inkling-small", "mistralai/mistral-medium-3.1", "xiaomi/mimo-v2.5",
+    "xiaomi/mimo-v2.5-pro", "x-ai/grok-build-0.1", "tencent/hy3", "nousresearch/hermes-4-405b",
+    "google/gemini-2.5-flash", "inclusionai/ling-3.0-flash", "mistralai/codestral-2508",
+)
+# Still served, with an announced end date: 2027-01-28 and 2027-02-09.
+_ENDING = ("google/gemini-3.7-flash", "google/gemini-3.6-flash", "openai/gpt-5")
+
+
+def _all_routed_aliases() -> set[str]:
+    """Presets (cascades too), the gate and the rewriter."""
+    from reasoner.application.services import gate_service
+    from reasoner.infrastructure.watermark.rewriter import _REWRITE_CANDIDATES
+
+    out = _preset_aliases() | set(_REWRITE_CANDIDATES)
+    out |= set(gate_service._HYPERGATE_ROLE_MODELS.values())
+    out |= set(gate_service._HYPERGATE_ROLE_FALLBACKS.values())
+    for cfg in PRESETS.values():
+        for chain in (cfg.get("cascading_routing") or {}).values():
+            out |= set(chain)
+    return out
+
+
+def test_nothing_routes_to_a_retired_model():
+    from reasoner.domain.pricing import MODEL_CATALOGUE
+
+    served = {resolved_model_of(a) for a in _all_routed_aliases()}
+    assert not served & {*_RETIRED_2026_12, *_ENDING}
+    assert not {m for m in served if "/" in m} - MODEL_CATALOGUE.keys()
+
+
+def test_retired_aliases_serve_a_live_model():
+    """Saved requests keep working. hermes stays dead: no other lab may borrow its name."""
+    serving = {a for a, e in _MODEL_WHITELIST.items() if e["model"] in _RETIRED_2026_12}
+    assert serving == {"hermes-4-405b"}

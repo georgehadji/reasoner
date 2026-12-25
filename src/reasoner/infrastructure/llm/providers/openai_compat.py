@@ -283,12 +283,12 @@ class OpenAICompatibleProvider(BaseLLMProvider):
     # other model is assumed to accept temperature, so newly added models get
     # their tuned per-phase temperature by default instead of silently losing it.
     #
-    #   OpenAI GPT-4/GPT-5/o-series + codex .... reasoning/fixed-temp
+    #   OpenAI GPT-4/5/6/o-series + codex .... reasoning/fixed-temp
     #   anthropic claude-opus, claude-fable ..... fixed-temp premium tiers
     #   openrouter/pareto-code .................. fixed-temp router
     # Note: gpt-oss-* DOES accept temperature and is intentionally not matched.
     _FIXED_TEMPERATURE_MARKERS = (
-        "gpt-4", "gpt-5",          # openai/gpt-4o-mini, all gpt-5.x (+ codex/mini/nano/pro)
+        "gpt-4", "gpt-5", "gpt-6",  # openai/gpt-4o-mini, all gpt-5.x (+ codex/mini/nano/pro)
         "/o1", "/o3", "/o4",       # openai o-series via OpenRouter
         "claude-opus", "claude-fable",
         "pareto-code",

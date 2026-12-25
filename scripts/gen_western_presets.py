@@ -37,6 +37,7 @@ from reasoner.domain.pricing import blended_usd_per_mtok, fallback_within_budget
 from reasoner.infrastructure.llm.pricing_resolver import get_pricing  # noqa: E402
 from reasoner.infrastructure.llm.registry import _REGISTRY as MODELS  # noqa: E402
 from reasoner.infrastructure.llm.registry import (  # noqa: E402
+    DEPRECATED_ALIASES,
     RegistryAdapter,
     _vendor_of,
     bloc_of,
@@ -53,7 +54,9 @@ OVERRIDES: dict[str, dict[str, str]] = {}
 
 # Search-grounded models are kept where a base preset put them, never used as
 # a stand-in for a plain chat model.
-_NO_SUBSTITUTE_PREFIXES = ("sonar",)
+# inkling-2-small stays in the synthesis slots the base presets give it: it always
+# reasons, and its low price would otherwise win slots it was never tried in.
+_NO_SUBSTITUTE_PREFIXES = ("sonar", "inkling-2-small")
 _MAX_LEAVES = 50_000
 
 
@@ -85,7 +88,7 @@ def _pool() -> list[str]:
     seen.update(a for a in MODELS if bloc_of(a) == "EU")
     return sorted(
         a for a in seen
-        if a in MODELS and _western(a) and not a.startswith(_NO_SUBSTITUTE_PREFIXES)
+        if a in MODELS and a not in DEPRECATED_ALIASES and _western(a) and not a.startswith(_NO_SUBSTITUTE_PREFIXES)
         and MODELS[a].get("env") in (None, "OPENROUTER_API_KEY")
         and not MODELS[a].get("is_local")
     )

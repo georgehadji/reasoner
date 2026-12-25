@@ -134,6 +134,25 @@ class TestRetryAfterTruncation:
         assert "truncated_retry" not in metadata
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(("output_tokens", "retries"), [
+        (TRUNCATION_RETRY_MAX_TOKENS, 0),
+        (12_288, 1),  # a retry still gets more room, though 12,288 is over the doubled budget
+    ])
+    async def test_no_retry_when_the_first_reply_already_had_the_most_room(
+        self, output_tokens, retries,
+    ):
+        """The provider raises 4,096-8,192 budgets for thinking, up to the retry's ceiling."""
+        budget = 8192 if retries == 0 else 4096
+        router = _QueueRouter([('{"a": 1}', {"model": "m", "finish_reason": "stop"})] * retries)
+        raw, metadata = await _executor(router)._retry_after_truncation(
+            "article_verifier", _JSON_SYSTEM, _JSON_PROMPT, {"max_tokens": budget}, '{"partial',
+            {"model": "m", "finish_reason": "length", "output_tokens": output_tokens},
+        )
+        assert len(router.calls) == retries
+        assert raw == ('{"a": 1}' if retries else '{"partial')
+        assert ("truncated_retry" in metadata) == bool(retries)
+
+    @pytest.mark.asyncio
     async def test_no_retry_once_already_at_the_ceiling(self):
         """A role already budgeted at or above the retry ceiling has nowhere
         to grow -- marked truncated, no second call attempted."""

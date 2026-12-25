@@ -253,7 +253,7 @@ def test_stream_complete_forwards_extra_body_and_temperature_rules() -> None:
     assert captured["extra_body"] == {"reasoning": {"effort": "low"}}
     # claude-opus is on the fixed-temperature denylist — sending it would 400.
     assert "temperature" not in captured
-    assert captured["max_tokens"] == 512
+    assert captured["max_tokens"] == 512 + 1024  # room for "low" effort thinking
 
 
 @pytest.mark.unit
