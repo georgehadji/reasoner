@@ -93,6 +93,7 @@ beforeEach(() => {
     matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn(),
   })) as never;
   vi.stubGlobal('fetch', vi.fn(async () => new Response('{"status":"ok"}')));
+  vi.stubGlobal('confirm', vi.fn(() => true));
   useAppStore.setState({ history: [], user: null, sidebarCollapsed: false, neuroPanelOpen: false });
 });
 
@@ -129,6 +130,23 @@ describe('conversation history on the chat page', () => {
     expect([...rows.keys()]).toEqual(['other']);
     expect(row('t1')).toBeNull();
     expect(row('other')).not.toBeNull();
+  });
+
+  it('declining the confirmation keeps the conversation', async () => {
+    vi.mocked(window.confirm).mockReturnValue(false);
+    turn('t1', 't1', 1);
+    turn('t2', 't1', 2);
+    render(<ChatPage />);
+    await waitFor(() => expect(row('t2')).not.toBeNull());
+
+    // Flushes the async delete a missing guard would start.
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Delete conversation "question t2"' }));
+    });
+
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('"question t2"'));
+    expect([...rows.keys()]).toEqual(['t1', 't2']);
+    expect(row('t2')).not.toBeNull();
   });
 
   it('a deleted row leaves the list when an older one takes its place', async () => {
