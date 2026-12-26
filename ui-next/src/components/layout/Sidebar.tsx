@@ -23,6 +23,9 @@ import { cn } from '@/lib/utils';
 
 interface SidebarProps {
   conversations: ConversationSummary[];
+  /** Set while older conversations are stored than the list holds. */
+  onLoadMore?: () => void;
+  loadingMore?: boolean;
   onLoad: (conv: ConversationSummary) => void;
   onDelete: (id: string) => void;
   onNew: () => void;
@@ -91,6 +94,8 @@ function MemoryStatus() {
 
 function SidebarComponent({
   conversations,
+  onLoadMore,
+  loadingMore,
   onLoad,
   onDelete,
   onNew,
@@ -483,6 +488,17 @@ function SidebarComponent({
                   </div>
                 ))}
               </div>
+
+              {onLoadMore && (
+                <button
+                  type="button"
+                  onClick={onLoadMore}
+                  disabled={loadingMore}
+                  className="flex h-10 w-full shrink-0 cursor-pointer items-center rounded-[var(--radius)] px-2 text-left text-[length:var(--text-sm)] leading-[var(--lh-ui)] text-[var(--text-muted)] transition-colors duration-[var(--dur-micro)] ease-[var(--ease-standard)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--text)]"
+                >
+                  {loadingMore ? 'Loading…' : 'Load older conversations'}
+                </button>
+              )}
             </>
           )}
         </div>
@@ -518,7 +534,10 @@ function SidebarComponent({
 
 export const Sidebar = React.memo(SidebarComponent, (prev, next) => {
   return (
-    prev.conversations.length === next.conversations.length &&
+    // By identity: a full page keeps its length when a row is added or deleted.
+    prev.conversations === next.conversations &&
+    !prev.onLoadMore === !next.onLoadMore &&
+    prev.loadingMore === next.loadingMore &&
     prev.conversationId === next.conversationId &&
     prev.western === next.western &&
     prev.lastUserPrompt === next.lastUserPrompt &&
