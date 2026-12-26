@@ -110,10 +110,16 @@ def _check_node(node: ast.AST) -> str:
     # ── BLOCKED: deserialization and file-like access by attribute ──
     # This is defense in depth only.  The real security boundary must be an
     # isolated execution service, not this AST inspection.
+    # `replace` is not listed: it is str.replace and datetime.replace, and the
+    # allowlist already refuses os and pathlib. json.loads only builds data.
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-        if node.func.attr in {
+        owner = node.func.value
+        is_json_loads = (
+            node.func.attr == "loads" and isinstance(owner, ast.Name) and owner.id == "json"
+        )
+        if not is_json_loads and node.func.attr in {
             "loads", "load", "read_text", "read_bytes", "write_text",
-            "write_bytes", "open", "unlink", "rename", "replace",
+            "write_bytes", "open", "unlink", "rename",
         }:
             return SAFETY_BLOCKED
 

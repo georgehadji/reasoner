@@ -290,3 +290,24 @@ class TestSemanticAttachmentContext:
 
         assert "full content provided below" in result
         assert "full document text here" in result
+
+
+@pytest.mark.parametrize("provider, model, served", [
+    ("openrouter", "qwen/qwen3-embedding-8b", ["openai/text-embedding-3-small"]),
+    # An operator's own provider is kept: documents must not leave it.
+    ("ollama", "nomic-embed-text", ["nomic-embed-text"]),
+])
+def test_documents_are_embedded_by_a_western_model(monkeypatch, provider, model, served):
+    """A Western-only run embedded its question, and the upload, with Qwen."""
+    from reasoner.neuro import config as neuro_config
+
+    embedding = neuro_config._build_resilient({"provider": provider, "model": model})
+    cfg = MagicMock(embedding=embedding)
+    monkeypatch.setattr(neuro_config, "load_config", lambda: cfg)
+    seen = []
+    monkeypatch.setattr(
+        "reasoner.neuro.providers.create_resilient_embedding",
+        lambda c: seen.append([c.primary.model, *(f.model for f in c.fallbacks)]) or MagicMock(),
+    )
+    DocumentVectorStore()._get_embedder()
+    assert seen == [served]
