@@ -47,6 +47,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import logging
 import sys
 from pathlib import Path
@@ -231,6 +232,9 @@ async def _main(args: argparse.Namespace) -> None:
         # SECURITY: Prompt-injection defense for CLI input
         from reasoner.sanitization import sanitize_for_prompt
         problem, _ = sanitize_for_prompt(problem)
+        # Preflight reads the question from args; --problem-file and --resume
+        # leave it empty there.
+        args.problem = problem
 
         # ?? Orchestrator Preflight: preset resolution, HyperGate, neuro recall ??
         preset_service = PresetService()
@@ -385,6 +389,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             )
         return resolve_preset_name(value)
 
+    def _routing_arg(value: str) -> dict[str, str] | None:
+        if not value:
+            return None
+        try:
+            routing = json.loads(value)
+        except json.JSONDecodeError as exc:
+            raise argparse.ArgumentTypeError(f"not valid JSON: {exc}") from exc
+        if not isinstance(routing, dict) or not all(isinstance(m, str) for m in routing.values()):
+            raise argparse.ArgumentTypeError("must be a JSON object of role: model ID")
+        return routing
+
     parser = argparse.ArgumentParser(
         description="Reasoner v2.0 — Reasoner Pipeline",
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -421,7 +436,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     routing_ex.add_argument(
         "--routing",
-        type=str,
+        type=_routing_arg,
         default="",
         metavar="JSON",
         help=(
