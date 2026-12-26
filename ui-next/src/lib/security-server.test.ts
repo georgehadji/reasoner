@@ -2,6 +2,12 @@ import { describe, it, expect } from 'vitest';
 import { validateRunRequest, validateRunFollowupRequest, ValidationError } from './security-server';
 
 describe('validateRunRequest', () => {
+  it('passes on that the user picked the method, so the backend does not reclassify it', () => {
+    const body = { problem: 'p', preset: 'multi-perspective-budget', top_k: 2, sequential: false, enhance_prompt: true };
+    expect(validateRunRequest({ ...body, force_pipeline: true }).force_pipeline).toBe(true);
+    expect(validateRunRequest({ ...body, force_pipeline: 'yes' })).not.toHaveProperty('force_pipeline');
+  });
+
   const base = {
     problem: 'test',
     preset: 'multi-perspective-budget',

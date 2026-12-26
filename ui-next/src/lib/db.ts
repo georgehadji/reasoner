@@ -124,17 +124,25 @@ export async function loadConversation(id: string): Promise<Conversation | undef
 export async function loadConversationsByThread(conversationId: string): Promise<Conversation[]> {
   const db = await getDB();
   const index = db.transaction(STORE_NAME).store.index('conversation_id');
-  return index.getAll(conversationId);
+  // The index orders equal keys by record id, not by time.
+  const turns = await index.getAll(conversationId);
+  return turns.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
 }
 
+/** Delete the whole conversation that record `id` belongs to: each turn is its own record. */
 export async function deleteConversation(id: string): Promise<void> {
   const db = await getDB();
-  await db.delete(STORE_NAME, id);
+  const tx = db.transaction(STORE_NAME, 'readwrite');
+  const thread = (await tx.store.get(id))?.conversation_id;
+  const ids = thread ? await tx.store.index('conversation_id').getAllKeys(thread) : [id];
+  await Promise.all([...ids.map((key) => tx.store.delete(key)), tx.done]);
 }
 
 export interface ConversationPage {
   items: ConversationSummary[];
   nextCursor?: IDBValidKey;
+  /** Records older than this page exist; `nextCursor` is set on the last page too. */
+  hasMore?: boolean;
 }
 
 /** List rows only: phases and base64 images stay in IndexedDB until the conversation is opened (WS9-7). */
@@ -170,7 +178,7 @@ export async function loadConversationsPage(
     cursorResult = await cursorResult.continue();
   }
 
-  return { items: results, nextCursor: lastCursor };
+  return { items: results, nextCursor: lastCursor, hasMore: cursorResult !== null };
 }
 
 export async function clearAllConversations(): Promise<void> {

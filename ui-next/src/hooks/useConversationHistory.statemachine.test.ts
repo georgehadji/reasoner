@@ -45,3 +45,25 @@ describe('SM-U6 loadMore stale closure', () => {
     expect(useAppStore.getState().history.map((h) => h.id)).not.toContain('B');
   });
 });
+
+describe('a page that lands after the list was reloaded', () => {
+  it("does not add one user's older rows to the next user's list", async () => {
+    let resolveMore!: (v: unknown) => void;
+    useAppStore.setState({ user: { id: 'user-a' } as never });
+    db.loadConversationsPage
+      .mockResolvedValueOnce({ items: [c('A1')], nextCursor: 'a1', hasMore: true })
+      .mockImplementationOnce(() => new Promise((r) => { resolveMore = r; }))
+      .mockResolvedValueOnce({ items: [c('B1')], nextCursor: 'b1', hasMore: false });
+
+    const { result } = renderHook(() => useConversationHistory());
+    await waitFor(() => expect(useAppStore.getState().history).toHaveLength(1));
+    let more!: Promise<void>;
+    act(() => { more = result.current.loadMore(); });
+    act(() => useAppStore.setState({ user: { id: 'user-b' } as never }));
+    await waitFor(() => expect(useAppStore.getState().history.map((h) => h.id)).toEqual(['B1']));
+
+    await act(async () => { resolveMore({ items: [c('A2')], nextCursor: 'a2', hasMore: false }); await more; });
+
+    expect(useAppStore.getState().history.map((h) => h.id)).toEqual(['B1']);
+  });
+});

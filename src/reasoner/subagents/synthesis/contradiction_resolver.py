@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import Any
 
 from reasoner.domain.pipeline_state import PipelineState
-from reasoner.parsing import extract_json
+from reasoner.parsing import extract_json, safe_float
 from reasoner.phases._shared import _wrap_external_content, _wrap_user_input
 from reasoner.subagents.base import PhaseSubAgent
 
@@ -58,6 +58,6 @@ class ContradictionResolverSubAgent(PhaseSubAgent):
             data = {}
         return {
             "contradictions": data.get("contradictions", []),
-            "confidence": float(data.get("confidence", 0.0)),
+            "confidence": safe_float(data.get("confidence"), 0.0, 0.0, 1.0),
             "rationale": data.get("rationale", ""),
         }

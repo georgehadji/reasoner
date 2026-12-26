@@ -74,3 +74,22 @@ async def test_default_window_comes_from_the_constant():
     card = await ScorecardService(store).get_scorecard()
     assert store.windows == [SCORECARD_DEFAULT_WINDOW_DAYS]
     assert card.window_days == SCORECARD_DEFAULT_WINDOW_DAYS
+
+
+async def test_recovery_is_a_share_of_runs_not_of_fallback_events(tmp_path):
+    """One completed run with three fallbacks read 0.333 instead of 1.0."""
+    from reasoner.infrastructure.persistence.telemetry_store import TelemetryStore
+
+    store = TelemetryStore(tmp_path / "events.db")
+    phase = {"phase_name": "scoring", "cost_usd": 0.01, "duration_ms": 5, "models": ["m"]}
+    events = [{"role": "scoring", "actual": "b"}] * 3
+    try:
+        await store.save_run("ok", "debate-budget", "debate", [phase], events, 0.01)
+        card = await ScorecardService(store).get_scorecard()
+        assert card.presets["debate-budget"].recovery_ability == 1.0
+
+        await store.save_run("dead", "debate-budget", "debate", [phase], events[:1], 0.0)
+        card = await ScorecardService(store).get_scorecard()
+        assert card.presets["debate-budget"].recovery_ability == 0.5
+    finally:
+        store.close()
