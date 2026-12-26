@@ -1,8 +1,8 @@
 /**
- * `@reasoner/sdk` — TypeScript client for the Reasoner API.
+ * `reasoner-sdk` — TypeScript client for the Reasoner API.
  *
  * ```ts
- * import { ReasonerClient, isEvent } from '@reasoner/sdk';
+ * import { ReasonerClient, isEvent } from 'reasoner-sdk';
  *
  * const client = new ReasonerClient({ apiKey: process.env.REASONER_API_KEY });
  * const result = await client.runToCompletion({ problem: 'Should we migrate off our monolith?' });

@@ -215,7 +215,7 @@ export default function DevelopersPage() {
             thrown away the reason it called.
           </Body>
           <Body>
-            TypeScript callers can skip the plumbing: <code>@reasoner/sdk</code> exposes{' '}
+            TypeScript callers can skip the plumbing: <code>reasoner-sdk</code> exposes{' '}
             <code>runToCompletion()</code>, which returns the same fields already parsed.
           </Body>
           <More href="/docs/api-reference">The endpoint reference</More>
