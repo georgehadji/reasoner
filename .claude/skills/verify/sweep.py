@@ -57,7 +57,10 @@ def post(path, body, mode="ok", until=lambda events: False, limit=60):
 
 
 def answer(events):
-    return "".join(e.get("text", "") for e in events if e.get("type") == "text_chunk")
+    text = "".join(e.get("text", "") for e in events if e.get("type") == "text_chunk")
+    phases = [e.get("data") or {} for e in events if e.get("type") == "phase_complete"]
+    files = [f for data in phases for f in (data.get("coding_state") or {}).get("final_files", [])]
+    return text or "".join(f.get("content", "") for f in files)  # Coding streams no text: its files are the answer
 
 
 def check(name, test):
