@@ -9,6 +9,8 @@ carries only ``type``, ``errors``, ``total_tokens``, ``duration``,
 
 * ``core_solution``, ``critical_insights``, ``open_questions`` — together in the
   synthesis payload built by ``_ser_synthesis``.
+* ``coding_state.final_files`` — the answer of a Coding run, which has no
+  synthesis phase.
 * ``citations`` — on the synthesis payload for research runs, but also on
   an earlier phase serialized by ``_ser_5`` when synthesis failed, so they
   are scanned for separately.
@@ -19,6 +21,7 @@ importing the FastAPI app, which is expensive.
 
 from __future__ import annotations
 
+import re
 import types
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -45,6 +48,37 @@ def coerce_dict_list(value: object) -> list[dict]:
     return [item for item in value if isinstance(item, dict)]
 
 
+def _coding_payload(data: dict) -> dict:
+    """The readme and files of a Coding run's last phase, as a synthesis payload.
+
+    ``codingAnswer`` in sdk/typescript/src/client.ts builds the same text; both are
+    tested against ``coding_final_phase`` in sdk/contract/events.json.
+    """
+    coding = data.get("coding_state")
+    if not isinstance(coding, dict):
+        return {}
+    parts = []
+    for file in coerce_dict_list(coding.get("final_files")):
+        content = file.get("content")
+        if not isinstance(content, str) or not content.strip():
+            continue
+        # Longer than any backtick run in the file, so the file cannot close it.
+        fence = "`" * max(3, 1 + max(map(len, re.findall("`+", content)), default=0))
+        body = content if content.endswith("\n") else content + "\n"
+        parts.append(
+            f"**{file.get('path') or 'file'}**\n{fence}{file.get('language') or ''}\n{body}{fence}"
+        )
+    if not parts:
+        return {}
+    readme = coding.get("readme")
+    if isinstance(readme, str) and readme.strip():
+        parts.insert(0, readme.strip())
+    return {
+        "core_solution": "\n\n".join(parts),
+        "open_questions": coding.get("known_limitations"),
+    }
+
+
 def extract_synthesis_payload(events: list[dict]) -> dict:
     """Return the phase payload holding the run's conclusions.
 
@@ -52,6 +86,8 @@ def extract_synthesis_payload(events: list[dict]) -> dict:
     The whole payload is returned rather than just the solution text, because
     ``critical_insights`` and ``open_questions`` sit beside ``core_solution`` in
     the same dict.
+
+    A Coding run has no synthesis phase: its files are the answer.
 
     Returns an empty dict when no phase produced a solution — a run that
     crashed before synthesising has conclusions to report from nowhere.
@@ -71,6 +107,9 @@ def extract_synthesis_payload(events: list[dict]) -> dict:
 
         if core and isinstance(core, str):
             return {**data, "core_solution": core}
+
+        if coding := _coding_payload(data):
+            return coding
 
     return {}
 

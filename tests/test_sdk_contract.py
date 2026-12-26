@@ -391,3 +391,32 @@ def test_sample_stream_matches_the_declared_required_keys(
         events_contract["required_frames"]["phase_complete.synthesis"]["required_keys"]
     )
     assert not synth_required - synthesis["data"].keys()
+
+
+@pytest.mark.unit
+def test_a_coding_run_answers_with_its_files(events_contract: dict[str, Any]) -> None:
+    """Coding has no synthesis phase, so sync and MCP callers got an empty answer."""
+    from reasoner.application.services.agent_results import summarise
+    from reasoner.application.services.serializers import _ser_5
+    from reasoner.domain.pipeline_state import PipelineState
+
+    frame = events_contract["coding_final_phase"]
+    state = PipelineState(problem="add")
+    state.coding_state = frame["data"]["coding_state"]
+    assert _ser_5(state)["coding_state"] == frame["data"]["coding_state"]
+
+    expected = events_contract["expected_coding_summary"]
+    summary = summarise([frame, {"type": "done"}], preset="coding-budget")
+    assert summary.synthesis == expected["synthesis"]
+    assert list(summary.open_questions) == expected["openQuestions"]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("coding_state", [
+    None, [], {}, {"final_files": None}, {"final_files": [None, {"path": "a"}, {"content": " "}]},
+])
+def test_a_coding_run_without_files_has_no_answer(coding_state: Any) -> None:
+    from reasoner.application.services.agent_results import summarise
+
+    frame = {"type": "phase_complete", "data": {"coding_state": coding_state}}
+    assert summarise([frame], preset="coding-budget").synthesis == ""
