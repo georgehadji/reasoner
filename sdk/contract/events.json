@@ -124,5 +124,27 @@
     "preset": "debate-premium",
     "method": "debate",
     "errors": []
+  },
+  "coding_final_phase": {
+    "type": "phase_complete",
+    "phase": 5,
+    "name": "Final Assembly",
+    "data": {
+      "coding_state": {
+        "final_files": [
+          { "path": "add.py", "content": "def add(a, b):\n    return a + b\n", "language": "python", "changed": false },
+          { "path": "NOTES.md", "content": "```sh\npython add.py\n```", "language": "markdown", "changed": false }
+        ],
+        "readme": "Adds two numbers.",
+        "fixes_applied": [],
+        "known_limitations": ["No overflow check"],
+        "language": "python",
+        "framework": ""
+      }
+    }
+  },
+  "expected_coding_summary": {
+    "synthesis": "Adds two numbers.\n\n**add.py**\n```python\ndef add(a, b):\n    return a + b\n```\n\n**NOTES.md**\n````markdown\n```sh\npython add.py\n```\n````",
+    "openQuestions": ["No overflow check"]
   }
 }

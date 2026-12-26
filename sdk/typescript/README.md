@@ -204,7 +204,7 @@ new ReasonerClient({
 
 API key management (`/api/account/api-keys`) is deliberately not exposed. Minting credentials belongs in an authenticated browser session, not in a library holding a long-lived key.
 
-`RunSummary` reads `critical_insights`, `action_blueprint`, `open_questions`, and `claim_labels` from the synthesis `phase_complete` payload, which is where the pipeline actually emits them — the `done` frame carries only errors, tokens, duration, and cost.
+`RunSummary` reads `critical_insights`, `action_blueprint`, `open_questions`, and `claim_labels` from the synthesis `phase_complete` payload, which is where the pipeline actually emits them — the `done` frame carries only errors, tokens, duration, and cost. A Coding run has no synthesis phase: there, `synthesis` holds the readme and the files as Markdown, and `openQuestions` the known limitations.
 
 ## Development
 

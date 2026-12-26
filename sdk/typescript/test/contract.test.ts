@@ -10,7 +10,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
-import { ReasonerClient } from '../src/client.js';
+import { ReasonerClient, summarise } from '../src/client.js';
 import { isEvent, type ReasonerEvent } from '../src/events.js';
 
 interface EventsContract {
@@ -19,6 +19,8 @@ interface EventsContract {
   action_step_keys: string[];
   sample_stream: Record<string, unknown>[];
   expected_summary: Record<string, unknown>;
+  coding_final_phase: ReasonerEvent;
+  expected_coding_summary: Record<string, unknown>;
 }
 
 const CONTRACT: EventsContract = JSON.parse(
@@ -68,6 +70,25 @@ describe('SSE contract', () => {
     expect(result.preset).toBe(expected.preset);
     expect(result.method).toBe(expected.method);
     expect(result.errors).toEqual(expected.errors);
+  });
+
+  test('a coding run answers with its files, as the server does', () => {
+    // Coding has no synthesis phase, so this used to come back empty.
+    const result = summarise([CONTRACT.coding_final_phase, { type: 'done' } as ReasonerEvent], 'run-1');
+
+    expect(result.synthesis).toBe(CONTRACT.expected_coding_summary.synthesis);
+    expect(result.openQuestions).toEqual(CONTRACT.expected_coding_summary.openQuestions);
+  });
+
+  test.each([
+    [null],
+    [[]],
+    [{}],
+    [{ final_files: null }],
+    [{ final_files: [null, { path: 'a' }, { content: ' ' }] }],
+  ])('a coding run without files has no answer: %j', (coding_state) => {
+    const event = { type: 'phase_complete', data: { coding_state } } as unknown as ReasonerEvent;
+    expect(summarise([event], 'run-1').synthesis).toBe('');
   });
 
   test('claim labels stay a mapping, not an array', async () => {

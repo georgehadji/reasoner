@@ -271,13 +271,16 @@ export interface RunResultWire {
 }
 
 export interface RunSummary {
-  /** The synthesis text — the run's actual answer. Empty if no phase produced one. */
+  /**
+   * The synthesis text — the run's actual answer. For a Coding run, its readme and
+   * files as Markdown. Empty if no phase produced one.
+   */
   synthesis: string;
   /** Non-obvious findings from the synthesis phase. */
   criticalInsights: string[];
   /** Concrete next steps from the synthesis phase. */
   actionBlueprint: ActionStep[];
-  /** Questions the run could not settle. */
+  /** Questions the run could not settle. For a Coding run, its known limitations. */
   openQuestions: string[];
   /** Claims tagged VERIFIED / HYPOTHESIS / UNKNOWN, keyed by claim. */
   claimLabels: ClaimLabels;
