@@ -473,7 +473,9 @@ function SidebarComponent({
                               )}
                               <button
                                 type="button"
-                                onClick={() => onDelete(conv.id)}
+                                onClick={() => {
+                                  if (window.confirm(`Delete the whole conversation "${title}"? Every question and answer in it is removed from this device. This cannot be undone.`)) onDelete(conv.id);
+                                }}
                                 title="Delete conversation"
                                 className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-[var(--radius)] text-[var(--text-muted)] transition-colors duration-[var(--dur-micro)] ease-[var(--ease-standard)] hover:text-[var(--red)]"
                                 aria-label={`Delete conversation "${title}"`}
