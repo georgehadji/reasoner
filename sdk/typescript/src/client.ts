@@ -349,12 +349,37 @@ export function fromRunResult(data: RunResultWire, clientRunId: string): RunSumm
 }
 
 /**
+ * The readme and files of a Coding run's last phase, as one Markdown text.
+ *
+ * `_coding_payload` in the backend's agent_results.py builds the same text for
+ * `runSync`; both are tested against sdk/contract/events.json.
+ */
+function codingAnswer(coding: Record<string, unknown> | null | undefined): string {
+  const files: unknown[] = Array.isArray(coding?.final_files) ? coding.final_files : [];
+  const parts: string[] = [];
+  for (const file of files as (Record<string, unknown> | null)[]) {
+    const content = file?.content;
+    if (typeof content !== 'string' || !content.trim()) continue;
+    // Longer than any backtick run in the file, so the file cannot close it.
+    const runs = (content.match(/`+/g) ?? []).map((run) => run.length);
+    const fence = '`'.repeat(Math.max(3, 1 + Math.max(0, ...runs)));
+    const body = content.endsWith('\n') ? content : `${content}\n`;
+    parts.push(`**${file?.path || 'file'}**\n${fence}${file?.language || ''}\n${body}${fence}`);
+  }
+  const readme = coding?.readme;
+  if (parts.length && typeof readme === 'string' && readme.trim()) parts.unshift(readme.trim());
+  return parts.join('\n\n');
+}
+
+/**
  * Fold a run's events into a {@link RunSummary}.
  *
  * The synthesis is read from the last `phase_complete` carrying a
  * `core_solution`, searching backwards so the final phase wins over any earlier
- * partial. Insights, blueprint, and open questions come from that same payload
- * rather than from the `done` frame, which carries only cost and timing.
+ * partial. A Coding run has no synthesis phase: its readme and files are the
+ * answer, and its known limitations the open questions. Insights, blueprint, and
+ * open questions come from that same payload rather than from the `done` frame,
+ * which carries only cost and timing.
  */
 export function summarise(events: ReasonerEvent[], clientRunId: string): RunSummary {
   const done = events.find((e): e is DoneEvent => isEvent(e, 'done'));
@@ -373,7 +398,13 @@ export function summarise(events: ReasonerEvent[], clientRunId: string): RunSumm
     if (!data || typeof data !== 'object') continue;
 
     const core = (data as Record<string, unknown>).core_solution;
-    if (typeof core !== 'string' || !core) continue;
+    if (typeof core !== 'string' || !core) {
+      const coding = (data as Record<string, unknown>).coding_state as Record<string, unknown> | null | undefined;
+      synthesis = codingAnswer(coding);
+      if (!synthesis) continue;
+      openQuestions = asStringArray(coding?.known_limitations);
+      break;
+    }
 
     synthesis = core;
     criticalInsights = asStringArray((data as Record<string, unknown>).critical_insights);
