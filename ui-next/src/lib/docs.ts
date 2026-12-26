@@ -896,7 +896,7 @@ curl -s https://reasoner.app/api/agent/tools?format=openai
 
 The same call also returns \`reasoner_run\`, \`reasoner_gate\`, \`reasoner_estimate\`, \`reasoner_presets\`, and \`reasoner_health\` — register the whole array, not just the run tool; the read-only ones are what let an agent check cost and routing before committing to a paid call.
 
-TypeScript callers can skip the plumbing entirely: the \`@reasoner/sdk\` client exposes \`runToCompletion()\`, which returns \`{ synthesis, criticalInsights, claimLabels, costUsd, modelsUsed }\` already parsed.
+TypeScript callers can skip the plumbing entirely: the \`reasoner-sdk\` client exposes \`runToCompletion()\`, which returns \`{ synthesis, criticalInsights, claimLabels, costUsd, modelsUsed }\` already parsed.
 
 ## Or skip the HTTP layer: MCP
 
