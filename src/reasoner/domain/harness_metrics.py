@@ -67,6 +67,7 @@ class PresetScorecard:
     phase_metrics: list[PhaseMetrics] = field(default_factory=list)
     fallback_events: list[dict[str, Any]] = field(default_factory=list)
     recovery_count: int = 0  # runs with fallbacks that still completed
+    fallback_runs: int = 0  # runs with at least one fallback; one run can log several events
 
     @property
     def completion_rate(self) -> float:
@@ -89,8 +90,8 @@ class PresetScorecard:
     @property
     def recovery_ability(self) -> float:
         """Fraction of runs with fallbacks that still completed successfully."""
-        if self.fallback_events and self.completed_runs > 0:
-            return self.recovery_count / max(len(self.fallback_events), 1)
+        if self.fallback_runs > 0:
+            return self.recovery_count / self.fallback_runs
         return 1.0  # no fallbacks = perfect recovery (nothing to recover from)
 
 

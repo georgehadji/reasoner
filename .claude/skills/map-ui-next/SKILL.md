@@ -20,6 +20,7 @@ folders:
 | `error.tsx`, `global-error.tsx`, `not-found.tsx` | Error boundaries and the real-404 handler. |
 | `chat/page.tsx` (54KB) | **The product.** Chat surface: run lifecycle, phase accumulation, follow-ups, attachments. Largest file in the app. |
 | `chat/page.patterns.test.ts` | Regression guard on phase-push patterns in that page. |
+| `chat/page.history.test.tsx` | Runs the real page, sidebar and `db.ts` over an in-memory IndexedDB: open, delete and page through stored conversations. |
 | `dashboard/page.tsx` | Signed-in dashboard. |
 | `settings/page.tsx`, `settings/api-keys/page.tsx` (+ layout) | User settings and API-key management (noindex). |
 | `settings/page.test.tsx` | Account deletion: signs out only when every store was erased, and says so when the erase was partial. |

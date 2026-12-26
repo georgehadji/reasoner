@@ -412,6 +412,7 @@ export function validateRunRequest(body: unknown): RunRequest {
   if (typeof b.expert === 'boolean') result.expert = b.expert;
   if (typeof b.web_search === 'boolean') result.web_search = b.web_search;
   if (typeof b.smart_search === 'boolean') result.smart_search = b.smart_search;
+  if (typeof b.force_pipeline === 'boolean') result.force_pipeline = b.force_pipeline;
   if (typeof b.client_run_id === 'string') result.client_run_id = b.client_run_id;
   if (Array.isArray(b.attachments)) result.attachments = b.attachments as RunRequest['attachments'];
   if (typeof b.jurisdiction === 'string' && b.jurisdiction.length <= 200) result.jurisdiction = b.jurisdiction;

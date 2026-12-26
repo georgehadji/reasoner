@@ -1537,6 +1537,7 @@
       "ui-next/src/app/api/websocket/ticket/route.ts",
       "ui-next/src/app/capabilities/page.tsx",
       "ui-next/src/app/changelog/page.tsx",
+      "ui-next/src/app/chat/page.history.test.tsx",
       "ui-next/src/app/chat/page.patterns.test.ts",
       "ui-next/src/app/chat/page.tsx",
       "ui-next/src/app/contact/layout.tsx",
