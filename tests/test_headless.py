@@ -161,3 +161,69 @@ def test_build_argv_translates_flags_and_values():
         "problem", "research-budget", None, top_k=3, sequential=True, quiet=False
     )
     assert argv == ["--problem", "problem", "--preset", "research-budget", "--top-k", "3", "--sequential"]
+
+
+class _GateReached(Exception):
+    """Stops a run once the gate has been asked."""
+
+
+async def _question_seen_by_the_gate(run) -> str:
+    seen = []
+
+    async def gate(_gate, problem, *args, **kwargs):
+        seen.append(problem)
+        raise _GateReached
+
+    real = headless.PipelineOrchestrator.preflight
+
+    async def preflight(*args, **kwargs):
+        await real(*args, **kwargs)
+        raise _GateReached
+
+    with (
+        patch("reasoner.application.services.gate_service.run_gate_cached", new=gate),
+        patch.object(headless.PipelineOrchestrator, "preflight", new=preflight),
+        pytest.raises(_GateReached),
+    ):
+        await run()
+    return seen[0]
+
+
+@pytest.mark.asyncio
+async def test_the_gate_judges_the_text_of_the_problem_file(tmp_path):
+    """The gate got "" and answered "very short prompt", so no pipeline ran."""
+    from reasoner import main
+
+    problem = "Compare three database designs for a bank ledger and recommend one."
+    path = tmp_path / "problem.txt"
+    path.write_text(problem, encoding="utf-8")
+    args = main.parse_args(["--problem-file", str(path)])
+    assert await _question_seen_by_the_gate(lambda: main.main(args)) == problem
+
+
+@pytest.mark.asyncio
+async def test_custom_routing_reaches_the_router():
+    """--routing arrived as text, and the run died with AttributeError."""
+    routing = '{"primary": "deepseek-v4-flash", "scoring": "mistral-large-4"}'
+    seen = {}
+
+    async def preflight(self, req, initial_state=None):
+        _, router = self.preset_service.build_router(
+            "multi-perspective-budget", custom_routing=req.routing
+        )
+        seen["routing"] = dict(router.routing_ids)
+        raise _GateReached
+
+    with patch.object(headless.PipelineOrchestrator, "preflight", new=preflight):
+        with pytest.raises(_GateReached):
+            await headless.ask("Compare X and Y", routing=routing)
+    assert seen["routing"]["scoring"] == "mistral-large-4"
+
+
+@pytest.mark.parametrize("bad", ["{not json", "[]", '"deepseek-v4-flash"', '{"primary": 3}'])
+def test_custom_routing_that_is_not_a_table_of_names_is_refused(bad, capsys):
+    from reasoner.main import parse_args
+
+    with pytest.raises(SystemExit):
+        parse_args(["--problem", "x", "--routing", bad])
+    assert "--routing" in capsys.readouterr().err

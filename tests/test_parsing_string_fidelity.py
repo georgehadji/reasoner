@@ -15,7 +15,10 @@ outside the T6 surface, so it is escalated rather than applied here.
 
 from __future__ import annotations
 
+import asyncio
 import json
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from hypothesis import given, settings
@@ -163,3 +166,95 @@ def test_safe_float_still_clamps_finite_values() -> None:
     assert safe_float(99.0) == 10.0
     assert safe_float(-4.0) == 0.0
     assert safe_float("not a number") == 0.0
+
+
+# ── Defect hunt 2026-12-26: malformed replies that lost or changed their data ──
+
+def _generate_file(reply: str) -> dict:
+    """The coding method's file generation, with *reply* as the model's answer."""
+    from reasoner.application.flows.coding_phases import run_coding_generate_phase
+    from reasoner.domain.pipeline_state import PipelineState
+
+    state = PipelineState(problem="Write a parser")
+    state.coding_state["files_to_generate"] = [{"path": "a.py"}]
+    services = SimpleNamespace(call_llm=AsyncMock(return_value=(reply, {})), log=lambda *a, **k: None)
+    asyncio.run(run_coding_generate_phase(state, services))
+    return state.coding_state["generated_files"][0]
+
+
+def _fuse(reply: str) -> dict:
+    """The classification phase of every method, with *reply* as the model's answer."""
+    from reasoner.application.pipeline import ReasonerPipeline
+    from reasoner.domain.pipeline_state import PipelineState
+
+    pipeline = object.__new__(ReasonerPipeline)
+    pipeline._call_llm_cached = AsyncMock(return_value=(reply, None))
+    pipeline._log = lambda *a, **k: None
+    state = PipelineState(problem="Explain why the sky is blue in detail")
+    asyncio.run(pipeline._phase_fusion(state))
+    return state.decomposition
+
+
+def test_generated_code_with_an_unescaped_regex_is_delivered_unchanged() -> None:
+    r"""D1: ``\d`` is not a JSON escape. The repair path cut ``row[0]`` to ``row``."""
+    reply = r'{"path": "a.py", "content": "m = re.match(\"\d+\", row[0])", "key_decisions": ["regex"]}'
+    assert _generate_file(reply)["content"] == r'm = re.match("\d+", row[0])'
+
+
+def test_an_invalid_escape_does_not_drop_the_other_fields() -> None:
+    raw = r'{"core_analysis": "Let \(x\) be", "solutions": [{"id": 1}], "n": 3}'
+    assert extract_json(raw) == {"core_analysis": r"Let \(x\) be", "solutions": [{"id": 1}], "n": 3}
+
+
+def test_generated_code_with_real_line_breaks_is_delivered_unchanged() -> None:
+    """D2: a model that prints real newlines inside the string, not ``\\n``."""
+    reply = '{"path": "a.py", "content": "def f(row):\n\treturn row[0]\n", "key_decisions": []}'
+    assert _generate_file(reply)["content"] == "def f(row):\n\treturn row[0]\n"
+
+
+def test_a_line_break_in_the_answer_does_not_leave_only_an_inner_list() -> None:
+    raw = '{"core_solution": "line 1\nline 2", "steps": [{"p": 1}]}'
+    assert extract_json(raw) == {"core_solution": "line 1\nline 2", "steps": [{"p": 1}]}
+
+
+@pytest.mark.parametrize("raw", [
+    r'{"a": "tab\tquote\" slash\\ uni\u00e9 \/", "b": 1,}',
+    r'{"a": "C:\\dir\\new", "b": "it\'s",}',
+])
+def test_valid_escapes_survive_the_escape_repair(raw: str) -> None:
+    expected = json.loads(raw.replace(",}", "}").replace(r"\'", "'"))
+    assert extract_json(raw) == expected
+
+
+def test_a_cut_reply_keeps_its_records_apart_when_code_holds_a_brace() -> None:
+    """D3: the bracket count of the repaired text included braces inside strings."""
+    raw = (
+        '{"candidates": [{"id": 1, "code": "if (x) }"}, {"id": 2, "text": "good"}, '
+        '{"id": 3, "text": "cut her'
+    )
+    assert extract_json(raw) == {"candidates": [
+        {"id": 1, "code": "if (x) }"}, {"id": 2, "text": "good"}, {"id": 3},
+    ]}
+
+
+def test_a_long_valid_reply_is_not_cut() -> None:
+    """D4: the length limit guards the regexes, so valid JSON must not meet it."""
+    payload = {"files": [{"path": f"{i}.py", "content": "x" * 25_000} for i in range(6)]}
+    assert extract_json(json.dumps(payload)) == payload
+
+
+def test_the_answer_wins_over_json_inside_the_reasoning() -> None:
+    """D5: the classification phase took the draft inside <think> as the reply."""
+    reply = (
+        '<think>Draft: {"causal_chain": [], "failure_modes": ["draft"]}</think>\n'
+        '{"causal_chain": [{"step": 1}], "failure_modes": ["real"]}'
+    )
+    assert _fuse(reply)["failure_modes"] == ["real"]
+    assert extract_json('<think>{"a": 0}</think>{"a": 1,}') == {"a": 1}
+    assert extract_json('Thinking: {"a": 0}\n</think>\n{"a": 1}') == {"a": 1}
+
+
+def test_a_reasoning_tag_inside_a_value_is_still_data() -> None:
+    assert extract_json('{"note": "a </think> b"}') == {"note": "a </think> b"}
+    assert extract_json('Sure:\n{"note": "a </think> b"}') == {"note": "a </think> b"}
+    assert extract_json('```json\n{"note": "a </think> b"}\n```') == {"note": "a </think> b"}

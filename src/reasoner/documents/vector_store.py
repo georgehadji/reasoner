@@ -66,7 +66,9 @@ def _rank(
     scored = []
     for fid, chunk in all_chunks:
         emb = chunk.get("embedding")
-        if not emb:
+        # Another length means another model (the embedder fell back): the two
+        # vector spaces share nothing, and a score would be noise.
+        if not emb or len(emb) != len(query_embedding):
             continue
         scored.append((_cosine_similarity(query_embedding, emb), fid, chunk["text"]))
     scored.sort(key=lambda x: x[0], reverse=True)
