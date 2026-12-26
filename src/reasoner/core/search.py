@@ -93,13 +93,14 @@ def _normalize_url(url: str) -> str:
     """
     Normalize URL for deduplication. 
     Handles protocol, www, trailing slashes (even before query params), and fragments.
+    Only the host is case-insensitive: a path or query keeps its case (video and share ids).
     """
     if not url:
         return ""
     try:
-        p = urlparse(url.lower())
+        p = urlparse(url)
         # Remove www. from netloc
-        netloc = p.netloc[4:] if p.netloc.startswith("www.") else p.netloc
+        netloc = p.netloc.lower().removeprefix("www.")
         # Clean path: remove trailing slash
         path = p.path.rstrip("/")
         # Reconstruct without scheme and fragment
@@ -107,8 +108,8 @@ def _normalize_url(url: str) -> str:
         return f"{netloc}{path}{'?' + p.query if p.query else ''}"
     except Exception:
         # Fallback to a simpler version if parsing fails
-        u = url.lower().split("://")[-1].split("#")[0].rstrip("/")
-        return u[4:] if u.startswith("www.") else u
+        host, slash, rest = url.split("://")[-1].split("#")[0].rstrip("/").partition("/")
+        return f"{host.lower().removeprefix('www.')}{slash}{rest}"
 
 
 # ─────────────────────────────────────────────

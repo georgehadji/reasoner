@@ -14,7 +14,8 @@ import time
 
 import pytest
 
-from reasoner.core.search import _should_include_result
+from reasoner.core.search import _normalize_url, _should_include_result
+from reasoner.infrastructure.search import discovery
 from reasoner.infrastructure.search.discovery import (
     _DECOMPOSITION_CACHE,
     _DECOMPOSITION_TTL_SECONDS,
@@ -169,3 +170,36 @@ class TestDecompositionCache:
 
         # Clean up
         _DECOMPOSITION_CACHE.pop(query, None)
+
+
+@pytest.mark.parametrize("a, b, same", [
+    # The host has no case; a path or query does.
+    ("https://WWW.Example.com/A/", "http://example.com/A#top", True),
+    ("https://www.youtube.com/watch?v=abcXY", "https://www.youtube.com/watch?v=abcxy", False),
+    ("https://example.com/s/Ab1", "https://example.com/s/aB1", False),
+    # urlparse refuses this host, so the fallback branch answers.
+    ("https://www.[Bad/A", "http://[bad/A/", True),
+    ("https://[bad/A", "https://[bad/a", False),
+])
+def test_only_the_host_of_a_url_ignores_case(a, b, same):
+    assert (_normalize_url(a) == _normalize_url(b)) is same
+
+
+@pytest.mark.asyncio
+async def test_smart_search_keeps_pages_that_differ_only_in_case(monkeypatch):
+    urls = ["https://youtu.be/abcXY", "https://youtu.be/abcxy"]
+
+    class _Client:
+        async def search(self, query, **_):
+            return [{"url": urls[int(query)], "title": "Inflation", "content": "inflation"}]
+
+    async def client(**_):
+        return _Client(), None
+
+    async def decompose(*_, **__):
+        return ["0", "1"]
+
+    monkeypatch.setattr(discovery, "get_search_client", client)
+    monkeypatch.setattr(discovery, "_decompose_query", decompose)
+    results = await discovery.smart_search("inflation")
+    assert sorted(r["url"] for r in results) == sorted(urls)
