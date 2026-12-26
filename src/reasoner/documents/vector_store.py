@@ -141,11 +141,16 @@ class DocumentVectorStore:
         if self._embedder is not None:
             return self._embedder
         try:
-            from reasoner.neuro.config import load_config
+            from reasoner.neuro.config import load_config, western_embedding_config
             from reasoner.neuro.providers import create_resilient_embedding
 
-            config = load_config()
-            self._embedder = create_resilient_embedding(config.embedding)
+            embedding = load_config().embedding
+            # A file is embedded at upload, before anyone picks a Western-only run, and
+            # its query must use the same model: every run gets the Western embedder.
+            # An operator's own provider (a local one, say) stays: its text must not leave it.
+            if embedding.primary.provider == "openrouter":
+                embedding = western_embedding_config(embedding)
+            self._embedder = create_resilient_embedding(embedding)
             logger.info("DocumentVectorStore loaded embedder: %s", self._embedder.active_label)
         except Exception as exc:
             logger.warning("Failed to load Neuro embedder for document indexing: %s", exc)

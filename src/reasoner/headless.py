@@ -148,6 +148,8 @@ async def _ask(
 
     from reasoner.sanitization import sanitize_for_prompt
     sanitized_problem, _ = sanitize_for_prompt(problem)
+    # Preflight (the gate and memory recall) reads the question from args, as in main().
+    args.problem = sanitized_problem
 
     from reasoner.application.services.preset_service import PresetService
     from reasoner.infrastructure.wiring import inject_core_ports
