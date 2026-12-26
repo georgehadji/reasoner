@@ -259,7 +259,7 @@ class TelemetryStore:
         """Return per-preset run counts (total, completed, failed) over a window.
 
         Returns a dict keyed by preset name, each value a dict with keys
-        'total_runs', 'completed_runs', 'failed_runs'.
+        'total_runs', 'completed_runs', 'failed_runs', 'fallback_runs'.
         """
         def _sync():
             conn = self._get_connection()
@@ -267,7 +267,8 @@ class TelemetryStore:
                 SELECT preset,
                        COUNT(*)                                                                  AS total_runs,
                        COUNT(*)                                                                  AS all_runs,
-                       COALESCE(SUM(CASE WHEN total_cost_usd > 0 THEN 1 ELSE 0 END), 0)          AS completed_runs
+                       COALESCE(SUM(CASE WHEN total_cost_usd > 0 THEN 1 ELSE 0 END), 0)          AS completed_runs,
+                       COALESCE(SUM(fallback_count > 0), 0) AS fallback_runs
                   FROM run_telemetry
                  WHERE ts >= datetime('now', '-' || ? || ' days')
                  GROUP BY preset
@@ -280,6 +281,7 @@ class TelemetryStore:
                     "total_runs": total,
                     "completed_runs": completed,
                     "failed_runs": total - completed,
+                    "fallback_runs": r["fallback_runs"],
                 }
             return result
         return await self._run_in_executor(_sync)
@@ -294,6 +296,7 @@ class TelemetryStore:
                 SELECT preset, COUNT(*) AS recovery_count
                 FROM run_telemetry
                 WHERE fallback_count > 0
+                  AND total_cost_usd > 0
                   AND ts >= datetime('now', '-' || ? || ' days')
                 GROUP BY preset
             """, (window_days,))

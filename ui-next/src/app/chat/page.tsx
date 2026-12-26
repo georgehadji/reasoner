@@ -29,7 +29,7 @@ import { PhaseEvent, Conversation, ConversationSummary, RunFollowupRequest, Conv
 import { METHOD_PHASES, LIMITS, PIPELINE_DEFAULTS } from '@/lib/config';
 import { isWesternPreset } from '@/lib/methods';
 import { buildMarkdownFromPhases } from '@/lib/markdown';
-import { loadConversation, saveConversation } from '@/lib/db';
+import { loadConversation, loadConversationsByThread, saveConversation } from '@/lib/db';
 import { conversationToMessages, lastFinishedTurn, saveFailureNotice } from '@/lib/conversation-history';
 import { readSSEStream } from '@/lib/sse-reader';
 import { AttachmentUploadError, uploadAttachments, type UploadedAttachment } from '@/lib/attachments';
@@ -222,7 +222,10 @@ export default function ChatPage() {
   const pickedMethod = useAppStore((s) => s.method);
   const toggleAutoMethodAlways = useAppStore((s) => s.toggleAutoMethodAlways);
 
-  const { history, refresh: refreshHistory, remove: removeHistory, clear: clearHistory } = useConversationHistory();
+  const {
+    history, page: historyPage, loadMore: loadMoreHistory, loadingMore: loadingMoreHistory,
+    refresh: refreshHistory, remove: removeHistory, clear: clearHistory,
+  } = useConversationHistory();
   const { startRun, startFollowup } = usePipelineStream();
   const { connect: wsConnect, disconnect: wsDisconnect, sendStop: wsSendStop, status: wsStatus, lastError: wsLastError } = useWebSocketPipeline();
   // Owns the active run's ticket: its abort signal, run id and conversation id.
@@ -1213,18 +1216,24 @@ export default function ChatPage() {
     }
   }
 
-  // The list holds summaries (WS9-7): the full record is read when a row is opened.
+  // The list holds summaries (WS9-7): the full records are read when a row is opened.
+  // A row is a conversation, and each of its turns is a record of its own.
   // A later click wins if two loads overlap.
   const loadSeqRef = useRef(0);
   async function handleLoad(summary: ConversationSummary) {
     const seq = ++loadSeqRef.current;
-    const conv = await loadConversation(summary.id).catch((err) => { console.error(err); return undefined; });
+    const turns = await loadConversationsByThread(summary.conversation_id || summary.id)
+      .then(async (found) => (found.length > 0 ? found : [await loadConversation(summary.id)]))
+      .catch((err) => { console.error(err); return []; });
+    const conv = turns[turns.length - 1];
     if (!conv || seq !== loadSeqRef.current) return;
     if (run.isActive()) handleStop();
     conversationIdRef.current = conv.conversation_id || conv.id;
     setConversationId(conversationIdRef.current);
     setWesternRun(isWesternPreset(conv.preset));
-    const loadedMessages = conversationToMessages(conv, buildMarkdownFromPhases) as ChatFeedMessage[];
+    const loadedMessages = turns.flatMap(
+      (turn) => (turn ? conversationToMessages(turn, buildMarkdownFromPhases) : []),
+    ) as ChatFeedMessage[];
     // Dispatch action to set loaded messages
     dispatchMessages({ type: 'SET_MESSAGES', payload: loadedMessages });
     
@@ -1277,6 +1286,8 @@ export default function ChatPage() {
     <div className="site flex h-[100dvh] w-full bg-[var(--bg)] text-[var(--text)] overflow-hidden">
       <Sidebar
         conversations={history}
+        onLoadMore={historyPage?.hasMore ? loadMoreHistory : undefined}
+        loadingMore={loadingMoreHistory}
         onLoad={handleLoad}
         onDelete={removeHistory}
         onNew={handleNew}

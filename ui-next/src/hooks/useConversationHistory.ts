@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import { useAppStore } from '@/stores/app-store';
 import {
   loadConversationsPage,
@@ -20,12 +20,15 @@ export function useConversationHistory() {
 
   const [page, setPage] = useState<ConversationPage | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
+  // Bumped by every reload of the list: an older load that lands later is dropped.
+  const loadSeq = useRef(0);
 
   useEffect(() => {
     let mounted = true;
+    const seq = ++loadSeq.current;
     loadConversationsPage()
       .then((firstPage) => {
-        if (!mounted) return;
+        if (!mounted || seq !== loadSeq.current) return;
         setPage(firstPage);
         setHistory(firstPage.items);
       })
@@ -38,11 +41,12 @@ export function useConversationHistory() {
   const loadMore = useCallback(async () => {
     if (!page?.nextCursor || loadingMore) return;
     setLoadingMore(true);
+    const seq = loadSeq.current;
     try {
       const next = await loadConversationsPage(page.nextCursor);
-      setPage((prev) =>
-        prev ? { items: [...prev.items, ...next.items], nextCursor: next.nextCursor } : next,
-      );
+      // The user or the first page changed: this page no longer follows the list.
+      if (seq !== loadSeq.current) return;
+      setPage((prev) => (prev ? { ...next, items: [...prev.items, ...next.items] } : next));
       // Current store state, not the render-time closure: a row deleted while this was in flight stays gone.
       setHistory([...useAppStore.getState().history, ...next.items]);
     } catch (e) {
@@ -53,7 +57,9 @@ export function useConversationHistory() {
   }, [page, loadingMore, setHistory]);
 
   const refresh = async () => {
+    const seq = ++loadSeq.current;
     const firstPage = await loadConversationsPage();
+    if (seq !== loadSeq.current) return;
     setPage(firstPage);
     setHistory(firstPage.items);
   };

@@ -46,7 +46,7 @@ class ConsensusMapperSubAgent(PhaseSubAgent):
         return (CONSENSUS_SYSTEM, user)
 
     def _parse_result(self, raw: str) -> dict[str, Any]:
-        from reasoner.parsing import extract_json
+        from reasoner.parsing import extract_json, safe_float
         try:
             data = extract_json(raw)
         except Exception:
@@ -54,6 +54,6 @@ class ConsensusMapperSubAgent(PhaseSubAgent):
         return {
             "consensus_points": data.get("consensus_points", []),
             "partial_consensus": data.get("partial_consensus", []),
-            "confidence": float(data.get("confidence", 0.0)),
+            "confidence": safe_float(data.get("confidence"), 0.0, 0.0, 1.0),
             "rationale": data.get("rationale", ""),
         }

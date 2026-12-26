@@ -101,6 +101,7 @@ class ScorecardService:
             preset.total_runs = counts.get("total_runs", 0)
             preset.completed_runs = counts.get("completed_runs", 0)
             preset.failed_runs = counts.get("failed_runs", 0)
+            preset.fallback_runs = counts.get("fallback_runs", 0)
             preset.fallback_events = fallback_by_preset.get(preset_name, [])
             preset.recovery_count = recovery_counts.get(preset_name, 0)
             # Aggregate total cost and duration from phase metrics

@@ -26,6 +26,13 @@ from reasoner.neuro.cache import L1Cache, L2Index
 from reasoner.neuro.config import CacheConfig, ProviderConfig, ResilientProviderConfig
 from reasoner.neuro.providers import ResilientEmbedding
 from reasoner.subagents.base import PhaseSubAgent
+from reasoner.subagents.enhancement.ambiguity_detector import AmbiguityDetectorSubAgent
+from reasoner.subagents.enhancement.context_enricher import ContextEnricherSubAgent
+from reasoner.subagents.enhancement.scope_narrower import ScopeNarrowerSubAgent
+from reasoner.subagents.synthesis.consensus_mapper import ConsensusMapperSubAgent
+from reasoner.subagents.synthesis.contradiction_resolver import ContradictionResolverSubAgent
+from reasoner.subagents.synthesis.evidence_weighter import EvidenceWeighterSubAgent
+from reasoner.subagents.synthesis.synthesis_writer import SynthesisWriterSubAgent
 
 pytestmark = pytest.mark.unit
 
@@ -99,6 +106,22 @@ async def test_a_word_for_confidence_keeps_the_result_and_books_the_cost():
     assert out.result["answer"] == "ok"
     assert out.confidence == 0.0
     assert state.total_cost_usd == pytest.approx(0.003)
+
+
+@pytest.mark.parametrize("label", ['"high"', "null"])
+@pytest.mark.parametrize("agent_class", [
+    AmbiguityDetectorSubAgent, ContextEnricherSubAgent, ScopeNarrowerSubAgent,
+    ConsensusMapperSubAgent, ContradictionResolverSubAgent, EvidenceWeighterSubAgent,
+    SynthesisWriterSubAgent,
+])
+async def test_every_subagent_keeps_its_reply_when_confidence_is_no_number(agent_class, label):
+    out = await agent_class().execute(
+        PipelineState(problem="p"),
+        _router('{"rationale": "why", "confidence": %s}' % label),
+    )
+    assert out.error is None
+    assert out.result["rationale"] == "why"
+    assert out.confidence == 0.0
 
 
 async def test_an_unparseable_reply_still_books_the_cost():
