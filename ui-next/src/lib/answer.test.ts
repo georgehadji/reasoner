@@ -1,3 +1,6 @@
+import { render } from '@testing-library/react';
+import { createElement } from 'react';
+import { MarkdownRenderer } from '@/components/chat/MarkdownRenderer';
 import { describe, expect, it } from 'vitest';
 import {
   answerMarkdown,
@@ -209,6 +212,24 @@ describe('headings', () => {
       { level: 3, text: 'Detail', id: 'detail' },
       { level: 2, text: 'Second part', id: 'second-part' },
     ]);
+  });
+});
+
+describe('contents links', () => {
+  it.each([
+    ['Greek', '## Αιτίες\n\n## Συνέπειες\n\n## Λύσεις'],
+    ['Russian', '## Причины\n\n## Последствия\n\n## Решения'],
+    ['Chinese', '## 原因\n\n## 影响\n\n## 解决方案'],
+    ['Hindi', '## कारण\n\n## परिणाम\n\n## समाधान'],
+  ])('lands on its own heading in %s', (_language, md) => {
+    const { container } = render(createElement(MarkdownRenderer, null, md));
+    const headings = extractHeadings(md);
+    expect(headings).toHaveLength(3);
+    for (const h of headings) {
+      expect(h.id).not.toBe('');
+      const target = container.ownerDocument.getElementById(h.id);
+      expect(target?.textContent).toBe(h.text);
+    }
   });
 });
 
