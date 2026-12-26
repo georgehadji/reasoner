@@ -1,5 +1,5 @@
 {
-  "name": "@reasoner/sdk",
+  "name": "reasoner-sdk",
   "version": "0.2.0",
   "description": "TypeScript client for the Reasoner API — multi-model reasoning pipelines, streamed over SSE or collapsed server-side with runSync.",
   "license": "MIT",

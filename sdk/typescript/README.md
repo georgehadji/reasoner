@@ -1,4 +1,4 @@
-# `@reasoner/sdk`
+# `reasoner-sdk`
 
 TypeScript client for the [Reasoner](https://reasoner.app) API — multi-model reasoning pipelines, either streamed over Server-Sent Events or collapsed to one JSON object server-side.
 
@@ -22,13 +22,13 @@ Zero runtime dependencies. Runs on Node 20+, Bun, Deno, browsers, and edge runti
 ## Install
 
 ```bash
-npm install @reasoner/sdk
+npm install reasoner-sdk
 ```
 
 ## Quickstart
 
 ```ts
-import { ReasonerClient } from '@reasoner/sdk';
+import { ReasonerClient } from 'reasoner-sdk';
 
 const client = new ReasonerClient({ apiKey: process.env.REASONER_API_KEY });
 
@@ -57,7 +57,7 @@ Same `RunSummary` shape either way; `result.events` is empty from `runSync` sinc
 `run()` returns an async iterable. Nothing is sent until you start iterating, and leaving the loop aborts the transfer.
 
 ```ts
-import { ReasonerClient, isEvent } from '@reasoner/sdk';
+import { ReasonerClient, isEvent } from 'reasoner-sdk';
 
 const client = new ReasonerClient({ apiKey: process.env.REASONER_API_KEY });
 
@@ -159,7 +159,7 @@ Each documented status maps to a class:
 | — | `AbortError` | Caller aborted |
 
 ```ts
-import { InsufficientCreditsError, RateLimitError } from '@reasoner/sdk';
+import { InsufficientCreditsError, RateLimitError } from 'reasoner-sdk';
 
 try {
   await client.runToCompletion({ problem });
@@ -215,7 +215,7 @@ npm run typecheck
 npm run build
 ```
 
-Publishing pushes a real package to the public npm registry — `npm publish` is not run by CI automatically. `package.json` targets the `@reasoner` npm scope; that scope must exist and this checkout must be authenticated (`npm whoami`) as a member before `npm publish` (or the `release-sdk` workflow below) will succeed. If `@reasoner` is unavailable, rename the package before the first publish — a scope collision is not something to discover after tagging a release.
+Publishing pushes a real package to the public npm registry — `npm publish` is not run by CI automatically. The `release-sdk` workflow runs it when a maintainer pushes a `sdk-v*` tag, and needs an `NPM_TOKEN` secret that may publish `reasoner-sdk`. The package has no scope because the `@reasoner` scope belongs to an unrelated npm account: never point users at a name under it.
 
 ### Keeping in sync with the API
 

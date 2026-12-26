@@ -1,6 +1,6 @@
 name: Release SDK
 
-# Publishes @reasoner/sdk to npm. Separate from the `sdk` job in test.yml,
+# Publishes reasoner-sdk to npm. Separate from the `sdk` job in test.yml,
 # which runs on every push/PR as a gate; this only runs on a release tag, and
 # only after both halves of the contract this SDK is tested against pass --
 # the TypeScript side (npm test, including sdk/contract/*.json) and the
@@ -8,7 +8,7 @@ name: Release SDK
 # emits what the SDK expects). A tag that fails either does not publish.
 #
 # Requires:
-#   - npm scope/account access to @reasoner, recorded as the NPM_TOKEN secret
+#   - an npm token that may publish reasoner-sdk, recorded as the NPM_TOKEN secret
 #   - the tag pattern sdk-v*, e.g. `git tag sdk-v0.2.0 && git push origin sdk-v0.2.0`
 # npm publish itself is not something CI decides on its own -- it only runs
 # because a maintainer deliberately pushed a release tag.
