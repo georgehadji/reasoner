@@ -188,22 +188,29 @@ def extract_json_any(text: str) -> Any:
     # CRITICAL: Limit input length to prevent regex DoS (ReDoS) attacks
     MAX_INPUT_LENGTH = 100000
     if len(text) > MAX_INPUT_LENGTH:
-        text = text[:MAX_INPUT_LENGTH]
+        # json.loads needs no such limit, and a cut reply loses its last records.
+        try:
+            return safe_json_loads(text, max_depth=100)
+        except (json.JSONDecodeError, JSONDepthExceededError):
+            text = text[:MAX_INPUT_LENGTH]
 
-    # Valid JSON has no reasoning tags outside its strings, so try it untouched
-    # first: stripping would cut {"note": "a </think> b"} at the tag.
-    strict = _parse_strict(text.strip())
-    if strict is not None:
-        return strict
-    text = _strip_reasoning_tags(text.strip())
     # Strict first. The citation, "Sources:" and artifact strippers below also
     # match inside JSON strings, so they ran on valid output and corrupted it:
     # {"selected": [2]} lost its [2], and a value containing "Sources:" cut off
     # the rest of the object (docs/plans/audit-remediation-2026-10-20.md DAT-1).
-    # They now run only when the text does not parse as it stands.
-    strict = _parse_strict(text)
-    if strict is not None:
-        return strict
+    # They now run only when the text does not parse as it stands. The syntax
+    # repairs come before them too: they keep every string's content.
+    raw = text.strip()
+    text = _strip_reasoning_tags(raw)
+    candidates = [text, _sanitize_json_escapes(_strip_trailing_commas(text))]
+    # Stripping would cut {"note": "a </think> b"} at the tag, so a reply that
+    # starts with its JSON is tried untouched first. Any other is tried so last:
+    # JSON before a closing tag may be a draft inside the reasoning.
+    candidates.insert(0 if raw.startswith(("{", "[", "```")) else 2, raw)
+    for candidate in candidates:
+        strict = _parse_strict(candidate)
+        if strict is not None:
+            return strict
     text = strip_perplexity_citations(text)
     text = strip_provider_artifacts(text)
     text = strip_prose_preamble(text)
@@ -342,6 +349,8 @@ def _sanitize_json_escapes(text: str) -> str:
       \\'  ->  '   (single quotes don't need escaping in JSON)
       \\0  ->  removed or \\u0000
       \\xNN -> \\u00NN (hex escapes are not valid in JSON)
+      \\d, \\(  ->  the backslash itself is escaped (regexes, LaTeX)
+      a real line break or tab  ->  its escape
     """
     # Fix \\' inside strings — JSON strings only need \" for quotes
     text = re.sub(r"(?<!\\)\\'", "'", text)
@@ -349,11 +358,18 @@ def _sanitize_json_escapes(text: str) -> str:
     text = re.sub(r"(?<!\\)\\0", "", text)
     # Fix \\xNN hex escapes → \u00NN
     text = re.sub(r"(?<!\\)\\x([0-9a-fA-F]{2})", lambda m: f"\\u00{m.group(1).upper()}", text)
-    return text
+    # Any other backslash JSON does not know is a literal one
+    text = _ESCAPE_RE.sub(lambda m: m.group(0) if m.group(1) else r"\\", text)
+    # A raw control character is legal between tokens, not inside a string
+    return _JSON_STRING_RE.sub(
+        lambda m: _CONTROL_CHAR_RE.sub(lambda c: f"\\u{ord(c.group(0)):04x}", m.group(0)), text
+    )
 
 
 _TRAILING_COMMA_RE = re.compile(r',\s*([}\]])')
 _JSON_STRING_RE = re.compile(r'"(?:[^"\\]|\\.)*"')
+_ESCAPE_RE = re.compile(r'\\(["\\/bfnrt]|u[0-9a-fA-F]{4})?')
+_CONTROL_CHAR_RE = re.compile(r"[\x01-\x1f]")  # not NUL, which PostgreSQL cannot store
 
 
 def _strip_trailing_commas(text: str) -> str:
@@ -589,7 +605,7 @@ def _repair_truncated_json(text: str) -> str | None:
                 text = text[:last_boundary]
             # Re-calculate stack for the modified text
             stack = []
-            for ch in text:
+            for ch in _JSON_STRING_RE.sub('""', text):
                 if ch in "{[":
                     stack.append("}" if ch == "{" else "]")
                 elif ch in "}]" and stack:

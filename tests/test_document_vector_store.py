@@ -138,6 +138,38 @@ class TestDocumentVectorStore:
         assert "somewhat related" in results[1]
 
     @pytest.mark.asyncio
+    async def test_a_query_embedded_by_the_fallback_model_ranks_nothing(self):
+        """Vectors of two models are not comparable: the caller then sends the full text."""
+        from reasoner.neuro import providers
+        from reasoner.neuro.config import ProviderConfig, ResilientProviderConfig
+
+        async def primary(text):
+            if text == "the refund rule":
+                raise RuntimeError("primary is down")
+            return [1.0, 0.0, 0.0, 0.0] if "refund" in text else [0.0, 1.0, 0.0, 0.0]
+
+        async def fallback(text):
+            return [0.0, 1.0]
+
+        models = {
+            name: MagicMock(label=name, embed=AsyncMock(side_effect=embed))
+            for name, embed in (("primary", primary), ("fallback", fallback))
+        }
+        with patch.object(providers, "_create_embedding", side_effect=lambda cfg: models[cfg.model]):
+            embedder = providers.ResilientEmbedding(ResilientProviderConfig(
+                primary=ProviderConfig(model="primary"), fallbacks=[ProviderConfig(model="fallback")],
+            ))
+        store = DocumentVectorStore(embedder=embedder)
+        for name, text in (("refund", "refund within 30 days"), ("lunch", "lunch menu")):
+            (UPLOAD_DIR / f"test-mixed-{name}.meta.json").write_text(json.dumps({"user_id": "user-1"}))
+            assert await store.index_file(f"test-mixed-{name}", text) == 1
+
+        found = await store.retrieve(
+            "the refund rule", ["test-mixed-refund", "test-mixed-lunch"], top_k=1, user_id="user-1"
+        )
+        assert found == []
+
+    @pytest.mark.asyncio
     async def test_retrieve_refuses_unscoped_or_foreign_files(self):
         file_id = "test-private-001"
         (UPLOAD_DIR / f"{file_id}.meta.json").write_text(
