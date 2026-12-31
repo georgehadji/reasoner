@@ -9,7 +9,7 @@ from reasoner.application.flows.synthesis_phase import finalize_solution
 from reasoner.application.services.run_steps import record_answerability
 from reasoner.core.exceptions import EmptyReplyError, PhaseError, is_run_fatal
 from reasoner.domain.pipeline_state import PipelineState
-from reasoner.parsing import extract_json, safe_float
+from reasoner.parsing import coerce_bool, coerce_records, extract_json, safe_float
 from reasoner.phases.brainstorming import (
     VS_CLUSTER_SYSTEM,
     VS_DEVELOP_SYSTEM,
@@ -54,7 +54,7 @@ async def run_brainstorm_generate_phase(state: PipelineState, services: Workflow
                 state=state,
             )
             data = extract_json(raw)
-            ideas: list[dict] = data.get("ideas", [])
+            ideas = coerce_records(data.get("ideas"), "title")
             all_ideas.extend(ideas)
             services.log(_LOG_TAG, f"Round {rnd}: +{len(ideas)} ideas (total {len(all_ideas)})", state)
         except Exception as exc:
@@ -89,15 +89,14 @@ async def run_brainstorm_cluster_phase(state: PipelineState, services: WorkflowS
     )
     try:
         data = extract_json(raw)
-        clusters: list[dict] = data.get("clusters", [])
+        clusters = coerce_records(data.get("clusters"), "theme")
         state.brainstorming_state["clusters"] = clusters
         state.brainstorming_state["deduplicated_count"] = data.get("deduplicated_count", 0)
         top_ideas: list[dict] = [
             idea
             for cluster in clusters
-            if isinstance(cluster, dict)
-            for idea in (cluster.get("ideas") or [])
-            if isinstance(idea, dict) and idea.get("keep", True)
+            for idea in coerce_records(cluster.get("ideas"), "title")
+            if coerce_bool(idea.get("keep"), default=True)
         ]
         # Best first: Develop takes the head of this list, not the first clusters.
         top_ideas.sort(key=_idea_score, reverse=True)
@@ -131,7 +130,7 @@ async def run_brainstorm_develop_phase(state: PipelineState, services: WorkflowS
     )
     try:
         data = extract_json(raw)
-        developments: list[dict] = data.get("developments", [])
+        developments = coerce_records(data.get("developments"), "title")
         state.brainstorming_state["developments"] = developments
         services.log(_LOG_TAG, f"Developed {len(developments)} ideas.", state)
     except Exception as exc:

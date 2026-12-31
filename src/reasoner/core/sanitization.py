@@ -408,16 +408,20 @@ def clean_llm_artifacts_with_report(text: str) -> tuple[str, TextInspectReport |
     return text, scrub_result.report
 
 
+_DOTTED_RUN_RE = re.compile(r"(?<![A-Za-z0-9_-])[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+){2,}")
+
+
 def sanitize_for_logging(text: str, max_length: int = 200) -> str:
     """
     Sanitize text for logging (removes sensitive patterns).
     """
     # Catch JWT-like patterns first so the auth-scheme pass below can't
     # swallow the JWT into a generic ***REDACTED*** before this sees it.
-    sanitized = re.sub(
-        r"eyJ[A-Za-z0-9_-]*\.eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*",
-        "***JWT_REDACTED***",
-        text,
+    # Matched from the head of a dotted run, then cut from its "eyJ": searching
+    # for "eyJ" itself read the rest of the run once per occurrence, which took
+    # seconds on 100 KB of it (hunt 2026-12-31 #10).
+    sanitized = _DOTTED_RUN_RE.sub(
+        lambda m: re.sub(r"eyJ.*", "***JWT_REDACTED***", m.group()), text
     )
 
     # Broader regex for secrets (SEC-025). The optional second token covers

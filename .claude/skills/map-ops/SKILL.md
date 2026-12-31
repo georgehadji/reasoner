@@ -112,6 +112,8 @@ folders:
 
 `high_stakes/` holds the high-stakes reliability corpus: `cases.jsonl` (questions, no invented reference answers), `route_eval.py` (free offline regex routing recall) and `BASELINE.md` (recorded numbers and what is not yet measured).
 
+`verified_label/` scores the VERIFIED label: `bench.py` runs Reasoner against one model, the same model with search and an equal-cost vote (its `run` spends money; `demo` does not), and `local_server.py` starts Reasoner locally with a throwaway Pro user, runs one command against it and stops it.
+
 ## Deployment and other folders
 
 | Path | What it is |

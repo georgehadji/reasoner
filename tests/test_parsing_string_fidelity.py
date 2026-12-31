@@ -122,8 +122,13 @@ def test_structural_trailing_commas_are_still_stripped(raw: str, expected: dict)
     assert extract_json(raw) == expected
 
 
+# Backspace and form feed are left out: before a letter they are LaTeX whose
+# backslash was not doubled ("\\beta", "\\frac"), and are read as that.
+_TEXT = st.text(st.characters(exclude_characters="\b\f", exclude_categories=["Cs"]), max_size=200)
+
+
 @settings(max_examples=200, deadline=None)
-@given(st.dictionaries(st.text(min_size=1, max_size=12), st.text(max_size=200), max_size=6))
+@given(st.dictionaries(_TEXT.filter(bool), _TEXT, max_size=6))
 def test_any_valid_json_object_round_trips_unchanged(payload: dict[str, str]) -> None:
     """Property: extract_json is the identity on well-formed JSON objects."""
     assert extract_json(json.dumps(payload)) == payload

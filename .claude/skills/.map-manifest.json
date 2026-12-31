@@ -715,7 +715,9 @@
       "benchmarks/sycophancy/BASELINE.md",
       "benchmarks/sycophancy/baseline_run.json",
       "benchmarks/sycophancy/baseline_run_pre_w1.json",
-      "benchmarks/sycophancy/framing_divergence.py"
+      "benchmarks/sycophancy/framing_divergence.py",
+      "benchmarks/verified_label/bench.py",
+      "benchmarks/verified_label/local_server.py"
     ],
     "migrations": [
       "migrations/001_saas_init.sql",
@@ -1428,6 +1430,7 @@
       "tests/unit/test_regression_BUG002_pricing.py",
       "tests/unit/test_regression_BUG003.py",
       "tests/unit/test_regression_query_timer.py",
+      "tests/unit/test_reply_type_tolerance.py",
       "tests/unit/test_response_format_fallback.py",
       "tests/unit/test_run_steps.py",
       "tests/unit/test_saas_delete_account_evidence.py",
@@ -1456,6 +1459,7 @@
       "tests/unit/test_truncation_retry.py",
       "tests/unit/test_ui_method_presets.py",
       "tests/unit/test_utility_scorer.py",
+      "tests/unit/test_verified_label_bench.py",
       "tests/unit/test_vs_critique_hypotheses.py",
       "tests/unit/test_watermark_generated_images.py",
       "tests/unit/test_watermark_image_facade.py",

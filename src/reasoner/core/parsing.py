@@ -9,6 +9,7 @@ import json
 import logging
 import math
 import re
+from collections.abc import Iterator
 from typing import TYPE_CHECKING, Any, overload
 
 logger = logging.getLogger(__name__)
@@ -30,7 +31,9 @@ class ParseError(Exception):
 
 def strip_perplexity_citations(text: str) -> str:
     """Remove Perplexity-style citation markers and source sections."""
-    text = re.sub(r"\s*\[\d+\]", "", text)
+    # The lookbehind starts a match only at the head of a run of whitespace, so
+    # a long run is read once.
+    text = re.sub(r"(?<!\s)\s*\[\d+\]", "", text)
     for header in ("Sources:", "Citations:"):
         idx = text.find(header)
         if idx != -1:
@@ -78,19 +81,11 @@ def extract_json(text: str) -> dict[str, Any]:
     if not text or not text.strip():
         return {}
 
-    # 1. Strip markdown fences and any surrounding whitespace
-    text = text.strip()
-    if text.startswith("```json"):
-        text = text[7:].strip()
-    if text.startswith("```"):
-        text = text[3:].strip()
-    if text.endswith("```"):
-        text = text[:-3].strip()
-
-    # 2. Extract using core engine
+    # The engine reads code fences itself. Cutting an opening and a closing one
+    # here broke a reply that holds more than one block (hunt 2026-12-31).
     parsed = extract_json_any(text)
 
-    # 3. Validate - if it's already a dict, it was successfully extracted
+    # Validate - if it's already a dict, it was successfully extracted
     if isinstance(parsed, dict):
         return parsed
 
@@ -124,9 +119,17 @@ def extract_json_list(text: str) -> list[Any]:
     )
 
 
-# Compiled once at module level (v3.4 — was re.compiled per call)
-_THINK_TAG_RE = re.compile(r"<think>[\s\S]*?</think>")
-_REASONING_TAG_RE = re.compile(r"<reasoning>[\s\S]*?</reasoning>")
+def _drop_spans(text: str, opening: str, closing: str) -> str:
+    """Remove each ``opening``...``closing`` span, in one pass over the text."""
+    kept: list[str] = []
+    pos = 0
+    while (start := text.find(opening, pos)) != -1:
+        end = text.find(closing, start + len(opening))
+        if end == -1:
+            break
+        kept.append(text[pos:start])
+        pos = end + len(closing)
+    return "".join([*kept, text[pos:]])
 
 
 def _strip_reasoning_tags(text: str) -> str:
@@ -135,8 +138,8 @@ def _strip_reasoning_tags(text: str) -> str:
     Models like Gemini 3.5 Flash, DeepSeek R1, and Qwen thinking-mode can leak
     chain-of-thought inside <think> tags even when JSON-only output is requested.
     """
-    text = _THINK_TAG_RE.sub("", text)
-    text = _REASONING_TAG_RE.sub("", text)
+    text = _drop_spans(text, "<think>", "</think>")
+    text = _drop_spans(text, "<reasoning>", "</reasoning>")
     # A close with no opening tag: the model narrated its reasoning as plain
     # content ("Thinking Process: 1. Analyze...") and closed it with a bare
     # </think>, as qwen3.5-flash does. Everything before it is narration.
@@ -166,6 +169,63 @@ def coerce_list(value: Any) -> list[Any]:
     return [value]
 
 
+def coerce_str(value: Any, default: str = "") -> str:
+    """A model-written field that should be text: the text, or *default*."""
+    return value.strip() if isinstance(value, str) else default
+
+
+def coerce_text(value: Any) -> str:
+    """A model-written passage as text, without losing any of it.
+
+    For an answer, a draft or code, where an odd shape is still paid work: a
+    list of lines is joined, and any other object is shown as JSON.
+    """
+    if value is None or value in ([], {}):
+        return ""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, list) and all(isinstance(line, str) for line in value):
+        return "\n".join(value)
+    return json.dumps(value, ensure_ascii=False, default=str)
+
+
+def coerce_str_list(value: Any) -> list[str]:
+    """A model-written list of texts, without the entries that are not text."""
+    return [text for item in coerce_list(value) if (text := coerce_str(item))]
+
+
+def coerce_bool(value: Any, default: bool = False) -> bool:
+    """A model-written flag. ``bool("false")`` is True, so words are read as words."""
+    if isinstance(value, str):
+        word = value.strip().lower()
+        if word in ("true", "yes", "1"):
+            return True
+        return False if word in ("false", "no", "0") else default
+    return bool(value) if isinstance(value, (bool, int, float)) else default
+
+
+def coerce_records(value: Any, key: str) -> list[dict[str, Any]]:
+    """A model-written list of objects, each with text under *key*.
+
+    A bare string becomes ``{key: string}``, which is what a model means by
+    ``"test_files": ["tests/test_app.py"]``. An object without text there keeps
+    its other fields and gets "". Anything else holds nothing to read and is
+    dropped, with a log line (hunt 2026-12-31 #9).
+    """
+    records: list[dict[str, Any]] = []
+    dropped = 0
+    for item in coerce_list(value):
+        if isinstance(item, dict):
+            records.append({**item, key: coerce_str(item.get(key))})
+        elif text := coerce_str(item):
+            records.append({key: text})
+        else:
+            dropped += 1
+    if dropped:
+        logger.warning("Dropped %d unreadable %r record(s) from a model reply", dropped, key)
+    return records
+
+
 _NO_FACTS = frozenset({"", "none", "n/a", "na", "null", "nothing", "nil", "-"})
 
 
@@ -193,6 +253,8 @@ def extract_json_any(text: str) -> Any:
             return safe_json_loads(text, max_depth=100)
         except (json.JSONDecodeError, JSONDepthExceededError):
             text = text[:MAX_INPUT_LENGTH]
+
+    text = _keep_latex(text)
 
     # Strict first. The citation, "Sources:" and artifact strippers below also
     # match inside JSON strings, so they ran on valid output and corrupted it:
@@ -225,23 +287,13 @@ def extract_json_any(text: str) -> Any:
     if text.rstrip().endswith("```"):
         text = text.rstrip()[:-3].rstrip()
 
-    fence_patterns = [
-        r"```json\s*\n([\s\S]*?)\n```",
-        r"```\s*\n([\s\S]*?)\n```",
-        r"```json\s*\n([\s\S]*?)```",
-        r"```\s*\n([\s\S]*?)```",
-        r"```json\s*([\s\S]*?)\s*```",
-        r"```\s*([\s\S]*?)\s*```",
-    ]
-
-    for pattern in fence_patterns:
-        match = re.search(pattern, text, re.MULTILINE | re.DOTALL)
-        if match:
-            extracted = _sanitize_json_escapes(_strip_trailing_commas(match.group(1).strip()))
-            try:
-                return safe_json_loads(extracted, max_depth=100)
-            except (json.JSONDecodeError, JSONDepthExceededError):
-                pass
+    for body in _fenced_bodies(text):
+        try:
+            return safe_json_loads(
+                _sanitize_json_escapes(_strip_trailing_commas(body)), max_depth=100
+            )
+        except (json.JSONDecodeError, JSONDepthExceededError):
+            pass
 
     # Try direct parse
     try:
@@ -308,20 +360,32 @@ def extract_json_any(text: str) -> Any:
     return None
 
 
-_STRICT_FENCE_RE = re.compile(r"```(?:json)?\s*\n?([\s\S]*?)\n?```")
+_FENCE_LINE_RE = re.compile(r"^[ \t]*```", re.MULTILINE)
+
+
+def _fenced_bodies(text: str) -> Iterator[str]:
+    """The content of each closed code fence, without its ``json`` tag.
+
+    Fences that open and close a line come first: a string inside the JSON may
+    hold its own backticks. Splitting takes one pass; the lazy patterns this
+    replaces took minutes on a fence followed by 100 KB of line breaks
+    (hunt 2026-12-31 #10).
+    """
+    for parts in (_FENCE_LINE_RE.split(text), text.split("```")):
+        for body in parts[1:-1:2]:
+            yield body.removeprefix("json").strip()
 
 
 def _parse_strict(text: str) -> Any:
     """Parse JSON in *text* without altering any of its content, or return None.
 
-    Tries a fenced block, the text from its first bracket, and the balanced
-    object starting at the first ``{``. The last covers trailing prose such as
-    a "Sources:" list after the JSON.
+    Tries the text itself when it opens with a bracket, every fenced block, the
+    text from its first bracket, and the balanced object starting at the first
+    ``{``. The last covers trailing prose such as a "Sources:" list after the
+    JSON. An empty ``{}`` or ``[]`` is returned only when nothing else parses.
     """
-    candidates = []
-    fence = _STRICT_FENCE_RE.search(text)
-    if fence:
-        candidates.append(fence.group(1).strip())
+    candidates = [text] if text.startswith(("{", "[")) else []
+    candidates += [body for body in _fenced_bodies(text) if body.startswith(("{", "["))]
     candidates.append(strip_prose_preamble(text))
     start_obj = text.find("{")
     if start_obj != -1:
@@ -334,12 +398,32 @@ def _parse_strict(text: str) -> Any:
                 span = arr
         if span is not None:
             candidates.append(span)
+    empty = None
     for candidate in candidates:
         try:
-            return safe_json_loads(candidate, max_depth=100)
+            parsed = safe_json_loads(candidate, max_depth=100)
         except (json.JSONDecodeError, JSONDepthExceededError):
             continue
-    return None
+        if parsed or not isinstance(parsed, (dict, list)):
+            return parsed
+        empty = parsed if empty is None else empty
+    return empty
+
+
+# LaTeX a model wrote without doubling the backslash. "\frac" and "\beta" are
+# valid JSON for a form feed or a backspace and three or four letters, so no
+# parse fails and the formula is lost. Models do not write those two control
+# characters. A tab or line break is ordinary, so there only a closed list of
+# commands counts. The first branch steps over an escaped backslash.
+_LATEX_RE = re.compile(
+    r"\\\\|\\(?=[bf][A-Za-z]|t(?:imes|heta|ext(?=\{)|frac)|r(?:ho|ight|angle)(?![a-z])"
+    r"|n(?:eq|abla)(?![a-z]))"
+)
+
+
+def _keep_latex(text: str) -> str:
+    """Double the backslash of a LaTeX command that JSON would read as an escape."""
+    return _LATEX_RE.sub(r"\\\\", text)
 
 
 def _sanitize_json_escapes(text: str) -> str:
@@ -412,6 +496,9 @@ def _extract_balanced_structure(text: str, start: int, open_char: str, close_cha
     return None
 
 
+_FALLBACK_SCAN_CHARS = 1_000_000
+
+
 def _extract_json_dict_fallback(text: str) -> dict[str, Any] | None:
     """
     Tolerant fallback that extracts key-value pairs from malformed JSON
@@ -419,8 +506,15 @@ def _extract_json_dict_fallback(text: str) -> dict[str, Any] | None:
     Returns a dict if anything was extracted, else None.
     """
     result: dict[str, Any] = {}
+    # A value with no end is read to the end of the text, once for every key.
+    # So one call reads a bounded number of characters, then returns what it
+    # has (hunt 2026-12-31 #10). Replies of ordinary size never reach this.
+    budget = max(4 * len(text), _FALLBACK_SCAN_CHARS)
     # Find all quoted keys followed by a colon
     for key_match in re.finditer(r'"([^"]+)"\s*:\s*', text):
+        if budget < 0:
+            logger.warning("Malformed JSON reply: stopped after %d fields", len(result))
+            break
         key = key_match.group(1)
         start = key_match.end()
         if start >= len(text):
@@ -428,12 +522,14 @@ def _extract_json_dict_fallback(text: str) -> dict[str, Any] | None:
 
         if text[start] == '"':
             # String value — scan for closing quote that is followed by , or }
-            val, _ = _extract_json_string_value(text, start)
+            val, end = _extract_json_string_value(text, start)
+            budget -= (end if val is not None else len(text)) - start
             if val is not None:
                 result[key] = val
         elif text[start] == '[':
             # Array value — balance brackets
-            arr = _extract_json_array_value(text, start)
+            arr, end = _extract_json_array_value(text, start)
+            budget -= end - start
             if arr is not None:
                 result[key] = arr
         elif text[start] == '{':
@@ -444,6 +540,7 @@ def _extract_json_dict_fallback(text: str) -> dict[str, Any] | None:
             end = start
             while end < len(text) and text[end] not in ',}':
                 end += 1
+            budget -= end - start
             bare = text[start:end].strip()
             if bare == "true":
                 result[key] = True
@@ -501,13 +598,15 @@ def _extract_json_string_value(text: str, start: int) -> tuple[str | None, int]:
     return None, start
 
 
-def _extract_json_array_value(text: str, start: int) -> list[Any] | None:
+def _extract_json_array_value(text: str, start: int) -> tuple[list[Any] | None, int]:
     """
     Extract a JSON array starting at *start* (which must be '[').
     Tolerates unescaped quotes inside string items.
+
+    Returns (items, end_index), or (None, len(text)) when the array never closes.
     """
     if start >= len(text) or text[start] != '[':
-        return None
+        return None, start
     depth = 0
     in_str = False
     escape = False
@@ -529,8 +628,8 @@ def _extract_json_array_value(text: str, start: int) -> list[Any] | None:
                 depth -= 1
                 if depth == 0:
                     arr_text = text[start:i + 1]
-                    return _parse_json_array_items(arr_text)
-    return None
+                    return _parse_json_array_items(arr_text), i + 1
+    return None, len(text)
 
 
 def _parse_json_array_items(arr_text: str) -> list[Any]:
@@ -659,13 +758,14 @@ def extract_solution_prose(text: str) -> str | None:
         - None if marker is absent OR if content is empty/whitespace-only
           (old JSON format or malformed response)
     """
-    match = re.search(r"\[SOLUTION\]\s*(.*?)\s*\[/SOLUTION\]", text, re.DOTALL)
-    if not match:
+    _, opening, rest = text.partition("[SOLUTION]")
+    prose, closing, _ = rest.partition("[/SOLUTION]")
+    if not (opening and closing):
         return None
 
     # CRITICAL FIX: Return None for empty/whitespace-only content
     # This allows callers to distinguish between "no solution" and "empty solution"
-    content = match.group(1).strip()
+    content = prose.strip()
     return content if content else None
 
 
@@ -881,7 +981,7 @@ def _parse_premises(raw_assumptions: Any) -> list[Assumption]:
             rationale=str(a.get("rationale") or ""),
             source_hint=source_hint,
             origin=origin,
-            load_bearing=bool(a.get("load_bearing", False)),
+            load_bearing=coerce_bool(a.get("load_bearing")),
             falsifier=str(a.get("falsifier") or ""),
             resolvable_by=resolvable_by,
         ))
