@@ -119,12 +119,13 @@ describe('app-store — composer and attachments', () => {
     expect(useAppStore.getState().attachments).toHaveLength(1);
   });
 
-  it('clearAttachments removes all', () => {
-    for (let i = 0; i < 3; i++) {
-      useAppStore.getState().addAttachment(new File([`${i}`], `f${i}.txt`));
-    }
-    useAppStore.getState().clearAttachments();
-    expect(useAppStore.getState().attachments).toHaveLength(0);
+  it('removeAttachments drops the files a run sent and keeps later ones', () => {
+    const { addAttachment, removeAttachments } = useAppStore.getState();
+    addAttachment(new File(['a'], 'sent.txt'));
+    const sent = useAppStore.getState().attachments.map((a) => a.id);
+    addAttachment(new File(['b'], 'added-during-run.txt'));
+    removeAttachments(sent);
+    expect(useAppStore.getState().attachments.map((a) => a.name)).toEqual(['added-during-run.txt']);
   });
 });
 

@@ -41,7 +41,7 @@ export function usePipelineStream() {
   useEffect(() => () => { abortControllerRef.current?.abort(); }, []);
 
   const streamEvents = useCallback(
-    async (url: string, body: object, onEvent: (ev: PhaseEvent) => void, signal: AbortSignal) => {
+    async (url: string, body: object | undefined, onEvent: (ev: PhaseEvent) => void, signal: AbortSignal) => {
       // Abort any in-flight stream before starting a new one. Hold the
       // controller locally: a superseding run replaces the ref outright.
       // `signal` is the run's own (useRunController); Stop aborts through it.
@@ -61,8 +61,7 @@ export function usePipelineStream() {
       try {
         const resp = await fetchWithCsrf(url, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body),
+          ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
           signal: controller.signal,
         });
 
@@ -76,6 +75,11 @@ export function usePipelineStream() {
           // console.error made Next's dev overlay pop the raw payload over it.
           (resp.status >= 500 ? console.error : console.warn)('Pipeline HTTP error:', resp.status, text);
           throw new PipelineError(resp.status, text, message);
+        }
+        // A resume the server cannot start answers 200 with JSON, not a stream.
+        if (resp.headers.get('content-type')?.includes('application/json')) {
+          const refusal = await resp.json().catch(() => null);
+          throw new Error(refusal?.error || 'The server did not start the run');
         }
         if (!resp.body) throw new Error('No response body');
 
@@ -109,8 +113,15 @@ export function usePipelineStream() {
     [streamEvents]
   );
 
+  const resumeRun = useCallback(
+    async (pipelineId: string, onEvent: (ev: PhaseEvent) => void, signal: AbortSignal) => {
+      await streamEvents(API.PIPELINE_RESUME(pipelineId), undefined, onEvent, signal);
+    },
+    [streamEvents]
+  );
+
   // Stopping is useRunController's job: it aborts the run's signal and stops
   // the run on the server by run_id. The stop that lived here posted a bare
   // /api/stop, which is the admin "stop everyone" call (UI-4).
-  return { startRun, startFollowup };
+  return { startRun, startFollowup, resumeRun };
 }

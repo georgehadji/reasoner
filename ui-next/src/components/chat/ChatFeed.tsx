@@ -49,6 +49,8 @@ export interface ChatFeedMessage {
   attachments?: Attachment[];
   phases?: RenderedPhase[];
   isStreaming?: boolean;
+  /** The run stopped, was cut off or failed: `content` is not a finished answer. */
+  failed?: boolean;
   currentPhaseName?: string;
   /** Id of the phase now running; cleared when it completes. */
   currentPhase?: number;

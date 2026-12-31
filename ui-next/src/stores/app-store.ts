@@ -88,7 +88,8 @@ interface AppState {
   setComposerText: (text: string) => void;
   addAttachment: (file: File) => void;
   removeAttachment: (id: string) => void;
-  clearAttachments: () => void;
+  /** Drops the files a run sent; ones added since stay for the next message. */
+  removeAttachments: (ids: string[]) => void;
   setHistory: (history: ConversationSummary[]) => void;
   getAutoPreset: () => string;
   addRecentCommand: (id: string) => void;
@@ -174,12 +175,14 @@ export const useAppStore = create<AppState>()(
           return { attachments: state.attachments.filter((a) => a.id !== id) };
         }),
 
-      clearAttachments: () =>
+      removeAttachments: (ids) =>
         set((state) => {
-          state.attachments.forEach((a) => {
+          const sent = state.attachments.filter((a) => ids.includes(a.id));
+          if (sent.length === 0) return state;
+          sent.forEach((a) => {
             if (a.previewUrl) URL.revokeObjectURL(a.previewUrl);
           });
-          return { attachments: [] };
+          return { attachments: state.attachments.filter((a) => !ids.includes(a.id)) };
         }),
       setHistory: (history) => set({ history }),
       addRecentCommand: (id) =>

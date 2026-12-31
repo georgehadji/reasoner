@@ -21,7 +21,8 @@ function sse(lines: string[]) {
   );
 }
 
-beforeEach(() => mocked.fetchWithCsrf.mockReset());
+// Braces: vitest runs a returned function as teardown, and the mock is one.
+beforeEach(() => { mocked.fetchWithCsrf.mockReset(); });
 
 describe('SM-U3 usePipelineStream terminal state', () => {
   it('SM-U3: a stream that closes without done/error must surface an error', async () => {
@@ -53,5 +54,34 @@ describe('usePipelineStream error exit', () => {
     ).rejects.toThrow('handler failed');
     const { signal } = mocked.fetchWithCsrf.mock.calls[0][1] as RequestInit;
     expect(signal?.aborted).toBe(true);
+  });
+});
+
+describe('resumeRun', () => {
+  // Resume had a stream reader of its own, without the early-end check (hunt 2026-12-31 #6).
+  const resume = (signal = new AbortController().signal) => {
+    const { result } = renderHook(() => usePipelineStream());
+    return result.current.resumeRun('p1', () => {}, signal);
+  };
+
+  it('reports a stream that ends early', async () => {
+    mocked.fetchWithCsrf.mockResolvedValue(sse([JSON.stringify({ type: 'phase_start', phase: 1 })]));
+    await expect(resume()).rejects.toThrow('Stream ended early');
+  });
+
+  it('reports the reason when the server refuses with JSON', async () => {
+    mocked.fetchWithCsrf.mockResolvedValue(Response.json({ error: 'Pipeline p1 not found', can_resume: false }));
+    await expect(resume()).rejects.toThrow('Pipeline p1 not found');
+  });
+
+  it('stops with the run signal', async () => {
+    mocked.fetchWithCsrf.mockImplementation((_url: string, init: RequestInit) => new Promise((_ok, fail) => {
+      init.signal!.addEventListener('abort', () => fail(new DOMException('aborted', 'AbortError')));
+    }));
+    const stop = new AbortController();
+    const done = resume(stop.signal);
+    stop.abort();
+    await expect(done).resolves.toBeUndefined();
+    expect(mocked.fetchWithCsrf.mock.calls[0][0]).toBe('/api/pipelines/p1/resume-stream');
   });
 });
