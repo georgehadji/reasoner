@@ -15,6 +15,20 @@ from reasoner.infrastructure.widgets.protocol import BaseWidget, WidgetType
 
 logger = logging.getLogger(__name__)
 
+# Words people put next to "stock", "price" or "quote" that are not a company:
+# "in stock", "chicken stock", "the best stock to buy", "a stock split".
+_NOT_A_TICKER = (
+    r'(?!(?:a|an|the|this|that|these|those|my|our|your|his|her|its|their|any|some|no|each|every|all|which|what'
+    r'|whose|of|in|on|at|to|for|from|by|as|is|are|was|and|or|not|out|with|into|per|how|do|does|can|if|it'
+    r'|best|good|better|new|old|top|hot|cheap|high|low|more|most|less|current|latest|average|fair|full|real|live'
+    r'|single|common|penny|growth|value|tech|bank|dead|safety|rolling|film|card|paper|seed|food|house|us'
+    r'|buy|sell|get|show|me|check|find|give|tell|pick|trade|own|hold|keep|have|has|need|want'
+    r'|beef|bone|chicken|fish|ham|lamb|pork|soup|veal|vegetable|turkey|mushroom|shrimp|seafood)\b)'
+)
+# A bare "price"/"quote" or a word after "stock" says little about finance
+# ("price of milk", "stock photo"), so there the ticker must be in capitals.
+_CAPITAL_TICKER = r'((?-i:[A-Z]{1,5}))\b'
+
 
 class StockWidget(BaseWidget):
     """
@@ -32,17 +46,19 @@ class StockWidget(BaseWidget):
     description = "Real-time stock prices from Yahoo Finance"
 
     trigger_patterns = [
-        re.compile(r'(?:stock|share) price\s+(?:for|of)\s+([a-z]+)', re.I),
+        re.compile(rf'(?:stock|share) price\s+(?:for|of)\s+{_NOT_A_TICKER}([a-z]+)', re.I),
         # Without for/of the next word is the symbol only when none came before:
         # "AAPL stock price now" is not a quote for NOW.
         re.compile(
             r'(?:^\s*|\b(?:the|a|get|show|me|check|find|buy|sell|for|of)\s+)'
-            r'(?:(?:stock|share) price|stock(?!\s+price))\s+(?:(?:for|of)\s+)?([a-z]+)', re.I
+            rf'(?:(?:stock|share) price|stock(?!\s+price))\s+(?:(?:for|of)\s+)?{_CAPITAL_TICKER}',
+            re.I,
         ),
-        re.compile(r'([a-z]+)\s+(?:stock|stock price|share price)', re.I),
-        re.compile(r'(?:price|quote)\s+(?:for\s+)?([a-z]{1,5})\b', re.I),
+        re.compile(rf'\b{_NOT_A_TICKER}([a-z]+)\s+(?:stock|share) price\b', re.I),
+        re.compile(rf'\b{_NOT_A_TICKER}([a-z]{{1,5}})\s+stock\b', re.I),
+        re.compile(rf'\b(?:price|quote)\s+(?:(?:for|of)\s+)?{_CAPITAL_TICKER}', re.I),
         re.compile(r'\$([a-z]{1,5})\b', re.I),  # e.g., $AAPL
-        re.compile(r'(?:ticker|symbol)\s*:?\s*([a-z]{1,5})\b', re.I),
+        re.compile(rf'\b(?:ticker|symbol)\s*:?\s*{_NOT_A_TICKER}([a-z]{{1,5}})\b', re.I),
     ]
 
     def _extract_from_match(

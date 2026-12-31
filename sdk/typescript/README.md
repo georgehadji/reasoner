@@ -155,6 +155,7 @@ Each documented status maps to a class:
 | 409 | `DuplicateRunError` | `client_run_id` already in flight |
 | 429 | `RateLimitError` | Rate limited; carries `retryAfterMs` |
 | 5xx | `ServerError` | Dependency failure — retryable |
+| — | `IncompleteRunError` | `runToCompletion` only: the stream closed before the run ended. Carries `events` and `clientRunId` |
 | — | `ConnectionError` | Network, DNS, TLS, or timeout |
 | — | `AbortError` | Caller aborted |
 
@@ -179,7 +180,7 @@ new ReasonerClient({
   apiKey: process.env.REASONER_API_KEY, // defaults to REASONER_API_KEY
   baseUrl: 'https://reasoner.app',      // 'http://127.0.0.1:8003' for a local backend
   maxRetries: 2,
-  timeoutMs: 600_000,                   // full runs are slow by design
+  timeoutMs: 600_000,                   // streams: longest silence, not length of the run
   headers: {},
   fetch: globalThis.fetch,
 });

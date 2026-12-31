@@ -7,8 +7,8 @@
  * authenticated browser session, not in a library holding a long-lived key.
  */
 
-import { AbortError, ReasonerError } from './errors.js';
-import { isEvent, type DoneEvent, type ReasonerEvent, type TokenCount } from './events.js';
+import { AbortError, IncompleteRunError, ReasonerError } from './errors.js';
+import { isEvent, isTerminal, type DoneEvent, type ReasonerEvent, type TokenCount } from './events.js';
 import { HttpTransport, type ClientOptions, type RequestOptions } from './http.js';
 import { parseSSE } from './sse.js';
 import type {
@@ -97,6 +97,11 @@ function asClaimLabels(value: unknown): ClaimLabels {
   return out;
 }
 
+/** A run refused mid-stream sends a fatal `error` and no `done`. */
+function endsRun(event: ReasonerEvent): boolean {
+  return isTerminal(event) || (isEvent(event, 'error') && event.fatal !== false);
+}
+
 /**
  * Client for the Reasoner API.
  *
@@ -158,6 +163,8 @@ export class ReasonerClient {
    * For callers that want the answer rather than the trace. The full event list
    * is retained on {@link RunSummary.events}, so nothing is lost by using this
    * over {@link run}.
+   *
+   * @throws {IncompleteRunError} when the stream ends before the run does.
    */
   async runToCompletion(params: RunParams, options: RequestOptions = {}): Promise<RunSummary> {
     const clientRunId = params.client_run_id ?? newRunId();
@@ -167,6 +174,7 @@ export class ReasonerClient {
       events.push(event);
     }
 
+    if (!events.some(endsRun)) throw new IncompleteRunError(events, clientRunId);
     return summarise(events, clientRunId);
   }
 

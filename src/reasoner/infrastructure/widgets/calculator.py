@@ -75,6 +75,15 @@ SAFE_CONSTANTS = {
     'e': math.e,
 }
 
+# "what is ..." is a sum only when all of it can be calculated: digits,
+# operators and the names above. "What is love?" is a question.
+_NAMES = '|'.join((*SAFE_FUNCTIONS, *SAFE_CONSTANTS, 'of'))
+_WHAT_IS = re.compile(
+    rf"^what(?:'?s|\s+is)?\s+(?=[^a-z]*(?:\d|pi\b|(?:{'|'.join(SAFE_FUNCTIONS)})\s*\())"
+    rf"((?:[\d\s+*/.,()^%-]|\b(?:{_NAMES})\b)++)\??$",
+    re.I,
+)
+
 
 class SafeExpressionError(Exception):
     """Raised when expression contains unsafe operations."""
@@ -222,7 +231,7 @@ class CalculatorWidget(BaseWidget):
         # With math functions
         re.compile(r'^(?:calculate|compute|eval)\s*:?\s*(.+)$', re.I),
         # With "what is"
-        re.compile(r"^what(?:'?s|\s+is)?\s+(.+?)\??$", re.I),
+        _WHAT_IS,
         # Percentage calculations
         _PERCENT_QUERY,
     ]

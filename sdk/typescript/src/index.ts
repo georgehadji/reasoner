@@ -22,6 +22,7 @@ export {
   BadRequestError,
   ConnectionError,
   DuplicateRunError,
+  IncompleteRunError,
   InsufficientCreditsError,
   PermissionError,
   RateLimitError,

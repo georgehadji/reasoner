@@ -13,6 +13,7 @@ import struct
 from reasoner.core.ports.watermark_port import ImageFormat, ImageInspectReport, MarkFinding
 from reasoner.domain.watermark.marks import MarkConfidence
 from reasoner.infrastructure.watermark.image.detect import JPEG_SOI
+from reasoner.infrastructure.watermark.image.exif import EXIF_PREFIX, minimal_exif, read_orientation
 from reasoner.infrastructure.watermark.image.markers import (
     AI_META_HINTS,
     C2PA_MARKERS,
@@ -29,7 +30,7 @@ _APPN_SCANNED = (0xE1, 0xE2, 0xED, 0xEE, 0xEB)  # APP1/2/13/14/11
 _RESTART_LO, _RESTART_HI = 0xD0, 0xD7
 _MARKER_SOI, _MARKER_EOI, _MARKER_SOS, _MARKER_COM = 0xD8, 0xD9, 0xDA, 0xFE
 _APPN_LO, _APPN_HI = 0xE0, 0xEF
-_APP0_JFIF = 0xE0
+_APP0_JFIF, _APP1_EXIF = 0xE0, 0xE1
 
 
 def _tally(actions: dict[str, int], action: str) -> None:
@@ -121,7 +122,8 @@ def strip(data: bytes, *, strip_all_metadata: bool = True) -> tuple[bytes, tuple
     """Drop APP11 (JUMBF/C2PA) always, other APPn per policy, and all COM segments.
 
     APP0 (JFIF) is kept even under strip_all_metadata=True for decoder
-    compatibility. The entropy-coded scan (SOS onward) is copied through
+    compatibility. An EXIF orientation is written back alone, so the picture
+    still shows the right way up. The entropy-coded scan (SOS onward) is copied through
     verbatim once reached.
     """
     if not supports(data):
@@ -129,6 +131,7 @@ def strip(data: bytes, *, strip_all_metadata: bool = True) -> tuple[bytes, tuple
 
     actions: dict[str, int] = {}
     out = bytearray(data[:2])  # SOI
+    orientation_kept = False
     i = 2
     n = len(data)
     walked = 0
@@ -172,12 +175,21 @@ def strip(data: bytes, *, strip_all_metadata: bool = True) -> tuple[bytes, tuple
         payload = data[i + 2 : i + seglen]
         next_i = i + seglen
 
+        upright = b""
+        if marker == _APP1_EXIF and not orientation_kept and payload.startswith(EXIF_PREFIX):
+            orientation = read_orientation(payload)
+            if orientation is not None:
+                upright = EXIF_PREFIX + minimal_exif(orientation)
+                orientation_kept = True
+
         keep = False
         drop = False
         if _APPN_LO <= marker <= _APPN_HI:
             if marker == _APP11_JUMBF:
                 drop = True
                 _tally(actions, "drop APP11 (C2PA/JUMBF)")
+            elif payload == upright:
+                keep = True  # already nothing but the orientation
             elif strip_all_metadata and marker != _APP0_JFIF:
                 drop = True
                 _tally(actions, f"drop APP{marker - 0xE0}")
@@ -195,6 +207,9 @@ def strip(data: bytes, *, strip_all_metadata: bool = True) -> tuple[bytes, tuple
         if keep and not drop:
             out.extend(bytes([0xFF, marker]))
             out.extend(data[i : i + seglen])
+        elif upright:
+            out.extend(bytes([0xFF, _APP1_EXIF]) + struct.pack(">H", len(upright) + 2) + upright)
+            _tally(actions, "kept orientation")
         i = next_i
 
     if not actions:

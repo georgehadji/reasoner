@@ -167,13 +167,8 @@ class BaseWidget(ABC):
 
     async def detect(self, query: str) -> bool:
         """Detect if widget should activate based on patterns."""
-        query_lower = query.lower()
-
-        for pattern in self.trigger_patterns:
-            if pattern.search(query_lower):
-                return True
-
-        return False
+        # The query as typed, like extract_params: case tells a ticker from a word.
+        return any(pattern.search(query) for pattern in self.trigger_patterns)
 
     def extract_params(self, query: str) -> dict[str, Any] | None:
         """Extract parameters from query using regex patterns."""

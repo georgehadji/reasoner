@@ -16,6 +16,7 @@ import struct
 from reasoner.core.ports.watermark_port import ImageFormat, ImageInspectReport, MarkFinding
 from reasoner.domain.watermark.marks import MarkConfidence
 from reasoner.infrastructure.watermark.image.detect import WEBP_RIFF, WEBP_SIG, detect_format
+from reasoner.infrastructure.watermark.image.exif import minimal_exif, read_orientation
 from reasoner.infrastructure.watermark.image.markers import (
     AI_META_HINTS,
     C2PA_MARKERS,
@@ -124,7 +125,15 @@ def strip(data: bytes, *, strip_all_metadata: bool = True) -> tuple[bytes, tuple
         drop = fourcc.upper() == b"C2PA"
         if fourcc in _METADATA_FLAG_BITS:
             drop = strip_all_metadata or bool(contains_any(payload, AI_META_HINTS + C2PA_MARKERS))
-        if drop:
+        # The orientation goes back alone, so the picture still shows the right way up.
+        orientation = read_orientation(payload) if fourcc == b"EXIF" else None
+        upright = minimal_exif(orientation) if orientation is not None else b""
+        if drop and upright:
+            if payload != upright:
+                _tally(actions, "drop WebP chunk EXIF")
+                _tally(actions, "kept orientation")
+            kept.append((fourcc, upright, b""))
+        elif drop:
             name = fourcc.decode("latin-1", errors="replace")
             _tally(actions, f"drop WebP chunk {name}")
             removed_flags |= _METADATA_FLAG_BITS.get(fourcc, 0)
