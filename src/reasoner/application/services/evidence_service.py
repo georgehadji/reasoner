@@ -13,6 +13,7 @@ from typing import Protocol
 
 from reasoner.core.constants_limits import EVIDENCE_SENSOR_SOURCES
 from reasoner.domain.authority_sources import AuthorityTier, authority_tier
+from reasoner.domain.citation_url import url_identity
 from reasoner.domain.core_types import EvidenceBundle
 from reasoner.domain.models import ClaimLabel
 from reasoner.domain.stakes import StakesProfile
@@ -21,10 +22,6 @@ _SENSOR_SOURCES = set(EVIDENCE_SENSOR_SOURCES)
 
 
 _RANK = {ClaimLabel.UNKNOWN: 0, ClaimLabel.HYPOTHESIS: 1, ClaimLabel.VERIFIED: 2}
-
-
-def _norm(url: str) -> str:
-    return url.strip().rstrip(".,;:!?").rstrip("/")
 
 
 class EpistemicPolicy(Protocol):
@@ -97,7 +94,7 @@ def _apply_promotion(
     ungrounded = (
         bundle.source == "search"
         and allowed_refs is not None
-        and not any(_norm(r) in allowed_refs for r in bundle.evidence_refs)
+        and not any(url_identity(r) in allowed_refs for r in bundle.evidence_refs)
     )
     if label == "VERIFIED" and (bundle.source not in _SENSOR_SOURCES or ungrounded):
         # Model self-attestation is not sufficient — downgrade to HYPOTHESIS

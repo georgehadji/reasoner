@@ -8,6 +8,7 @@ from __future__ import annotations
 import html
 import re
 import unicodedata
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -338,6 +339,37 @@ def sanitize_filename_for_prompt(name: object, max_length: int = MAX_PROMPT_FILE
 
 _SENTENCEPIECE_SPACE = chr(0x2581)  # SentencePiece's leading-space marker
 
+_LLM_TOKENS = re.compile(
+    r"<\|(?:endoftext|im_start|im_end|end|eot_id|"
+    r"start_header_id|end_header_id|pad|unk|sep|cls|mask|"
+    r"system|user|assistant|begin_of_text|end_of_text)\|>"
+    r"|<</?SYS>>"
+    r"|\[/?INST\]"
+    r"|<pad>|<unk>|<sep>|<cls>|<mask>"
+    + "|" + re.escape(_SENTENCEPIECE_SPACE) + r"(?=\s)"  # leading space before whitespace
+)
+
+# Fenced or inline code. A fence that opens a line and never closes runs to the
+# end of the text, which is how markdown shows a reply that was cut off.
+_CODE_RE = re.compile(
+    r"```.*?```|^[ \t>]*```(?!.*```).*|`[^`\n]+`", re.DOTALL | re.MULTILINE
+)
+
+
+def map_prose(text: str, fn: Callable[[str], str]) -> str:
+    """Apply ``fn`` to the text outside code, and leave code as it is."""
+    out: list[str] = []
+    pos = 0
+    for code in _CODE_RE.finditer(text):
+        out += [fn(text[pos:code.start()]), code.group()]
+        pos = code.end()
+    return "".join([*out, fn(text[pos:])])
+
+
+def _clean_prose(text: str) -> str:
+    """Drop leaked chat-template tokens, and more than one blank line in a row."""
+    return re.sub(r"\n{3,}", "\n\n", _LLM_TOKENS.sub("", text))
+
 
 def clean_llm_artifacts(text: str) -> str:
     """
@@ -387,23 +419,10 @@ def clean_llm_artifacts_with_report(text: str) -> tuple[str, TextInspectReport |
     # newline was intended.
     text = text.replace(chr(0x2028), "\n").replace(chr(0x2029), "\n\n")
 
-    # ── LLM control / chat-template tokens ────────────────────────────────
-    # Listed in order of likelihood; use a single compiled pattern for speed.
-    _LLM_TOKENS = re.compile(
-        r"<\|(?:endoftext|im_start|im_end|end|eot_id|"
-        r"start_header_id|end_header_id|pad|unk|sep|cls|mask|"
-        r"system|user|assistant|begin_of_text|end_of_text)\|>"
-        r"|<</?SYS>>"
-        r"|\[/?INST\]"
-        r"|<\|pad\|>|<\|unk\|>"
-        r"|<pad>|<unk>|<sep>|<cls>|<mask>"
-        + "|" + re.escape(_SENTENCEPIECE_SPACE) + r"(?=\s)"  # SentencePiece leading space before whitespace
-    )
-    text = _LLM_TOKENS.sub("", text)
-
-    # ── Trailing whitespace normalization ─────────────────────────────────
-    # Collapse multiple consecutive blank lines (>2) to at most two.
-    text = re.sub(r"\n{3,}", "\n\n", text)
+    # ── LLM control tokens and blank lines ────────────────────────────────
+    # Prose only: in code, ``<mask>`` or a blank line is part of the answer
+    # (hunt 2026-12-31 #5).
+    text = map_prose(text, _clean_prose)
 
     return text, scrub_result.report
 
