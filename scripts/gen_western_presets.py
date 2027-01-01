@@ -8,7 +8,7 @@ reads exactly what runs; ``tests/unit/test_preset_western.py`` fails when the
 checked-in file drifts from what this script would write.
 
 Swap rule, per slot: among Western chat models already trusted by some preset
-(plus every Mistral model), pick the closest in price to the model it
+(plus the Mistral 5 models), pick the closest in price to the model it
 replaces, prefer EU and less-used vendors, and keep every rule in
 ``scripts/validate_presets.check_preset``. A depth-first search backtracks
 when a group rule (bloc spread, lab diversity, synthesis vs scoring) fails.
@@ -41,7 +41,7 @@ from reasoner.infrastructure.llm.registry import (  # noqa: E402
     RegistryAdapter,
     _vendor_of,
     bloc_of,
-    honours_tuned_temperature,
+    may_fill_tuned_role,
     resolved_model_of,
 )
 
@@ -49,13 +49,257 @@ set_model_registry_port(RegistryAdapter())  # get_pricing reads the registry thr
 
 OUT = ROOT / "src" / "reasoner" / "domain" / "preset_registry_western.py"
 
-# Hand fixes the search gets wrong: {western_id: {slot: alias}}.
+# The model each role runs on, by tier, chosen on evidence
+# (docs/model-capability-per-phase-2027-01.md). The price search below only fills
+# roles these tables do not name.
+TIER_MODELS: dict[str, dict[str, str]] = {
+    "budget": {
+        "synthesis": "muse-ember-1.1",
+        "primary_id": "mistral-5-flash",
+        "scoring": "mistral-5-nano",
+        "systemic": "gpt-6-luna",
+        "fusion": "nemotron-3.5-lightning",
+        "meta_evaluator": "inkling-2-mini",
+        "stress_testing": "grok-4.3",
+        "verifier": "inkling-2-small",
+        "writing_draft": "claude-sonnet-5.6",
+        "writing_assemble": "inkling-2-small",
+        "article_sot_skeleton": "gpt-6-luna",
+        "article_critic": "mistral-5-flash",
+        "article_revise": "grok-4.3",
+        "article_humanize": "claude-haiku-5.5",
+        "article_verifier": "mistral-5-nano",
+        "primary": "inkling-2-mini",
+        "constructive": "gemini-3.5-flash-lite",
+        "destructive": "mistral-5-flash",
+        "brainstorm_cluster": "claude-haiku-5.5",
+        "brainstorm_develop": "gemini-3.5-flash-lite",
+        "coding_assemble": "gpt-6-luna",
+        "coding_review": "grok-4.3",
+        "coding_spec": "claude-haiku-5.5",
+        "coding_tests": "gemini-3.5-flash-lite",
+        "cove_answer": "claude-haiku-5.5",
+        "cove_revise": "gemini-3.5-flash-lite",
+        "cove_verify": "gpt-6-luna",
+        "expert_1": "gemini-3.5-flash-lite",
+        "expert_2": "grok-4.3",
+        "expert_3": "mistral-5-flash",
+        "expert_4": "nemotron-3-ultra",
+        "generator_1": "gemini-3.5-flash-lite",
+        "generator_2": "mistral-5-flash",
+        "generator_3": "gpt-6-luna",
+        "critic_1": "grok-4.3",
+        "critic_2": "gpt-oss-120b",
+        "critic_3": "mistral-5-nano",
+        "minimalist": "mistral-5-flash",
+        "perspective_cot": "gpt-oss-20b",
+        "perspective_analysis": "gpt-oss-120b",
+        "sd_adapt": "claude-haiku-5.5",
+        "sd_implement": "gemini-3.5-flash-lite",
+        "sd_select": "gpt-6-luna",
+        "tot_backtrack": "claude-haiku-5.5",
+        "tot_decompose": "gemini-3.5-flash-lite",
+        "tot_evaluate": "gpt-6-luna",
+        "writing_outline": "claude-haiku-5.5",
+    },
+    "premium": {
+        "synthesis": "gemini-helium",
+        "primary_id": "claude-sonnet-5.6",
+        "scoring": "mistral-5-nano",
+        "systemic": "grok-4.6",
+        "deep_read": "gemini-4-hydrogen",
+        "fusion": "muse-ember-1.1",
+        "meta_evaluator": "inkling-2-small",
+        "stress_testing": "gemini-3.8-flash",
+        "verifier": "grok-4.7",
+        "writing_draft": "claude-sonnet-5.6",
+        "writing_outline": "gpt-6.1-terra",
+        "article_sot_skeleton": "muse-spark-1.3",
+        "article_critic": "mistral-5-flash",
+        "article_revise": "grok-4.7",
+        "article_humanize": "gemini-4-hydrogen",
+        "article_verifier": "mistral-5-nano",
+        "writing_assemble": "gemini-3.8-flash",
+        "primary": "muse-ember-1.1",
+        "constructive": "gpt-6.2-sol",
+        "destructive": "mistral-5-flash",
+        "brainstorm_cluster": "gpt-6.2-sol",
+        "brainstorm_develop": "mistral-5-flash",
+        "coding_assemble": "gpt-6.1-terra",
+        "coding_review": "gpt-6.2-sol",
+        "coding_spec": "gemini-4-hydrogen",
+        "coding_tests": "mistral-5-flash",
+        "cove_answer": "gpt-6.2-sol",
+        "cove_revise": "mistral-5-flash",
+        "cove_verify": "muse-spark-1.3",
+        "expert_1": "muse-spark-1.3",
+        "expert_2": "gemini-3.5-flash-lite",
+        "expert_3": "grok-4.3",
+        "expert_4": "mistral-5-flash",
+        "generator_1": "gpt-6.2-sol",
+        "generator_2": "muse-spark-1.3",
+        "generator_3": "mistral-5-flash",
+        "critic_1": "gemini-3.8-flash",
+        "critic_2": "gpt-6.1-terra",
+        "critic_3": "mistral-5-nano",
+        "minimalist": "mistral-5-flash",
+        "perspective_cot": "gpt-6.1-terra",
+        "perspective_analysis": "gemini-3.8-flash",
+        "sd_adapt": "gpt-6.2-sol",
+        "sd_implement": "mistral-5-flash",
+        "sd_select": "muse-spark-1.3",
+        "tot_backtrack": "gpt-6.2-sol",
+        "tot_decompose": "mistral-5-flash",
+        "tot_evaluate": "muse-spark-1.3",
+    },
+}
+
+# Where a preset cannot use its tier's model: {western_id: {slot: alias}}.
+# The two jury presets keep an older Mistral scorer: their two panels already use both
+# Mistral 5 models, no model may fill two roles, and the jury flow never calls scoring.
 OVERRIDES: dict[str, dict[str, str]] = {
-    # The 2027-01-01 prices push every free US lab past the search's first 8
-    # candidates for these two voices; keep the models the preset already had.
+    "analogical-western-budget": {
+        "stress_testing": "gemini-3.5-flash-lite",
+    },
+    "analogical-western-premium": {
+        "meta_evaluator": "muse-spark-1.3",
+    },
+    "article-western-budget": {
+        "primary_id": "gemini-3.5-flash-lite",
+    },
+    "article-western-premium": {
+        "primary_id": "gpt-6.2-sol",
+        "fusion": "grok-4.6",
+    },
+    "bayesian-western-budget": {
+        "primary_id": "claude-haiku-5.5",
+    },
+    "brainstorming-western-premium": {
+        "meta_evaluator": "muse-spark-1.3",
+    },
+    "coding-western-budget": {
+        "stress_testing": "gpt-oss-120b",
+    },
+    "coding-western-premium": {
+        "deep_read": "gemini-3.8-flash",
+        "meta_evaluator": "inkling-2-small",
+        "stress_testing": "grok-4.6",
+        "coding_assemble": "mistral-5-flash",
+        "coding_tests": "muse-spark-1.3",
+    },
+    "debate-western-budget": {
+        "primary_id": "claude-haiku-5.5",
+    },
+    "debate-western-premium": {
+        "systemic": "muse-spark-1.3",
+    },
+    "delphi-western-budget": {
+        "primary_id": "claude-haiku-5.5",
+        "stress_testing": "gpt-oss-120b",
+    },
+    "dialectical-western-budget": {
+        "primary_id": "claude-haiku-5.5",
+    },
+    "iterative-critique-western-budget": {
+        "primary_id": "claude-haiku-5.5",
+        "expert_2": "mistral-5-flash",
+    },
+    "iterative-critique-western-premium": {
+        "expert_1": "gpt-6.2-sol",
+        "expert_2": "mistral-5-flash",
+        "meta_evaluator": "muse-spark-1.3",
+    },
+    "jury-western-budget": {
+        "primary_id": "claude-haiku-5.5",
+        "scoring": "mistral-small-2603",
+        "stress_testing": "nemotron-3-ultra",
+    },
+    "jury-western-premium": {
+        "scoring": "mistral-medium-3-5",
+        "stress_testing": "grok-4.6",
+    },
+    "multi-perspective-ultra-western-budget": {
+        "primary_id": "claude-haiku-5.5",
+        "destructive": "grok-4.3",
+        "stress_testing": "nemotron-3-ultra",
+    },
+    "multi-perspective-western-budget": {
+        "primary_id": "claude-haiku-5.5",
+        "destructive": "grok-4.3",
+        "stress_testing": "nemotron-3-ultra",
+    },
     "multi-perspective-western-premium": {
-        "destructive": "llama-4-maverick",
-        "systemic": "nemotron-3-ultra",
+        "destructive": "muse-spark-1.3",
+        "stress_testing": "nemotron-3-ultra",
+    },
+    "pot-western-budget": {
+        "stress_testing": "gemini-3.5-flash-lite",
+    },
+    "pot-western-premium": {
+        "meta_evaluator": "muse-spark-1.3",
+    },
+    "pre-mortem-western-budget": {
+        "destructive": "gemini-3.5-flash-lite",
+    },
+    "pre-mortem-western-premium": {
+        "destructive": "muse-spark-1.3",
+    },
+    "research-western-budget": {
+        "stress_testing": "gemini-3.5-flash-lite",
+    },
+    "research-western-premium": {
+        "meta_evaluator": "muse-spark-1.3",
+    },
+    "scientific-western-budget": {
+        "stress_testing": "gemini-3.5-flash-lite",
+    },
+    "scientific-western-premium": {
+        "meta_evaluator": "muse-spark-1.3",
+    },
+    "self-refine-western-budget": {
+        "primary_id": "claude-haiku-5.5",
+        "expert_1": "mistral-5-flash",
+    },
+    "self-refine-western-premium": {
+        "expert_1": "mistral-5-flash",
+    },
+    "socratic-western-budget": {
+        "primary_id": "claude-haiku-5.5",
+    },
+    "sot-western-budget": {
+        "stress_testing": "gemini-3.5-flash-lite",
+    },
+    "sot-western-premium": {
+        "meta_evaluator": "muse-spark-1.3",
+    },
+    "writing-western-budget": {
+        "writing_assemble": "gemini-3.5-flash-lite",
+        "primary": "gpt-6-luna",
+    },
+    "writing-western-premium": {
+        "writing_assemble": "gpt-6.2-sol",
+        "writing_outline": "gemini-4-hydrogen",
+        "fusion": "mistral-5-flash",
+    },
+    "delphi-western-premium": {
+        "synthesis": "muse-spark-1.3",
+        "expert_1": "grok-4.3",
+        "expert_2": "gemini-3.5-flash-lite",
+        "expert_3": "nemotron-3-ultra",
+        "expert_4": "mistral-5-flash",
+        "meta_evaluator": "inkling-2-small",
+    },
+}
+
+# Whole chains, where swapping link by link would lead with the wrong model.
+CASCADES: dict[str, dict[str, list[str]]] = {
+    "coding-western-budget": {
+        "coding_generate": [
+            "mistral-5-flash", "claude-haiku-5.5", "gemini-3.5-flash-lite", "gpt-6-luna",
+        ],
+        "coding_review": [
+            "grok-4.3", "claude-haiku-5.5", "gemini-3.5-flash-lite", "mistral-5-nano",
+        ],
     },
 }
 
@@ -92,10 +336,11 @@ def _pool() -> list[str]:
         seen.update(p.get("fallback_routing", {}).values())
         for chain in p.get("cascading_routing", {}).values():
             seen.update(chain)
-    seen.update(a for a in MODELS if bloc_of(a) == "EU")
+    seen.update(a for a in MODELS if a.startswith("mistral-5-"))  # only the latest EU models
     return sorted(
         a for a in seen
-        if a in MODELS and a not in DEPRECATED_ALIASES and _western(a) and not a.startswith(_NO_SUBSTITUTE_PREFIXES)
+        if a in MODELS and a not in DEPRECATED_ALIASES and _western(a)
+        and not a.startswith(_NO_SUBSTITUTE_PREFIXES)
         and MODELS[a].get("env") in (None, "OPENROUTER_API_KEY")
         and not MODELS[a].get("is_local")
     )
@@ -119,7 +364,7 @@ def _ranked(original: str, role: str, vendor_use: dict[str, int]) -> list[str]:
 
     cands = [
         a for a in POOL
-        if _is_image(a) == image and (not need_temp or honours_tuned_temperature(a))
+        if _is_image(a) == image and (not need_temp or may_fill_tuned_role(a))
     ]
     return sorted(cands, key=key)
 
@@ -130,8 +375,12 @@ def _build(pid: str, base: dict) -> dict:
               for k, v in base.items()}
     preset["tags"] = [*base.get("tags", []), WESTERN_TAG]
 
-    overrides = OVERRIDES.get(wid, {})
-    for slot, alias in overrides.items():
+    tier = TIER_MODELS["premium" if wid.endswith("premium") else "budget"]
+    slots_here = {"primary_id", *preset["routing"]}
+    chosen = {**tier, **OVERRIDES.get(wid, {})}
+    for slot, alias in chosen.items():
+        if slot not in slots_here:
+            continue
         if slot == "primary_id":
             preset["primary_id"] = alias
         else:
@@ -180,13 +429,19 @@ def _build(pid: str, base: dict) -> dict:
     if not dfs(0):
         raise RuntimeError(f"{wid}: no Western assignment satisfies check_preset")
 
-    # Fallbacks: Western, and never the model the role already runs on. A
+    def within(model: str, fallback: str) -> bool:
+        return fallback_within_budget(
+            blended_usd_per_mtok(get_pricing(model)), blended_usd_per_mtok(get_pricing(fallback))
+        )
+
+    # Fallbacks: Western, within the router's price limit, and never the model the
+    # role already runs on. A
     # self-refine grader also falls back off its own lab and off synthesis's,
     # so the final voice never comes from the lab that scored the answer.
     # Not every role: a Perplexity search role must fall back to Perplexity.
     def ok(role: str, alias: str) -> bool:
         runs_on = preset["routing"].get(role, preset["primary_id"])
-        if resolved_model_of(alias) == resolved_model_of(runs_on):
+        if resolved_model_of(alias) == resolved_model_of(runs_on) or not within(runs_on, alias):
             return False
         if preset["method"] != "self-refine" or role == "synthesis":
             return True
@@ -201,11 +456,6 @@ def _build(pid: str, base: dict) -> dict:
 
     # A role with no fallback retries on the primary; when that costs more than
     # the router allows (tests/test_preset_fallback_budget.py), name one.
-    def within(model: str, fallback: str) -> bool:
-        return fallback_within_budget(
-            blended_usd_per_mtok(get_pricing(model)), blended_usd_per_mtok(get_pricing(fallback))
-        )
-
     for role, model in preset["routing"].items():
         if model == preset["primary_id"] or role in fallbacks:
             continue
@@ -220,6 +470,9 @@ def _build(pid: str, base: dict) -> dict:
 
     # Cascades: swap non-Western links, drop duplicates, keep order.
     for role, chain in preset.get("cascading_routing", {}).items():
+        if role in CASCADES.get(wid, {}):
+            preset["cascading_routing"][role] = list(CASCADES[wid][role])
+            continue
         out: list[str] = []
         for model in chain:
             pick = model if _western(model) else next(

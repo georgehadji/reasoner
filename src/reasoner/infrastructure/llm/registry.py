@@ -585,6 +585,76 @@ _MODEL_WHITELIST: dict[str, dict[str, Any]] = {
     "claude-haiku-5.5":  {"model": "anthropic/claude-haiku-5.5", "price_in": 0.1, "price_out": 0.5, "context": 1000000},  # AA II 36, AA-LCR 82.7; fixed temperature
     "nemotron-3.5-super": {"model": "nvidia/nemotron-3.5-super-vl", "price_in": 0.15, "price_out": 0.47, "context": 1048576},  # SWE-bench Pro 51.8
     # solar-mini4 removed 2027-01-01 — no longer on OpenRouter, no other Upstage model here
+    # ═══════════════════════════════════════════════════════════════
+    # 2027-01 line-ups (docs/model-capability-per-phase-2027-01.md).
+    # Prices from the catalogue fetched 2027-01-01.
+    # ═══════════════════════════════════════════════════════════════
+    "gpt-6.2-sol": {
+        "model": "openai/gpt-6.2-sol", "price_in": 2.0, "price_out": 10.0, "context": 1050000,
+    },
+    "gpt-6-luna": {
+        "model": "openai/gpt-6-luna", "price_in": 0.1, "price_out": 0.5, "context": 1050000,
+    },
+    "claude-sonnet-5.6": {
+        "model": "anthropic/claude-sonnet-5.6", "price_in": 2.0, "price_out": 10.0, "context": 1000000,
+    },
+    "gemini-helium": {
+        "model": "google/gemini-helium", "price_in": 1.5, "price_out": 7.5, "context": 1048576,
+    },
+    "gemini-4-hydrogen": {
+        "model": "google/gemini-4-hydrogen", "price_in": 1.5, "price_out": 7.5, "context": 1048576,
+    },
+    "grok-4.7": {
+        "model": "x-ai/grok-4.7", "price_in": 2.0, "price_out": 6.0, "context": 500000,
+    },
+    "mistral-5-flash": {
+        "model": "mistralai/mistral-5-flash", "price_in": 0.084, "price_out": 0.24, "context": 1048576,
+    },
+    "mistral-5-nano": {
+        "model": "mistralai/mistral-5-nano", "price_in": 0.042, "price_out": 0.12, "context": 1048576,
+    },
+    "deepseek-v4.1-flash-1214": {
+        "model": "deepseek/deepseek-v4.1-flash-1214", "price_in": 0.15, "price_out": 0.6, "context": 1048576,
+    },
+    "deepseek-v4.1-flash-1017": {
+        "model": "deepseek/deepseek-v4.1-flash-1017", "price_in": 0.04, "price_out": 0.3, "context": 1048576,
+    },
+    "deepseek-v4-pro-0813": {
+        "model": "deepseek/deepseek-v4-pro-0813", "price_in": 1.32, "price_out": 3.96, "context": 1048576,
+    },
+    "qwen4-max": {
+        "model": "qwen/qwen4-max", "price_in": 1.425, "price_out": 4.275, "context": 1000000,
+    },
+    "qwen4-35b-a3b": {
+        "model": "qwen/qwen4-35b-a3b", "price_in": 0.02, "price_out": 0.15, "context": 1048576,
+    },
+    "kimi-k3.1-pro": {
+        "model": "moonshotai/kimi-k3.1-pro", "price_in": 0.3, "price_out": 8.0, "context": 1048576,
+    },
+    "kimi-k3.2-flash": {
+        "model": "moonshotai/kimi-k3.2-flash", "price_in": 0.3, "price_out": 1.2, "context": 1048576,
+    },
+    "minimax-m4": {
+        "model": "minimax/minimax-m4", "price_in": 0.8, "price_out": 3.1, "context": 1048576,
+    },
+    "minimax-m3.1-flash": {
+        "model": "minimax/minimax-m3.1-flash", "price_in": 0.075, "price_out": 0.3, "context": 1048576,
+    },
+    "muse-ember-1.1": {
+        "model": "meta/muse-ember-1.1", "price_in": 0.07, "price_out": 0.35, "context": 1048576,
+    },
+    "muse-spark-1.3": {
+        "model": "meta/muse-spark-1.3", "price_in": 1.25, "price_out": 4.25, "context": 1048576,
+    },
+    "nemotron-3.5-lightning": {
+        "model": "nvidia/nemotron-3.5-lightning", "price_in": 0.05, "price_out": 0.16, "context": 262144,
+    },
+    "inkling-2-mini": {
+        "model": "thinkingmachines/inkling-2-mini", "price_in": 0.02475, "price_out": 0.099, "context": 1048576,
+    },
+    "step-5": {
+        "model": "stepfun/step-5", "price_in": 1.0, "price_out": 2.7, "context": 1048576,
+    },
 
     # ═══════════════════════════════════════════════════════════════
     # Ollama (local)
@@ -891,6 +961,18 @@ def honours_tuned_temperature(model_id: str) -> bool:
     if not entry:
         return True
     return "temperature" in set(entry.get("supported_parameters") or ())
+
+
+# Fixed-temperature models allowed in tuned roles anyway. George asked for the latest
+# Mistral models on 2027-01-01. Mistral is the only EU lab, so Western presets need
+# it to score, and the Mistral models that accept a temperature are far weaker
+# (docs/model-capability-per-phase-2027-01.md).
+FIXED_TEMPERATURE_ALLOWED: frozenset[str] = frozenset({"mistral-5-flash", "mistral-5-nano"})
+
+
+def may_fill_tuned_role(model_id: str) -> bool:
+    """True when presets may route this model to a role tuned to a low temperature."""
+    return model_id in FIXED_TEMPERATURE_ALLOWED or honours_tuned_temperature(model_id)
 
 
 class RegistryAdapter:

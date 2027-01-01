@@ -23,6 +23,7 @@ from reasoner.domain.model_capabilities import (
 from reasoner.domain.pricing import MODEL_CATALOGUE
 from reasoner.domain.task_requirements import TaskConstraints
 from reasoner.infrastructure.llm.registry import (
+    FIXED_TEMPERATURE_ALLOWED,
     _MODEL_WHITELIST,
     _REGISTRY,
     bloc_of,
@@ -332,8 +333,12 @@ class CapabilityRegistry:
             # Vision support
             if constraints.requires_vision and not c.supports_vision:
                 continue
-            # Temperature support
-            if constraints.requires_temperature and not c.supports_temperature:
+            # Temperature support; presets may exempt a model, so ACR must not drop it
+            if (
+                constraints.requires_temperature
+                and not c.supports_temperature
+                and profile.model_id not in FIXED_TEMPERATURE_ALLOWED
+            ):
                 continue
             # Bloc exclusion
             if c.bloc in constraints.excluded_blocs:
