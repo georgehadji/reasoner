@@ -152,8 +152,9 @@ function ComposerComponent({ running, onSubmit, onStop, centered, isFollowup }: 
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      if (running) onStop();
-      else onSubmit();
+      // Never a stop: a message typed ahead used to cancel the paid run (hunt
+      // 2026-12-31 #7). Escape and the Stop button do that.
+      if (!running) onSubmit();
     } else if (e.key === 'Escape') {
       onStop();
     }

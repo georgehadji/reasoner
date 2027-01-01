@@ -29,7 +29,7 @@ interface SidebarProps {
   onLoad: (conv: ConversationSummary) => void;
   onDelete: (id: string) => void;
   onNew: () => void;
-  onResume?: (pipelineId: string) => void;
+  onResume?: (conv: ConversationSummary) => void;
   conversationId?: string | null;
   /** The open conversation's last run was Western-only (its memory store is separate). */
   western?: boolean;
@@ -463,7 +463,7 @@ function SidebarComponent({
                               {onResume && conv.pipeline_id && conv.kind === 'pipeline' && (
                                 <button
                                   type="button"
-                                  onClick={() => onResume(conv.pipeline_id!)}
+                                  onClick={() => onResume(conv)}
                                   title="Resume pipeline"
                                   className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-[var(--radius)] text-[var(--text-muted)] transition-colors duration-[var(--dur-micro)] ease-[var(--ease-standard)] hover:text-[var(--accent)]"
                                   aria-label={`Resume pipeline for "${title}"`}

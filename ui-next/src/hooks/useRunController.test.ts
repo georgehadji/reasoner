@@ -16,7 +16,6 @@ const mocked = vi.hoisted(() => ({ fetchWithCsrf: vi.fn() }));
 vi.mock('@/lib/security-client', () => ({ fetchWithCsrf: mocked.fetchWithCsrf }));
 
 import { useRunController } from './useRunController';
-import { resumePipelineStream } from '@/lib/api-client';
 
 beforeEach(() => {
   mocked.fetchWithCsrf.mockReset();
@@ -86,14 +85,5 @@ describe('useRunController', () => {
     const ticket = result.current.begin()!;
     unmount();
     expect(ticket.abort.signal.aborted).toBe(true);
-  });
-});
-
-describe('resumePipelineStream', () => {
-  it('passes the run signal to the fetch, so Stop can end a resume', async () => {
-    mocked.fetchWithCsrf.mockResolvedValue(new Response('data: {}\n\n'));
-    const abort = new AbortController();
-    await resumePipelineStream('p1', abort.signal);
-    expect(mocked.fetchWithCsrf.mock.calls[0][1].signal).toBe(abort.signal);
   });
 });

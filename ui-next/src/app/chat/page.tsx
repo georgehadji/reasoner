@@ -25,16 +25,17 @@ import { useIsLocalHost } from '@/lib/local-host';
 
 import { ChatFeed, ChatFeedMessage, RenderedPhase } from '@/components/chat/ChatFeed';
 import { ChatErrorBoundary } from '@/components/chat/ChatErrorBoundary';
-import { PhaseEvent, Conversation, ConversationSummary, RunFollowupRequest, ConversationTurn, GateResponse } from '@/lib/types';
+import { PhaseEvent, ConversationSummary, RunFollowupRequest, GateResponse } from '@/lib/types';
 import { METHOD_PHASES, LIMITS, PIPELINE_DEFAULTS } from '@/lib/config';
 import { isWesternPreset } from '@/lib/methods';
 import { buildMarkdownFromPhases } from '@/lib/markdown';
 import { loadConversation, loadConversationsByThread, saveConversation } from '@/lib/db';
-import { conversationToMessages, lastFinishedTurn, saveFailureNotice } from '@/lib/conversation-history';
-import { readSSEStream } from '@/lib/sse-reader';
+import {
+  buildConversationRecord, conversationToMessages, followupHistory, isFollowup, lastAnswer, lastFinishedTurn, saveFailureNotice,
+} from '@/lib/conversation-history';
 import { AttachmentUploadError, uploadAttachments, type UploadedAttachment } from '@/lib/attachments';
 import { copyToClipboard } from '@/lib/utils';
-import { clearCache, generateImage, generateImageEnhancement, resumePipelineStream, submitFeedback, fetchGateDecision } from '@/lib/api-client';
+import { clearCache, generateImage, generateImageEnhancement, submitFeedback, fetchGateDecision } from '@/lib/api-client';
 import { FactsPrompt } from '@/components/chat/FactsPrompt';
 import { MethodChoicePrompt, MethodChoiceLoading } from '@/components/chat/MethodChoicePrompt';
 
@@ -174,9 +175,6 @@ function cleanDisplayPrompt(prompt: string): string {
   return prompt.replace(/^(?:\*{2})?[\w\s,'-]+prompt:\*{0,2}\s+/i, '');
 }
 
-const CONTINUATION_RE = /\b(continue|cont\.?|keep going|more|expand|elaborate|extend|add more|next (step|section|part)|again|revise|rewrite|improve|same topic|build on|follow up)\b/i;
-const isContinuation = (text: string) => CONTINUATION_RE.test(text);
-
 function clampImagePrompt(prompt: string) {
   const trimmed = prompt.trim();
   if (trimmed.length <= IMAGE_PROMPT_MAX_CHARS) {
@@ -200,6 +198,30 @@ function fileToDataUrl(file: File): Promise<string> {
   });
 }
 
+/** What a run needs to be shown and saved, whichever way it was started. */
+interface RunTurn {
+  assistantId: string;
+  problem: string;
+  preset: string;
+  /** Shown until the `start` frame names the method that runs. */
+  method: string;
+  runId: string;
+  /** The conversation before this turn. */
+  priorMessages: ChatFeedMessage[];
+}
+
+/** The question and the pending answer a resumed run adds to the feed. */
+function resumedTurn(summary: ConversationSummary): [ChatFeedMessage, ChatFeedMessage] {
+  const now = Date.now();
+  return [
+    { id: 'u-resume-' + now, role: 'user', content: summary.problem },
+    {
+      id: 'a-resume-' + now, runId: summary.pipeline_id, role: 'assistant', content: '', phases: [],
+      isStreaming: true, method: summary.method, startedAt: now,
+    },
+  ];
+}
+
 export default function ChatPage() {
   const router = useRouter();
   const user = useAppStore((s) => s.user);
@@ -208,7 +230,7 @@ export default function ChatPage() {
   const composerText = useAppStore((s) => s.composerText);
   const setComposerText = useAppStore((s) => s.setComposerText);
   const attachments = useAppStore((s) => s.attachments);
-  const clearAttachments = useAppStore((s) => s.clearAttachments);
+  const removeAttachments = useAppStore((s) => s.removeAttachments);
   const isImageMode = useAppStore((s) => s.isImageMode);
   const tier = useAppStore((s) => s.tier);
   const getAutoPreset = useAppStore((s) => s.getAutoPreset);
@@ -226,7 +248,7 @@ export default function ChatPage() {
     history, page: historyPage, loadMore: loadMoreHistory, loadingMore: loadingMoreHistory,
     refresh: refreshHistory, remove: removeHistory, clear: clearHistory,
   } = useConversationHistory();
-  const { startRun, startFollowup } = usePipelineStream();
+  const { startRun, startFollowup, resumeRun } = usePipelineStream();
   const { connect: wsConnect, disconnect: wsDisconnect, sendStop: wsSendStop, status: wsStatus, lastError: wsLastError } = useWebSocketPipeline();
   // Owns the active run's ticket: its abort signal, run id and conversation id.
   const run = useRunController(wsSendStop);
@@ -249,8 +271,6 @@ export default function ChatPage() {
   // Whether the open conversation's last run was Western-only: the memory panel reads that store.
   const [westernRun, setWesternRun] = useState(false);
 
-  // Auto-selected method from HyperGate — populated from the 'start' SSE event.
-  const [autoSelectedMethod, setAutoSelectedMethod] = useState<string>(PIPELINE_DEFAULTS.method);
 
   const [errorPhases, setErrorPhases] = useState<number[]>([]);
   const [phaseOpenMode, setPhaseOpenMode] = useState<'auto' | 'expand' | 'collapse'>('auto');
@@ -321,108 +341,23 @@ export default function ChatPage() {
     onCommandPalette: () => setCommandPaletteOpen((v) => !v),
   });
 
-  const submitRun = useCallback(async (
-    ticket: RunTicket,
-    problem: string,
-    opts?: { presetOverride?: string; skipGate?: boolean; facts?: Record<string, string> },
-  ) => {
-
-    // ── HyperGate confirmation gate ──
-    // Ask HyperGate which method it would pick BEFORE running anything. If it's
-    // confident, proceed silently (today's UX). If it's not, pause here and let
-    // the user confirm or pick a runner-up — skipped for image mode, follow-ups
-    // (which don't go through HyperGate at all), and once the user opts out via
-    // "always pick automatically", or when the user picked a method in the
-    // composer (there is nothing left for the gate to choose).
-    if (!opts?.skipGate && !isImageMode && !autoMethodAlways && !pickedMethod) {
-      const lastAssistantMsgForGate = findLastAssistant(messages);
-      const isFollowupForGate = !!lastAssistantMsgForGate && messages.length > 0 && isContinuation(problem);
-      if (!isFollowupForGate) {
-        setGateChecking(true);
-        try {
-          const gateResult = await fetchGateDecision(problem, getAutoPreset());
-          setGateChecking(false);
-          if (gateResult.stakes?.missing_facts?.length || (gateResult.needs_confirmation && gateResult.preset)) {
-            setPendingChoice({ problem, decision: gateResult });
-            return;
-          }
-        } catch (err) {
-          // Fail open — HyperGate confirmation is a UX nicety, not a gate on
-          // being able to submit at all.
-          console.error('Gate check failed, proceeding with auto-routing:', err);
-          setGateChecking(false);
-        }
-      }
-    }
-    // Stopped while the gate check was in flight: start nothing.
-    if (ticket.abort.signal.aborted) return;
-    setPendingChoice(null);
-
-    setComposerText('');
+  const resetRunView = useCallback(() => {
     setRunning(true);
     // Resetting state that's managed by the parent component's state, not in the reducer
     setErrorPhases([]);
-    setAutoSelectedMethod(PIPELINE_DEFAULTS.method);
     setPhaseOpenMode('auto');
     chunkBufferRef.current = '';
     if (chunkFlushRafRef.current !== null) {
       cancelAnimationFrame(chunkFlushRafRef.current);
       chunkFlushRafRef.current = null;
     }
+  }, [setRunning]);
 
-    // Upload attachments before running
-    let uploadedAttachments: UploadedAttachment[] = [];
-    if (attachments.length > 0 && !isImageMode) {
-      try {
-        uploadedAttachments = await uploadAttachments(attachments.map((a) => a.file));
-      } catch (err) {
-        // Fail before the spend: a billed run never starts on a partial input
-        // set. The text and the attachments stay in the composer for a retry.
-        console.error('Attachment upload failed:', err);
-        const names = err instanceof AttachmentUploadError ? err.failedNames.join(', ') : 'attachments';
-        dispatchMessages({
-          type: 'ADD_MESSAGES',
-          payload: [{ id: 'err-upload-' + Date.now(), role: 'error', content: `Could not upload ${names}. Nothing was run; try again.` }],
-        });
-        setComposerText(problem);
-        if (!run.superseded(ticket)) setRunning(false);
-        return;
-      }
-    }
-
-    const userMsg: ChatFeedMessage = {
-      id: 'u-' + Date.now(),
-      role: 'user',
-      content: problem,
-      attachments: attachments.length > 0
-        ? attachments.map((a) => ({
-            id: a.id,
-            name: a.name,
-            size: a.size,
-            type: a.type,
-            previewUrl: a.previewUrl,
-          }))
-        : undefined,
-    };
-    const assistantId = 'a-' + Date.now();
-    const assistantMsg: ChatFeedMessage = {
-      id: assistantId,
-      role: 'assistant',
-      content: '',
-      phases: [],
-      isStreaming: true,
-      startedAt: Date.now(),
-      currentPhaseName: undefined,
-      loadingKind: undefined,
-      loadingPrompt: undefined,
-    };
-    // Dispatch action to add user message and initial assistant message
-    dispatchMessages({ type: 'ADD_MESSAGES', payload: isImageMode ? [userMsg] : [userMsg, assistantMsg] });
-
-    // Audit 8 WS9-6: a failed save was only logged, so the user believed the
-    // conversation was kept. Say so once per run.
+  // Audit 8 WS9-6: a failed save was only logged, so the user believed the
+  // conversation was kept. Say so once per run.
+  const saveFailureReporter = useCallback(() => {
     let saveFailureShown = false;
-    const onSaveFailed = (err: unknown) => {
+    return (err: unknown) => {
       console.error('Saving the conversation failed:', err);
       if (saveFailureShown) return;
       saveFailureShown = true;
@@ -432,149 +367,17 @@ export default function ChatPage() {
         clearHistory().catch(console.error);
       }
     };
+  }, [clearHistory, dispatchMessages]);
 
-    // ── Image Generation mode ──
-    if (isImageMode) {
-      const genStart = performance.now();
-      // The reply bubble is added only once prompt enhancement succeeds. A failure
-      // before that (a 401 from /api/generate-image when signed out) used to update
-      // a bubble that did not exist, so the user saw no answer at all.
-      let replyAdded = false;
-      const showImageResult = (added: boolean, updates: Partial<ChatFeedMessage>) => {
-        if (added) {
-          dispatchMessages({ type: 'UPDATE_MESSAGE', payload: { messageId: assistantId, updates } });
-        } else {
-          dispatchMessages({ type: 'ADD_MESSAGES', payload: [{ ...assistantMsg, ...updates }] });
-        }
-      };
-      try {
-        const basePrompt = clampImagePrompt(problem);
-        if (basePrompt.truncated) {
-          dispatchMessages({
-            type: 'ADD_MESSAGES',
-            payload: [{
-              id: 'info-trim-' + Date.now(),
-              role: 'info',
-              content: `Prompt truncated to ${IMAGE_PROMPT_MAX_CHARS} characters to fit image limits.`,
-            }],
-          });
-        }
-        const referenceImages = await Promise.all(
-          attachments
-            .filter((attachment) => attachment.type.startsWith('image/'))
-            .slice(0, LIMITS.maxReferenceImages)
-            .map((attachment) => fileToDataUrl(attachment.file)),
-        );
-        const enhancement = await generateImageEnhancement(basePrompt.prompt, tier);
-        if (!enhancement.success) {
-          throw new Error(enhancement.error || 'Image prompt enhancement failed');
-        }
-        const enhancedBase = clampImagePrompt(enhancement.enhanced_prompt || basePrompt.prompt);
-        if (enhancedBase.truncated) {
-          dispatchMessages({
-            type: 'ADD_MESSAGES',
-            payload: [{
-              id: 'info-trim-enhanced-' + Date.now(),
-              role: 'info',
-              content: `Enhanced prompt truncated to ${IMAGE_PROMPT_MAX_CHARS} characters to fit image limits.`,
-            }],
-          });
-        }
-        const enhancedPrompt = enhancedBase.prompt;
-        const displayPrompt = cleanDisplayPrompt(enhancedPrompt);
-        dispatchMessages({
-          type: 'ADD_MESSAGES',
-          payload: [
-            {
-              id: 'info-enhanced-img-' + Date.now(),
-              role: 'info',
-              content:
-                enhancedPrompt === basePrompt.prompt
-                  ? `Prompt used for generation: “${displayPrompt}”`
-                  : `Enhanced prompt: “${displayPrompt}”`,
-              meta: enhancedPrompt === basePrompt.prompt ? undefined : { original: basePrompt.prompt, enhanced: displayPrompt },
-            },
-            {
-              ...assistantMsg,
-              loadingKind: 'image-generation',
-              loadingPrompt:
-                referenceImages.length > 0
-                  ? `${displayPrompt} [using ${referenceImages.length} reference image${referenceImages.length === 1 ? '' : 's'}]`
-                  : displayPrompt,
-            },
-          ],
-        });
-        replyAdded = true;
-
-        const result = await generateImage(enhancedPrompt, tier, false, referenceImages, tier === 'budget' ? 4 : undefined);
-        const genDuration = (performance.now() - genStart) / 1000;
-        if (result.success && result.images && result.images.length > 0) {
-          const formattedImages =
-            result.images?.map((img) => ({
-              data: img.image_data,
-              model: img.model_used,
-            })) || [];
-          // Update assistant message with generated images
-          dispatchMessages({ type: 'UPDATE_MESSAGE', payload: { messageId: assistantId, updates: {
-            content:
-              formattedImages.length >= 2
-                ? `Generated ${formattedImages.length} images`
-                : `Generated image using **${formattedImages[0]?.model || 'model'}**`,
-            images: formattedImages,
-            isStreaming: false,
-            duration: genDuration,
-            loadingKind: undefined,
-            loadingPrompt: undefined,
-          }}});
-          // Not awaited into this try: a failed save must not replace the image
-          // the user already has with an error.
-          saveConversation({
-            id: assistantId,
-            conversation_id: assistantId,
-            turn_number: 1,
-            timestamp: new Date().toISOString(),
-            problem,
-            phases: [],
-            errors: [],
-            preset: tier,
-            method: 'image',
-            total_tokens: null,
-            duration: genDuration,
-            kind: 'image',
-            response_content:
-              formattedImages.length >= 2
-                ? `Generated ${formattedImages.length} images`
-                : `Generated image using **${formattedImages[0]?.model || 'model'}**`,
-            images: formattedImages,
-            prompt_meta: { original: problem, enhanced: enhancedPrompt },
-          }, ticket.historyOwner).then(refreshHistory).catch(onSaveFailed);
-        } else {
-          showImageResult(replyAdded, {
-            content: `**Image generation failed:** ${result.error || 'Unknown error'}`,
-            isStreaming: false,
-            loadingKind: undefined,
-            loadingPrompt: undefined,
-          });
-        }
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Image generation failed';
-        showImageResult(replyAdded, {
-          content: `**Error:** ${msg}`,
-          isStreaming: false,
-          loadingKind: undefined,
-          loadingPrompt: undefined,
-        });
-      } finally {
-        if (!run.superseded(ticket)) setRunning(false);
-        clearAttachments();
-      }
-      return;
-    }
-
-    // ── Detect follow-up mode ──
-    const lastAssistantMsg = findLastAssistant(messages);
-    const isFollowup = !!lastAssistantMsg && messages.length > 0 && isContinuation(problem);
-
+  // The three run types (new, follow-up, resumed) differ only in how they
+  // connect. Reading the stream, showing it and saving it is the same for all:
+  // resume had a copy of its own that never saved (hunt 2026-12-31 #6).
+  const executeRun = useCallback(async (
+    ticket: RunTicket,
+    turn: RunTurn,
+    connect: (onEvent: (ev: PhaseEvent) => void) => Promise<void>,
+  ) => {
+    const { assistantId } = turn;
     let phases: RenderedPhase[] = [];
     // Local, like `phases`: `messages` is this render's snapshot and never sees the steps
     // dispatched during the run.
@@ -584,7 +387,7 @@ export default function ChatPage() {
     const shownErrors = new Set<string>();
     let finalTokens = { input: 0, output: 0, total: 0 };
     // Track the method discovered from the 'start' event within this run
-    let runMethod = PIPELINE_DEFAULTS.method;
+    let runMethod = turn.method;
     // Errors and stop notices seen before (or instead of) `done`.
     const runErrors: string[] = [];
     // Warnings and the stop notice. `done` lists warnings with the errors; these are not failures.
@@ -592,6 +395,9 @@ export default function ChatPage() {
     let errorBox: { id: string; content: string } | null = null;
     let runDuration: number | undefined;
     let lastSaveAt = 0;
+    const onSaveFailed = saveFailureReporter();
+    // Stopped, cut off or fatally failed: its text is not an answer to follow up on.
+    const runFailed = () => ticket.abort.signal.aborted || runErrors.length > 0 || runNotes.includes(STOPPED_NOTE);
 
     // Audit 8 WS9-3: the run used to be saved only on `done`, so a stopped or
     // failed run vanished on reload. Save while phases arrive (throttled) and
@@ -602,30 +408,24 @@ export default function ChatPage() {
       // Nothing ran and nothing failed (a 429 that opened the upgrade modal):
       // there is nothing to keep, and an empty entry would clutter history.
       if (phases.length === 0 && errors.length === 0 && runNotes.length === 0) return;
-      // Into the thread this run started in, not whichever thread New/Load has
-      // opened since (UI-3).
-      const convId = ticket.conversationId || assistantId;
-      const historyTurns: ConversationTurn[] = messages
-        .filter((m): m is ChatFeedMessage & { role: 'user' | 'assistant' } => m.role === 'user' || m.role === 'assistant')
-        .map((m) => ({ role: m.role, content: m.content || '' }));
-      const conv: Conversation = {
+      const record = buildConversationRecord({
         id: assistantId,
-        conversation_id: convId,
-        turn_number: Math.floor(Math.max(1, (historyTurns.length / 2) + 1)),
-        timestamp: new Date().toISOString(),
-        problem,
-        phases: phases.map((p) => ({ phase: p.phase, name: p.name, data: p.data })),
+        // The thread this run started in, not whichever thread New/Load has
+        // opened since (UI-3).
+        conversationId: ticket.conversationId || assistantId,
+        priorMessages: turn.priorMessages,
+        problem: turn.problem,
+        phases,
         errors,
         notes,
-        preset: runPreset,
+        failed: runFailed(),
+        preset: turn.preset,
         method: runMethod,
-        total_tokens: finalTokens,
+        tokens: finalTokens,
         duration: runDuration,
-        kind: 'pipeline',
-        response_content: buildMarkdownFromPhases(phases),
-        pipeline_id: ticket.clientRunId || undefined,
-      };
-      const saved = saveConversation(conv, ticket.historyOwner);
+        runId: turn.runId,
+      }, buildMarkdownFromPhases);
+      const saved = saveConversation(record, ticket.historyOwner);
       // Only the last save reloads the sidebar: a reload re-reads every record.
       (final ? saved.then(refreshHistory) : saved).catch(onSaveFailed);
     };
@@ -640,7 +440,6 @@ export default function ChatPage() {
         case 'start': {
           if (ev.auto_selected_method) {
             runMethod = ev.auto_selected_method;
-            setAutoSelectedMethod(ev.auto_selected_method);
           }
           const startMethod = ev.auto_selected_method || ev.method;
           if (startMethod) {
@@ -941,71 +740,8 @@ export default function ChatPage() {
       }
     };
 
-    // Generate a client-side run ID so WebSocket can subscribe to the same pipeline
-    const clientRunId = 'run-' + (crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`);
-    ticket.clientRunId = clientRunId;
-    dispatchMessages({ type: 'UPDATE_MESSAGE', payload: { messageId: assistantId, updates: { runId: clientRunId } } });
-
-    // Resolved once: the request and the saved history record must name the same preset.
-    const runPreset = opts?.presetOverride || getAutoPreset();
-    setWesternRun(isWesternPreset(runPreset));
-
     try {
-      const state = useAppStore.getState();
-      // Connect WebSocket for control (stop) and status only.
-      // Phase events come exclusively via SSE to avoid double-processing.
-      // Signed-in only: its ticket needs a user, so an anonymous run got a 401
-      // and a red "error" dot. Stop falls back to HTTP (useRunController).
-      if (user) wsConnect(clientRunId, () => {});
-
-      if (isFollowup) {
-        const followupConvId = conversationIdRef.current || lastAssistantMsg.id;
-        ticket.conversationId = followupConvId;
-        const followupReq: RunFollowupRequest = {
-          question: problem,
-          preset: runPreset,
-          top_k: 2,
-          sequential: false,
-          enhance_prompt: true,
-          expert: state.isExpert,
-          web_search: false,
-          smart_search: true,
-          conversation_id: followupConvId,
-          history: messages
-            .filter((m): m is ChatFeedMessage & { role: 'user' | 'assistant' } => m.role === 'user' || m.role === 'assistant')
-            .map((m) => ({ role: m.role, content: m.content || '' })),
-          previous_synthesis: lastAssistantMsg.content || '',
-          agent_model: null,
-          attachments: uploadedAttachments.length > 0 ? uploadedAttachments : undefined,
-          file_ids: uploadedAttachments.length > 0 ? uploadedAttachments.map((a) => a.file_id) : undefined,
-          client_run_id: clientRunId,
-        };
-        await startFollowup(followupReq, onEvent, ticket.abort.signal);
-      } else {
-        const newConvId = assistantId;
-        conversationIdRef.current = newConvId;
-        ticket.conversationId = newConvId;
-        setConversationId(newConvId);
-        const req = {
-          problem,
-          preset: runPreset,
-          top_k: 2,
-          sequential: false,
-          enhance_prompt: true,
-          expert: state.isExpert,
-          web_search: false,
-          smart_search: true,
-          attachments: uploadedAttachments.length > 0 ? uploadedAttachments : undefined,
-          file_ids: uploadedAttachments.length > 0 ? uploadedAttachments.map((a) => a.file_id) : undefined,
-          client_run_id: clientRunId,
-          // The user already chose a method, via the gate picker or the
-          // composer's method menu: skip re-running HyperGate so the chosen
-          // preset is locked in.
-          force_pipeline: !!opts?.presetOverride || !!pickedMethod,
-          facts: opts?.facts && Object.keys(opts.facts).length > 0 ? opts.facts : undefined,
-        };
-        await startRun(req, onEvent, ticket.abort.signal);
-      }
+      await connect(onEvent);
     } catch (err) {
       // Locally the app runs without sign-in, so "upgrade" has nothing to
       // offer; the one-line limit message below says what happened instead.
@@ -1014,12 +750,6 @@ export default function ChatPage() {
           const data = JSON.parse(err.body);
           if (data.detail?.upgrade_url) {
             setShowUpgradeModal(true);
-            dispatchMessages({ type: 'UPDATE_MESSAGE', payload: { messageId: assistantId, updates: { isStreaming: false } } });
-            if (!run.superseded(ticket)) {
-              wsDisconnect();
-              setRunning(false);
-            }
-            clearAttachments();
             return;
           }
         } catch {
@@ -1047,7 +777,7 @@ export default function ChatPage() {
       dispatchMessages({ type: 'ADD_MESSAGES', payload: [{ id: 'err-' + Date.now(), role: 'error', content: msg }] });
       runErrors.push(msg);
     } finally {
-      dispatchMessages({ type: 'UPDATE_MESSAGE', payload: { messageId: assistantId, updates: { isStreaming: false } } });
+      dispatchMessages({ type: 'UPDATE_MESSAGE', payload: { messageId: assistantId, updates: { isStreaming: false, failed: runFailed() } } });
       // Done, stopped or failed: the run is kept either way.
       persistRun(true);
       // After Stop + a quick resubmit this run is stale: it must not clear the new run's state or WS.
@@ -1055,9 +785,304 @@ export default function ChatPage() {
         wsDisconnect();
         setRunning(false);
       }
-      clearAttachments();
     }
-  }, [run, attachments, isImageMode, isLocal, user, tier, messages, startRun, startFollowup, wsConnect, wsDisconnect, dispatchMessages, setRunning, setComposerText, clearAttachments, refreshHistory, clearHistory, setErrorPhases, setAutoSelectedMethod, setPhaseOpenMode, getAutoPreset, autoMethodAlways, pickedMethod]);
+  }, [run, isLocal, wsDisconnect, dispatchMessages, setRunning, refreshHistory, saveFailureReporter]);
+
+  const submitRun = useCallback(async (
+    ticket: RunTicket,
+    problem: string,
+    opts?: { presetOverride?: string; skipGate?: boolean; facts?: Record<string, string> },
+  ) => {
+
+    // ── HyperGate confirmation gate ──
+    // Ask HyperGate which method it would pick BEFORE running anything. If it's
+    // confident, proceed silently (today's UX). If it's not, pause here and let
+    // the user confirm or pick a runner-up — skipped for image mode, follow-ups
+    // (which don't go through HyperGate at all), and once the user opts out via
+    // "always pick automatically", or when the user picked a method in the
+    // composer (there is nothing left for the gate to choose).
+    if (!opts?.skipGate && !isImageMode && !autoMethodAlways && !pickedMethod && !isFollowup(messages)) {
+      setGateChecking(true);
+      try {
+        const gateResult = await fetchGateDecision(problem, getAutoPreset());
+        setGateChecking(false);
+        if (gateResult.stakes?.missing_facts?.length || (gateResult.needs_confirmation && gateResult.preset)) {
+          setPendingChoice({ problem, decision: gateResult });
+          return;
+        }
+      } catch (err) {
+        // Fail open — HyperGate confirmation is a UX nicety, not a gate on
+        // being able to submit at all.
+        console.error('Gate check failed, proceeding with auto-routing:', err);
+        setGateChecking(false);
+      }
+    }
+    // Stopped while the gate check was in flight: start nothing.
+    if (ticket.abort.signal.aborted) return;
+    setPendingChoice(null);
+
+    setComposerText('');
+    resetRunView();
+
+    // Upload attachments before running
+    let uploadedAttachments: UploadedAttachment[] = [];
+    if (attachments.length > 0 && !isImageMode) {
+      try {
+        uploadedAttachments = await uploadAttachments(attachments.map((a) => a.file));
+      } catch (err) {
+        // Fail before the spend: a billed run never starts on a partial input
+        // set. The text and the attachments stay in the composer for a retry.
+        console.error('Attachment upload failed:', err);
+        const names = err instanceof AttachmentUploadError ? err.failedNames.join(', ') : 'attachments';
+        dispatchMessages({
+          type: 'ADD_MESSAGES',
+          payload: [{ id: 'err-upload-' + Date.now(), role: 'error', content: `Could not upload ${names}. Nothing was run; try again.` }],
+        });
+        setComposerText(problem);
+        if (!run.superseded(ticket)) setRunning(false);
+        return;
+      }
+    }
+
+    const userMsg: ChatFeedMessage = {
+      id: 'u-' + Date.now(),
+      role: 'user',
+      content: problem,
+      attachments: attachments.length > 0
+        ? attachments.map((a) => ({
+            id: a.id,
+            name: a.name,
+            size: a.size,
+            type: a.type,
+            previewUrl: a.previewUrl,
+          }))
+        : undefined,
+    };
+    const assistantId = 'a-' + Date.now();
+    const assistantMsg: ChatFeedMessage = {
+      id: assistantId,
+      role: 'assistant',
+      content: '',
+      phases: [],
+      isStreaming: true,
+      startedAt: Date.now(),
+      currentPhaseName: undefined,
+      loadingKind: undefined,
+      loadingPrompt: undefined,
+    };
+    // Dispatch action to add user message and initial assistant message
+    dispatchMessages({ type: 'ADD_MESSAGES', payload: isImageMode ? [userMsg] : [userMsg, assistantMsg] });
+
+    const onSaveFailed = saveFailureReporter();
+
+    // ── Image Generation mode ──
+    if (isImageMode) {
+      const genStart = performance.now();
+      // The reply bubble is added only once prompt enhancement succeeds. A failure
+      // before that (a 401 from /api/generate-image when signed out) used to update
+      // a bubble that did not exist, so the user saw no answer at all.
+      let replyAdded = false;
+      const showImageResult = (added: boolean, updates: Partial<ChatFeedMessage>) => {
+        if (added) {
+          dispatchMessages({ type: 'UPDATE_MESSAGE', payload: { messageId: assistantId, updates } });
+        } else {
+          dispatchMessages({ type: 'ADD_MESSAGES', payload: [{ ...assistantMsg, ...updates }] });
+        }
+      };
+      try {
+        const basePrompt = clampImagePrompt(problem);
+        if (basePrompt.truncated) {
+          dispatchMessages({
+            type: 'ADD_MESSAGES',
+            payload: [{
+              id: 'info-trim-' + Date.now(),
+              role: 'info',
+              content: `Prompt truncated to ${IMAGE_PROMPT_MAX_CHARS} characters to fit image limits.`,
+            }],
+          });
+        }
+        const referenceImages = await Promise.all(
+          attachments
+            .filter((attachment) => attachment.type.startsWith('image/'))
+            .slice(0, LIMITS.maxReferenceImages)
+            .map((attachment) => fileToDataUrl(attachment.file)),
+        );
+        const enhancement = await generateImageEnhancement(basePrompt.prompt, tier);
+        if (!enhancement.success) {
+          throw new Error(enhancement.error || 'Image prompt enhancement failed');
+        }
+        const enhancedBase = clampImagePrompt(enhancement.enhanced_prompt || basePrompt.prompt);
+        if (enhancedBase.truncated) {
+          dispatchMessages({
+            type: 'ADD_MESSAGES',
+            payload: [{
+              id: 'info-trim-enhanced-' + Date.now(),
+              role: 'info',
+              content: `Enhanced prompt truncated to ${IMAGE_PROMPT_MAX_CHARS} characters to fit image limits.`,
+            }],
+          });
+        }
+        const enhancedPrompt = enhancedBase.prompt;
+        const displayPrompt = cleanDisplayPrompt(enhancedPrompt);
+        dispatchMessages({
+          type: 'ADD_MESSAGES',
+          payload: [
+            {
+              id: 'info-enhanced-img-' + Date.now(),
+              role: 'info',
+              content:
+                enhancedPrompt === basePrompt.prompt
+                  ? `Prompt used for generation: “${displayPrompt}”`
+                  : `Enhanced prompt: “${displayPrompt}”`,
+              meta: enhancedPrompt === basePrompt.prompt ? undefined : { original: basePrompt.prompt, enhanced: displayPrompt },
+            },
+            {
+              ...assistantMsg,
+              loadingKind: 'image-generation',
+              loadingPrompt:
+                referenceImages.length > 0
+                  ? `${displayPrompt} [using ${referenceImages.length} reference image${referenceImages.length === 1 ? '' : 's'}]`
+                  : displayPrompt,
+            },
+          ],
+        });
+        replyAdded = true;
+
+        const result = await generateImage(enhancedPrompt, tier, false, referenceImages, tier === 'budget' ? 4 : undefined);
+        const genDuration = (performance.now() - genStart) / 1000;
+        if (result.success && result.images && result.images.length > 0) {
+          const formattedImages =
+            result.images?.map((img) => ({
+              data: img.image_data,
+              model: img.model_used,
+            })) || [];
+          // Update assistant message with generated images
+          dispatchMessages({ type: 'UPDATE_MESSAGE', payload: { messageId: assistantId, updates: {
+            content:
+              formattedImages.length >= 2
+                ? `Generated ${formattedImages.length} images`
+                : `Generated image using **${formattedImages[0]?.model || 'model'}**`,
+            images: formattedImages,
+            isStreaming: false,
+            duration: genDuration,
+            loadingKind: undefined,
+            loadingPrompt: undefined,
+          }}});
+          // Not awaited into this try: a failed save must not replace the image
+          // the user already has with an error.
+          saveConversation({
+            id: assistantId,
+            conversation_id: assistantId,
+            turn_number: 1,
+            timestamp: new Date().toISOString(),
+            problem,
+            phases: [],
+            errors: [],
+            preset: tier,
+            method: 'image',
+            total_tokens: null,
+            duration: genDuration,
+            kind: 'image',
+            response_content:
+              formattedImages.length >= 2
+                ? `Generated ${formattedImages.length} images`
+                : `Generated image using **${formattedImages[0]?.model || 'model'}**`,
+            images: formattedImages,
+            prompt_meta: { original: problem, enhanced: enhancedPrompt },
+          }, ticket.historyOwner).then(refreshHistory).catch(onSaveFailed);
+        } else {
+          showImageResult(replyAdded, {
+            failed: true,
+            content: `**Image generation failed:** ${result.error || 'Unknown error'}`,
+            isStreaming: false,
+            loadingKind: undefined,
+            loadingPrompt: undefined,
+          });
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Image generation failed';
+        showImageResult(replyAdded, {
+          failed: true,
+          content: `**Error:** ${msg}`,
+          isStreaming: false,
+          loadingKind: undefined,
+          loadingPrompt: undefined,
+        });
+      } finally {
+        if (!run.superseded(ticket)) setRunning(false);
+        removeAttachments(attachments.map((a) => a.id));
+      }
+      return;
+    }
+
+    // Generate a client-side run ID so WebSocket can subscribe to the same pipeline
+    const clientRunId = 'run-' + (crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`);
+    ticket.clientRunId = clientRunId;
+    dispatchMessages({ type: 'UPDATE_MESSAGE', payload: { messageId: assistantId, updates: { runId: clientRunId } } });
+
+    // Resolved once: the request and the saved history record must name the same preset.
+    const runPreset = opts?.presetOverride || getAutoPreset();
+    setWesternRun(isWesternPreset(runPreset));
+
+    // Once a conversation has an answer, every message in it is a follow-up.
+    const answer = lastAnswer(messages);
+    const conversation = answer ? conversationIdRef.current || answer.id : assistantId;
+    conversationIdRef.current = conversation;
+    ticket.conversationId = conversation;
+    setConversationId(conversation);
+
+    const shared = {
+      preset: runPreset,
+      top_k: 2,
+      sequential: false,
+      enhance_prompt: true,
+      expert: useAppStore.getState().isExpert,
+      web_search: false,
+      smart_search: true,
+      attachments: uploadedAttachments.length > 0 ? uploadedAttachments : undefined,
+      file_ids: uploadedAttachments.length > 0 ? uploadedAttachments.map((a) => a.file_id) : undefined,
+      client_run_id: clientRunId,
+    };
+
+    await executeRun(ticket, {
+      assistantId,
+      problem,
+      preset: runPreset,
+      method: PIPELINE_DEFAULTS.method,
+      runId: clientRunId,
+      priorMessages: messages,
+    }, async (onEvent) => {
+      // Connect WebSocket for control (stop) and status only.
+      // Phase events come exclusively via SSE to avoid double-processing.
+      // Signed-in only: its ticket needs a user, so an anonymous run got a 401
+      // and a red "error" dot. Stop falls back to HTTP (useRunController).
+      if (user) wsConnect(clientRunId, () => {});
+
+      if (answer) {
+        const followupReq: RunFollowupRequest = {
+          ...shared,
+          question: problem,
+          conversation_id: conversation,
+          history: followupHistory(messages),
+          previous_synthesis: answer.content,
+          agent_model: null,
+        };
+        await startFollowup(followupReq, onEvent, ticket.abort.signal);
+        return;
+      }
+      await startRun({
+        ...shared,
+        problem,
+        // The user already chose a method, via the gate picker or the
+        // composer's method menu: skip re-running HyperGate so the chosen
+        // preset is locked in.
+        force_pipeline: !!opts?.presetOverride || !!pickedMethod,
+        facts: opts?.facts && Object.keys(opts.facts).length > 0 ? opts.facts : undefined,
+      }, onEvent, ticket.abort.signal);
+    });
+    // Only the files this run sent: one added while it ran belongs to the next message.
+    removeAttachments(attachments.map((a) => a.id));
+  }, [run, attachments, isImageMode, user, tier, messages, executeRun, resetRunView, saveFailureReporter, startRun, startFollowup, wsConnect, dispatchMessages, setRunning, setComposerText, removeAttachments, refreshHistory, getAutoPreset, autoMethodAlways, pickedMethod]);
 
   const handleSubmit = useCallback(async (
     providedText?: string,
@@ -1113,106 +1138,40 @@ export default function ChatPage() {
     dispatchMessages({ type: 'CLEAR_MESSAGES' });
     setComposerText('');
     setErrorPhases([]);
-    setAutoSelectedMethod(PIPELINE_DEFAULTS.method);
     setPhaseOpenMode('auto');
     conversationIdRef.current = null;
     setConversationId(null);
     setWesternRun(false);
   }
 
-  async function handleResume(pipelineId: string) {
+  async function handleResume(summary: ConversationSummary) {
+    const pipelineId = summary.pipeline_id;
+    if (!pipelineId || run.isActive()) return;
+    // The resumed run is a new turn of its own conversation, so that one is on screen first.
+    const conversation = summary.conversation_id || summary.id;
+    const priorMessages = conversationIdRef.current === conversation ? messages : await handleLoad(summary);
+    if (!priorMessages) return;
     // The resume stream is not in the server's run store, so there is no
     // run_id to stop it by: aborting this ticket's fetch is what ends it (UI-1).
     const ticket = run.begin();
     if (!ticket) return;
-    setRunning(true);
-    setErrorPhases([]);
+    ticket.conversationId = conversation;
+    resetRunView();
+    setWesternRun(isWesternPreset(summary.preset));
 
-    const assistantId = 'a-resume-' + Date.now();
-    const assistantMsg: ChatFeedMessage = {
-      id: assistantId,
-      role: 'assistant',
-      content: '',
-      phases: [],
-      isStreaming: true,
-      // A resumed run keeps the method its conversation was loaded with.
-      method: autoSelectedMethod,
-      startedAt: Date.now(),
-    };
-    dispatchMessages({ type: 'ADD_MESSAGES', payload: [assistantMsg] });
-
-    let resumePhases: RenderedPhase[] = [];
-    let resumeErrors: string[] = [];
-    const shownResumeErrors = new Set<string>();
-    let resumeErrorBox: { id: string; content: string } | null = null;
-
-    const onResumeEvent = (ev: PhaseEvent) => {
-      switch (ev.type) {
-        case 'phase_start':
-          if (typeof ev.phase === 'number') {
-            dispatchMessages({ type: 'UPDATE_MESSAGE', payload: { messageId: assistantId, updates: { currentPhase: ev.phase, currentPhaseName: ev.name } } });
-          }
-          break;
-        case 'phase_complete':
-          if (typeof ev.phase === 'number') {
-            const renderedPhase: RenderedPhase = {
-              index: resumePhases.length,
-              phase: ev.phase,
-              name: ev.name || '',
-              data: ev.data ?? {},
-            };
-            resumePhases = [...resumePhases, renderedPhase];
-            dispatchMessages({ type: 'UPDATE_MESSAGE', payload: { messageId: assistantId, updates: { content: buildMarkdownFromPhases(resumePhases), phases: [...resumePhases], currentPhase: undefined, currentPhaseName: undefined } } });
-          }
-          break;
-        case 'phase_error':
-          if (typeof ev.phase === 'number') {
-            setErrorPhases((prev) => (prev.includes(ev.phase!) ? prev : [...prev, ev.phase!]));
-          }
-          break;
-        case 'error':
-          if (ev.fatal === false) break; // non-critical phase; the run goes on
-          shownResumeErrors.add(ev.message || 'Resume error');
-          dispatchMessages({ type: 'UPDATE_MESSAGE', payload: { messageId: assistantId, updates: { isStreaming: false } } });
-          if (resumeErrorBox) {
-            resumeErrorBox.content += '\n' + (ev.message || 'Resume error');
-            dispatchMessages({ type: 'UPDATE_MESSAGE', payload: { messageId: resumeErrorBox.id, updates: { content: resumeErrorBox.content } } });
-            break;
-          }
-          resumeErrorBox = { id: 'err-' + Date.now(), content: ev.message || 'Resume error' };
-          dispatchMessages({ type: 'ADD_MESSAGES', payload: [{ id: resumeErrorBox.id, role: 'error', content: resumeErrorBox.content }] });
-          break;
-        case 'phase_warning':
-          if (ev.message && !shownResumeErrors.has(ev.message)) {
-            shownResumeErrors.add(ev.message);
-            dispatchMessages({ type: 'ADD_MESSAGES', payload: [{ id: `note-${assistantId}-${shownResumeErrors.size}`, role: 'info', content: ev.message }] });
-          }
-          break;
-        case 'done':
-          resumeErrors = ev.errors || [];
-          dispatchMessages({ type: 'UPDATE_MESSAGE', payload: { messageId: assistantId, updates: { content: buildMarkdownFromPhases(resumePhases), phases: [...resumePhases], isStreaming: false, currentPhaseName: undefined } } });
-          if (resumeErrors.length > 0) {
-            dispatchMessages({ type: 'ADD_MESSAGES', payload: resumeErrors.filter((err) => !shownResumeErrors.has(err)).map((err, i) => ({ id: 'err-' + Date.now() + '-' + i, role: 'error', content: err })) });
-          }
-          break;
-      }
-    };
-
+    const [question, answer] = resumedTurn(summary);
+    dispatchMessages({ type: 'ADD_MESSAGES', payload: [question, answer] });
     try {
-      const body = await resumePipelineStream(pipelineId, ticket.abort.signal);
-      await readSSEStream(body, onResumeEvent, ticket.abort.signal);
-    } catch (err) {
-      if (!ticket.abort.signal.aborted) {
-        const msg = err instanceof Error ? err.message : 'Resume failed';
-        dispatchMessages({ type: 'ADD_MESSAGES', payload: [{ id: 'err-' + Date.now(), role: 'error', content: msg }] });
-      }
+      await executeRun(ticket, {
+        assistantId: answer.id,
+        problem: summary.problem,
+        preset: summary.preset,
+        method: summary.method,
+        runId: pipelineId,
+        priorMessages,
+      }, (onEvent) => resumeRun(pipelineId, onEvent, ticket.abort.signal));
     } finally {
-      dispatchMessages({ type: 'UPDATE_MESSAGE', payload: { messageId: assistantId, updates: { isStreaming: false } } });
-      const stale = run.superseded(ticket);
       run.finish(ticket);
-      if (!stale) {
-        setRunning(false);
-      }
     }
   }
 
@@ -1220,13 +1179,13 @@ export default function ChatPage() {
   // A row is a conversation, and each of its turns is a record of its own.
   // A later click wins if two loads overlap.
   const loadSeqRef = useRef(0);
-  async function handleLoad(summary: ConversationSummary) {
+  async function handleLoad(summary: ConversationSummary): Promise<ChatFeedMessage[] | null> {
     const seq = ++loadSeqRef.current;
     const turns = await loadConversationsByThread(summary.conversation_id || summary.id)
       .then(async (found) => (found.length > 0 ? found : [await loadConversation(summary.id)]))
       .catch((err) => { console.error(err); return []; });
     const conv = turns[turns.length - 1];
-    if (!conv || seq !== loadSeqRef.current) return;
+    if (!conv || seq !== loadSeqRef.current) return null;
     if (run.isActive()) handleStop();
     conversationIdRef.current = conv.conversation_id || conv.id;
     setConversationId(conversationIdRef.current);
@@ -1237,9 +1196,8 @@ export default function ChatPage() {
     // Dispatch action to set loaded messages
     dispatchMessages({ type: 'SET_MESSAGES', payload: loadedMessages });
     
-    // Restore the method so a resumed run's card shows the right phases
-    setAutoSelectedMethod(conv.method || PIPELINE_DEFAULTS.method);
     setErrorPhases([]);
+    return loadedMessages;
   }
 
   async function handleClearCache() {
@@ -1257,7 +1215,8 @@ export default function ChatPage() {
   const hasMessages = messages.length > 0;
   const activeAssistantMsg = messages.find((m) => m.role === 'assistant' && m.isStreaming);
   const lastAssistantMsg = useMemo(() => findLastAssistant(messages), [messages]);
-  const followupAgentBadge = lastAssistantMsg ? 'Follow-up mode active' : null;
+  const followup = isFollowup(messages);
+  const followupAgentBadge = followup ? 'Follow-up mode active' : null;
 
   async function handleFeedback(messageId: string, rating: 'up' | 'down') {
     try {
@@ -1464,7 +1423,7 @@ export default function ChatPage() {
               running={running}
               onSubmit={() => handleSubmit()}
               onStop={handleStop}
-              isFollowup={!!lastAssistantMsg}
+              isFollowup={followup}
             />
           </div>
         )}

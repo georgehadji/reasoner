@@ -170,6 +170,8 @@ export interface Conversation {
   errors: string[];
   /** Warnings and the stop notice: said to the user, but not failures. */
   notes?: string[];
+  /** Stopped, cut off or fatally failed before an answer. Absent on older records. */
+  failed?: boolean;
   preset: string;
   method: string;
   total_tokens: TokenCount | null;

@@ -105,18 +105,6 @@ async function _calculate(expression: string) {
 }
 export const calculate = withWidgetCache(_calculate, (expr: string) => `calc:${expr}`);
 
-export async function resumePipelineStream(pipelineId: string, signal?: AbortSignal) {
-  // The signal is what lets Stop end a resumed run (UI-1): it had none, so
-  // Stop only flipped `running` while the billed stream carried on.
-  const resp = await fetchWithCsrf(API.PIPELINE_RESUME(pipelineId), {
-    method: 'POST',
-    signal,
-  });
-  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-  if (!resp.body) throw new Error('No response body');
-  return resp.body;
-}
-
 /** `western`: the conversation's runs are Western-only, so its memory is in a separate store. */
 export async function neuroSessions(agent_id?: string, limit = LIMITS.neuroSessionsLimit, offset = 0, western = false) {
   const params = new URLSearchParams();
