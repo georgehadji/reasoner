@@ -291,6 +291,12 @@ def neutralize_for_replay(
 
     warnings: list[str] = []
 
+    # Cut before the scrub, not after: the scrub walks every character, and the
+    # rest would be thrown away anyway (hunt 2026-12-31 #2).
+    if len(text) > max_length:
+        text = text[:max_length]
+        warnings.append(f"Truncated to {max_length} characters")
+
     scrub_result = scrub_text(text)
     if scrub_result.stats.total_changed:
         text = scrub_result.text

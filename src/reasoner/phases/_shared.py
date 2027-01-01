@@ -10,6 +10,7 @@ from reasoner.core.constants import (  # noqa: F401  (DEFAULT_SEARCH_RESULTS/JSO
     JSON_ONLY_FOOTER,
     TRUNCATION,
 )
+from reasoner.core.constants_limits import FOLLOWUP_HISTORY_TURNS
 from reasoner.domain.models import (
     PerspectiveType,  # noqa: F401  (re-exported via phases/__init__.py)
 )
@@ -137,7 +138,7 @@ def build_followup_context(
     history = conversation_history or []
     rendered_turns: list[str] = []
     budget = FOLLOWUP_HISTORY_CHARS
-    for turn in reversed(history[-6:]):
+    for turn in reversed(history[-FOLLOWUP_HISTORY_TURNS:]):
         if budget <= 0:
             break
         role = str(turn.get("role", "user")).strip().lower()
