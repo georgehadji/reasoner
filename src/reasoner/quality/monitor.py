@@ -12,7 +12,8 @@ from reasoner.core.constants import (
     get_quality_judge_model,
     get_quality_judge_threshold,
 )
-from reasoner.core.parsing import ParseError, extract_json
+from reasoner.core.degrade import degraded
+from reasoner.core.parsing import ParseError, coerce_bool, coerce_str_list, extract_json
 from reasoner.quality.criteria import PhaseQualityResult, evaluate_rules
 
 if TYPE_CHECKING:
@@ -160,7 +161,15 @@ class PhaseMonitor:
     async def evaluate(
         self, phase_name: str, state: PipelineState, attempt: int = 1
     ) -> PhaseQualityResult:
-        result = evaluate_rules(phase_name, state)
+        try:
+            result = evaluate_rules(phase_name, state)
+        except Exception as exc:
+            # A check must not end the run it checks: not judged, and said so.
+            return degraded(
+                "quality.rule",
+                PhaseQualityResult(passed=True, score=None, reason="Not judged: the check failed."),
+                exc=exc, state=state, detail=phase_name,
+            )
         if result.passed:
             return result
 
@@ -238,9 +247,9 @@ class PhaseMonitor:
             return rule_result
 
         score = float(parsed.get("score", 0.0))
-        passed = bool(parsed.get("passed", score >= self._threshold))
+        passed = coerce_bool(parsed.get("passed"), default=score >= self._threshold)
         reason = str(parsed.get("reason", rule_result.reason))
-        suggestions = list(parsed.get("suggestions", rule_result.suggestions))
+        suggestions = coerce_str_list(parsed.get("suggestions", rule_result.suggestions))
 
         # Export phase quality metric (best-effort, v3.4)
         try:

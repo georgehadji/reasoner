@@ -333,7 +333,7 @@ def _check_brainstorm_develop(state: PipelineState) -> PhaseQualityResult:
             "Deep development produced no developments.",
             ["Check brainstorm_develop model routing and prompt."],
         )
-    thin = [d for d in devs if len(d.get("use_case", "") or "") < 50]
+    thin = [d for d in devs if len(str(d.get("use_case") or "")) < 50]
     if len(thin) == len(devs):
         return _fail(
             f"All {len(devs)} developments have thin use_case (<50 chars) — likely truncated.",

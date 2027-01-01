@@ -27,7 +27,7 @@ from reasoner.core.exceptions import PhaseError
 from reasoner.domain.core_types import SolutionCandidate
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.models import PerspectiveType
-from reasoner.parsing import coerce_list, extract_json, safe_float
+from reasoner.parsing import coerce_list, coerce_records, coerce_text, extract_json, safe_float
 
 logger = logging.getLogger(__name__)
 
@@ -56,8 +56,8 @@ async def run_cove_draft_phase(state: PipelineState, services: WorkflowServices)
     # Critical phase: an empty draft must fail here, not reach synthesis.
     if not str(data.get("draft_answer") or "").strip():
         raise PhaseError("CoVE: the draft answer is empty.", phase=2, phase_name="Draft Answer")
-    state.cove_state["draft_answer"] = data.get("draft_answer", "")
-    state.cove_state["claims"] = data.get("claims", [])
+    state.cove_state["draft_answer"] = coerce_text(data.get("draft_answer"))
+    state.cove_state["claims"] = coerce_list(data.get("claims"))
 
 async def run_cove_verify_phase(state: PipelineState, services: WorkflowServices) -> None:
     services.log("COVE", "Generating verification questions...", state)
@@ -68,7 +68,7 @@ async def run_cove_verify_phase(state: PipelineState, services: WorkflowServices
         state=state
     )
     data = extract_json(raw)
-    state.cove_state["verification_questions"] = data.get("verification_questions", [])
+    state.cove_state["verification_questions"] = coerce_list(data.get("verification_questions"))
 
 async def run_cove_answer_phase(state: PipelineState, services: WorkflowServices) -> None:
     """Answer each verification question in its own call (factored CoVE).
@@ -90,7 +90,7 @@ async def run_cove_answer_phase(state: PipelineState, services: WorkflowServices
     semaphore = asyncio.Semaphore(COVE_ANSWER_CONCURRENCY)
 
     async def _answer_one(q: Any) -> dict:
-        question = str(q.get("question", "")) if isinstance(q, dict) else str(q)
+        question = coerce_text(q.get("question")) if isinstance(q, dict) else str(q)
         async with semaphore:
             raw, _ = await services.call_llm(
                 role="cove_answer",
@@ -102,9 +102,9 @@ async def run_cove_answer_phase(state: PipelineState, services: WorkflowServices
         return {
             "question": question,
             "target_claim": q.get("target_claim", "") if isinstance(q, dict) else "",
-            "answer": data.get("answer", ""),
+            "answer": coerce_text(data.get("answer")),
             "confidence": data.get("confidence"),
-            "reasoning": data.get("reasoning", ""),
+            "reasoning": coerce_text(data.get("reasoning")),
         }
 
     results = await asyncio.gather(*(_answer_one(q) for q in questions), return_exceptions=True)
@@ -142,9 +142,9 @@ async def run_cove_revise_phase(state: PipelineState, services: WorkflowServices
         state=state
     )
     data = extract_json(raw)
-    state.cove_state["revised_answer"] = data.get("revised_answer", "")
-    state.cove_state["changes_made"] = data.get("changes_made", [])
-    state.cove_state["remaining_uncertainties"] = data.get("remaining_uncertainties", [])
+    state.cove_state["revised_answer"] = coerce_text(data.get("revised_answer"))
+    state.cove_state["changes_made"] = coerce_list(data.get("changes_made"))
+    state.cove_state["remaining_uncertainties"] = coerce_list(data.get("remaining_uncertainties"))
     # Feed revised answer into candidates for synthesis
     state.candidates.append(SolutionCandidate(
         perspective=PerspectiveType.CONSTRUCTIVE,
@@ -166,7 +166,7 @@ async def run_sot_skeleton_phase(state: PipelineState, services: WorkflowService
     data = extract_json(raw)
     if not coerce_list(data.get("sub_problems")):
         raise PhaseError("SoT: the skeleton has no sub-problems.", phase=2, phase_name="Skeleton")
-    state.sot_state["sub_problems"] = data.get("sub_problems", [])
+    state.sot_state["sub_problems"] = coerce_list(data.get("sub_problems"))
 
 async def run_sot_solve_phase(state: PipelineState, services: WorkflowServices) -> None:
     services.log("SoT", "Solving sub-problems in parallel...", state)
@@ -194,9 +194,9 @@ async def run_sot_solve_phase(state: PipelineState, services: WorkflowServices) 
             data = extract_json(raw)
             return {
                 "sub_problem_id": sp.get("id", ""),
-                "solution": data.get("solution", ""),
-                "key_insights": data.get("key_insights", []),
-                "assumptions": data.get("assumptions", []),
+                "solution": coerce_text(data.get("solution")),
+                "key_insights": coerce_list(data.get("key_insights")),
+                "assumptions": coerce_list(data.get("assumptions")),
             }
     tasks = [_solve_one(sp) for sp in sub_problems]
     results = await asyncio.gather(*tasks, return_exceptions=True)
@@ -226,9 +226,9 @@ async def run_sot_assemble_phase(state: PipelineState, services: WorkflowService
         state=state
     )
     data = extract_json(raw)
-    state.sot_state["assembled_answer"] = data.get("assembled_answer", "")
-    state.sot_state["transitions"] = data.get("transitions", [])
-    state.sot_state["resolved_conflicts"] = data.get("resolved_conflicts", [])
+    state.sot_state["assembled_answer"] = coerce_text(data.get("assembled_answer"))
+    state.sot_state["transitions"] = coerce_list(data.get("transitions"))
+    state.sot_state["resolved_conflicts"] = coerce_list(data.get("resolved_conflicts"))
     state.candidates.append(SolutionCandidate(
         perspective=PerspectiveType.CONSTRUCTIVE,
         content=str(state.sot_state.get("assembled_answer") or ""),
@@ -257,7 +257,9 @@ async def run_tot_decompose_phase(state: PipelineState, services: WorkflowServic
             state=state
         )
         data = extract_json(raw)
-    state.tot_state["decision_points"] = data.get("decision_points", [])
+    state.tot_state["decision_points"] = coerce_records(
+        data.get("decision_points"), "description"
+    )
     state.tot_state["current_path"] = []
 
 _JSON_ONLY_RETRY_SYSTEM = (
@@ -322,7 +324,7 @@ async def _tot_evaluate(
         prompt=phases.tot_evaluate_prompt(state, candidates), label="Evaluate",
     )
     state.tot_state.setdefault("evaluations", []).extend(coerce_list(data.get("evaluations")))
-    state.tot_state["best_candidate"] = data.get("best_candidate", "")
+    state.tot_state["best_candidate"] = coerce_text(data.get("best_candidate"))
     return _tot_ranked(data)
 
 
@@ -467,9 +469,9 @@ async def run_pot_generate_phase(state: PipelineState, services: WorkflowService
         state=state
     )
     data = extract_json(raw)
-    state.pot_state["code"] = data.get("code", "")
-    state.pot_state["explanation"] = data.get("explanation", "")
-    state.pot_state["expected_output_type"] = data.get("expected_output_type", "")
+    state.pot_state["code"] = coerce_text(data.get("code"))
+    state.pot_state["explanation"] = coerce_text(data.get("explanation"))
+    state.pot_state["expected_output_type"] = coerce_text(data.get("expected_output_type"))
 
 async def _pot_run(state: PipelineState, executor: Any, code: str) -> Any:
     """Execute *code* once, record the result in pot_state and the audit trail."""
@@ -605,11 +607,11 @@ async def run_pot_interpret_phase(state: PipelineState, services: WorkflowServic
         state=state
     )
     data = extract_json(raw)
-    state.pot_state["interpretation"] = data.get("interpretation", "")
+    state.pot_state["interpretation"] = coerce_text(data.get("interpretation"))
     # A computed answer is often a number; 0 must stay "0" (audit 4, finding 5).
     answer = data.get("answer")
     state.pot_state["computed_answer"] = "" if answer is None else str(answer)
-    state.pot_state["caveats"] = data.get("caveats", [])
+    state.pot_state["caveats"] = coerce_list(data.get("caveats"))
     state.candidates.append(SolutionCandidate(
         perspective=PerspectiveType.CONSTRUCTIVE,
         content=state.pot_state.get("computed_answer", ""),
@@ -661,7 +663,9 @@ async def run_sd_select_phase(state: PipelineState, services: WorkflowServices) 
     data = extract_json(raw)
     known, unknown = _sd_known_modules(data.get("selected_modules"))
     state.self_discover_state["selected_modules"] = known
-    state.self_discover_state["composition_strategy"] = data.get("composition_strategy", "")
+    state.self_discover_state["composition_strategy"] = coerce_text(
+        data.get("composition_strategy")
+    )
     if unknown:
         state.self_discover_state["unknown_modules"] = unknown
         services.log("SELF-DISCOVER", f"Dropped modules not in the inventory: {unknown}", state)
@@ -676,7 +680,7 @@ async def run_sd_adapt_phase(state: PipelineState, services: WorkflowServices) -
         state=state
     )
     data = extract_json(raw)
-    state.self_discover_state["adapted_modules"] = data.get("adapted_modules", [])
+    state.self_discover_state["adapted_modules"] = coerce_list(data.get("adapted_modules"))
 
 async def run_sd_implement_phase(state: PipelineState, services: WorkflowServices) -> None:
     services.log("SELF-DISCOVER", "Implementing adapted reasoning pipeline...", state)
@@ -719,8 +723,8 @@ async def run_sd_implement_phase(state: PipelineState, services: WorkflowService
         raise PhaseError(
             "Self-Discover: the final answer is empty.", phase=4, phase_name="Implement"
         )
-    state.self_discover_state["module_outputs"] = data.get("module_outputs", [])
-    state.self_discover_state["final_answer"] = data.get("final_answer", "")
+    state.self_discover_state["module_outputs"] = coerce_list(data.get("module_outputs"))
+    state.self_discover_state["final_answer"] = coerce_text(data.get("final_answer"))
     state.self_discover_state["module_attribution"] = data.get("module_attribution", {})
     state.candidates.append(SolutionCandidate(
         perspective=PerspectiveType.CONSTRUCTIVE,
