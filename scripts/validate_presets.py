@@ -25,7 +25,7 @@ from reasoner.infrastructure.llm.registry import (
 )
 from reasoner.infrastructure.llm.registry import (
     bloc_of,
-    honours_tuned_temperature,
+    may_fill_tuned_role,
     resolved_model_of,
 )
 
@@ -218,7 +218,7 @@ def check_preset(preset) -> list[str]:
     if preset.method == "delphi":
         for role in ("expert_1", "expert_2", "expert_3", "expert_4"):
             model = preset.routing.get(role)
-            if model and not honours_tuned_temperature(model):
+            if model and not may_fill_tuned_role(model):
                 errors.append(f"{name}: delphi {role}={model} ignores temperature")
 
     # tests/test_preset_validation.py::test_adversarial_roles_are_cross_bloc
@@ -279,7 +279,7 @@ def check_preset(preset) -> list[str]:
         target = target_temperature(role)
         if target is None or target >= _TEMP_TOLERANCE_FLOOR:
             continue
-        if honours_tuned_temperature(model_id):
+        if may_fill_tuned_role(model_id):
             continue
         errors.append(
             f"{name}: role '{role}' targets temperature {target} but "

@@ -31,6 +31,7 @@ from reasoner.core.temperatures import PHASE_TEMPERATURES  # noqa: E402
 from reasoner.domain.preset_registry import _REGISTRY as PRESETS  # noqa: E402
 from reasoner.infrastructure.llm.registry import (  # noqa: E402
     honours_tuned_temperature,
+    may_fill_tuned_role,
     resolved_model_of,
 )
 
@@ -68,7 +69,7 @@ def test_low_temperature_phases_use_temperature_honouring_models(preset_id):
         for role, alias in _slots(preset_id)
         if (t := target_temperature(role)) is not None
         and t < TOLERANCE_FLOOR
-        and not honours_tuned_temperature(alias)
+        and not may_fill_tuned_role(alias)
     ]
     assert not offenders, (
         f"{preset_id}: these roles declare a temperature below "
@@ -92,7 +93,7 @@ def test_fallbacks_also_honour_the_phase_temperature(preset_id):
         if alias
         and (t := target_temperature(role)) is not None
         and t < TOLERANCE_FLOOR
-        and not honours_tuned_temperature(alias)
+        and not may_fill_tuned_role(alias)
     ]
     assert not offenders, (
         f"{preset_id}: fallback models ignore their role's temperature: {offenders}"
@@ -123,6 +124,15 @@ def test_fallbacks_also_honour_the_phase_temperature(preset_id):
 )
 def test_honours_tuned_temperature_classifies_known_models(alias, expected):
     assert honours_tuned_temperature(alias) is expected
+
+
+@pytest.mark.unit
+def test_only_mistral_5_is_exempt_from_the_temperature_rule():
+    from reasoner.infrastructure.llm.registry import FIXED_TEMPERATURE_ALLOWED
+
+    assert FIXED_TEMPERATURE_ALLOWED == {"mistral-5-flash", "mistral-5-nano"}
+    # An exemption a model no longer needs should be dropped.
+    assert not [a for a in FIXED_TEMPERATURE_ALLOWED if honours_tuned_temperature(a)]
 
 
 @pytest.mark.unit

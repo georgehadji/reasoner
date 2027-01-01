@@ -184,13 +184,13 @@ def test_delphi_experts_honour_temperature(preset_id):
     delphi-premium shipped with gpt-5.6-terra in expert_1 until this was caught.
     ACR_ENABLED defaults to false, so it was latent, not live.
     """
-    from reasoner.infrastructure.llm.registry import honours_tuned_temperature
+    from reasoner.infrastructure.llm.registry import may_fill_tuned_role
 
     routing = PRESETS[preset_id].get("routing", {})
     fixed = [
         (role, routing[role])
         for role in EXPERT_ROLES
-        if routing.get(role) and not honours_tuned_temperature(routing[role])
+        if routing.get(role) and not may_fill_tuned_role(routing[role])
     ]
     assert not fixed, (
         f"{preset_id}: expert slots on fixed-temperature models {fixed}; "

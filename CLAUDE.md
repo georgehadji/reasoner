@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 1. Project Overview
 
-**Reasoner** (Adaptive Reasoning Architecture) is a production-grade AI reasoning orchestrator that decomposes complex problems into structured multi-phase pipelines, leverages <!-- gen:models -->206<!-- /gen --> directly registered model aliases (<!-- gen:reasoning_models -->158<!-- /gen --> for reasoning, <!-- gen:image_models -->48<!-- /gen --> for image generation) drawn from a <!-- gen:catalogue -->555<!-- /gen -->-model OpenRouter catalogue, from diverse training ecosystems in parallel, applies independent critique, stress-tests solutions, and synthesizes actionable recommendations with epistemic labeling (`VERIFIED` / `HYPOTHESIS` / `UNKNOWN`).
+**Reasoner** (Adaptive Reasoning Architecture) is a production-grade AI reasoning orchestrator that decomposes complex problems into structured multi-phase pipelines, leverages <!-- gen:models -->228<!-- /gen --> directly registered model aliases (<!-- gen:reasoning_models -->180<!-- /gen --> for reasoning, <!-- gen:image_models -->48<!-- /gen --> for image generation) drawn from a <!-- gen:catalogue -->555<!-- /gen -->-model OpenRouter catalogue, from diverse training ecosystems in parallel, applies independent critique, stress-tests solutions, and synthesizes actionable recommendations with epistemic labeling (`VERIFIED` / `HYPOTHESIS` / `UNKNOWN`).
 
 - **Version:** 2.2 (Python package 2.1.0) | **Python:** 3.12+ | **Frontend:** Next.js 16 / React 19 / TypeScript 5
 
@@ -107,7 +107,7 @@ src/reasoner/
 │   └── preset_registry.py  # <!-- gen:presets -->90<!-- /gen --> preset configs with model routing and fallbacks
 ├── infrastructure/         # Adapters implementing Core ports
 │   ├── llm/
-│   │   ├── registry.py     # _MODEL_WHITELIST (<!-- gen:models -->206<!-- /gen --> aliases), _REGISTRY, build_provider()
+│   │   ├── registry.py     # _MODEL_WHITELIST (<!-- gen:models -->228<!-- /gen --> aliases), _REGISTRY, build_provider()
 │   │   ├── router.py       # ProviderRouter: role-based routing, fallback chain
 │   │   └── providers/      # OpenAICompatibleProvider, OpenRouterProvider, etc.
 │   ├── persistence/        # EventStore (SQLite), snapshots, postgres_store
@@ -316,13 +316,13 @@ Cross-lab diversity prevents echo chambers:
 
 ### Ratchets
 
-Every count below must match exactly: a ratchet fails when the number rises and when it falls without the limit following. The workflows hold the live limits; these are the values after the audit 8 follow-ups (2026-12-03), with Ruff lowered by method audit 4, packages A and B, and by the rate-limiter factory fix (2026-12-17), Silent failures by its section 8 review (2026-12-15), Silent failures and Bandit by the Sentry 3 fix (2026-12-17), Ruff and Silent failures by the search failure contract (2026-12-23), Ruff by the citation rule moving to `domain/citation_url.py` (2026-12-31) and by the withdrawn-model cleanup (2027-01-01), and Vulture by the Neuro audit (2026-12-24) and the 2026-12-31 bug hunt.
+Every count below must match exactly: a ratchet fails when the number rises and when it falls without the limit following. The workflows hold the live limits; these are the values after the audit 8 follow-ups (2026-12-03), with Ruff lowered by method audit 4, packages A and B, and by the rate-limiter factory fix (2026-12-17), Silent failures by its section 8 review (2026-12-15), Silent failures and Bandit by the Sentry 3 fix (2026-12-17), Ruff and Silent failures by the search failure contract (2026-12-23), Ruff by the citation rule moving to `domain/citation_url.py` (2026-12-31), by the withdrawn-model cleanup and by the new preset line-ups (both 2027-01-01), and Vulture by the Neuro audit (2026-12-24) and the 2026-12-31 bug hunt.
 
 | Gate | Limit | Where |
 |------|-------|-------|
 | Import-linter contract 1 (layers) | 24 | `pr-architecture.yml`, `scripts/count_importlinter_exceptions.py --contract 1` |
 | Import-linter contract 2 (`application -> infrastructure`) | 45 | same, `--contract 2` |
-| Ruff | 1761 | `test.yml`, `scripts/ruff_ratchet.py` |
+| Ruff | 1486 | `test.yml`, `scripts/ruff_ratchet.py` |
 | mypy | 423 | `test.yml`, `scripts/mypy_ratchet.py` |
 | Silent failures | 71 | `test.yml`, `scripts/silent_failure_ratchet.py` |
 | Vulture | 246 | `test.yml`, `scripts/vulture_ratchet.py` |

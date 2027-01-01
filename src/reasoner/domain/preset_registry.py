@@ -13,1183 +13,1313 @@ from reasoner.domain.preset_registry_western import WESTERN_PRESETS
 #    A. synthesis bloc ≠ scoring bloc  (the final voice and its pruning critic must
 #       span two blocs).
 #    B. the perspective/debate generator roles span ≥2 blocs, ≤2 of any single bloc.
-#  Bloc tags in comments: 🇺🇸 US · 🇨🇳 CN · 🇫🇷/🇪🇺 EU.
+#    C. no served model fills two roles in one preset.
+#    D. roles tuned below temperature 0.7 use a model that honours temperature.
+#
+#  MODEL CHOICE: docs/model-capability-per-phase-2027-01.md has the evidence. Prices
+#  live in the registry, not here.
+#
+#  FALLBACKS are explicit: the implicit one is the primary, which ignores temperature
+#  in most presets and can cost more than FALLBACK_MAX_PRICE_RATIO allows, in which case
+#  the router skips it and one empty reply fails the phase.
 # ======================================================================================
 
 _REGISTRY: dict[str, dict] = {
-    # ----------------------------------------------------------------------------------
-    # Foundational presets - do not remove or rename without updating UI + core logic
-    # ----------------------------------------------------------------------------------
     "multi-perspective-budget": {
         "method": "multi-perspective",
-        "primary_id": "grok-4.3",
+        "primary_id": "mistral-5-flash",
         "routing": {
-            "perspective_cot": "mimo-v2.6-flash",  # CN Xiaomi $0.14/$0.28 (was mimo-v2.5, retired)
-            "perspective_analysis": "qwen3.6-flash",   # was qwen3-turbo (DEAD) → stronger reasoning
-            "synthesis": "llama-4-maverick",  # 🇺🇸 Meta — $0.200/$0.800 per M, 1048K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
-            # ── Per-perspective echo-chamber-resistant diversity (4 labs, 3 blocs: 2🇨🇳 + 1🇺🇸 + 1🇫🇷) ──
-            # NOT repointable to "deepseek-v4-flash" despite serving the same
-            # model: that alias carries extra_body reasoning.effort=high and
-            # this one does not. Swapping would silently bill reasoning tokens
-            # at output rate on Phase 2 of the default budget preset. The name
-            # is wrong (it serves v4-flash); no honest equivalent exists yet.
-            "constructive":  "deepseek-v3",           # 🇨🇳 DeepSeek — serves v4-flash, no reasoning effort
-            # 🇺🇸 OpenAI open-weights — $0.04/$0.17 per M (was hermes-4-70b 🇺🇸
-            # $0.13/$0.40, whose only endpoint went dead; before that
-            # ring-2.6-1t 🇨🇳). Stays US: this is the preset's only non-CN/EU
-            # generator, so a CN replacement would drop Phase 2 below the
-            # Budget floor of three labs.
-            "destructive":   "gpt-oss-120b",
-            "systemic":      "qwen3-30b-a3b",  # 🇨🇳 Qwen — $0.130/$0.520 per M, 131K ctx (was hy3; one model per phase)
-            "minimalist":    "mistral-small-3.2-24b",     # 🇫🇷 Mistral — $0.075/$0.20
-        # ── Reasoning model assignments (budget, v3.4) ──
-        "fusion":         "qwen3.5-9b",  # 🇨🇳 Qwen — $0.100/$0.150 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
-        "meta_evaluator": "qwen3.7-flash",           # Qwen 🇨🇳 — $0.03/$0.13 (-54% vs 3.5-flash), newer gen, 1M ctx, vision
-        "scoring":        "hy4-flash",  # CN Tencent $0.035/$0.14 (was hy3, retired)
-        "stress_testing": "glm-5.3-flash",
-        "verifier":       "gemini-2.5-flash-lite",   # Google 🇺🇸 — 3.3% HHEM hallucination (3rd best measured), $0.10/$0.40
-        "post_synthesis_verify": "sonar",  # added v3.5
+            "perspective_cot": "qwen4-35b-a3b",
+            "perspective_analysis": "hy4",
+            "synthesis": "muse-ember-1.1",
+            "constructive": "claude-haiku-5.5",
+            "destructive": "kimi-k3.2-flash",
+            "systemic": "minimax-m3.1-flash",
+            "minimalist": "mistral-5-nano",
+            "fusion": "deepseek-v4.1-flash-1017",
+            "meta_evaluator": "glm-5.3-flash",
+            "scoring": "deepseek-v4.1-flash-1214",
+            "stress_testing": "nemotron-3.5-lightning",
+            "verifier": "inkling-2-small",
+            "post_synthesis_verify": "sonar",
         },
-        # Explicit cheap fallbacks: the primary is the implicit fallback and
-        # costs over FALLBACK_MAX_PRICE_RATIO x these roles, so the router
-        # skipped it and one empty reply failed the phase (2026-11-10).
         "fallback_routing": {
-            "minimalist": "llama-4-scout",
-            "fusion": "mistral-small-2603",
-            "stress_testing": "mistral-small-2603",
-            "scoring": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN Tencent
-            "constructive": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN DeepSeek
-            "meta_evaluator": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN Qwen
+            "perspective_cot": "hy4-flash",
+            "perspective_analysis": "deepseek-v4.1-flash-1214",
+            "synthesis": "gemini-3.5-flash-lite",
+            "constructive": "gemini-3.5-flash-lite",
+            "destructive": "minimax-m3.1-flash",
+            "systemic": "deepseek-v4.1-flash-1214",
+            "minimalist": "minimax-m3.1-flash",
+            "fusion": "hy4-flash",
+            "meta_evaluator": "deepseek-v4.1-flash-1214",
+            "scoring": "minimax-m3.1-flash",
+            "stress_testing": "gemini-3.5-flash-lite",
+            "verifier": "gemini-3.5-flash-lite",
+            "primary": "deepseek-v4.1-flash-1214",
         },
         "tags": ["budget", "balanced"],
     },
     "multi-perspective-ultra-budget": {
         "method": "multi-perspective",
-        "primary_id": "qwen3.5-flash",
+        "primary_id": "mistral-5-flash",
         "routing": {
-            "perspective_cot": "mimo-v2.6-flash",  # CN Xiaomi $0.14/$0.28 (was mimo-v2.5, retired)
-            "perspective_analysis": "qwen3.6-flash",   # was qwen3.5-9b → stronger reasoning, 1M ctx
-            "synthesis": "llama-4-maverick",  # 🇺🇸 Meta — $0.200/$0.800 per M, 1048K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
-            # ── Per-perspective cross-bloc diversity (2🇨🇳 + 1🇺🇸 + 1🇫🇷, ultra-cheap) ──
-            "constructive":  "stepfun-3.7-flash",    # 🇨🇳 StepFun — $0.20/$1.15
-            "destructive":   "ling-3.1-flash",  # CN inclusionAI $0.075/$0.225 (was ling-3.0-flash, retired)
-            "systemic":      "gpt-oss-20b",          # 🇺🇸 OpenAI open-weight — $0.029/$0.14 (was qwen3.6-flash, added US bloc)
-            "minimalist":    "mistral-small-3.2-24b",         # 🇫🇷 Mistral — $0.075/$0.20
-        # ── Reasoning model assignments (budget, v3.4) ──
-        "fusion":         "qwen3.5-9b",  # 🇨🇳 Qwen — $0.100/$0.150 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
-        "meta_evaluator": "qwen3.7-flash",           # Qwen 🇨🇳 — $0.03/$0.13 (-54% vs 3.5-flash), newer gen, 1M ctx, vision
-        "scoring":        "deepseek-v4-flash",        # 🇨🇳 DeepSeek — cross-bloc critic of 🇺🇸 synthesis
-        "stress_testing": "glm-5.3-flash",
-        "verifier":       "gemini-2.5-flash-lite",   # Google 🇺🇸 — 3.3% HHEM hallucination (3rd best measured), $0.10/$0.40
-        "post_synthesis_verify": "sonar",  # added v3.5
+            "perspective_cot": "glm-5.3-flash",
+            "perspective_analysis": "gpt-6-luna",
+            "synthesis": "muse-ember-1.1",
+            "constructive": "claude-haiku-5.5",
+            "destructive": "minimax-m3.1-flash",
+            "systemic": "qwen4-35b-a3b",
+            "minimalist": "mistral-5-nano",
+            "fusion": "deepseek-v4.1-flash-1017",
+            "meta_evaluator": "hy4",
+            "scoring": "deepseek-v4.1-flash-1214",
+            "stress_testing": "kimi-k3.2-flash",
+            "verifier": "inkling-2-small",
+            "post_synthesis_verify": "sonar",
+        },
+        "fallback_routing": {
+            "perspective_cot": "deepseek-v4.1-flash-1214",
+            "perspective_analysis": "gemini-3.5-flash-lite",
+            "synthesis": "gemini-3.5-flash-lite",
+            "constructive": "gemini-3.5-flash-lite",
+            "destructive": "deepseek-v4.1-flash-1214",
+            "systemic": "hy4-flash",
+            "minimalist": "minimax-m3.1-flash",
+            "fusion": "hy4-flash",
+            "meta_evaluator": "deepseek-v4.1-flash-1214",
+            "scoring": "minimax-m3.1-flash",
+            "stress_testing": "minimax-m3.1-flash",
+            "verifier": "gemini-3.5-flash-lite",
+            "primary": "deepseek-v4.1-flash-1214",
         },
         "tags": ["budget", "creative", "fast"],
     },
     "multi-perspective-premium": {
         "method": "multi-perspective",
-        "primary_id": "gpt-6.1-terra",  # US OpenAI $1/$5 (was gpt-5, ends 2027-02)
+        "primary_id": "claude-sonnet-5.6",
         "routing": {
-            "perspective_cot": "gemini-pro-real",  # 🇺🇸 Google — $2.000/$12.000 per M, 1048K ctx (was claude-sonnet; one model per phase)
-            "perspective_analysis": "gpt-5.6-terra",  # 🇺🇸 OpenAI — $2.000/$12.000 per M, 1050K ctx (was claude-sonnet; one model per phase)
-            "synthesis": "inkling-2-small",  # 🇺🇸 Thinking Machines — $0.15/$0.50 per M, 1M ctx; honours temperature (phase target 0.5) (was inkling-small; retired 2026-12)
-            # ── Per-perspective cross-bloc diversity (1🇺🇸 + 2🇨🇳 + 1🇪🇺) ──
-            "constructive":  "claude-sonnet",    # 🇺🇸 Anthropic — $3/$15 per M
-            "destructive":   "deepseek-v4-pro",  # 🇨🇳 DeepSeek — $0.435/$0.87 per M
-            "systemic":      "qwen3.7-max",      # 🇨🇳 Qwen/Alibaba — $1.25/$3.75 per M
-            "minimalist":    "mistral-large-3",  # 🇪🇺 Mistral — distinct EU bloc (was glm-5.2 🇨🇳)
-        # ── Reasoning model assignments (premium, v3.4) ──
-        "deep_read":      "gemini-3.8-flash",  # US Google $0.825/$4.125 (was 3.7, ends 2027-01)
-        "fusion":         "qwen3.8-max",  # 🇨🇳 Qwen — $2.00/$6.00 per M, 1M ctx (was qwen3-max-real; retired by OpenRouter 2026-11)
-        "meta_evaluator": "minimax-m3",          # MiniMax 🇨🇳 — AI² Intel 44.4, $0.30/$1.20 (3× cheaper than qwen3.7-max)
-        "scoring":        "glm-5.2",             # 🇨🇳 Zhipu — AA Intel 52.6 vs ~32, $0.476/$1.496, cross-bloc critic of 🇺🇸 synthesis
-        "stress_testing": "grok-4.6",             # xAI 🇺🇸 — AA Intel 60.9 vs 37.6 for 4.3, $2/$6, 500K ctx
-        "verifier":       "grok-4.3",           # xAI 🇺🇸 — record 78% non-hallucination (AA Omniscience), 1M ctx, same price
-        "post_synthesis_verify": "sonar-pro",  # added v3.5
+            "perspective_cot": "deepseek-v4-pro-0813",
+            "perspective_analysis": "muse-spark-1.3",
+            "synthesis": "gemini-helium",
+            "constructive": "gpt-6.2-sol",
+            "destructive": "minimax-m4",
+            "systemic": "kimi-k3.1-pro",
+            "minimalist": "mistral-5-flash",
+            "deep_read": "gemini-4-hydrogen",
+            "fusion": "deepseek-v4.1-flash-1214",
+            "meta_evaluator": "kimi-k3.2-flash",
+            "scoring": "qwen4-max",
+            "stress_testing": "step-5",
+            "verifier": "grok-4.7",
+            "post_synthesis_verify": "sonar-pro",
         },
-        # gpt-5 is this preset's primary_id, so it also serves every role
-        # with no explicit routing entry -- classification among them. It
-        # had no fallback at all, so _resolve_fallback returned None and a
-        # single empty completion degraded the phase with nowhere to go.
-        # "primary" is the dual-purpose key (role fallback + primary_id
-        # catch-all). glm-5.3 is CN, cross-bloc from US OpenAI as the
-        # routing philosophy requires, and premium-tier.
         "fallback_routing": {
-            "synthesis": "gemini-3.8-flash",  # US Google; primary is over the 10x limit
-            "primary": "glm-5.3",  # CN Zhipu -- cross-bloc from gpt-5
+            "perspective_cot": "qwen4-max",
+            "perspective_analysis": "grok-4.7",
+            "synthesis": "muse-spark-1.3",
+            "constructive": "muse-spark-1.3",
+            "destructive": "qwen4-max",
+            "systemic": "qwen4-max",
+            "minimalist": "deepseek-v4.1-flash-1214",
+            "deep_read": "muse-spark-1.3",
+            "fusion": "minimax-m3.1-flash",
+            "meta_evaluator": "minimax-m3.1-flash",
+            "scoring": "minimax-m4",
+            "stress_testing": "qwen4-max",
+            "verifier": "muse-spark-1.3",
+            "primary": "minimax-m4",
         },
         "tags": ["premium", "balanced", "multilingual"],
     },
     "debate-budget": {
         "method": "debate",
-        "primary_id": "nemotron-3-ultra",  # US NVIDIA $0.60/$2.40 (was hermes-4-405b, retired)
+        "primary_id": "mistral-5-flash",
         "routing": {
-            # ── Cross-bloc adversarial diversity (🇨🇳 vs 🇺🇸, 🇺🇸 judge) ──
-            "constructive": "qwen3.5-9b",  # 🇨🇳 Qwen — $0.100/$0.150 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
-            "destructive":  "gpt-oss-120b",     # 🇺🇸 OpenAI open-weight — adversarial critique (was ring 🇨🇳, cross-bloc debate)
-            "systemic":     "grok-4.3",     # 🇺🇸 xAI — judging (was Google, swapped to Grok for budget v3.6)
-            "synthesis": "llama-4-maverick",  # 🇺🇸 Meta — $0.200/$0.800 per M, 1048K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
-        # ── Reasoning model assignments (budget, v3.4) ──
-        "fusion":         "qwen3.5-flash",  # 🇨🇳 Qwen — $0.065/$0.260 per M, 1000K ctx (was deepseek-v4-flash; one model per phase)
-        "meta_evaluator": "qwen3.7-flash",           # Qwen 🇨🇳 — $0.03/$0.13 (-54% vs 3.5-flash), newer gen, 1M ctx, vision
-        "scoring":        "deepseek-v4-flash",        # 🇨🇳 DeepSeek — cross-bloc critic of 🇺🇸 synthesis
-        "stress_testing": "glm-5.3-flash",
-        "verifier":       "gemini-2.5-flash-lite",   # Google 🇺🇸 — 3.3% HHEM hallucination (3rd best measured), $0.10/$0.40
-        "post_synthesis_verify": "sonar",  # added v3.5
+            "constructive": "claude-haiku-5.5",
+            "destructive": "kimi-k3.2-flash",
+            "systemic": "minimax-m3.1-flash",
+            "synthesis": "muse-ember-1.1",
+            "fusion": "deepseek-v4.1-flash-1017",
+            "meta_evaluator": "qwen4-35b-a3b",
+            "scoring": "deepseek-v4.1-flash-1214",
+            "stress_testing": "glm-5.3-flash",
+            "verifier": "inkling-2-small",
+            "post_synthesis_verify": "sonar",
         },
-        # Explicit cheap fallbacks: the primary is the implicit fallback and
-        # costs over FALLBACK_MAX_PRICE_RATIO x these roles, so the router
-        # skipped it and one empty reply failed the phase (2026-11-10).
         "fallback_routing": {
-            "fusion": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN Qwen
-            "meta_evaluator": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN Qwen
-            "scoring": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN DeepSeek
+            "constructive": "gemini-3.5-flash-lite",
+            "destructive": "minimax-m3.1-flash",
+            "systemic": "deepseek-v4.1-flash-1214",
+            "synthesis": "gemini-3.5-flash-lite",
+            "fusion": "hy4-flash",
+            "meta_evaluator": "hy4-flash",
+            "scoring": "minimax-m3.1-flash",
+            "stress_testing": "deepseek-v4.1-flash-1214",
+            "verifier": "gemini-3.5-flash-lite",
+            "primary": "deepseek-v4.1-flash-1214",
         },
         "tags": ["budget", "argumentative", "robust"],
     },
     "debate-premium": {
         "method": "debate",
-        "primary_id": "gpt-6.1-terra",  # US OpenAI $1/$5 (was gpt-5, ends 2027-02)
+        "primary_id": "claude-sonnet-5.6",
         "routing": {
-            # ── Cross-bloc adversarial diversity (🇺🇸 vs 🇨🇳, 🇺🇸 judge) ──
-            "constructive": "claude-sonnet",     # 🇺🇸 Anthropic — strongest argumentation
-            "destructive":  "deepseek-v4-pro",   # 🇨🇳 DeepSeek — adversarial reasoning
-            "systemic":     "gemini-pro-real",   # 🇺🇸 Google (real) — judging; "claude-sonnet" alias now routes to Anthropic, would duplicate constructive
-            "synthesis": "inkling-2-small",  # 🇺🇸 Thinking Machines — $0.15/$0.50 per M, 1M ctx; honours temperature (phase target 0.5) (was inkling-small; retired 2026-12)
-        # ── Reasoning model assignments (premium, v3.4) ──
-        "deep_read":      "gemini-3.8-flash",  # US Google $0.825/$4.125 (was 3.7, ends 2027-01)
-        "fusion":         "qwen3.8-max",  # 🇨🇳 Qwen — $2.00/$6.00 per M, 1M ctx (was qwen3-max-real; retired by OpenRouter 2026-11)
-        "meta_evaluator": "minimax-m3",          # MiniMax 🇨🇳 — AI² Intel 44.4, $0.30/$1.20 (3× cheaper than qwen3.7-max)
-        "scoring":        "glm-5.2",             # 🇨🇳 Zhipu — AA Intel 52.6 vs ~32, $0.476/$1.496, cross-bloc critic of 🇺🇸 synthesis
-        "stress_testing": "grok-4.6",             # xAI 🇺🇸 — AA Intel 60.9 vs 37.6 for 4.3, $2/$6, 500K ctx
-        "verifier":       "grok-4.3",           # xAI 🇺🇸 — record 78% non-hallucination (AA Omniscience), 1M ctx, same price
-        "post_synthesis_verify": "sonar-pro",  # added v3.5
+            "constructive": "gpt-6.2-sol",
+            "destructive": "minimax-m4",
+            "systemic": "kimi-k3.1-pro",
+            "synthesis": "gemini-helium",
+            "deep_read": "gemini-4-hydrogen",
+            "fusion": "deepseek-v4.1-flash-1214",
+            "meta_evaluator": "kimi-k3.2-flash",
+            "scoring": "qwen4-max",
+            "stress_testing": "step-5",
+            "verifier": "grok-4.7",
+            "post_synthesis_verify": "sonar-pro",
         },
-        # gpt-5 is this preset's primary_id, so it also serves every role
-        # with no explicit routing entry -- classification among them. It
-        # had no fallback at all, so _resolve_fallback returned None and a
-        # single empty completion degraded the phase with nowhere to go.
-        # "primary" is the dual-purpose key (role fallback + primary_id
-        # catch-all). glm-5.3 is CN, cross-bloc from US OpenAI as the
-        # routing philosophy requires, and premium-tier.
         "fallback_routing": {
-            "synthesis": "gemini-3.8-flash",  # US Google; primary is over the 10x limit
-            "primary": "glm-5.3",  # CN Zhipu -- cross-bloc from gpt-5
+            "constructive": "muse-spark-1.3",
+            "destructive": "qwen4-max",
+            "systemic": "qwen4-max",
+            "synthesis": "muse-spark-1.3",
+            "deep_read": "muse-spark-1.3",
+            "fusion": "minimax-m3.1-flash",
+            "meta_evaluator": "minimax-m3.1-flash",
+            "scoring": "minimax-m4",
+            "stress_testing": "qwen4-max",
+            "verifier": "muse-spark-1.3",
+            "primary": "minimax-m4",
         },
         "tags": ["premium", "argumentative", "robust"],
     },
     "jury-budget": {
         "method": "jury",
-        "primary_id": "qwen3.5-flash",
+        "primary_id": "mistral-5-flash",
         "routing": {
-        # ── Flow roles (FLOW-2): these ran on the primary model before ──
-        "generator_1":    "gpt-oss-120b",          # 🇺🇸 OpenAI — $0.037/$0.17
-        "generator_2":    "mistral-small-3.2-24b", # 🇪🇺 Mistral — $0.075/$0.20
-        "generator_3":    "mimo-v2.6-flash",  # CN Xiaomi $0.14/$0.28 (was mimo-v2.5, retired)
-        "critic_1":       "llama-4-scout",         # 🇺🇸 Meta — $0.10/$0.30
-        "critic_2":       "hy4-flash",  # CN Tencent $0.035/$0.14 (was hy3, retired)
-        "critic_3":       "gemma-4-31b",           # 🇺🇸 Google — $0.09/$0.34
-            "synthesis": "llama-4-maverick",  # 🇺🇸 Meta — $0.200/$0.800 per M, 1048K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
-        # ── Reasoning model assignments (budget, v3.4) ──
-        "fusion":         "qwen3.5-9b",  # 🇨🇳 Qwen — $0.100/$0.150 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
-        "meta_evaluator": "qwen3.7-flash",           # Qwen 🇨🇳 — $0.03/$0.13 (-54% vs 3.5-flash), newer gen, 1M ctx, vision
-        "scoring":        "deepseek-v4-flash",        # 🇨🇳 DeepSeek — cross-bloc critic of 🇺🇸 synthesis
-        "stress_testing": "glm-5.3-flash",
-        "verifier":       "gemini-2.5-flash-lite",   # Google 🇺🇸 — 3.3% HHEM hallucination (3rd best measured), $0.10/$0.40
-        "post_synthesis_verify": "sonar",  # added v3.5
+            "generator_1": "claude-haiku-5.5",
+            "generator_2": "kimi-k3.2-flash",
+            "generator_3": "mistral-5-nano",
+            "critic_1": "gemini-3.5-flash-lite",
+            "critic_2": "hy4",
+            "critic_3": "minimax-m3.1-flash",
+            "synthesis": "muse-ember-1.1",
+            "fusion": "deepseek-v4.1-flash-1017",
+            "meta_evaluator": "qwen4-35b-a3b",
+            "scoring": "deepseek-v4.1-flash-1214",
+            "stress_testing": "glm-5.3-flash",
+            "verifier": "inkling-2-small",
+            "post_synthesis_verify": "sonar",
         },
         "fallback_routing": {
-            "generator_1": "hy4-flash",  # CN Tencent $0.035/$0.14 (was hy3, retired)
-            "generator_2": "llama-4-scout",
-            "generator_3": "gemma-4-31b",
-            "critic_1": "qwen3.6-flash",
-            "critic_2": "ministral-3b",
-            "critic_3": "qwen3-30b-a3b",
+            "generator_1": "gemini-3.5-flash-lite",
+            "generator_2": "minimax-m3.1-flash",
+            "generator_3": "minimax-m3.1-flash",
+            "critic_1": "grok-4.3",
+            "critic_2": "deepseek-v4.1-flash-1214",
+            "critic_3": "deepseek-v4.1-flash-1214",
+            "synthesis": "gemini-3.5-flash-lite",
+            "fusion": "hy4-flash",
+            "meta_evaluator": "hy4-flash",
+            "scoring": "minimax-m3.1-flash",
+            "stress_testing": "deepseek-v4.1-flash-1214",
+            "verifier": "gemini-3.5-flash-lite",
+            "primary": "deepseek-v4.1-flash-1214",
         },
         "tags": ["budget", "governance", "decision-making"],
     },
     "jury-premium": {
         "method": "jury",
-        "primary_id": "claude-sonnet",
+        "primary_id": "claude-sonnet-5.6",
         "routing": {
-        # ── Flow roles (FLOW-2): these ran on the primary model before ──
-        "generator_1":    "gpt-6.1-terra",  # US OpenAI $1/$5 (was gpt-5, ends 2027-02)
-        "generator_2":    "qwen3.7-max",           # 🇨🇳 Qwen — $1.475/$4.425
-        "generator_3":    "mistral-large-3",       # 🇪🇺 Mistral — $0.50/$1.50
-        "critic_1":       "gemini-pro-real",       # 🇺🇸 Google — $2/$12
-        "critic_2":       "hy4",    # 🇨🇳 Tencent — $0.417/$1.25 per M, 1M ctx (was qwen3-max-thinking; retired 2026-11)
-        "critic_3":       "nemotron-3-ultra",      # 🇺🇸 NVIDIA — $0.625/$3.125
-            "synthesis": "inkling-2-small",  # 🇺🇸 Thinking Machines — $0.15/$0.50 per M, 1M ctx; honours temperature (phase target 0.5) (was inkling-small; retired 2026-12)
-        # ── Reasoning model assignments (premium, v3.4) ──
-        "deep_read":      "gemini-3.8-flash",  # US Google $0.825/$4.125 (was 3.7, ends 2027-01)
-        "fusion":         "deepseek-v4-pro",
-        "meta_evaluator": "minimax-m3",          # MiniMax 🇨🇳 — AI² Intel 44.4, $0.30/$1.20 (3× cheaper than qwen3.7-max)
-        "scoring":        "glm-5.2",             # 🇨🇳 Zhipu — AA Intel 52.6 vs ~32, $0.476/$1.496, cross-bloc critic of 🇺🇸 synthesis
-        "stress_testing": "grok-4.6",             # xAI 🇺🇸 — AA Intel 60.9 vs 37.6 for 4.3, $2/$6, 500K ctx
-        "verifier":       "grok-4.3",           # xAI 🇺🇸 — record 78% non-hallucination (AA Omniscience), 1M ctx, same price
-        "post_synthesis_verify": "sonar-pro",  # added v3.5
+            "generator_1": "gpt-6.2-sol",
+            "generator_2": "minimax-m4",
+            "generator_3": "mistral-5-flash",
+            "critic_1": "muse-spark-1.3",
+            "critic_2": "kimi-k3.1-pro",
+            "critic_3": "deepseek-v4-pro-0813",
+            "synthesis": "gemini-helium",
+            "deep_read": "gemini-4-hydrogen",
+            "fusion": "deepseek-v4.1-flash-1214",
+            "meta_evaluator": "kimi-k3.2-flash",
+            "scoring": "qwen4-max",
+            "stress_testing": "step-5",
+            "verifier": "grok-4.7",
+            "post_synthesis_verify": "sonar-pro",
         },
         "fallback_routing": {
-            "synthesis": "gemini-3.8-flash",  # US Google; primary is over the 10x limit
-            "generator_1": "hy4",  # 🇨🇳 Tencent — $0.417/$1.25 per M, 1M ctx (was qwen3-max-thinking; retired 2026-11)
-            "generator_2": "nemotron-3-ultra",
-            "generator_3": "gemini-pro-real",
-            "critic_1": "mimo-v2.6-pro",
-            "critic_2": "mistral-large-3",
-            "critic_3": "qwen3.8-max",  # 🇨🇳 Qwen — $2.00/$6.00 per M, 1M ctx (was qwen3-max-real; retired by OpenRouter 2026-11)
+            "generator_1": "muse-spark-1.3",
+            "generator_2": "qwen4-max",
+            "generator_3": "deepseek-v4.1-flash-1214",
+            "critic_1": "grok-4.7",
+            "critic_2": "qwen4-max",
+            "critic_3": "qwen4-max",
+            "synthesis": "muse-spark-1.3",
+            "deep_read": "muse-spark-1.3",
+            "fusion": "minimax-m3.1-flash",
+            "meta_evaluator": "minimax-m3.1-flash",
+            "scoring": "minimax-m4",
+            "stress_testing": "qwen4-max",
+            "verifier": "muse-spark-1.3",
+            "primary": "minimax-m4",
         },
         "tags": ["premium", "governance", "decision-making"],
     },
     "research-budget": {
         "method": "research",
-        "primary_id": "claude-haiku",
+        "primary_id": "mistral-5-flash",
         "routing": {
-            "synthesis": "llama-4-maverick",  # 🇺🇸 Meta — $0.200/$0.800 per M, 1048K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
-        # ── Reasoning model assignments (budget, v3.4) ──
-        "deep_read":      "sonar-deep-research",  # 🇺🇸 Perplexity — $2.000/$8.000 per M, 128K ctx (was sonar; one model per phase)
-        "fusion":         "qwen3.5-9b",  # 🇨🇳 Qwen — $0.100/$0.150 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
-        "meta_evaluator": "qwen3.7-flash",           # Qwen 🇨🇳 — $0.03/$0.13 (-54% vs 3.5-flash), newer gen, 1M ctx, vision
-        "scoring":        "deepseek-v4-flash",        # 🇨🇳 DeepSeek — cross-bloc critic of 🇺🇸 synthesis
-        "stress_testing": "glm-5.3-flash",
-        "verifier":       "gemini-2.5-flash-lite",   # Google 🇺🇸 — 3.3% HHEM hallucination (3rd best measured), $0.10/$0.40
-        "post_synthesis_verify": "sonar",  # added v3.5
+            "synthesis": "muse-ember-1.1",
+            "deep_read": "sonar-deep-research",
+            "fusion": "deepseek-v4.1-flash-1017",
+            "meta_evaluator": "qwen4-35b-a3b",
+            "scoring": "deepseek-v4.1-flash-1214",
+            "stress_testing": "kimi-k3.2-flash",
+            "verifier": "inkling-2-small",
+            "post_synthesis_verify": "sonar",
         },
-        # Explicit cheap fallbacks: the primary is the implicit fallback and
-        # costs over FALLBACK_MAX_PRICE_RATIO x these roles, so the router
-        # skipped it and one empty reply failed the phase (2026-11-10).
         "fallback_routing": {
-            "stress_testing": "mistral-small-2603",
-            "fusion": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN Qwen
-            "meta_evaluator": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN Qwen
-            "scoring": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN DeepSeek
-            "verifier": "qwen3.8-flash",  # CN Qwen -- cross-bloc from Google
+            "synthesis": "gemini-3.5-flash-lite",
+            "fusion": "hy4-flash",
+            "meta_evaluator": "hy4-flash",
+            "scoring": "minimax-m3.1-flash",
+            "stress_testing": "minimax-m3.1-flash",
+            "verifier": "gemini-3.5-flash-lite",
+            "primary": "deepseek-v4.1-flash-1214",
         },
         "tags": ["budget", "research", "web-search"],
     },
     "research-premium": {
         "method": "research",
-        "primary_id": "claude-sonnet",
+        "primary_id": "claude-sonnet-5.6",
         "routing": {
-            "synthesis": "deepseek-v4-pro",      # 🇨🇳 DeepSeek — cross-bloc from 🇺🇸 sonar scoring (web-grounded fact-check stays US)
-        # ── Reasoning model assignments (premium, v3.4) ──
-        "deep_read":      "sonar-reasoning-pro", # Perplexity 🇺🇸 — reasoning + high-context search, $3/$15 per M
-        "fusion":         "qwen3.8-max",  # 🇨🇳 Qwen — $2.00/$6.00 per M, 1M ctx (was qwen3-max-real; retired by OpenRouter 2026-11)
-        "meta_evaluator": "minimax-m3",          # MiniMax 🇨🇳 — AI² Intel 44.4, $0.30/$1.20 (3× cheaper than qwen3.7-max)
-        "scoring":        "sonar-deep-research", # Perplexity 🇺🇸 — explicit deep research mode, web-grounded scoring
-        "stress_testing": "grok-4.6",             # xAI 🇺🇸 — AA Intel 60.9 vs 37.6 for 4.3, $2/$6, 500K ctx
-        "verifier":       "grok-4.3",           # xAI 🇺🇸 — record 78% non-hallucination (AA Omniscience), 1M ctx, same price
-        "post_synthesis_verify": "sonar-pro",  # added v3.5
+            "synthesis": "gemini-helium",
+            "deep_read": "sonar-reasoning-pro",
+            "fusion": "deepseek-v4.1-flash-1214",
+            "meta_evaluator": "kimi-k3.2-flash",
+            "scoring": "qwen4-max",
+            "stress_testing": "step-5",
+            "verifier": "grok-4.7",
+            "post_synthesis_verify": "sonar-pro",
+        },
+        "fallback_routing": {
+            "synthesis": "muse-spark-1.3",
+            "fusion": "minimax-m3.1-flash",
+            "meta_evaluator": "minimax-m3.1-flash",
+            "scoring": "minimax-m4",
+            "stress_testing": "qwen4-max",
+            "verifier": "muse-spark-1.3",
+            "primary": "minimax-m4",
         },
         "tags": ["premium", "research", "web-search"],
     },
-    # ----------------------------------------------------------------------------------
-    # Specialized method presets
-    # ----------------------------------------------------------------------------------
     "scientific-budget": {
         "method": "scientific",
-        "primary_id": "claude-haiku",
+        "primary_id": "mistral-5-flash",
         "routing": {
-            "synthesis": "llama-4-maverick",  # 🇺🇸 Meta — $0.200/$0.800 per M, 1048K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
-        # ── Reasoning model assignments (budget, v3.5, cross-lab falsification) ──
-        "fusion":         "deepseek-v4-flash",
-        "meta_evaluator": "qwen3.7-flash",           # Qwen 🇨🇳 — $0.03/$0.13 (-54% vs 3.5-flash), newer gen, 1M ctx, vision
-        "scoring":        "qwen3.6-flash",           # Qwen 🇨🇳 — cross-lab falsification (≠ Anthropic primary)
-        "stress_testing": "glm-5.3-flash",
-        "verifier":       "gemini-2.5-flash-lite",   # Google 🇺🇸 — 3.3% HHEM hallucination (3rd best measured), $0.10/$0.40
-        "post_synthesis_verify": "sonar",  # added v3.5
+            "synthesis": "muse-ember-1.1",
+            "fusion": "deepseek-v4.1-flash-1017",
+            "meta_evaluator": "qwen4-35b-a3b",
+            "scoring": "deepseek-v4.1-flash-1214",
+            "stress_testing": "kimi-k3.2-flash",
+            "verifier": "inkling-2-small",
+            "post_synthesis_verify": "sonar",
         },
-        # Explicit cheap fallbacks: the primary is the implicit fallback and
-        # costs over FALLBACK_MAX_PRICE_RATIO x these roles, so the router
-        # skipped it and one empty reply failed the phase (2026-11-10).
         "fallback_routing": {
-            "stress_testing": "mistral-small-2603",
-            "fusion": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN DeepSeek
-            "meta_evaluator": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN Qwen
-            "verifier": "qwen3.8-flash",  # CN Qwen -- cross-bloc from Google
+            "synthesis": "gemini-3.5-flash-lite",
+            "fusion": "hy4-flash",
+            "meta_evaluator": "hy4-flash",
+            "scoring": "minimax-m3.1-flash",
+            "stress_testing": "minimax-m3.1-flash",
+            "verifier": "gemini-3.5-flash-lite",
+            "primary": "deepseek-v4.1-flash-1214",
         },
         "tags": ["budget", "scientific", "structured"],
     },
     "scientific-premium": {
         "method": "scientific",
-        "primary_id": "claude-sonnet",
+        "primary_id": "claude-sonnet-5.6",
         "routing": {
-            "synthesis": "inkling-2-small",  # 🇺🇸 Thinking Machines — $0.15/$0.50 per M, 1M ctx; honours temperature (phase target 0.5) (was inkling-small; retired 2026-12)
-        # ── Reasoning model assignments (premium, v3.4) ──
-        "deep_read":      "gemini-3.8-flash",  # US Google $0.825/$4.125 (was 3.7, ends 2027-01)
-        "fusion":         "deepseek-v4-pro",
-        "meta_evaluator": "minimax-m3",          # MiniMax 🇨🇳 — AI² Intel 44.4, $0.30/$1.20 (3× cheaper than qwen3.7-max)
-        "scoring":        "glm-5.2",             # 🇨🇳 Zhipu — AA Intel 52.6 vs ~32, $0.476/$1.496, cross-bloc critic of 🇺🇸 synthesis
-        "stress_testing": "grok-4.6",             # xAI 🇺🇸 — AA Intel 60.9 vs 37.6 for 4.3, $2/$6, 500K ctx
-        "verifier":       "grok-4.3",           # xAI 🇺🇸 — record 78% non-hallucination (AA Omniscience), 1M ctx, same price
-        "post_synthesis_verify": "sonar-pro",  # added v3.5
+            "synthesis": "gemini-helium",
+            "deep_read": "gemini-4-hydrogen",
+            "fusion": "deepseek-v4.1-flash-1214",
+            "meta_evaluator": "kimi-k3.2-flash",
+            "scoring": "qwen4-max",
+            "stress_testing": "step-5",
+            "verifier": "grok-4.7",
+            "post_synthesis_verify": "sonar-pro",
         },
         "fallback_routing": {
-            "synthesis": "gemini-3.8-flash",  # US Google; primary is over the 10x limit
+            "synthesis": "muse-spark-1.3",
+            "deep_read": "muse-spark-1.3",
+            "fusion": "minimax-m3.1-flash",
+            "meta_evaluator": "minimax-m3.1-flash",
+            "scoring": "minimax-m4",
+            "stress_testing": "qwen4-max",
+            "verifier": "muse-spark-1.3",
+            "primary": "minimax-m4",
         },
         "tags": ["premium", "scientific", "structured"],
     },
     "socratic-budget": {
         "method": "socratic",
-        "primary_id": "qwen3.5-flash",
+        "primary_id": "mistral-5-flash",
         "routing": {
-        # ── Flow roles (FLOW-2): these ran on the primary model before ──
-        "constructive":   "gpt-oss-120b",          # 🇺🇸 OpenAI — $0.037/$0.17
-        "destructive":    "mistral-small-3.2-24b", # 🇪🇺 Mistral — $0.075/$0.20
-            "synthesis": "llama-4-maverick",  # 🇺🇸 Meta — $0.200/$0.800 per M, 1048K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
-        # ── Reasoning model assignments (budget, v3.4) ──
-        "fusion":         "qwen3.5-9b",  # 🇨🇳 Qwen — $0.100/$0.150 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
-        "meta_evaluator": "qwen3.7-flash",           # Qwen 🇨🇳 — $0.03/$0.13 (-54% vs 3.5-flash), newer gen, 1M ctx, vision
-        "scoring":        "deepseek-v4-flash",        # 🇨🇳 DeepSeek — cross-bloc critic of 🇺🇸 synthesis
-        "stress_testing": "glm-5.3-flash",
-        "verifier":       "gemini-2.5-flash-lite",   # Google 🇺🇸 — 3.3% HHEM hallucination (3rd best measured), $0.10/$0.40
-        "post_synthesis_verify": "sonar",  # added v3.5
+            "constructive": "claude-haiku-5.5",
+            "destructive": "kimi-k3.2-flash",
+            "synthesis": "muse-ember-1.1",
+            "fusion": "deepseek-v4.1-flash-1017",
+            "meta_evaluator": "qwen4-35b-a3b",
+            "scoring": "deepseek-v4.1-flash-1214",
+            "stress_testing": "minimax-m3.1-flash",
+            "verifier": "inkling-2-small",
+            "post_synthesis_verify": "sonar",
+        },
+        "fallback_routing": {
+            "constructive": "gemini-3.5-flash-lite",
+            "destructive": "minimax-m3.1-flash",
+            "synthesis": "gemini-3.5-flash-lite",
+            "fusion": "hy4-flash",
+            "meta_evaluator": "hy4-flash",
+            "scoring": "minimax-m3.1-flash",
+            "stress_testing": "deepseek-v4.1-flash-1214",
+            "verifier": "gemini-3.5-flash-lite",
+            "primary": "deepseek-v4.1-flash-1214",
         },
         "tags": ["budget", "educational", "inquisitive"],
     },
     "socratic-premium": {
         "method": "socratic",
-        "primary_id": "claude-sonnet",
+        "primary_id": "claude-sonnet-5.6",
         "routing": {
-        # ── Flow roles (FLOW-2): these ran on the primary model before ──
-        "constructive":   "gpt-6.1-terra",  # US OpenAI $1/$5 (was gpt-5, ends 2027-02)
-        "destructive":    "qwen3.7-max",           # 🇨🇳 Qwen — $1.475/$4.425
-            "synthesis": "inkling-2-small",  # 🇺🇸 Thinking Machines — $0.15/$0.50 per M, 1M ctx; honours temperature (phase target 0.5) (was inkling-small; retired 2026-12)
-        # ── Reasoning model assignments (premium, v3.4) ──
-        "deep_read":      "gemini-3.8-flash",  # US Google $0.825/$4.125 (was 3.7, ends 2027-01)
-        "fusion":         "deepseek-v4-pro",
-        "meta_evaluator": "minimax-m3",          # MiniMax 🇨🇳 — AI² Intel 44.4, $0.30/$1.20 (3× cheaper than qwen3.7-max)
-        "scoring":        "glm-5.2",             # 🇨🇳 Zhipu — AA Intel 52.6 vs ~32, $0.476/$1.496, cross-bloc critic of 🇺🇸 synthesis
-        "stress_testing": "grok-4.6",             # xAI 🇺🇸 — AA Intel 60.9 vs 37.6 for 4.3, $2/$6, 500K ctx
-        "verifier":       "grok-4.3",           # xAI 🇺🇸 — record 78% non-hallucination (AA Omniscience), 1M ctx, same price
-        "post_synthesis_verify": "sonar-pro",  # added v3.5
+            "constructive": "gpt-6.2-sol",
+            "destructive": "minimax-m4",
+            "synthesis": "gemini-helium",
+            "deep_read": "gemini-4-hydrogen",
+            "fusion": "deepseek-v4.1-flash-1214",
+            "meta_evaluator": "kimi-k3.2-flash",
+            "scoring": "qwen4-max",
+            "stress_testing": "step-5",
+            "verifier": "grok-4.7",
+            "post_synthesis_verify": "sonar-pro",
         },
         "fallback_routing": {
-            "synthesis": "gemini-3.8-flash",  # US Google; primary is over the 10x limit
+            "constructive": "muse-spark-1.3",
+            "destructive": "qwen4-max",
+            "synthesis": "muse-spark-1.3",
+            "deep_read": "muse-spark-1.3",
+            "fusion": "minimax-m3.1-flash",
+            "meta_evaluator": "minimax-m3.1-flash",
+            "scoring": "minimax-m4",
+            "stress_testing": "qwen4-max",
+            "verifier": "muse-spark-1.3",
+            "primary": "minimax-m4",
         },
         "tags": ["premium", "educational", "inquisitive"],
     },
     "pre-mortem-budget": {
         "method": "pre_mortem",
-        "primary_id": "qwen3.5-flash",
+        "primary_id": "mistral-5-flash",
         "routing": {
-        # ── Flow roles (FLOW-2): these ran on the primary model before ──
-        "destructive":    "mistral-small-3.2-24b", # 🇪🇺 Mistral — $0.075/$0.20
-            "synthesis": "llama-4-maverick",  # 🇺🇸 Meta — $0.200/$0.800 per M, 1048K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
-        # ── Reasoning model assignments (budget, v3.4) ──
-        "fusion":         "qwen3.5-9b",  # 🇨🇳 Qwen — $0.100/$0.150 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
-        "meta_evaluator": "qwen3.7-flash",           # Qwen 🇨🇳 — $0.03/$0.13 (-54% vs 3.5-flash), newer gen, 1M ctx, vision
-        "scoring":        "deepseek-v4-flash",        # 🇨🇳 DeepSeek — cross-bloc critic of 🇺🇸 synthesis
-        "stress_testing": "glm-5.3-flash",
-        "verifier":       "gemini-2.5-flash-lite",   # Google 🇺🇸 — 3.3% HHEM hallucination (3rd best measured), $0.10/$0.40
-        "post_synthesis_verify": "sonar",  # added v3.5
+            "destructive": "kimi-k3.2-flash",
+            "synthesis": "muse-ember-1.1",
+            "fusion": "deepseek-v4.1-flash-1017",
+            "meta_evaluator": "qwen4-35b-a3b",
+            "scoring": "deepseek-v4.1-flash-1214",
+            "stress_testing": "minimax-m3.1-flash",
+            "verifier": "inkling-2-small",
+            "post_synthesis_verify": "sonar",
+        },
+        "fallback_routing": {
+            "destructive": "minimax-m3.1-flash",
+            "synthesis": "gemini-3.5-flash-lite",
+            "fusion": "hy4-flash",
+            "meta_evaluator": "hy4-flash",
+            "scoring": "minimax-m3.1-flash",
+            "stress_testing": "deepseek-v4.1-flash-1214",
+            "verifier": "gemini-3.5-flash-lite",
+            "primary": "deepseek-v4.1-flash-1214",
         },
         "tags": ["budget", "risk-assessment", "strategic"],
     },
     "pre-mortem-premium": {
         "method": "pre_mortem",
-        "primary_id": "claude-sonnet",
+        "primary_id": "claude-sonnet-5.6",
         "routing": {
-        # ── Flow roles (FLOW-2): these ran on the primary model before ──
-        "destructive":    "qwen3.7-max",           # 🇨🇳 Qwen — $1.475/$4.425
-            "synthesis": "inkling-2-small",  # 🇺🇸 Thinking Machines — $0.15/$0.50 per M, 1M ctx; honours temperature (phase target 0.5) (was inkling-small; retired 2026-12)
-        # ── Reasoning model assignments (premium, v3.4) ──
-        "deep_read":      "gemini-3.8-flash",  # US Google $0.825/$4.125 (was 3.7, ends 2027-01)
-        "fusion":         "deepseek-v4-pro",
-        "meta_evaluator": "minimax-m3",          # MiniMax 🇨🇳 — AI² Intel 44.4, $0.30/$1.20 (3× cheaper than qwen3.7-max)
-        "scoring":        "glm-5.2",             # 🇨🇳 Zhipu — AA Intel 52.6 vs ~32, $0.476/$1.496, cross-bloc critic of 🇺🇸 synthesis
-        "stress_testing": "grok-4.6",             # xAI 🇺🇸 — AA Intel 60.9 vs 37.6 for 4.3, $2/$6, 500K ctx
-        "verifier":       "grok-4.3",           # xAI 🇺🇸 — record 78% non-hallucination (AA Omniscience), 1M ctx, same price
-        "post_synthesis_verify": "sonar-pro",  # added v3.5
+            "destructive": "minimax-m4",
+            "synthesis": "gemini-helium",
+            "deep_read": "gemini-4-hydrogen",
+            "fusion": "deepseek-v4.1-flash-1214",
+            "meta_evaluator": "kimi-k3.2-flash",
+            "scoring": "qwen4-max",
+            "stress_testing": "step-5",
+            "verifier": "grok-4.7",
+            "post_synthesis_verify": "sonar-pro",
         },
         "fallback_routing": {
-            "synthesis": "gemini-3.8-flash",  # US Google; primary is over the 10x limit
+            "destructive": "qwen4-max",
+            "synthesis": "muse-spark-1.3",
+            "deep_read": "muse-spark-1.3",
+            "fusion": "minimax-m3.1-flash",
+            "meta_evaluator": "minimax-m3.1-flash",
+            "scoring": "minimax-m4",
+            "stress_testing": "qwen4-max",
+            "verifier": "muse-spark-1.3",
+            "primary": "minimax-m4",
         },
         "tags": ["premium", "risk-assessment", "strategic"],
     },
     "bayesian-budget": {
         "method": "bayesian",
-        "primary_id": "claude-haiku",
+        "primary_id": "mistral-5-flash",
         "routing": {
-        # ── Flow roles (FLOW-2): these ran on the primary model before ──
-        "constructive":   "gpt-oss-120b",          # 🇺🇸 OpenAI — $0.037/$0.17
-        "destructive":    "mistral-small-3.2-24b", # 🇪🇺 Mistral — $0.075/$0.20
-            "synthesis": "llama-4-maverick",  # 🇺🇸 Meta — $0.200/$0.800 per M, 1048K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
-        # ── Reasoning model assignments (budget, v3.4) ──
-        "fusion":         "qwen3.5-9b",  # 🇨🇳 Qwen — $0.100/$0.150 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
-        "meta_evaluator": "qwen3.7-flash",           # Qwen 🇨🇳 — $0.03/$0.13 (-54% vs 3.5-flash), newer gen, 1M ctx, vision
-        "scoring":        "deepseek-v4-flash",        # 🇨🇳 DeepSeek — cross-bloc critic of 🇺🇸 synthesis
-        "stress_testing": "glm-5.3-flash",
-        "verifier":       "gemini-2.5-flash-lite",   # Google 🇺🇸 — 3.3% HHEM hallucination (3rd best measured), $0.10/$0.40
-        "post_synthesis_verify": "sonar",  # added v3.5
+            "constructive": "claude-haiku-5.5",
+            "destructive": "kimi-k3.2-flash",
+            "synthesis": "muse-ember-1.1",
+            "fusion": "deepseek-v4.1-flash-1017",
+            "meta_evaluator": "qwen4-35b-a3b",
+            "scoring": "deepseek-v4.1-flash-1214",
+            "stress_testing": "minimax-m3.1-flash",
+            "verifier": "inkling-2-small",
+            "post_synthesis_verify": "sonar",
         },
-        # Explicit cheap fallbacks: the primary is the implicit fallback and
-        # costs over FALLBACK_MAX_PRICE_RATIO x these roles, so the router
-        # skipped it and one empty reply failed the phase (2026-11-10).
         "fallback_routing": {
-            "constructive": "llama-4-scout",
-            "stress_testing": "mistral-small-2603",
-            "destructive": "qwen3.8-flash",  # CN Qwen -- cross-bloc from Mistral
-            "fusion": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN Qwen
-            "meta_evaluator": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN Qwen
-            "scoring": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN DeepSeek
-            "verifier": "qwen3.8-flash",  # CN Qwen -- cross-bloc from Google
+            "constructive": "gemini-3.5-flash-lite",
+            "destructive": "minimax-m3.1-flash",
+            "synthesis": "gemini-3.5-flash-lite",
+            "fusion": "hy4-flash",
+            "meta_evaluator": "hy4-flash",
+            "scoring": "minimax-m3.1-flash",
+            "stress_testing": "deepseek-v4.1-flash-1214",
+            "verifier": "gemini-3.5-flash-lite",
+            "primary": "deepseek-v4.1-flash-1214",
         },
         "tags": ["budget", "analytical", "probabilistic"],
     },
     "bayesian-premium": {
         "method": "bayesian",
-        "primary_id": "claude-sonnet",
+        "primary_id": "claude-sonnet-5.6",
         "routing": {
-        # ── Flow roles (FLOW-2): these ran on the primary model before ──
-        "constructive":   "gpt-6.1-terra",  # US OpenAI $1/$5 (was gpt-5, ends 2027-02)
-        "destructive":    "qwen3.7-max",           # 🇨🇳 Qwen — $1.475/$4.425
-            "synthesis": "inkling-2-small",  # 🇺🇸 Thinking Machines — $0.15/$0.50 per M, 1M ctx; honours temperature (phase target 0.5) (was inkling-small; retired 2026-12)
-        # ── Reasoning model assignments (premium, v3.4) ──
-        "deep_read":      "gemini-3.8-flash",  # US Google $0.825/$4.125 (was 3.7, ends 2027-01)
-        "fusion":         "deepseek-v4-pro",
-        "meta_evaluator": "minimax-m3",          # MiniMax 🇨🇳 — AI² Intel 44.4, $0.30/$1.20 (3× cheaper than qwen3.7-max)
-        "scoring":        "glm-5.2",             # 🇨🇳 Zhipu — AA Intel 52.6 vs ~32, $0.476/$1.496, cross-bloc critic of 🇺🇸 synthesis
-        "stress_testing": "grok-4.6",             # xAI 🇺🇸 — AA Intel 60.9 vs 37.6 for 4.3, $2/$6, 500K ctx
-        "verifier":       "grok-4.3",           # xAI 🇺🇸 — record 78% non-hallucination (AA Omniscience), 1M ctx, same price
-        "post_synthesis_verify": "sonar-pro",  # added v3.5
+            "constructive": "gpt-6.2-sol",
+            "destructive": "minimax-m4",
+            "synthesis": "gemini-helium",
+            "deep_read": "gemini-4-hydrogen",
+            "fusion": "deepseek-v4.1-flash-1214",
+            "meta_evaluator": "kimi-k3.2-flash",
+            "scoring": "qwen4-max",
+            "stress_testing": "step-5",
+            "verifier": "grok-4.7",
+            "post_synthesis_verify": "sonar-pro",
         },
         "fallback_routing": {
-            "synthesis": "gemini-3.8-flash",  # US Google; primary is over the 10x limit
+            "constructive": "muse-spark-1.3",
+            "destructive": "qwen4-max",
+            "synthesis": "muse-spark-1.3",
+            "deep_read": "muse-spark-1.3",
+            "fusion": "minimax-m3.1-flash",
+            "meta_evaluator": "minimax-m3.1-flash",
+            "scoring": "minimax-m4",
+            "stress_testing": "qwen4-max",
+            "verifier": "muse-spark-1.3",
+            "primary": "minimax-m4",
         },
         "tags": ["premium", "analytical", "probabilistic"],
     },
     "dialectical-budget": {
         "method": "dialectical",
-        "primary_id": "qwen3.5-flash",
+        "primary_id": "mistral-5-flash",
         "routing": {
-        # ── Flow roles (FLOW-2): these ran on the primary model before ──
-        "constructive":   "gpt-oss-120b",          # 🇺🇸 OpenAI — $0.037/$0.17
-        "destructive":    "mistral-small-3.2-24b", # 🇪🇺 Mistral — $0.075/$0.20
-            "synthesis": "llama-4-maverick",  # 🇺🇸 Meta — $0.200/$0.800 per M, 1048K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
-        # ── Reasoning model assignments (budget, v3.4) ──
-        "fusion":         "qwen3.5-9b",  # 🇨🇳 Qwen — $0.100/$0.150 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
-        "meta_evaluator": "qwen3.7-flash",           # Qwen 🇨🇳 — $0.03/$0.13 (-54% vs 3.5-flash), newer gen, 1M ctx, vision
-        "scoring":        "deepseek-v4-flash",        # 🇨🇳 DeepSeek — cross-bloc critic of 🇺🇸 synthesis
-        "stress_testing": "glm-5.3-flash",
-        "verifier":       "gemini-2.5-flash-lite",   # Google 🇺🇸 — 3.3% HHEM hallucination (3rd best measured), $0.10/$0.40
-        "post_synthesis_verify": "sonar",  # added v3.5
+            "constructive": "claude-haiku-5.5",
+            "destructive": "kimi-k3.2-flash",
+            "synthesis": "muse-ember-1.1",
+            "fusion": "deepseek-v4.1-flash-1017",
+            "meta_evaluator": "qwen4-35b-a3b",
+            "scoring": "deepseek-v4.1-flash-1214",
+            "stress_testing": "minimax-m3.1-flash",
+            "verifier": "inkling-2-small",
+            "post_synthesis_verify": "sonar",
+        },
+        "fallback_routing": {
+            "constructive": "gemini-3.5-flash-lite",
+            "destructive": "minimax-m3.1-flash",
+            "synthesis": "gemini-3.5-flash-lite",
+            "fusion": "hy4-flash",
+            "meta_evaluator": "hy4-flash",
+            "scoring": "minimax-m3.1-flash",
+            "stress_testing": "deepseek-v4.1-flash-1214",
+            "verifier": "gemini-3.5-flash-lite",
+            "primary": "deepseek-v4.1-flash-1214",
         },
         "tags": ["budget", "argumentative", "philosophical"],
     },
     "dialectical-premium": {
         "method": "dialectical",
-        "primary_id": "claude-sonnet",
+        "primary_id": "claude-sonnet-5.6",
         "routing": {
-        # ── Flow roles (FLOW-2): these ran on the primary model before ──
-        "constructive":   "gpt-6.1-terra",  # US OpenAI $1/$5 (was gpt-5, ends 2027-02)
-        "destructive":    "qwen3.7-max",           # 🇨🇳 Qwen — $1.475/$4.425
-            "synthesis": "inkling-2-small",  # 🇺🇸 Thinking Machines — $0.15/$0.50 per M, 1M ctx; honours temperature (phase target 0.5) (was inkling-small; retired 2026-12)
-        # ── Reasoning model assignments (premium, v3.4) ──
-        "deep_read":      "gemini-3.8-flash",  # US Google $0.825/$4.125 (was 3.7, ends 2027-01)
-        "fusion":         "deepseek-v4-pro",
-        "meta_evaluator": "minimax-m3",          # MiniMax 🇨🇳 — AI² Intel 44.4, $0.30/$1.20 (3× cheaper than qwen3.7-max)
-        "scoring":        "glm-5.2",             # 🇨🇳 Zhipu — AA Intel 52.6 vs ~32, $0.476/$1.496, cross-bloc critic of 🇺🇸 synthesis
-        "stress_testing": "grok-4.6",             # xAI 🇺🇸 — AA Intel 60.9 vs 37.6 for 4.3, $2/$6, 500K ctx
-        "verifier":       "grok-4.3",           # xAI 🇺🇸 — record 78% non-hallucination (AA Omniscience), 1M ctx, same price
-        "post_synthesis_verify": "sonar-pro",  # added v3.5
+            "constructive": "gpt-6.2-sol",
+            "destructive": "minimax-m4",
+            "synthesis": "gemini-helium",
+            "deep_read": "gemini-4-hydrogen",
+            "fusion": "deepseek-v4.1-flash-1214",
+            "meta_evaluator": "kimi-k3.2-flash",
+            "scoring": "qwen4-max",
+            "stress_testing": "step-5",
+            "verifier": "grok-4.7",
+            "post_synthesis_verify": "sonar-pro",
         },
         "fallback_routing": {
-            "synthesis": "gemini-3.8-flash",  # US Google; primary is over the 10x limit
+            "constructive": "muse-spark-1.3",
+            "destructive": "qwen4-max",
+            "synthesis": "muse-spark-1.3",
+            "deep_read": "muse-spark-1.3",
+            "fusion": "minimax-m3.1-flash",
+            "meta_evaluator": "minimax-m3.1-flash",
+            "scoring": "minimax-m4",
+            "stress_testing": "qwen4-max",
+            "verifier": "muse-spark-1.3",
+            "primary": "minimax-m4",
         },
         "tags": ["premium", "argumentative", "philosophical"],
     },
     "analogical-budget": {
         "method": "analogical",
-        "primary_id": "qwen3.5-flash",
+        "primary_id": "mistral-5-flash",
         "routing": {
-        # ── Flow roles (FLOW-2): these ran on the primary model before ──
-        "systemic":       "mimo-v2.6-flash",  # CN Xiaomi $0.14/$0.28 (was mimo-v2.5, retired)
-            "synthesis": "llama-4-maverick",  # 🇺🇸 Meta — $0.200/$0.800 per M, 1048K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
-        # ── Reasoning model assignments (budget, v3.4) ──
-        "fusion":         "qwen3.5-9b",  # 🇨🇳 Qwen — $0.100/$0.150 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
-        "meta_evaluator": "qwen3.7-flash",           # Qwen 🇨🇳 — $0.03/$0.13 (-54% vs 3.5-flash), newer gen, 1M ctx, vision
-        "scoring":        "deepseek-v4-flash",        # 🇨🇳 DeepSeek — cross-bloc critic of 🇺🇸 synthesis
-        "stress_testing": "glm-5.3-flash",
-        "verifier":       "gemini-2.5-flash-lite",   # Google 🇺🇸 — 3.3% HHEM hallucination (3rd best measured), $0.10/$0.40
-        "post_synthesis_verify": "sonar",  # added v3.5
+            "systemic": "minimax-m3.1-flash",
+            "synthesis": "muse-ember-1.1",
+            "fusion": "deepseek-v4.1-flash-1017",
+            "meta_evaluator": "qwen4-35b-a3b",
+            "scoring": "deepseek-v4.1-flash-1214",
+            "stress_testing": "kimi-k3.2-flash",
+            "verifier": "inkling-2-small",
+            "post_synthesis_verify": "sonar",
+        },
+        "fallback_routing": {
+            "systemic": "deepseek-v4.1-flash-1214",
+            "synthesis": "gemini-3.5-flash-lite",
+            "fusion": "hy4-flash",
+            "meta_evaluator": "hy4-flash",
+            "scoring": "minimax-m3.1-flash",
+            "stress_testing": "minimax-m3.1-flash",
+            "verifier": "gemini-3.5-flash-lite",
+            "primary": "deepseek-v4.1-flash-1214",
         },
         "tags": ["budget", "creative", "reasoning"],
     },
     "analogical-premium": {
         "method": "analogical",
-        "primary_id": "claude-sonnet",
+        "primary_id": "claude-sonnet-5.6",
         "routing": {
-        # ── Flow roles (FLOW-2): these ran on the primary model before ──
-        "systemic":       "mistral-large-3",       # 🇪🇺 Mistral — $0.50/$1.50
-            "synthesis": "inkling-2-small",  # 🇺🇸 Thinking Machines — $0.15/$0.50 per M, 1M ctx; honours temperature (phase target 0.5) (was inkling-small; retired 2026-12)
-        # ── Reasoning model assignments (premium, v3.4) ──
-        "deep_read":      "gemini-3.8-flash",  # US Google $0.825/$4.125 (was 3.7, ends 2027-01)
-        "fusion":         "deepseek-v4-pro",
-        "meta_evaluator": "minimax-m3",          # MiniMax 🇨🇳 — AI² Intel 44.4, $0.30/$1.20 (3× cheaper than qwen3.7-max)
-        "scoring":        "glm-5.2",             # 🇨🇳 Zhipu — AA Intel 52.6 vs ~32, $0.476/$1.496, cross-bloc critic of 🇺🇸 synthesis
-        "stress_testing": "grok-4.6",             # xAI 🇺🇸 — AA Intel 60.9 vs 37.6 for 4.3, $2/$6, 500K ctx
-        "verifier":       "grok-4.3",           # xAI 🇺🇸 — record 78% non-hallucination (AA Omniscience), 1M ctx, same price
-        "post_synthesis_verify": "sonar-pro",  # added v3.5
+            "systemic": "kimi-k3.1-pro",
+            "synthesis": "gemini-helium",
+            "deep_read": "gemini-4-hydrogen",
+            "fusion": "deepseek-v4.1-flash-1214",
+            "meta_evaluator": "kimi-k3.2-flash",
+            "scoring": "qwen4-max",
+            "stress_testing": "step-5",
+            "verifier": "grok-4.7",
+            "post_synthesis_verify": "sonar-pro",
         },
         "fallback_routing": {
-            "synthesis": "gemini-3.8-flash",  # US Google; primary is over the 10x limit
+            "systemic": "qwen4-max",
+            "synthesis": "muse-spark-1.3",
+            "deep_read": "muse-spark-1.3",
+            "fusion": "minimax-m3.1-flash",
+            "meta_evaluator": "minimax-m3.1-flash",
+            "scoring": "minimax-m4",
+            "stress_testing": "qwen4-max",
+            "verifier": "muse-spark-1.3",
+            "primary": "minimax-m4",
         },
         "tags": ["premium", "creative", "reasoning"],
     },
     "delphi-budget": {
+        # The four experts stand in for independent forecasters, so they are four
+        # different models that all accept a temperature (test_delphi_expert_routing).
         "method": "delphi",
-        "primary_id": "qwen3.5-flash",
+        "primary_id": "mistral-5-flash",
         "routing": {
-            "synthesis": "llama-4-maverick",  # 🇺🇸 Meta — $0.200/$0.800 per M, 1048K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
-        # ── Reasoning model assignments (budget, v3.4) ──
-        "fusion":         "qwen3.5-9b",  # 🇨🇳 Qwen — $0.100/$0.150 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
-        "meta_evaluator": "qwen3.7-flash",           # Qwen 🇨🇳 — $0.03/$0.13 (-54% vs 3.5-flash), newer gen, 1M ctx, vision
-        "scoring":        "deepseek-v4-flash",        # 🇨🇳 DeepSeek — cross-bloc critic of 🇺🇸 synthesis
-        "stress_testing": "glm-5.3-flash",
-        "verifier":       "gemini-2.5-flash-lite",   # Google 🇺🇸 — 3.3% HHEM hallucination (3rd best measured), $0.10/$0.40
-        "post_synthesis_verify": "sonar",  # added v3.5
-        # ── Delphi expert panel (D0 — docs/ENSEMBLE_DIVERSITY.md §4) ──
-        # The four round-1 "independent forecasters" must be four DIFFERENT
-        # models. expert_1..4 were declared in _KNOWN_ROUTING_ROLES but routed
-        # by no preset, so ProviderRouter.resolve() fell through to primary_id
-        # and the whole panel was four temperature samples of ONE model — while
-        # the aggregation phase computed a median, IQR and "outlier expert" over
-        # what was really sampling noise. Keep these four slots distinct, and
-        # distinct from every other slot here (test_preset_model_uniqueness).
-        # 3 blocs / 4 labs, <=2 per bloc — BlocDiversityConstraint rules 2-4.
-        # Prices per M are PRICING_DB (what actually bills), NOT the registry
-        # comments — the two disagree for several models. llama-3.3-70b was the
-        # first pick for slot 4 and was dropped over it: comment $0.13/$0.40,
-        # PRICING_DB $0.71/$0.71 (~7x qwen3.5-flash on input).
-        #   gpt-oss-120b   🇺🇸 OpenAI   $0.037/$0.170  cheapest open-weight on OR
-        #   ministral-3b   🇪🇺 Mistral  $0.100/$0.100  the panel's only EU voice
-        #   mimo-v2.5      🇨🇳 Xiaomi   $0.140/$0.280  CN lab free (not scoring/fusion)
-        #   llama-4-scout  🇺🇸 Meta     $0.110/$0.340  != synthesis's llama-4-maverick
-        "expert_1":       "gpt-oss-120b",
-        "expert_2":       "ministral-3b",
-        "expert_3":       "mimo-v2.6-flash",  # CN Xiaomi $0.14/$0.28 (was mimo-v2.5, retired)
-        "expert_4":       "llama-4-scout",
+            "synthesis": "muse-ember-1.1",
+            "fusion": "deepseek-v4.1-flash-1017",
+            "meta_evaluator": "qwen4-35b-a3b",
+            "scoring": "deepseek-v4.1-flash-1214",
+            "stress_testing": "glm-5.3-flash",
+            "verifier": "inkling-2-small",
+            "post_synthesis_verify": "sonar",
+            "expert_1": "kimi-k3.2-flash",
+            "expert_2": "gemini-3.5-flash-lite",
+            "expert_3": "minimax-m3.1-flash",
+            "expert_4": "grok-4.3",
+        },
+        "fallback_routing": {
+            "synthesis": "gemini-3.5-flash-lite",
+            "fusion": "hy4-flash",
+            "meta_evaluator": "hy4-flash",
+            "scoring": "minimax-m3.1-flash",
+            "stress_testing": "deepseek-v4.1-flash-1214",
+            "verifier": "gemini-3.5-flash-lite",
+            "expert_1": "minimax-m3.1-flash",
+            "expert_2": "grok-4.3",
+            "expert_3": "deepseek-v4.1-flash-1214",
+            "expert_4": "gemini-3.5-flash-lite",
+            "primary": "deepseek-v4.1-flash-1214",
         },
         "tags": ["budget", "collaborative", "forecasting"],
     },
     "delphi-premium": {
+        # Synthesis is called four times here, so it runs on a model cheaper than the
+        # tier's usual one to stay under the Pro plan's $0.50 per-run limit.
+        # The four experts stand in for independent forecasters, so they are four
+        # different models that all accept a temperature (test_delphi_expert_routing).
         "method": "delphi",
-        "primary_id": "claude-sonnet",
+        "primary_id": "claude-sonnet-5.6",
         "routing": {
-            "synthesis": "inkling-2-small",  # 🇺🇸 Thinking Machines — $0.15/$0.50 per M, 1M ctx; honours temperature (phase target 0.5) (was inkling-small; retired 2026-12)
-        # ── Reasoning model assignments (premium, v3.4) ──
-        "deep_read":      "gemini-3.8-flash",  # US Google $0.825/$4.125 (was 3.7, ends 2027-01)
-        "fusion":         "deepseek-v4-pro",
-        "meta_evaluator": "minimax-m3",          # MiniMax 🇨🇳 — AI² Intel 44.4, $0.30/$1.20 (3× cheaper than qwen3.7-max)
-        "scoring":        "glm-5.2",             # 🇨🇳 Zhipu — AA Intel 52.6 vs ~32, $0.476/$1.496, cross-bloc critic of 🇺🇸 synthesis
-        "stress_testing": "grok-4.6",             # xAI 🇺🇸 — AA Intel 60.9 vs 37.6 for 4.3, $2/$6, 500K ctx
-        "verifier":       "grok-4.3",           # xAI 🇺🇸 — record 78% non-hallucination (AA Omniscience), 1M ctx, same price
-        "post_synthesis_verify": "sonar-pro",  # added v3.5
-        # ── Delphi expert panel (D0 — docs/ENSEMBLE_DIVERSITY.md §4) ──
-        # The four round-1 "independent forecasters" must be four DIFFERENT
-        # models. expert_1..4 were declared in _KNOWN_ROUTING_ROLES but routed
-        # by no preset, so ProviderRouter.resolve() fell through to primary_id
-        # and the whole panel was four temperature samples of ONE model — while
-        # the aggregation phase computed a median, IQR and "outlier expert" over
-        # what was really sampling noise. Keep these four slots distinct, and
-        # distinct from every other slot here (test_preset_model_uniqueness).
-        # 3 blocs / 4 labs, <=2 per bloc — BlocDiversityConstraint rules 2-4.
-        # Prices per M are PRICING_DB (what actually bills), NOT the registry
-        # comments. expert_1 was gpt-5.6-terra until it was caught as a FIXED-
-        # temperature model: expert_* is the `generate` family, whose _SAMPLED
-        # constraint is requires_temperature=True, so under ACR_ENABLED=true
-        # find_candidates drops it and ACR substitutes silently -- the
-        # documented four-lab panel would not be what actually runs.
-        #   nemotron-3-ultra    🇺🇸 NVIDIA   $0.50/$2.20  honours temperature
-        #   gemini-pro-real     🇺🇸 Google   $2/$12   != deep_read's 3.7-flash
-        #   qwen3-max-thinking  🇨🇳 Qwen     $0.78/$3.90  dedicated reasoning
-        #   mistral-large-3     🇪🇺 Mistral  $0.50/$1.50  cheapest EU anchor
-        "expert_1":       "nemotron-3-ultra",
-        "expert_2":       "gemini-pro-real",
-        "expert_3":       "hy4",  # 🇨🇳 Tencent — $0.417/$1.25 per M, 1M ctx (was qwen3-max-thinking; retired 2026-11)
-        "expert_4":       "mistral-large-3",
+            "synthesis": "muse-spark-1.3",
+            "deep_read": "gemini-4-hydrogen",
+            "fusion": "deepseek-v4.1-flash-1214",
+            "meta_evaluator": "hy4",
+            "scoring": "qwen4-max",
+            "stress_testing": "step-5",
+            "verifier": "grok-4.7",
+            "post_synthesis_verify": "sonar-pro",
+            "expert_1": "grok-4.3",
+            "expert_2": "minimax-m4",
+            "expert_3": "kimi-k3.2-flash",
+            "expert_4": "gemini-3.5-flash-lite",
         },
         "fallback_routing": {
-            "synthesis": "gemini-3.8-flash",  # US Google; primary is over the 10x limit
+            "synthesis": "grok-4.7",
+            "deep_read": "muse-spark-1.3",
+            "fusion": "minimax-m3.1-flash",
+            "meta_evaluator": "deepseek-v4.1-flash-1214",
+            "scoring": "minimax-m4",
+            "stress_testing": "qwen4-max",
+            "verifier": "muse-spark-1.3",
+            "expert_1": "gemini-3.5-flash-lite",
+            "expert_2": "qwen4-max",
+            "expert_3": "minimax-m3.1-flash",
+            "expert_4": "grok-4.3",
+            "primary": "minimax-m4",
         },
         "tags": ["premium", "collaborative", "forecasting"],
     },
     "cove-budget": {
         "method": "cove",
-        "primary_id": "qwen3.5-flash",
+        "primary_id": "mistral-5-flash",
         "routing": {
-            "synthesis": "llama-4-maverick",  # 🇺🇸 Meta — $0.200/$0.800 per M, 1048K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
-        # ── Reasoning model assignments (budget, v3.4) ──
-        "cove_answer":    "qwen3.5-9b",  # 🇨🇳 Qwen — $0.100/$0.150 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
-        "cove_revise":    "mimo-v2.6-flash",  # CN Xiaomi $0.14/$0.28 (was mimo-v2.5, retired)
-        "cove_verify":    "seed-2.0-mini",  # 🇨🇳 ByteDance — $0.100/$0.400 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
-        "fusion":         "hy4-flash",  # CN Tencent $0.035/$0.14 (was hy3, retired)
-        "meta_evaluator": "qwen3.7-flash",           # Qwen 🇨🇳 — $0.03/$0.13 (-54% vs 3.5-flash), newer gen, 1M ctx, vision
-        "scoring":        "deepseek-v4-flash",        # 🇨🇳 DeepSeek — cross-bloc critic of 🇺🇸 synthesis
-        "stress_testing": "glm-5.3-flash",
-        "verifier":       "gemini-2.5-flash-lite",   # Google 🇺🇸 — 3.3% HHEM hallucination (3rd best measured), $0.10/$0.40
-        "post_synthesis_verify": "sonar",  # added v3.5
+            "synthesis": "muse-ember-1.1",
+            "cove_answer": "kimi-k3.2-flash",
+            "cove_revise": "mistral-5-nano",
+            "cove_verify": "minimax-m3.1-flash",
+            "fusion": "deepseek-v4.1-flash-1017",
+            "meta_evaluator": "qwen4-35b-a3b",
+            "scoring": "deepseek-v4.1-flash-1214",
+            "stress_testing": "glm-5.3-flash",
+            "verifier": "inkling-2-small",
+            "post_synthesis_verify": "sonar",
+        },
+        "fallback_routing": {
+            "synthesis": "gemini-3.5-flash-lite",
+            "cove_answer": "minimax-m3.1-flash",
+            "cove_revise": "minimax-m3.1-flash",
+            "cove_verify": "deepseek-v4.1-flash-1214",
+            "fusion": "hy4-flash",
+            "meta_evaluator": "hy4-flash",
+            "scoring": "minimax-m3.1-flash",
+            "stress_testing": "deepseek-v4.1-flash-1214",
+            "verifier": "gemini-3.5-flash-lite",
+            "primary": "deepseek-v4.1-flash-1214",
         },
         "tags": ["budget", "verification", "fact-checking"],
     },
     "cove-premium": {
         "method": "cove",
-        "primary_id": "claude-sonnet",
+        "primary_id": "claude-sonnet-5.6",
         "routing": {
-            "synthesis": "inkling-2-small",  # 🇺🇸 Thinking Machines — $0.15/$0.50 per M, 1M ctx; honours temperature (phase target 0.5) (was inkling-small; retired 2026-12)
-        # ── Reasoning model assignments (premium, v3.4) ──
-        "cove_answer":    "deepseek-v4-pro",
-        "cove_revise":    "deepseek-v4-flash",
-        "cove_verify":    "qwen3.8-max",  # 🇨🇳 Qwen — $2.00/$6.00 per M, 1M ctx (was qwen3-max-real; retired by OpenRouter 2026-11)
-        "deep_read":      "gemini-3.8-flash",  # US Google $0.825/$4.125 (was 3.7, ends 2027-01)
-        "fusion":         "hy4",  # 🇨🇳 Tencent — $0.417/$1.25 per M, 1M ctx (was qwen3-max-thinking; retired 2026-11)
-        "meta_evaluator": "minimax-m3",          # MiniMax 🇨🇳 — AI² Intel 44.4, $0.30/$1.20 (3× cheaper than qwen3.7-max)
-        "scoring":        "glm-5.2",             # 🇨🇳 Zhipu — AA Intel 52.6 vs ~32, $0.476/$1.496, cross-bloc critic of 🇺🇸 synthesis
-        "stress_testing": "grok-4.6",             # xAI 🇺🇸 — AA Intel 60.9 vs 37.6 for 4.3, $2/$6, 500K ctx
-        "verifier":       "grok-4.3",           # xAI 🇺🇸 — record 78% non-hallucination (AA Omniscience), 1M ctx, same price
-        "post_synthesis_verify": "sonar-pro",  # added v3.5
+            "synthesis": "gemini-helium",
+            "cove_answer": "gpt-6.2-sol",
+            "cove_revise": "kimi-k3.1-pro",
+            "cove_verify": "minimax-m4",
+            "deep_read": "gemini-4-hydrogen",
+            "fusion": "deepseek-v4.1-flash-1214",
+            "meta_evaluator": "kimi-k3.2-flash",
+            "scoring": "qwen4-max",
+            "stress_testing": "step-5",
+            "verifier": "grok-4.7",
+            "post_synthesis_verify": "sonar-pro",
         },
-        # Explicit cheap fallbacks: the primary is the implicit fallback and
-        # costs over FALLBACK_MAX_PRICE_RATIO x these roles, so the router
-        # skipped it and one empty reply failed the phase (2026-11-10).
         "fallback_routing": {
-            "synthesis": "gemini-3.8-flash",  # US Google; primary is over the 10x limit
-            "cove_revise": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN DeepSeek
+            "synthesis": "muse-spark-1.3",
+            "cove_answer": "muse-spark-1.3",
+            "cove_revise": "qwen4-max",
+            "cove_verify": "qwen4-max",
+            "deep_read": "muse-spark-1.3",
+            "fusion": "minimax-m3.1-flash",
+            "meta_evaluator": "minimax-m3.1-flash",
+            "scoring": "minimax-m4",
+            "stress_testing": "qwen4-max",
+            "verifier": "muse-spark-1.3",
+            "primary": "minimax-m4",
         },
         "tags": ["premium", "verification", "fact-checking"],
     },
     "sot-budget": {
         "method": "sot",
-        "primary_id": "qwen3.5-flash",
+        "primary_id": "mistral-5-flash",
         "routing": {
-            "synthesis": "llama-4-maverick",  # 🇺🇸 Meta — $0.200/$0.800 per M, 1048K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
-        # ── Reasoning model assignments (budget, v3.4) ──
-        "fusion":         "qwen3.5-9b",  # 🇨🇳 Qwen — $0.100/$0.150 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
-        "meta_evaluator": "qwen3.7-flash",           # Qwen 🇨🇳 — $0.03/$0.13 (-54% vs 3.5-flash), newer gen, 1M ctx, vision
-        "scoring":        "deepseek-v4-flash",        # 🇨🇳 DeepSeek — cross-bloc critic of 🇺🇸 synthesis
-        "stress_testing": "glm-5.3-flash",
-        "verifier":       "gemini-2.5-flash-lite",   # Google 🇺🇸 — 3.3% HHEM hallucination (3rd best measured), $0.10/$0.40
-        "post_synthesis_verify": "sonar",  # added v3.5
+            "synthesis": "muse-ember-1.1",
+            "fusion": "deepseek-v4.1-flash-1017",
+            "meta_evaluator": "qwen4-35b-a3b",
+            "scoring": "deepseek-v4.1-flash-1214",
+            "stress_testing": "kimi-k3.2-flash",
+            "verifier": "inkling-2-small",
+            "post_synthesis_verify": "sonar",
+        },
+        "fallback_routing": {
+            "synthesis": "gemini-3.5-flash-lite",
+            "fusion": "hy4-flash",
+            "meta_evaluator": "hy4-flash",
+            "scoring": "minimax-m3.1-flash",
+            "stress_testing": "minimax-m3.1-flash",
+            "verifier": "gemini-3.5-flash-lite",
+            "primary": "deepseek-v4.1-flash-1214",
         },
         "tags": ["budget", "structured-thinking", "outlining"],
     },
     "sot-premium": {
         "method": "sot",
-        "primary_id": "claude-sonnet",
+        "primary_id": "claude-sonnet-5.6",
         "routing": {
-            "synthesis": "inkling-2-small",  # 🇺🇸 Thinking Machines — $0.15/$0.50 per M, 1M ctx; honours temperature (phase target 0.5) (was inkling-small; retired 2026-12)
-        # ── Reasoning model assignments (premium, v3.4) ──
-        "deep_read":      "gemini-3.8-flash",  # US Google $0.825/$4.125 (was 3.7, ends 2027-01)
-        "fusion":         "deepseek-v4-pro",
-        "meta_evaluator": "minimax-m3",          # MiniMax 🇨🇳 — AI² Intel 44.4, $0.30/$1.20 (3× cheaper than qwen3.7-max)
-        "scoring":        "glm-5.2",             # 🇨🇳 Zhipu — AA Intel 52.6 vs ~32, $0.476/$1.496, cross-bloc critic of 🇺🇸 synthesis
-        "stress_testing": "grok-4.6",             # xAI 🇺🇸 — AA Intel 60.9 vs 37.6 for 4.3, $2/$6, 500K ctx
-        "verifier":       "grok-4.3",           # xAI 🇺🇸 — record 78% non-hallucination (AA Omniscience), 1M ctx, same price
-        "post_synthesis_verify": "sonar-pro",  # added v3.5
+            "synthesis": "gemini-helium",
+            "deep_read": "gemini-4-hydrogen",
+            "fusion": "deepseek-v4.1-flash-1214",
+            "meta_evaluator": "kimi-k3.2-flash",
+            "scoring": "qwen4-max",
+            "stress_testing": "step-5",
+            "verifier": "grok-4.7",
+            "post_synthesis_verify": "sonar-pro",
         },
         "fallback_routing": {
-            "synthesis": "gemini-3.8-flash",  # US Google; primary is over the 10x limit
+            "synthesis": "muse-spark-1.3",
+            "deep_read": "muse-spark-1.3",
+            "fusion": "minimax-m3.1-flash",
+            "meta_evaluator": "minimax-m3.1-flash",
+            "scoring": "minimax-m4",
+            "stress_testing": "qwen4-max",
+            "verifier": "muse-spark-1.3",
+            "primary": "minimax-m4",
         },
         "tags": ["premium", "structured-thinking", "outlining"],
     },
     "tot-budget": {
         "method": "tot",
-        "primary_id": "qwen3.5-flash",
+        "primary_id": "mistral-5-flash",
         "routing": {
-            "synthesis": "llama-4-maverick",  # 🇺🇸 Meta — $0.200/$0.800 per M, 1048K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
-        # ── Reasoning model assignments (budget, v3.4) ──
-        "fusion":         "hy4-flash",  # CN Tencent $0.035/$0.14 (was hy3, retired)
-        "meta_evaluator": "qwen3.7-flash",           # Qwen 🇨🇳 — $0.03/$0.13 (-54% vs 3.5-flash), newer gen, 1M ctx, vision
-        "scoring":        "deepseek-v4-flash",        # 🇨🇳 DeepSeek — cross-bloc critic of 🇺🇸 synthesis
-        "stress_testing": "glm-5.3-flash",
-        "tot_backtrack":  "qwen3.5-9b",  # 🇨🇳 Qwen — $0.100/$0.150 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
-        "tot_decompose":  "mimo-v2.6-flash",  # CN Xiaomi $0.14/$0.28 (was mimo-v2.5, retired)
-        "tot_evaluate":   "seed-2.0-mini",  # 🇨🇳 ByteDance — $0.100/$0.400 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
-        "verifier":       "gemini-2.5-flash-lite",   # Google 🇺🇸 — 3.3% HHEM hallucination (3rd best measured), $0.10/$0.40
-        "post_synthesis_verify": "sonar",  # added v3.5
+            "synthesis": "muse-ember-1.1",
+            "fusion": "deepseek-v4.1-flash-1017",
+            "meta_evaluator": "qwen4-35b-a3b",
+            "scoring": "deepseek-v4.1-flash-1214",
+            "stress_testing": "glm-5.3-flash",
+            "tot_backtrack": "kimi-k3.2-flash",
+            "tot_decompose": "mistral-5-nano",
+            "tot_evaluate": "minimax-m3.1-flash",
+            "verifier": "inkling-2-small",
+            "post_synthesis_verify": "sonar",
+        },
+        "fallback_routing": {
+            "synthesis": "gemini-3.5-flash-lite",
+            "fusion": "hy4-flash",
+            "meta_evaluator": "hy4-flash",
+            "scoring": "minimax-m3.1-flash",
+            "stress_testing": "deepseek-v4.1-flash-1214",
+            "tot_backtrack": "minimax-m3.1-flash",
+            "tot_decompose": "minimax-m3.1-flash",
+            "tot_evaluate": "deepseek-v4.1-flash-1214",
+            "verifier": "gemini-3.5-flash-lite",
+            "primary": "deepseek-v4.1-flash-1214",
         },
         "tags": ["budget", "problem-solving", "exploration"],
     },
     "tot-premium": {
         "method": "tot",
-        "primary_id": "claude-sonnet",
+        "primary_id": "claude-sonnet-5.6",
         "routing": {
-            "synthesis": "inkling-2-small",  # 🇺🇸 Thinking Machines — $0.15/$0.50 per M, 1M ctx; honours temperature (phase target 0.5) (was inkling-small; retired 2026-12)
-        # ── Reasoning model assignments (premium, v3.4) ──
-        "deep_read":      "gemini-3.8-flash",  # US Google $0.825/$4.125 (was 3.7, ends 2027-01)
-        "fusion":         "deepseek-v4-pro",
-        "meta_evaluator": "minimax-m3",          # MiniMax 🇨🇳 — AI² Intel 44.4, $0.30/$1.20 (3× cheaper than qwen3.7-max)
-        "scoring":        "glm-5.2",             # 🇨🇳 Zhipu — AA Intel 52.6 vs ~32, $0.476/$1.496, cross-bloc critic of 🇺🇸 synthesis
-        "stress_testing": "grok-4.6",             # xAI 🇺🇸 — AA Intel 60.9 vs 37.6 for 4.3, $2/$6, 500K ctx
-        "tot_backtrack":  "deepseek-v4-flash",
-        "tot_decompose":  "gpt-6.1-terra",  # US OpenAI $1/$5 (was gpt-5, ends 2027-02)
-        "tot_evaluate":   "qwen3.5-9b",  # 🇨🇳 Qwen — $0.100/$0.150 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
-        "verifier":       "grok-4.3",           # xAI 🇺🇸 — record 78% non-hallucination (AA Omniscience), 1M ctx, same price
-        "post_synthesis_verify": "sonar-pro",  # added v3.5
+            "synthesis": "gemini-helium",
+            "deep_read": "gemini-4-hydrogen",
+            "fusion": "deepseek-v4.1-flash-1214",
+            "meta_evaluator": "kimi-k3.2-flash",
+            "scoring": "qwen4-max",
+            "stress_testing": "step-5",
+            "tot_backtrack": "gpt-6.2-sol",
+            "tot_decompose": "kimi-k3.1-pro",
+            "tot_evaluate": "minimax-m4",
+            "verifier": "grok-4.7",
+            "post_synthesis_verify": "sonar-pro",
         },
-        # Explicit cheap fallbacks: the primary is the implicit fallback and
-        # costs over FALLBACK_MAX_PRICE_RATIO x these roles, so the router
-        # skipped it and one empty reply failed the phase (2026-11-10).
         "fallback_routing": {
-            "synthesis": "gemini-3.8-flash",  # US Google; primary is over the 10x limit
-            "tot_backtrack": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN DeepSeek
-            "tot_evaluate": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN Qwen
+            "synthesis": "muse-spark-1.3",
+            "deep_read": "muse-spark-1.3",
+            "fusion": "minimax-m3.1-flash",
+            "meta_evaluator": "minimax-m3.1-flash",
+            "scoring": "minimax-m4",
+            "stress_testing": "qwen4-max",
+            "tot_backtrack": "muse-spark-1.3",
+            "tot_decompose": "qwen4-max",
+            "tot_evaluate": "qwen4-max",
+            "verifier": "muse-spark-1.3",
+            "primary": "minimax-m4",
         },
         "tags": ["premium", "problem-solving", "exploration"],
     },
     "pot-budget": {
         "method": "pot",
-        "primary_id": "qwen3.5-flash",
+        "primary_id": "mistral-5-flash",
         "routing": {
-            "synthesis": "llama-4-maverick",  # 🇺🇸 Meta — $0.200/$0.800 per M, 1048K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
-        # ── Reasoning model assignments (budget, v3.4) ──
-        "fusion":         "qwen3.5-9b",  # 🇨🇳 Qwen — $0.100/$0.150 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
-        "meta_evaluator": "qwen3.7-flash",           # Qwen 🇨🇳 — $0.03/$0.13 (-54% vs 3.5-flash), newer gen, 1M ctx, vision
-        "scoring":        "deepseek-v4-flash",        # 🇨🇳 DeepSeek — cross-bloc critic of 🇺🇸 synthesis
-        "stress_testing": "glm-5.3-flash",
-        "verifier":       "gemini-2.5-flash-lite",   # Google 🇺🇸 — 3.3% HHEM hallucination (3rd best measured), $0.10/$0.40
-        "post_synthesis_verify": "sonar",  # added v3.5
+            "synthesis": "muse-ember-1.1",
+            "fusion": "deepseek-v4.1-flash-1017",
+            "meta_evaluator": "qwen4-35b-a3b",
+            "scoring": "deepseek-v4.1-flash-1214",
+            "stress_testing": "kimi-k3.2-flash",
+            "verifier": "inkling-2-small",
+            "post_synthesis_verify": "sonar",
+        },
+        "fallback_routing": {
+            "synthesis": "gemini-3.5-flash-lite",
+            "fusion": "hy4-flash",
+            "meta_evaluator": "hy4-flash",
+            "scoring": "minimax-m3.1-flash",
+            "stress_testing": "minimax-m3.1-flash",
+            "verifier": "gemini-3.5-flash-lite",
+            "primary": "deepseek-v4.1-flash-1214",
         },
         "tags": ["budget", "programming", "code-generation"],
     },
     "pot-premium": {
         "method": "pot",
-        "primary_id": "claude-sonnet",
+        "primary_id": "claude-sonnet-5.6",
         "routing": {
-            "synthesis": "inkling-2-small",  # 🇺🇸 Thinking Machines — $0.15/$0.50 per M, 1M ctx; honours temperature (phase target 0.5) (was inkling-small; retired 2026-12)
-        # ── Reasoning model assignments (premium, v3.4) ──
-        "deep_read":      "gemini-3.8-flash",  # US Google $0.825/$4.125 (was 3.7, ends 2027-01)
-        "fusion":         "deepseek-v4-pro",
-        "meta_evaluator": "minimax-m3",          # MiniMax 🇨🇳 — AI² Intel 44.4, $0.30/$1.20 (3× cheaper than qwen3.7-max)
-        "scoring":        "glm-5.2",             # 🇨🇳 Zhipu — AA Intel 52.6 vs ~32, $0.476/$1.496, cross-bloc critic of 🇺🇸 synthesis
-        "stress_testing": "grok-4.6",             # xAI 🇺🇸 — AA Intel 60.9 vs 37.6 for 4.3, $2/$6, 500K ctx
-        "verifier":       "grok-4.3",           # xAI 🇺🇸 — record 78% non-hallucination (AA Omniscience), 1M ctx, same price
-        "post_synthesis_verify": "sonar-pro",  # added v3.5
+            "synthesis": "gemini-helium",
+            "deep_read": "gemini-4-hydrogen",
+            "fusion": "deepseek-v4.1-flash-1214",
+            "meta_evaluator": "kimi-k3.2-flash",
+            "scoring": "qwen4-max",
+            "stress_testing": "step-5",
+            "verifier": "grok-4.7",
+            "post_synthesis_verify": "sonar-pro",
         },
         "fallback_routing": {
-            "synthesis": "gemini-3.8-flash",  # US Google; primary is over the 10x limit
+            "synthesis": "muse-spark-1.3",
+            "deep_read": "muse-spark-1.3",
+            "fusion": "minimax-m3.1-flash",
+            "meta_evaluator": "minimax-m3.1-flash",
+            "scoring": "minimax-m4",
+            "stress_testing": "qwen4-max",
+            "verifier": "muse-spark-1.3",
+            "primary": "minimax-m4",
         },
         "tags": ["premium", "programming", "code-generation"],
     },
     "self-discover-budget": {
         "method": "self_discover",
-        "primary_id": "qwen3.5-flash",
+        "primary_id": "mistral-5-flash",
         "routing": {
-            "synthesis": "llama-4-maverick",  # 🇺🇸 Meta — $0.200/$0.800 per M, 1048K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
-        # ── Reasoning model assignments (budget, v3.4) ──
-        "fusion":         "hy4-flash",  # CN Tencent $0.035/$0.14 (was hy3, retired)
-        "meta_evaluator": "qwen3.7-flash",           # Qwen 🇨🇳 — $0.03/$0.13 (-54% vs 3.5-flash), newer gen, 1M ctx, vision
-        "scoring":        "deepseek-v4-flash",        # 🇨🇳 DeepSeek — cross-bloc critic of 🇺🇸 synthesis
-        "sd_adapt":       "qwen3.5-9b",  # 🇨🇳 Qwen — $0.100/$0.150 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
-        "sd_implement":   "mimo-v2.6-flash",  # CN Xiaomi $0.14/$0.28 (was mimo-v2.5, retired)
-        "sd_select":      "seed-2.0-mini",  # 🇨🇳 ByteDance — $0.100/$0.400 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
-        "stress_testing": "glm-5.3-flash",
-        "verifier":       "gemini-2.5-flash-lite",   # Google 🇺🇸 — 3.3% HHEM hallucination (3rd best measured), $0.10/$0.40
-        "post_synthesis_verify": "sonar",  # added v3.5
+            "synthesis": "muse-ember-1.1",
+            "fusion": "deepseek-v4.1-flash-1017",
+            "meta_evaluator": "qwen4-35b-a3b",
+            "scoring": "deepseek-v4.1-flash-1214",
+            "sd_adapt": "kimi-k3.2-flash",
+            "sd_implement": "mistral-5-nano",
+            "sd_select": "minimax-m3.1-flash",
+            "stress_testing": "glm-5.3-flash",
+            "verifier": "inkling-2-small",
+            "post_synthesis_verify": "sonar",
+        },
+        "fallback_routing": {
+            "synthesis": "gemini-3.5-flash-lite",
+            "fusion": "hy4-flash",
+            "meta_evaluator": "hy4-flash",
+            "scoring": "minimax-m3.1-flash",
+            "sd_adapt": "minimax-m3.1-flash",
+            "sd_implement": "minimax-m3.1-flash",
+            "sd_select": "deepseek-v4.1-flash-1214",
+            "stress_testing": "deepseek-v4.1-flash-1214",
+            "verifier": "gemini-3.5-flash-lite",
+            "primary": "deepseek-v4.1-flash-1214",
         },
         "tags": ["budget", "reasoning", "self-improvement"],
     },
     "self-discover-premium": {
         "method": "self_discover",
-        "primary_id": "claude-sonnet",
+        "primary_id": "claude-sonnet-5.6",
         "routing": {
-            "synthesis": "inkling-2-small",  # 🇺🇸 Thinking Machines — $0.15/$0.50 per M, 1M ctx; honours temperature (phase target 0.5) (was inkling-small; retired 2026-12)
-        # ── Reasoning model assignments (premium, v3.4) ──
-        "deep_read":      "gemini-3.8-flash",  # US Google $0.825/$4.125 (was 3.7, ends 2027-01)
-        "fusion":         "qwen3.6-27b",  # 🇨🇳 Qwen — $0.600/$3.600 per M, 262K ctx (was deepseek-v4-pro; one model per phase)
-        "meta_evaluator": "minimax-m3",          # MiniMax 🇨🇳 — AI² Intel 44.4, $0.30/$1.20 (3× cheaper than qwen3.7-max)
-        "scoring":        "glm-5.2",             # 🇨🇳 Zhipu — AA Intel 52.6 vs ~32, $0.476/$1.496, cross-bloc critic of 🇺🇸 synthesis
-        "sd_adapt":       "deepseek-v4-pro",
-        "sd_implement":   "qwen3.8-max",  # 🇨🇳 Qwen — $2.00/$6.00 per M, 1M ctx (was qwen3-max-real; retired by OpenRouter 2026-11)
-        "sd_select":      "hy4",  # 🇨🇳 Tencent — $0.417/$1.25 per M, 1M ctx (was qwen3-max-thinking; retired 2026-11)
-        "stress_testing": "grok-4.6",             # xAI 🇺🇸 — AA Intel 60.9 vs 37.6 for 4.3, $2/$6, 500K ctx
-        "verifier":       "grok-4.3",           # xAI 🇺🇸 — record 78% non-hallucination (AA Omniscience), 1M ctx, same price
-        "post_synthesis_verify": "sonar-pro",  # added v3.5
+            "synthesis": "gemini-helium",
+            "deep_read": "gemini-4-hydrogen",
+            "fusion": "deepseek-v4.1-flash-1214",
+            "meta_evaluator": "kimi-k3.2-flash",
+            "scoring": "qwen4-max",
+            "sd_adapt": "gpt-6.2-sol",
+            "sd_implement": "kimi-k3.1-pro",
+            "sd_select": "minimax-m4",
+            "stress_testing": "step-5",
+            "verifier": "grok-4.7",
+            "post_synthesis_verify": "sonar-pro",
         },
         "fallback_routing": {
-            "synthesis": "gemini-3.8-flash",  # US Google; primary is over the 10x limit
+            "synthesis": "muse-spark-1.3",
+            "deep_read": "muse-spark-1.3",
+            "fusion": "minimax-m3.1-flash",
+            "meta_evaluator": "minimax-m3.1-flash",
+            "scoring": "minimax-m4",
+            "sd_adapt": "muse-spark-1.3",
+            "sd_implement": "qwen4-max",
+            "sd_select": "qwen4-max",
+            "stress_testing": "qwen4-max",
+            "verifier": "muse-spark-1.3",
+            "primary": "minimax-m4",
         },
         "tags": ["premium", "reasoning", "self-improvement"],
     },
     "writing-budget": {
         "method": "writing",
-        "primary_id": "qwen3.5-flash",
+        "primary_id": "mistral-5-flash",
         "routing": {
-            "synthesis": "llama-4-maverick",  # 🇺🇸 Meta — $0.200/$0.800 per M, 1048K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
-        # ── Article-flow roles (budget, v3.5) ──
-        "primary":           "muse-ember",  # 🇺🇸 Meta — $0.10/$0.50 per M, 1M ctx (was arcee-trinity-large-thinking; retired 2026-11)
-        "writing_factcheck": "sonar",              # Perplexity 🇺🇸 — live web verification
-        # ── Reasoning model assignments (budget, v3.4) ──
-        "fusion":            "qwen3.7-flash",  # 🇨🇳 Qwen — $0.030/$0.130 per M, 1000K ctx (was deepseek-v4-flash; one model per phase)
-        "writing_assemble":  "deepseek-v4-flash",
-        "writing_outline":   "qwen3.5-9b",  # 🇨🇳 Qwen — $0.100/$0.150 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
-        "post_synthesis_verify": "sonar-deep-research",  # 🇺🇸 Perplexity — $2.000/$8.000 per M, 128K ctx (was sonar; one model per phase)
+            "synthesis": "muse-ember-1.1",
+            "primary": "minimax-m3.1-flash",
+            "writing_factcheck": "sonar",
+            "fusion": "deepseek-v4.1-flash-1017",
+            "writing_assemble": "gemini-3.5-flash-lite",
+            "writing_outline": "kimi-k3.2-flash",
+            "post_synthesis_verify": "sonar-deep-research",
+        },
+        "fallback_routing": {
+            "synthesis": "gemini-3.5-flash-lite",
+            "primary": "deepseek-v4.1-flash-1214",
+            "fusion": "hy4-flash",
+            "writing_assemble": "grok-4.3",
+            "writing_outline": "minimax-m3.1-flash",
         },
         "tags": ["budget", "writing", "content-creation"],
     },
     "writing-premium": {
         "method": "writing",
-        "primary_id": "claude-sonnet",
+        "primary_id": "claude-sonnet-5.6",
         "routing": {
-            "synthesis": "gemini-3.8-flash",  # US Google $0.825/$4.125 (was 3.7, ends 2027-01)
-        # ── Article-flow roles (premium, v3.5) ──
-        "primary":           "muse-ember",  # 🇺🇸 Meta — $0.10/$0.50 per M, 1M ctx (was arcee-trinity-large-thinking; retired 2026-11)
-        "writing_factcheck": "sonar-pro",          # Perplexity 🇺🇸 — live web verification
-        # ── Reasoning model assignments (premium, v3.4) ──
-        "fusion":            "deepseek-v4-pro",
-        "writing_assemble":  "gpt-6.1-terra",  # US OpenAI $1/$5 (was gpt-5, ends 2027-02)
-        "writing_outline":   "gemini-pro-real",  # 🇺🇸 Google — $2.000/$12.000 per M, 1048K ctx (was claude-sonnet; one model per phase)
-        "post_synthesis_verify": "sonar-pro-search",  # 🇺🇸 Perplexity — $3.000/$15.000 per M, 200K ctx (was sonar-pro; one model per phase)
+            "synthesis": "gemini-helium",
+            "primary": "muse-ember-1.1",
+            "writing_factcheck": "sonar-pro",
+            "fusion": "deepseek-v4.1-flash-1214",
+            "writing_assemble": "gpt-6.2-sol",
+            "writing_outline": "gemini-4-hydrogen",
+            "post_synthesis_verify": "sonar-pro-search",
         },
-        # Explicit cheap fallbacks: the primary is the implicit fallback and
-        # costs over FALLBACK_MAX_PRICE_RATIO x these roles, so the router
-        # skipped it and one empty reply failed the phase (2026-11-10).
         "fallback_routing": {
-            "primary": "claude-haiku-5.5",  # US Anthropic -- writer, cross-lab from Meta
+            "synthesis": "muse-spark-1.3",
+            "primary": "gemini-3.5-flash-lite",
+            "fusion": "minimax-m3.1-flash",
+            "writing_assemble": "muse-spark-1.3",
+            "writing_outline": "muse-spark-1.3",
         },
         "tags": ["premium", "writing", "content-creation"],
     },
     "article-budget": {
+        # Search roles fall back to another Sonar tier: only Perplexity searches the
+        # live web here. "primary" is both that role's fallback and the catch-all.
         "method": "article",
-        # primary_id is both the catch-all for unrouted roles AND the target
-        # filter_routing() downgrades a role to when its key is missing, so it
-        # must (a) build without a provider-specific key and (b) sit on a
-        # different lab from the routed roles it may replace.
-        #
-        # deepseek-v4-flash satisfies both. It is NOT gated on DEEPSEEK_API_KEY:
-        # the registry entry carries no explicit env, so the _MODEL_WHITELIST ->
-        # _REGISTRY build setdefaults it to OPENROUTER_API_KEY and it resolves
-        # through OpenRouter, while build_provider() still prefers a direct
-        # DeepSeek key when one is present. (An earlier edit here swapped this
-        # to gemini-flash-lite to dodge a DEEPSEEK_API_KEY requirement that the
-        # registry fix had already removed, on the false premise that some
-        # entry has env=None — none does; every non-local entry is
-        # OPENROUTER_API_KEY.) That swap also broke cross-lab diversity:
-        # "qwen3.5-flash" is an alias for qwen/qwen3.5-flash-02-23, the same
-        # lab as this preset's qwen3.7-plus synthesis, so a degraded environment
-        # collapsed the whole preset onto one lab — the opposite of the
-        # "fail to a cross-lab equivalent" rule in CLAUDE.md §5.
-        "primary_id": "deepseek-v4-flash",
+        "primary_id": "mistral-5-flash",
         "routing": {
-            "synthesis": "qwen3.7-plus",         # 🇨🇳 Qwen — 1M ctx for full article, cross-bloc (was gpt-4o-mini)
-        # ── Article-flow roles (budget, v3.5) ──
-        "primary":           "muse-ember",  # 🇺🇸 Meta — $0.10/$0.50 per M, 1M ctx (was arcee-trinity-large-thinking; retired 2026-11)
-        "writing_draft":     "claude-sonnet",       # 🇺🇸 Anthropic — best long-form prose, 1M ctx (was deepseek-v4-flash)
-        "writing_factcheck": "sonar",              # Perplexity 🇺🇸 — live web verification against current sources
-        "writing_assemble":  "gpt-4o-mini",       # 🇺🇸 OpenAI — same bloc as draft, proven reliable copy edit (was deepseek-v4-flash)
-        # ── Article editorial roles (budget, v3.6) ──
-        "article_sot_skeleton": "llama-4-maverick",  # 🇺🇸 Meta — $0.200/$0.800 per M, 1048K ctx (was gpt-4o-mini; one model per phase)
-        "article_critic":       "hy4-flash",  # CN Tencent $0.035/$0.14 (was hy3, retired)
-        "article_revise":       "qwen3.5-9b",  # 🇨🇳 Qwen — $0.100/$0.150 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
-        "article_humanize":     "claude-haiku-5.5",  # 🇺🇸 Anthropic — $0.10/$0.50 per M, 1M ctx. Was gpt-5 ($1.25/$10): a budget role on a premium reasoning model that truncated at 8K, retried at 16K and timed out the 240s phase (2026-11-09)
-        "article_verifier":     "qwen3-30b-a3b",  # 🇨🇳 Qwen — $0.130/$0.520 per M, 131K ctx (was hy3; one model per phase)
-        # ── Reasoning model assignments (budget, v3.5) ──
-        "fusion":           "qwen3.5-flash",  # 🇨🇳 Qwen — $0.065/$0.260 per M, 1000K ctx (was deepseek-v4-flash; one model per phase)
-        "post_synthesis_verify": "sonar-deep-research",  # 🇺🇸 Perplexity — $2.000/$8.000 per M, 128K ctx (was sonar; one model per phase)
+            "synthesis": "muse-ember-1.1",
+            "primary": "hy4",
+            "writing_draft": "claude-sonnet-5.6",
+            "writing_factcheck": "sonar",
+            "writing_assemble": "gemini-3.5-flash-lite",
+            "article_sot_skeleton": "minimax-m3.1-flash",
+            "article_critic": "deepseek-v4.1-flash-1214",
+            "article_revise": "mistral-5-nano",
+            "article_humanize": "claude-haiku-5.5",
+            "article_verifier": "kimi-k3.2-flash",
+            "fusion": "deepseek-v4.1-flash-1017",
+            "post_synthesis_verify": "sonar-deep-research",
         },
-        # Cross-bloc fallback per role (v3.9, researched against the 2026-08-28
-        # catalogue refresh) — every article role above previously fell back
-        # straight to primary_id (deepseek-v4-flash) with no role-specific
-        # reasoning if its provider failed. writing_factcheck and
-        # post_synthesis_verify are the one deliberate exception: Perplexity is
-        # the only live-web-search vendor in this registry, so their fallback
-        # steps to a different Sonar tier rather than a non-search model that
-        # would silently drop the citation-grounding these phases exist for.
-        #
-        # "primary" is a dual-purpose key (ProviderRouter._resolve_fallback):
-        # it is both the explicit fallback for the "primary" ROLE below (Arcee,
-        # 🇺🇸) and the catch-all fallback for any role that resolves through
-        # primary_id itself (deepseek-v4-flash, 🇨🇳) — e.g. a role filter_routing()
-        # downgraded for a missing key, or any role this preset doesn't itemize.
-        # One value has to be cross-bloc from both sources at once, so it must
-        # sit in a third bloc — 🇪🇺 — rather than 🇨🇳 (same bloc as primary_id,
-        # which would silently no-op the catch-all fallback) or 🇺🇸 (same bloc
-        # as Arcee).
         "fallback_routing": {
-            "primary":               "mistral-small",         # 🇪🇺 Mistral — $0.15/$0.60 per M, 262K ctx, cross-bloc from BOTH Arcee (🇺🇸 role) and deepseek-v4-flash (🇨🇳 primary_id catch-all)
-            "writing_draft":         "deepseek-v4-pro",       # 🇨🇳 DeepSeek — $0.87/$1.74 per M, 1M ctx, cross-bloc from Claude
-            "writing_factcheck":     "sonar-pro",             # 🇺🇸 Perplexity — same-vendor step-up (see note above)
-            "writing_assemble":      "seed-2.0-mini",         # 🇨🇳 ByteDance — $0.10/$0.40 per M, cross-bloc from OpenAI
-            "article_sot_skeleton":  "glm-5.3-flash",         # 🇨🇳 Zhipu — $0.075/$0.25 per M, 1.31M ctx, cross-bloc from Meta
-            "article_critic":        "gemini-3.5-flash-lite",  # US Google $0.30/$2.50 (was gemini-2.5-flash, retired)
-            "article_revise":        "gemini-flash-lite-real",# 🇺🇸 Google — $0.25/$1.50 per M, 1M ctx, cross-bloc from Qwen
-            "article_humanize":      "deepseek-v4.1-flash",   # 🇨🇳 DeepSeek — $0.051/$0.567, cross-bloc from Anthropic; was glm-5.2, now >10x the primary on price
-            "article_verifier":      "gemini-2.5-flash-lite", # 🇺🇸 Google — 3.3% HHEM hallucination rate, cross-bloc from Qwen
-            "fusion":                "llama-4-scout",         # 🇺🇸 Meta — $0.10/$0.30 per M, 10M ctx, cross-bloc from Qwen
-            "post_synthesis_verify": "sonar-reasoning-pro",   # 🇺🇸 Perplexity — same-vendor step-up (see note above)
-            "synthesis":             "gemini-3.8-flash",  # US Google $0.825/$4.125 (was 3.7, ends 2027-01)
+            "synthesis": "gemini-3.5-flash-lite",
+            "primary": "deepseek-v4.1-flash-1214",
+            "writing_draft": "minimax-m4",
+            "writing_factcheck": "sonar-pro",
+            "writing_assemble": "grok-4.3",
+            "article_sot_skeleton": "deepseek-v4.1-flash-1214",
+            "article_critic": "minimax-m3.1-flash",
+            "article_revise": "minimax-m3.1-flash",
+            "article_humanize": "gemini-3.5-flash-lite",
+            "article_verifier": "minimax-m3.1-flash",
+            "fusion": "hy4-flash",
+            "post_synthesis_verify": "sonar-reasoning-pro",
         },
         "tags": ["budget", "writing", "article"],
     },
     "article-premium": {
+        # Search roles fall back to another Sonar tier: only Perplexity searches the
+        # live web here. "primary" is both that role's fallback and the catch-all.
         "method": "article",
-        "primary_id": "claude-sonnet",
+        "primary_id": "gpt-6.2-sol",
         "routing": {
-            "synthesis": "qwen3.7-max",           # 🇨🇳 Qwen — 1M ctx, cross-bloc final voice, 88% cheaper output (was gpt-5.5)
-        # ── Article-flow roles (premium, v3.5) ──
-        "primary":           "muse-ember",  # 🇺🇸 Meta — $0.10/$0.50 per M, 1M ctx (was arcee-trinity-large-thinking; retired 2026-11)
-        "writing_factcheck": "sonar-pro",          # Perplexity 🇺🇸 — live web verification, cross-bloc from CN scoring
-        # ── Article editorial roles (premium, v3.6) ──
-        "writing_draft":       "gpt-6.1-terra",  # US OpenAI $1/$5 (was gpt-5, ends 2027-02)
-        "writing_outline":     "gemini-pro-real",  # 🇺🇸 Google — $2.000/$12.000 per M, 1048K ctx (was claude-sonnet; one model per phase)
-        "article_sot_skeleton": "gpt-5.6-terra",  # 🇺🇸 OpenAI — $2.000/$12.000 per M, 1050K ctx (was claude-sonnet; one model per phase)
-        "article_critic":      "grok-4.6",           # 🇺🇸 xAI — AA Intel 60.9 vs 37.6 for 4.3, frontier adversarial critique
-        "article_revise":      "deepseek-v4-pro",    # 🇨🇳 DeepSeek — cross-bloc dev edit, 1.6T MoE, 97% cheaper output (was gpt-5.5)
-        "article_humanize":    "gpt-5.6-terra-pro",  # 🇺🇸 OpenAI — $2.000/$12.000 per M, 1050K ctx (was claude-sonnet; one model per phase)
-        "article_verifier":    "glm-5.3",  # 🇨🇳 Zhipu — $1.400/$4.400 per M, 1048K ctx (was qwen3.7-max; one model per phase)
-        # ── Reasoning model assignments (premium, v3.5) ──
-        "fusion":            "qwen3.8-max",  # 🇨🇳 Qwen — $2.00/$6.00 per M, 1M ctx (was qwen3-max-real; retired by OpenRouter 2026-11)
-        "writing_assemble":  "gpt-4o-mini",         # 🇺🇸 OpenAI — proven reliable copy edit (was gpt-5-mini, empty response)
-        "post_synthesis_verify": "sonar-pro-search",  # 🇺🇸 Perplexity — $3.000/$15.000 per M, 200K ctx (was sonar-pro; one model per phase)
+            "synthesis": "gemini-helium",
+            "primary": "muse-ember-1.1",
+            "writing_factcheck": "sonar-pro",
+            "writing_draft": "claude-sonnet-5.6",
+            "writing_outline": "minimax-m4",
+            "article_sot_skeleton": "gpt-6.1-terra",
+            "article_critic": "qwen4-max",
+            "article_revise": "grok-4.7",
+            "article_humanize": "gemini-4-hydrogen",
+            "article_verifier": "kimi-k3.1-pro",
+            "fusion": "deepseek-v4.1-flash-1214",
+            "writing_assemble": "mistral-5-flash",
+            "post_synthesis_verify": "sonar-pro-search",
         },
-        # Cross-bloc fallback per role (v3.9) — see article-budget's
-        # fallback_routing comment for the writing_factcheck /
-        # post_synthesis_verify same-vendor-step-up rationale, which applies
-        # here too. "primary" is the same dual-purpose key described there
-        # (role fallback + primary_id catch-all) — it needs no third-bloc
-        # workaround here because this preset's "primary" role (Arcee, 🇺🇸)
-        # and its primary_id (claude-sonnet, 🇺🇸) already share a bloc, so one
-        # 🇨🇳 fallback is cross-bloc from both at once.
         "fallback_routing": {
-            "primary":               "glm-5.3",           # 🇨🇳 Zhipu — $1.40/$4.40 per M, cross-bloc from BOTH Arcee (🇺🇸 role) and claude-sonnet (🇺🇸 primary_id catch-all)
-            "writing_draft":         "qwen3.7-max",       # 🇨🇳 Qwen — $1.475/$4.425 per M, 1M ctx, cross-bloc from GPT-5
-            "writing_outline":       "qwen3.7-max",       # 🇨🇳 Qwen — cross-bloc from real Gemini Pro
-            "article_sot_skeleton":  "glm-5.3",           # 🇨🇳 Zhipu — cross-bloc from GPT-5.6 Terra
-            "article_critic":        "deepseek-v4-pro",   # 🇨🇳 DeepSeek — 1.6T MoE, cross-bloc from Grok
-            "article_revise":        "claude-sonnet",     # 🇺🇸 Anthropic — this preset's own primary_id, cross-bloc from DeepSeek
-            "article_humanize":      "qwen3.8-max",    # 🇨🇳 Qwen — $2.00/$6.00 per M, 1M ctx (was qwen3-max-real; retired by OpenRouter 2026-11)
-            "article_verifier":      "gemini-3.5-flash-lite",  # US Google $0.30/$2.50 (was gemini-2.5-flash, retired)
-            "fusion":                "gemini-3.8-flash",  # US Google $0.825/$4.125 (was 3.7, ends 2027-01)
-            "writing_assemble":      "qwen3.7-plus",      # 🇨🇳 Qwen — "best VFM" per its own registry comment, cross-bloc from OpenAI
-            "synthesis":             "gemini-pro-real",   # 🇺🇸 Google — real Gemini Pro, cross-bloc from Qwen
-            "writing_factcheck":     "sonar-pro-search",  # 🇺🇸 Perplexity — same-vendor step-up (see note above)
-            "post_synthesis_verify": "sonar-reasoning-pro", # 🇺🇸 Perplexity — same-vendor step-up (see note above)
+            "synthesis": "muse-spark-1.3",
+            "primary": "gemini-3.5-flash-lite",
+            "writing_factcheck": "sonar-pro-search",
+            "writing_draft": "minimax-m4",
+            "writing_outline": "qwen4-max",
+            "article_sot_skeleton": "muse-spark-1.3",
+            "article_critic": "minimax-m4",
+            "article_revise": "muse-spark-1.3",
+            "article_humanize": "muse-spark-1.3",
+            "article_verifier": "qwen4-max",
+            "fusion": "minimax-m3.1-flash",
+            "writing_assemble": "deepseek-v4.1-flash-1214",
+            "post_synthesis_verify": "sonar-reasoning-pro",
         },
         "tags": ["premium", "writing", "article"],
     },
     "coding-budget": {
+        # The cascades are tried in order; a quality gate skips empty or degraded replies.
         "method": "coding",
-        # qwen3-coder-flash is a dedicated coding model: reliable content,
-        # fast (~11s/call, well within the 120s coding-phase budget), and far
-        # stronger at code than a general-purpose flash model.
-        # NOTE: avoid kimi-k2.x "code" here — reasoning models that emit output in separate channel
-        # models that emit output in a separate channel, leaving `content` empty.
-        # deepseek-v4-flash preferred over older V3 (timed out at 120s).
-        "primary_id": "qwen3-coder-flash",
+        "primary_id": "kimi-k3.2-flash",
         "routing": {
-            "synthesis": "llama-4-maverick",  # 🇺🇸 Meta — $0.200/$0.800 per M, 1048K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
-        # ── Reasoning model assignments (budget, v3.4) ──
-        "coding_assemble": "nemotron-3.5-super",  # 🇺🇸 NVIDIA ($0.15/$0.50), SWE-bench Pro 51.8 (was laguna-xs-2.1; retired 2026-11)
-        "coding_review":   "qwen3.5-9b",  # 🇨🇳 Qwen — $0.100/$0.150 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
-        "coding_spec":     "qwen3.6-35b-a3b",  # 🇨🇳 Qwen — $0.140/$1.000 per M, 262K ctx (was qwen3-coder-flash; one model per phase)
-        "coding_tests":    "qwen3.5-flash",  # 🇨🇳 Qwen — $0.065/$0.260 per M, 1000K ctx (was deepseek-v4-flash; one model per phase)
-        "fusion":          "qwen3.7-flash",  # 🇨🇳 Qwen — $0.030/$0.130 per M, 1000K ctx (was deepseek-v4-flash; one model per phase)
-        "meta_evaluator":  "minimax-m3",  # 🇨🇳 MiniMax — $0.300/$1.200 per M, 1048K ctx (was qwen3.7-plus; one model per phase)
-        "scoring":         "deepseek-v4-flash",  # 🇨🇳 DeepSeek — cross-bloc critic of 🇺🇸 synthesis
-        "stress_testing":  "glm-5.3-flash",
-        "verifier":        "qwen3.7-plus",  # cross-lab from DeepSeek scoring
-        "post_synthesis_verify": "sonar",  # added v3.5
+            "synthesis": "muse-ember-1.1",
+            "coding_assemble": "mistral-5-nano",
+            "coding_review": "deepseek-v4.1-flash-1214",
+            "coding_spec": "mistral-5-flash",
+            "coding_tests": "minimax-m3.1-flash",
+            "fusion": "deepseek-v4.1-flash-1017",
+            "meta_evaluator": "qwen4-35b-a3b",
+            "scoring": "hy4",
+            "stress_testing": "glm-5.3-flash",
+            "verifier": "inkling-2-small",
+            "post_synthesis_verify": "sonar",
         },
-        # Single-model fallback for the lighter coding roles (spec/tests/assemble)
-        # that route through primary. mistral-large-4 is cross-lab
-        # (Mistral vs Qwen); it replaced codestral-2508, which ends 2026-12-31.
         "fallback_routing": {
-            "primary": "mistral-large-4",
+            "synthesis": "gemini-3.5-flash-lite",
+            "coding_assemble": "minimax-m3.1-flash",
+            "coding_review": "minimax-m3.1-flash",
+            "coding_spec": "deepseek-v4.1-flash-1214",
+            "coding_tests": "deepseek-v4.1-flash-1214",
+            "fusion": "hy4-flash",
+            "meta_evaluator": "hy4-flash",
+            "scoring": "deepseek-v4.1-flash-1214",
+            "stress_testing": "deepseek-v4.1-flash-1214",
+            "verifier": "gemini-3.5-flash-lite",
+            "primary": "minimax-m3.1-flash",
         },
-        # Multi-model fallback chains (tried in order, with a quality gate that skips
-        # empty/degraded/low-quality responses before moving to the next model):
-        #   - coding_generate: Qwen → Poolside → Mistral → DeepSeek (cross-lab, coding-optimized)
-        #   - coding_review:   cross-lab critique (DeepSeek → Mistral → OpenAI)
-        # deepseek-v4-flash leads both chains: reliable content (verified 2/2, no empty
-        # trap), cheapest model here ($0.09/$0.18/M), 1M context, cross-lab from the Qwen
-        # generator. gpt-5.1-codex-mini is demoted to a last-resort review slot — it is
-        # codex-class but intermittently returns empty content on larger prompts (observed
-        # live), so the quality gate handles it only as a final fallback, never as a primary.
         "cascading_routing": {
-            "coding_generate": ["qwen3-coder-flash", "qwen3.8-flash", "ling-3.1-flash", "mistral-large-4", "grok-4.3", "deepseek-v4-flash"],
-            "coding_review": ["deepseek-v4-flash", "ling-3.1-flash", "mimo-v2.6-pro", "mistral-large-4", "gpt-5.1-codex-mini"],
+            "coding_generate": [
+                "kimi-k3.2-flash",
+                "minimax-m3.1-flash",
+                "mistral-5-flash",
+                "deepseek-v4.1-flash-1214",
+                "gemini-3.5-flash-lite",
+            ],
+            "coding_review": [
+                "deepseek-v4.1-flash-1214",
+                "mistral-5-flash",
+                "minimax-m3.1-flash",
+                "grok-4.3",
+            ],
         },
         "tags": ["budget", "coding", "software-development"],
     },
     "coding-premium": {
+        # The cascades are tried in order; a quality gate skips empty or degraded replies.
         "method": "coding",
-        "primary_id": "gpt-6.1-terra",  # US OpenAI $1/$5 (was gpt-5, ends 2027-02)
+        "primary_id": "claude-sonnet-5.6",
         "routing": {
-            "synthesis": "gemini-3.8-flash",  # US Google $0.825/$4.125 (was 3.7, ends 2027-01)
-        # ── Reasoning model assignments (premium, v3.4) ──
-        "coding_assemble": "deepseek-v4-flash",
-        "coding_review":   "qwen3.5-9b",  # 🇨🇳 Qwen — $0.100/$0.150 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
-        "coding_spec":     "gpt-5.1-codex",  # 🇺🇸 OpenAI — $1.250/$10.000 per M, 400K ctx (was claude-sonnet; one model per phase)
-        "coding_tests":    "qwen3.5-flash",  # 🇨🇳 Qwen — $0.065/$0.260 per M, 1000K ctx (was deepseek-v4-flash; one model per phase)
-        "deep_read":       "gemini-3.5-flash-lite",  # US Google $0.30/$2.50 (was gemini-2.5-flash, retired)
-        "fusion":          "deepseek-v4-pro",
-        "meta_evaluator":  "qwen3.6-27b",  # 🇨🇳 Qwen — $0.600/$3.600 per M, 262K ctx (was glm-5.2; one model per phase)
-        "scoring":         "qwen3.8-max",         # 🇨🇳 Qwen — AA Intel 58.1, SWE-bench Pro 67.7; kept distinct from glm-5.2 meta/verifier
-        "stress_testing":  "gemini-pro-real",  # 🇺🇸 Google — $2.000/$12.000 per M, 1048K ctx (was claude-sonnet; one model per phase)
-        "verifier":        "glm-5.2",           # 🇨🇳 Zhipu — cross-bloc verification, $0.476/$1.496 live (comment said $0.95/$3.00)
-        "post_synthesis_verify": "sonar-pro",  # added v3.5
+            "synthesis": "gemini-helium",
+            "coding_assemble": "mistral-5-flash",
+            "coding_review": "gpt-6.2-sol",
+            "coding_spec": "gemini-4-hydrogen",
+            "coding_tests": "minimax-m4",
+            "deep_read": "gemini-3.8-flash",
+            "fusion": "deepseek-v4.1-flash-1214",
+            "meta_evaluator": "kimi-k3.2-flash",
+            "scoring": "qwen4-max",
+            "stress_testing": "step-5",
+            "verifier": "grok-4.7",
+            "post_synthesis_verify": "sonar-pro",
         },
-        # gpt-5 is this preset's primary_id, so it also serves every role
-        # with no explicit routing entry -- classification among them. It
-        # had no fallback at all, so _resolve_fallback returned None and a
-        # single empty completion degraded the phase with nowhere to go.
-        # "primary" is the dual-purpose key (role fallback + primary_id
-        # catch-all). glm-5.3 is CN, cross-bloc from US OpenAI as the
-        # routing philosophy requires, and premium-tier.
         "fallback_routing": {
-            "coding_assemble": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN DeepSeek
-            "coding_review": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN Qwen
-            "coding_tests": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN Qwen
-            "primary": "glm-5.3",  # CN Zhipu -- cross-bloc from gpt-5
+            "synthesis": "muse-spark-1.3",
+            "coding_assemble": "deepseek-v4.1-flash-1214",
+            "coding_review": "muse-spark-1.3",
+            "coding_spec": "muse-spark-1.3",
+            "coding_tests": "qwen4-max",
+            "deep_read": "muse-spark-1.3",
+            "fusion": "minimax-m3.1-flash",
+            "meta_evaluator": "minimax-m3.1-flash",
+            "scoring": "minimax-m4",
+            "stress_testing": "qwen4-max",
+            "verifier": "muse-spark-1.3",
+            "primary": "minimax-m4",
         },
         "tags": ["premium", "coding", "software-development"],
     },
-    # nvidia-nemotron-test removed 2026-08-21. It was a 3-role experimental
-    # probe for Nemotron routing; the model it existed to exercise
-    # (nvidia-nemotron-super) stays in the registry and is reachable from any
-    # preset, so nothing is lost by dropping the preset itself.
     "brainstorming-budget": {
         "method": "brainstorming",
-        "primary_id": "claude-haiku",
+        "primary_id": "mistral-5-flash",
         "routing": {
-            "brainstorm_cluster": "gemma-3-12b",
-            "brainstorm_develop": "qwen3.5-9b",  # 🇨🇳 Qwen — $0.100/$0.150 per M, 262K ctx (was deepseek-v4-flash; one model per phase)
-            "synthesis": "llama-4-maverick",  # 🇺🇸 Meta — $0.200/$0.800 per M, 1048K ctx; honours temperature (phase target 0.5) (was gpt-5.6-luna: fixed-temp, silently ran at 1.0)
-        # ── Reasoning model assignments (budget, v3.4) ──
-        "fusion":         "qwen3.5-flash",  # 🇨🇳 Qwen — $0.065/$0.260 per M, 1000K ctx (was deepseek-v4-flash; one model per phase)
-        "meta_evaluator": "qwen3.7-flash",           # Qwen 🇨🇳 — $0.03/$0.13 (-54% vs 3.5-flash), newer gen, 1M ctx, vision
-        "scoring":        "deepseek-v4-flash",        # 🇨🇳 DeepSeek — cross-bloc critic of 🇺🇸 synthesis
-        "stress_testing": "glm-5.3-flash",
-        "verifier":       "gemini-2.5-flash-lite",   # Google 🇺🇸 — 3.3% HHEM hallucination (3rd best measured), $0.10/$0.40
-        "post_synthesis_verify": "sonar",  # added v3.5
+            "brainstorm_cluster": "kimi-k3.2-flash",
+            "brainstorm_develop": "mistral-5-nano",
+            "synthesis": "muse-ember-1.1",
+            "fusion": "deepseek-v4.1-flash-1017",
+            "meta_evaluator": "qwen4-35b-a3b",
+            "scoring": "deepseek-v4.1-flash-1214",
+            "stress_testing": "minimax-m3.1-flash",
+            "verifier": "inkling-2-small",
+            "post_synthesis_verify": "sonar",
         },
         "fallback_routing": {
-            "stress_testing": "mistral-small-2603",
-            "brainstorm_cluster": "qwen3.8-flash",  # CN Qwen -- cross-bloc from Google
-            "brainstorm_develop": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN Qwen
-            "fusion": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN Qwen
-            "meta_evaluator": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN Qwen
-            "scoring": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN DeepSeek
-            "verifier": "qwen3.8-flash",  # CN Qwen -- cross-bloc from Google
-            "primary": "claude-haiku",
+            "brainstorm_cluster": "minimax-m3.1-flash",
+            "brainstorm_develop": "minimax-m3.1-flash",
+            "synthesis": "gemini-3.5-flash-lite",
+            "fusion": "hy4-flash",
+            "meta_evaluator": "hy4-flash",
+            "scoring": "minimax-m3.1-flash",
+            "stress_testing": "deepseek-v4.1-flash-1214",
+            "verifier": "gemini-3.5-flash-lite",
+            "primary": "deepseek-v4.1-flash-1214",
         },
         "tags": ["budget", "creative"],
     },
     "brainstorming-premium": {
         "method": "brainstorming",
-        "primary_id": "claude-sonnet",
+        "primary_id": "claude-sonnet-5.6",
         "routing": {
-            "brainstorm_cluster": "gpt-6.1-terra",  # US OpenAI $1/$5 (was gpt-5, ends 2027-02)
-            "brainstorm_develop": "gemini-pro-real",  # 🇺🇸 Google — $2.000/$12.000 per M, 1048K ctx (was claude-sonnet; one model per phase)
-            "synthesis": "inkling-2-small",  # 🇺🇸 Thinking Machines — $0.15/$0.50 per M, 1M ctx; honours temperature (phase target 0.5) (was inkling-small; retired 2026-12)
-        # ── Reasoning model assignments (premium, v3.4) ──
-        "deep_read":      "gemini-3.8-flash",  # US Google $0.825/$4.125 (was 3.7, ends 2027-01)
-        "fusion":         "deepseek-v4-pro",
-        "meta_evaluator": "minimax-m3",          # MiniMax 🇨🇳 — AI² Intel 44.4, $0.30/$1.20 (3× cheaper than qwen3.7-max)
-        "scoring":        "glm-5.2",             # 🇨🇳 Zhipu — AA Intel 52.6 vs ~32, $0.476/$1.496, cross-bloc critic of 🇺🇸 synthesis
-        "stress_testing": "grok-4.6",             # xAI 🇺🇸 — AA Intel 60.9 vs 37.6 for 4.3, $2/$6, 500K ctx
-        "verifier":       "grok-4.3",           # xAI 🇺🇸 — record 78% non-hallucination (AA Omniscience), 1M ctx, same price
-        "post_synthesis_verify": "sonar-pro",  # added v3.5
+            "brainstorm_cluster": "gpt-6.2-sol",
+            "brainstorm_develop": "kimi-k3.1-pro",
+            "synthesis": "gemini-helium",
+            "deep_read": "gemini-4-hydrogen",
+            "fusion": "deepseek-v4.1-flash-1214",
+            "meta_evaluator": "kimi-k3.2-flash",
+            "scoring": "qwen4-max",
+            "stress_testing": "step-5",
+            "verifier": "grok-4.7",
+            "post_synthesis_verify": "sonar-pro",
         },
         "fallback_routing": {
-            "synthesis": "gemini-3.8-flash",  # US Google; primary is over the 10x limit
+            "brainstorm_cluster": "muse-spark-1.3",
+            "brainstorm_develop": "qwen4-max",
+            "synthesis": "muse-spark-1.3",
+            "deep_read": "muse-spark-1.3",
+            "fusion": "minimax-m3.1-flash",
+            "meta_evaluator": "minimax-m3.1-flash",
+            "scoring": "minimax-m4",
+            "stress_testing": "qwen4-max",
+            "verifier": "muse-spark-1.3",
+            "primary": "minimax-m4",
         },
         "tags": ["premium", "creative"],
     },
     "iterative-critique-budget": {
+        # expert_1 generates and expert_2 critiques, from different blocs.
         "method": "iterative-critique",
-        "primary_id": "grok-4.3",
+        "primary_id": "mistral-5-flash",
         "routing": {
-            "synthesis": "llama-4-maverick",  # 🇺🇸 Meta — $0.200/$0.800 per M, 1048K ctx; honours temperature (phase target 0.5) (was claude-sonnet: fixed-temp, silently ran at 1.0)
-        # ── Reasoning model assignments (budget, v3.6, 7-lab diversity) ──
-        "fusion":         "deepseek-v4-flash",     # DeepSeek 🇨🇳 — fast, cheap analytical integration
-        "meta_evaluator": "mistral-small-2603",    # Mistral 🇫🇷 — meta-level debate structure critique
-        "scoring":        "qwen3.6-flash",         # Qwen 🇨🇳 — structured numerical evaluation
-        "stress_testing": "glm-5.3-flash",           # inclusionAI (Ant Group) 🇨🇳 — AIME 95.83, GPQA-D 88.27, PinchBench 87.60 agent mode
-        "verifier":       "gemini-flash-lite-real", # Google 🇺🇸 — Gemini 3.1 Flash Lite, structured fact-checking
-        "post_synthesis_verify": "sonar",  # added v3.5
-        # ── Debate pair (docs/plans/method-flow-gap-remediation-2026-10-18.md, IC-1) ──
-        # expert_1 generates, expert_2 critiques. Unrouted, both fell through to
-        # primary_id and the "debate" was one model reviewing itself. The two must
-        # sit in different blocs and differ from every other slot here.
-        # Prices per M are PRICING_DB. Picks reuse the D0 Delphi shortlist.
-        # [INPUT REQUIRED: product owner to confirm the IC generator/critic picks]
-        #   gpt-oss-120b   🇺🇸 OpenAI   $0.037/$0.170  generator
-        #   mimo-v2.5      🇨🇳 Xiaomi   $0.140/$0.280  critic
-        "expert_1":       "gpt-oss-120b",
-        "expert_2":       "mimo-v2.6-flash",  # CN Xiaomi $0.14/$0.28 (was mimo-v2.5, retired)
+            "synthesis": "muse-ember-1.1",
+            "fusion": "deepseek-v4.1-flash-1017",
+            "meta_evaluator": "qwen4-35b-a3b",
+            "scoring": "deepseek-v4.1-flash-1214",
+            "stress_testing": "minimax-m3.1-flash",
+            "verifier": "inkling-2-small",
+            "post_synthesis_verify": "sonar",
+            "expert_1": "kimi-k3.2-flash",
+            "expert_2": "gemini-3.5-flash-lite",
         },
-        # Explicit cheap fallbacks: the primary is the implicit fallback and
-        # costs over FALLBACK_MAX_PRICE_RATIO x these roles, so the router
-        # skipped it and one empty reply failed the phase (2026-11-10).
         "fallback_routing": {
-            "stress_testing": "mistral-small-2603",
-            "fusion": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN DeepSeek
+            "synthesis": "gemini-3.5-flash-lite",
+            "fusion": "hy4-flash",
+            "meta_evaluator": "hy4-flash",
+            "scoring": "minimax-m3.1-flash",
+            "stress_testing": "deepseek-v4.1-flash-1214",
+            "verifier": "gemini-3.5-flash-lite",
+            "expert_1": "minimax-m3.1-flash",
+            "expert_2": "grok-4.3",
+            "primary": "deepseek-v4.1-flash-1214",
         },
         "tags": ["budget", "iterative", "critique"],
     },
     "iterative-critique-premium": {
+        # expert_1 generates and expert_2 critiques, from different blocs.
         "method": "iterative-critique",
-        "primary_id": "gpt-6.1-terra",  # US OpenAI $1/$5 (was gpt-5, ends 2027-02)
+        "primary_id": "claude-sonnet-5.6",
         "routing": {
-            "synthesis": "grok-4.3",  # 🇺🇸 xAI — $1.250/$2.500 per M, 1000K ctx; honours temperature (phase target 0.5) (was claude-sonnet: fixed-temp, silently ran at 1.0)
-        # ── Reasoning model assignments (premium, v3.5, 8-lab diversity) ──
-        "deep_read":      "gemini-3.8-flash",  # US Google $0.825/$4.125 (was 3.7, ends 2027-01)
-        "fusion":         "mistral-large-3",     # Mistral 🇫🇷 — large-context integration across lab boundaries
-        "meta_evaluator": "kimi-k2-6",           # Moonshot 🇨🇳 — best value creative, reasoning-focused meta-critique
-        "scoring":        "glm-5.2",             # Zhipu 🇨🇳 — AA Intel 52.6 vs ~32, $0.476/$1.496, cross-bloc critic of 🇺🇸 synthesis
-        "stress_testing": "grok-4.6",            # xAI 🇺🇸 — AA Intel 60.9 vs 37.6 for 4.3, $2/$6, 500K ctx
-        "verifier":       "deepseek-v4-pro",     # DeepSeek 🇨🇳 — strong structured verification
-        "post_synthesis_verify": "sonar-pro",  # added v3.5
-        # ── Debate pair (docs/plans/method-flow-gap-remediation-2026-10-18.md, IC-1) ──
-        # See the budget preset: expert_1 generates, expert_2 critiques, in
-        # different blocs and distinct from every other slot. Prices per M are
-        # PRICING_DB.
-        # [INPUT REQUIRED: product owner to confirm the IC generator/critic picks]
-        #   qwen3.7-max         🇨🇳 Qwen     $1.475/$4.425  generator
-        #   mistral-medium-3-5  🇪🇺 Mistral  $1.500/$7.500  critic
-        "expert_1":       "qwen3.7-max",
-        "expert_2":       "mistral-medium-3-5",
+            "synthesis": "gemini-helium",
+            "deep_read": "gemini-4-hydrogen",
+            "fusion": "deepseek-v4.1-flash-1214",
+            "meta_evaluator": "kimi-k3.2-flash",
+            "scoring": "qwen4-max",
+            "stress_testing": "step-5",
+            "verifier": "grok-4.7",
+            "post_synthesis_verify": "sonar-pro",
+            "expert_1": "gpt-6.2-sol",
+            "expert_2": "minimax-m4",
         },
-        # gpt-5 is this preset's primary_id, so it also serves every role
-        # with no explicit routing entry -- classification among them. It
-        # had no fallback at all, so _resolve_fallback returned None and a
-        # single empty completion degraded the phase with nowhere to go.
-        # "primary" is the dual-purpose key (role fallback + primary_id
-        # catch-all). glm-5.3 is CN, cross-bloc from US OpenAI as the
-        # routing philosophy requires, and premium-tier.
         "fallback_routing": {
-            "primary": "glm-5.3",  # CN Zhipu -- cross-bloc from gpt-5
+            "synthesis": "muse-spark-1.3",
+            "deep_read": "muse-spark-1.3",
+            "fusion": "minimax-m3.1-flash",
+            "meta_evaluator": "minimax-m3.1-flash",
+            "scoring": "minimax-m4",
+            "stress_testing": "qwen4-max",
+            "verifier": "muse-spark-1.3",
+            "expert_1": "muse-spark-1.3",
+            "expert_2": "qwen4-max",
+            "primary": "minimax-m4",
         },
         "tags": ["premium", "iterative", "critique"],
     },
-    # ── Self-Refine: one model drafts, scores its own answer and revises until 9/10 ──
-    # Only expert_1 (draft + self-score + revise, one model by design) and
-    # synthesis run. Synthesis sits in a different bloc from expert_1 so the final
-    # voice is not the model that graded itself.
     "self-refine-budget": {
+        # Only expert_1 (draft, self-score and revise, one model by design) and
+        # synthesis run. Synthesis is from another bloc, so the final voice is not
+        # the model that graded itself.
         "method": "self-refine",
-        "primary_id": "grok-4.3",
+        "primary_id": "mistral-5-flash",
         "routing": {
-            "synthesis": "llama-4-maverick",  # 🇺🇸 Meta — honours temperature (phase target 0.5)
-            "expert_1": "mimo-v2.6-flash",  # CN Xiaomi $0.14/$0.28 (was mimo-v2.5, retired)
-            "post_synthesis_verify": "sonar",  # 🇺🇸 Perplexity
+            "synthesis": "muse-ember-1.1",
+            "expert_1": "kimi-k3.2-flash",
+            "post_synthesis_verify": "sonar",
         },
         "fallback_routing": {
-            "expert_1": "mistral-small-2603",  # 🇪🇺 Mistral — cross-bloc from Xiaomi
+            "synthesis": "gemini-3.5-flash-lite",
+            "expert_1": "minimax-m3.1-flash",
+            "primary": "deepseek-v4.1-flash-1214",
         },
         "tags": ["budget", "self-refine", "iterative"],
     },
     "self-refine-premium": {
+        # Only expert_1 (draft, self-score and revise, one model by design) and
+        # synthesis run. Synthesis is from another bloc, so the final voice is not
+        # the model that graded itself.
         "method": "self-refine",
-        "primary_id": "gpt-6.1-terra",  # US OpenAI $1/$5 (was gpt-5, ends 2027-02)
+        "primary_id": "claude-sonnet-5.6",
         "routing": {
-            "synthesis": "grok-4.3",  # 🇺🇸 xAI — honours temperature (phase target 0.5)
-            "expert_1": "qwen3.7-max",  # 🇨🇳 Qwen — $1.475/$4.425 per M; drafts, scores, revises
-            "post_synthesis_verify": "sonar-pro",  # 🇺🇸 Perplexity
+            "synthesis": "gemini-helium",
+            "expert_1": "minimax-m4",
+            "post_synthesis_verify": "sonar-pro",
         },
         "fallback_routing": {
-            "primary": "glm-5.3",  # CN Zhipu -- cross-bloc from gpt-5
-            "expert_1": "mistral-medium-3-5",  # 🇪🇺 Mistral — cross-bloc from Qwen, premium tier
+            "synthesis": "muse-spark-1.3",
+            "expert_1": "qwen4-max",
+            "primary": "minimax-m4",
         },
         "tags": ["premium", "self-refine", "iterative"],
     },

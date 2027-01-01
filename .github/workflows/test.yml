@@ -154,7 +154,9 @@ jobs:
           # 1836: package E's review fixes replaced an over-long line (-1).
           # 1764: repointing withdrawn model aliases removed over-long registry lines (-3).
           # 1761: the 2027-01-01 price sync shortened three more of them (-3).
-          python scripts/ruff_ratchet.py --max 1761
+          # 1486: the 2027-01 line-ups dropped long per-model comments from
+          # preset_registry.py (-275).
+          python scripts/ruff_ratchet.py --max 1486
 
       - name: Security scan (bandit)
         run: |
