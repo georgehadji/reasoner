@@ -31,7 +31,11 @@ from reasoner.core.constants import (
     IMAGE_GEN_MAX_IMAGE_COUNT,
     TRUNCATION,
 )
-from reasoner.core.constants_limits import MAX_DATA_URL_CHARS
+from reasoner.core.constants_limits import (
+    FOLLOWUP_HISTORY_TURNS,
+    MAX_CONTEXT_CHARS,
+    MAX_DATA_URL_CHARS,
+)
 from reasoner.core.model_policy import WESTERN_BLOCS
 from reasoner.core.settings import settings
 from reasoner.domain.preset_core import is_western_preset, retired_message, western_variant
@@ -50,14 +54,14 @@ def _western_preset(preset: str, western_only: bool, named_models: list[str]) ->
     if western_only:
         preset = western_variant(preset)
         if not _AUTO_PRESET.match(preset) and not is_valid_preset_name(preset):
-            raise ValueError(f"No Western-only variant of preset: {preset}")
+            raise ValueError(f"No Western-only variant of preset: {_shown(preset)}")
     if is_western_preset(preset) and named_models:
         from reasoner.core.ports.model_registry_port import get_model_registry_port
 
         port = get_model_registry_port()
         bad = sorted(m for m in named_models if port.bloc_of(m) not in WESTERN_BLOCS)
         if bad:
-            raise ValueError(f"A Western-only run cannot use non-US/EU models: {bad}")
+            raise ValueError(f"A Western-only run cannot use non-US/EU models: {_shown(bad)}")
     return preset
 
 
@@ -66,6 +70,68 @@ def _refuse_retired(preset: str) -> str:
     if message := retired_message(preset):
         raise ValueError(f"Invalid preset {message}")
     return preset
+
+
+def _shown(value: object) -> str:
+    """A refused value, safe to quote in an error: pydantic cannot carry a
+    message that holds a lone surrogate, and answered 500 (hunt 2026-12-31)."""
+    return str(value).encode("utf-8", "backslashreplace").decode("utf-8")
+
+
+def _clean_preset(preset: str) -> str:
+    """Accept an ``auto-*`` preset or a registered one; name the reason otherwise."""
+    if _AUTO_PRESET.match(preset):
+        return preset
+    _refuse_retired(preset)
+    if not is_valid_preset_name(preset):
+        raise ValueError(f"Invalid preset: {_shown(preset)}")
+    return resolve_preset_name(preset)
+
+
+def _clean_question(text: str) -> str:
+    """The one rule for a fresh question, whichever request carries it.
+
+    Three request models each had their own, so a follow-up was cut at 10,000
+    characters in silence where a first question was refused, and only a first
+    question was refused for naming ``subprocess`` (hunt 2026-12-31 #3, #12).
+    There is no word list for code here: the question is never executed or used
+    as a template. Code a model writes is checked by core/code_safety.py.
+    """
+    if not text.strip():
+        raise ValueError("Question cannot be empty")
+    # Before any pass over the text, so refusing a huge one costs nothing.
+    if len(text) > DEFAULT_SANITIZER_MAX_LENGTH:
+        raise ValueError(f"Question too long (max {DEFAULT_SANITIZER_MAX_LENGTH} characters)")
+    # Control characters, and lone surrogates: no UTF-8 sink can store those.
+    text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ud800-\udfff]", "", text)
+    text = re.sub(r"<script[^>]*>.*?</script>", "", text, flags=re.IGNORECASE | re.DOTALL)
+    from reasoner.sanitization import sanitize_for_prompt
+
+    # sanitize_for_prompt blocks blank text as an injection; say what it is.
+    if not text.strip():
+        raise ValueError("Question cannot be empty after sanitization")
+    text = sanitize_for_prompt(text)[0].strip()
+    if not text:
+        raise ValueError("Question cannot be empty after sanitization")
+    return text
+
+
+def _registered_text_model(field: str, model_id: str) -> str:
+    """Refuse a model id no text role can run, as a 422 rather than mid-stream."""
+    from reasoner.core.ports.model_registry_port import get_model_registry_port
+
+    entry = get_model_registry_port().entry(model_id)
+    if entry is None:
+        raise ValueError(f"Unknown {field}: {_shown(model_id)}")
+    # Image generators share _REGISTRY with text models but cannot serve a
+    # reasoning role; the registry marks them include_images.
+    if (entry.get("extra_body") or {}).get("include_images"):
+        raise ValueError(f"{field} must be a text model, not an image generator: {model_id}")
+    return model_id
+
+
+Question = Annotated[str, AfterValidator(_clean_question)]
+PresetId = Annotated[str, AfterValidator(_clean_preset)]
 
 # An upload id (uploader.py: uuid4 prefix). The format check keeps a path such
 # as "../x" from ever reaching the sidecar lookup.
@@ -145,10 +211,11 @@ class AttachmentRef(BaseModel):
         # self-inflicted denial of service. See docs/MIND_VIRUS_MITIGATION.md §2.2.
         from reasoner.sanitization import neutralize_for_replay
 
-        # Its own ceiling, not the default 10 000: truncating a document to the
-        # prior-turn-synthesis limit would silently drop content the pipeline is
-        # meant to read (build_context already allows 16 000 per attachment).
-        v, _ = neutralize_for_replay(v, max_length=MAX_ATTACHMENT_TEXT_CHARS)
+        # Kept to what the prompts read (_build_attachment_context cuts there
+        # too): cleaning the rest of a 1 MB document held the event loop for
+        # seconds, before any admission check (hunt 2026-12-31 #2). Semantic
+        # search reads the stored file by its id, not this text.
+        v, _ = neutralize_for_replay(v, max_length=TRUNCATION.LARGE_CONTENT)
         return v
 
 
@@ -176,8 +243,8 @@ def _facts_suffix(facts: dict[str, str]) -> str:
 
 
 class RunRequest(BaseModel):
-    problem: str
-    preset: str = DEFAULT_PRESET
+    problem: Question
+    preset: PresetId = DEFAULT_PRESET
     routing: dict[str, str] | None = None
     top_k: int = DEFAULT_TOP_K
     sequential: bool = DEFAULT_SEQUENTIAL
@@ -224,65 +291,32 @@ class RunRequest(BaseModel):
                 raise ValueError(f"Unknown jurisdiction (use one of {sorted(KNOWN_COUNTRIES)})")
             self.problem += f"\n\nJurisdiction: {code}"
             self.jurisdiction = None  # consumed, like facts
+        # The stored question is this text. Longer than a question may be, it was
+        # accepted here and then refused on resume (hunt 2026-12-31 #13).
+        if len(self.problem) > DEFAULT_SANITIZER_MAX_LENGTH:
+            raise ValueError(
+                "Question and facts together are too long "
+                f"(max {DEFAULT_SANITIZER_MAX_LENGTH} characters)"
+            )
         return self
 
-    @field_validator("problem")
+    @field_validator("routing")
     @classmethod
-    def validate_problem(cls, v: str) -> str:
-        if not v or len(v.strip()) == 0:
-            raise ValueError("Problem cannot be empty")
-        if len(v) > DEFAULT_SANITIZER_MAX_LENGTH:
-            raise ValueError(f"Problem too long (max {DEFAULT_SANITIZER_MAX_LENGTH} characters)")
-
-        # SECURITY: Comprehensive input sanitization
-        v = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", v)
-        if "\x00" in v:
-            raise ValueError("Invalid characters in problem")
-
-        v = re.sub(r"<script[^>]*>.*?</script>", "", v, flags=re.IGNORECASE | re.DOTALL)
-
-        dangerous_patterns = [
-            r"\{\{.*\}\}",
-            r"<%.*%>",
-            r"\$\{.*\}",
-            r"eval\s*\(",
-            r"exec\s*\(",
-            r"__import__",
-            r"subprocess",
-            r"os\.system",
-        ]
-        for pattern in dangerous_patterns:
-            if re.search(pattern, v, re.IGNORECASE):
-                raise ValueError("Problem contains disallowed content")
-
-        if re.search(r"[^\w\s]{100,}", v):
-            raise ValueError("Problem contains too many special characters")
-
-        # SECURITY: Prompt-injection defense (layer 1)
-        from reasoner.sanitization import sanitize_for_prompt
-
-        v, _ = sanitize_for_prompt(v)
-        v = v.strip()
+    def validate_routing(cls, v: dict[str, str] | None) -> dict[str, str] | None:
         if not v:
-            raise ValueError("Problem cannot be empty after sanitization")
-        return v
-
-    @field_validator("preset")
-    @classmethod
-    def validate_preset(cls, v: str) -> str:
-        if _AUTO_PRESET.match(v):
             return v
-        _refuse_retired(v)
-        if not is_valid_preset_name(v):
-            raise ValueError(f"Invalid preset: {v}")
-        return resolve_preset_name(v)
+        if "primary" not in v:
+            raise ValueError("Custom routing must include a 'primary' key")
+        for model_id in v.values():
+            _registered_text_model("routing model", model_id)
+        return v
 
     @field_validator("source_type")
     @classmethod
     def validate_source_type(cls, v: str) -> str:
         allowed = {"general", "academic", "social", "news", "code"}
         if v not in allowed:
-            raise ValueError(f"Invalid source_type: {v}. Allowed: {allowed}")
+            raise ValueError(f"Invalid source_type: {_shown(v)}. Allowed: {allowed}")
         return v
 
     @field_validator("domain")
@@ -291,15 +325,15 @@ class RunRequest(BaseModel):
         if v is None:
             return None
         if not re.match(r"^[a-zA-Z0-9][a-zA-Z0-9\-.]*[a-zA-Z0-9]$", v):
-            raise ValueError(f"Invalid domain format: {v}")
+            raise ValueError(f"Invalid domain format: {_shown(v)}")
         if len(v) > 253:
             raise ValueError("Domain too long")
         return v.lower()
 
 
 class FollowupRequest(BaseModel):
-    question: str
-    preset: Annotated[str, AfterValidator(_refuse_retired)] = DEFAULT_PRESET
+    question: Question
+    preset: PresetId = DEFAULT_PRESET
     top_k: int = DEFAULT_TOP_K
     sequential: bool = DEFAULT_SEQUENTIAL
     enhance_prompt: bool = False
@@ -332,29 +366,7 @@ class FollowupRequest(BaseModel):
         # agent_model is forced onto the synthesis/fusion routing roles. An
         # unknown id would otherwise raise ValueError from build_provider during
         # preflight (a 500-class failure) rather than a 422 at the boundary.
-        if not v:
-            return v
-        from reasoner.core.ports.model_registry_port import get_model_registry_port
-
-        entry = get_model_registry_port().entry(v)
-        if entry is None:
-            raise ValueError(f"Unknown agent_model: {v}")
-        # Image generators share _REGISTRY with text models but cannot serve
-        # the synthesis/fusion roles; the registry marks them include_images.
-        if (entry.get("extra_body") or {}).get("include_images"):
-            raise ValueError(f"agent_model must be a text model, not an image generator: {v}")
-        return v
-
-    @field_validator("question")
-    @classmethod
-    def validate_question(cls, v: str) -> str:
-        v = v.strip()
-        if not v:
-            raise ValueError("Question cannot be empty")
-        from reasoner.sanitization import sanitize_for_prompt
-
-        v, _ = sanitize_for_prompt(v)
-        return v
+        return _registered_text_model("agent_model", v) if v else v
 
     # ── Prior-turn text is caller-supplied, not system-authored ──────────────
     # `previous_synthesis` and `history` arrive verbatim in the request body and
@@ -389,13 +401,40 @@ class FollowupRequest(BaseModel):
         from reasoner.infrastructure.metrics import count_propagation_pattern
         from reasoner.sanitization import neutralize_for_replay
 
-        cleaned: list[dict[str, str]] = []
-        for turn in v:
+        # build_followup_context reads only the newest turns, so only those are
+        # cleaned. The older ones keep their place but not their text:
+        # turn_number counts them, and 2,000 turns took 8 s to clean.
+        older = len(v) - FOLLOWUP_HISTORY_TURNS
+        cleaned: list[dict[str, str]] = [
+            {"role": str(turn.get("role", "")), "content": ""} for turn in v[: max(older, 0)]
+        ]
+        for turn in v[max(older, 0) :]:
             content, warnings = neutralize_for_replay(str(turn.get("content", "")))
             if warnings:
                 count_propagation_pattern("followup_history", len(warnings))
             cleaned.append({**turn, "content": content})
         return cleaned
+
+    def to_run_request(self) -> RunRequest:
+        """The run this follow-up starts.
+
+        Built without validating again: every shared field has RunRequest's own
+        type, and this runs inside the response stream, where a refusal reached
+        the client as status 200 and no events (hunt 2026-12-31 #4).
+        """
+        return RunRequest.model_construct(
+            problem=self.question,
+            preset=self.preset,
+            top_k=self.top_k,
+            sequential=self.sequential,
+            enhance_prompt=self.enhance_prompt,
+            expert=self.expert,
+            web_search=self.web_search,
+            smart_search=self.smart_search,
+            attachments=self.attachments,
+            file_ids=self.file_ids,
+            client_run_id=self.client_run_id,
+        )
 
 
 def sanitize_strings_deep(value: Any) -> Any:
@@ -412,6 +451,17 @@ def sanitize_strings_deep(value: Any) -> Any:
     if isinstance(value, list):
         return [sanitize_strings_deep(v) for v in value]
     return value
+
+
+def _text_size(value: Any) -> int:
+    """Characters over every string in a JSON-like value (dict keys excluded)."""
+    if isinstance(value, str):
+        return len(value)
+    if isinstance(value, dict):
+        return sum(_text_size(v) for v in value.values())
+    if isinstance(value, list):
+        return sum(_text_size(v) for v in value)
+    return 0
 
 
 class GenerateImageRequest(BaseModel):
@@ -456,7 +506,7 @@ class GenerateImageRequest(BaseModel):
     def validate_preset(cls, v: str) -> str:
         allowed = set(IMAGE_GEN_ALLOWED_PRESETS)
         if v not in allowed:
-            raise ValueError(f"Invalid image generation preset: {v}. Allowed: {allowed}")
+            raise ValueError(f"Invalid image generation preset: {_shown(v)}. Allowed: {allowed}")
         return v
 
     @field_validator("aspect_ratio")
@@ -464,7 +514,7 @@ class GenerateImageRequest(BaseModel):
     def validate_aspect_ratio(cls, v: str) -> str:
         allowed = set(IMAGE_GEN_ALLOWED_ASPECT_RATIOS)
         if v not in allowed:
-            raise ValueError(f"Invalid aspect ratio: {v}. Allowed: {allowed}")
+            raise ValueError(f"Invalid aspect ratio: {_shown(v)}. Allowed: {allowed}")
         return v
 
     @field_validator("resolution")
@@ -495,31 +545,12 @@ MAX_CONTEXT_URLS = 20
 class ContextAnalysisRequest(BaseModel):
     """Request model for running pipeline with external context."""
 
-    problem: str
+    problem: Question
     context: list[dict[str, Any]]
     method: str = "jury"
-    preset: str = "jury-premium"
+    preset: PresetId = "jury-premium"
     top_k: int = 2
     domain: str | None = None
-
-    @field_validator("problem")
-    @classmethod
-    def validate_problem(cls, v: str) -> str:
-        if not v or len(v.strip()) == 0:
-            raise ValueError("Problem cannot be empty")
-        # /api/run-with-context builds PipelineState(problem=req.problem)
-        # directly, bypassing RunRequest and therefore every gate on it. Same
-        # channel, same rule (CLAUDE.md §5): a fresh caller instruction is
-        # blocked, not neutralised.
-        if len(v) > DEFAULT_SANITIZER_MAX_LENGTH:
-            raise ValueError(f"Problem too long (max {DEFAULT_SANITIZER_MAX_LENGTH} characters)")
-        from reasoner.sanitization import sanitize_for_prompt
-
-        v, _ = sanitize_for_prompt(v)
-        v = v.strip()
-        if not v:
-            raise ValueError("Problem cannot be empty after sanitization")
-        return v
 
     @field_validator("context")
     @classmethod
@@ -535,6 +566,8 @@ class ContextAnalysisRequest(BaseModel):
         )
         if urls > MAX_CONTEXT_URLS:
             raise ValueError(f"Context cannot contain more than {MAX_CONTEXT_URLS} URLs")
+        if _text_size(v) > MAX_CONTEXT_CHARS:
+            raise ValueError(f"Context is too long (max {MAX_CONTEXT_CHARS} characters in total)")
         # state.vetted_context is rendered into the synthesis prompt.
         return sanitize_strings_deep(v)
 

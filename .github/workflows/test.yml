@@ -152,7 +152,7 @@ jobs:
           # 1838: its review fixes shortened one more (-1).
           # 1837: package B wrapped over-long lines it touched, net of two it added (-1).
           # 1836: package E's review fixes replaced an over-long line (-1).
-          python scripts/ruff_ratchet.py --max 1768
+          python scripts/ruff_ratchet.py --max 1767
 
       - name: Security scan (bandit)
         run: |
@@ -376,8 +376,9 @@ jobs:
         # 254 after the WS12-10..14 lean pass (zero-reference symbols, the
         # redis/client duplicate, AuthService, refresh_session).
         # 250 after merging main with PRs A, E and F (whose limit read 265).
+        # 246: one question type replaced three validators (hunt 2026-12-31 #3).
         run: |
-          python scripts/vulture_ratchet.py --max 249
+          python scripts/vulture_ratchet.py --max 246
 
       - name: Run tests
         run: |

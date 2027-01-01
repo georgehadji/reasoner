@@ -9,7 +9,7 @@ import json
 import logging
 import math
 import re
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from typing import TYPE_CHECKING, Any, overload
 
 logger = logging.getLogger(__name__)
@@ -769,16 +769,20 @@ def extract_solution_prose(text: str) -> str | None:
     return content if content else None
 
 
-def strip_json_fences(text: str) -> str:
-    """Remove markdown JSON code fences and any raw JSON block from text."""
-    # Remove fenced code blocks
-    text = re.sub(r"```json\s*.*?\s*```", "", text, flags=re.DOTALL)
-    text = re.sub(r"```\s*.*?\s*```", "", text, flags=re.DOTALL)
-    # Remove inline backtick wrappers
-    text = re.sub(r"`[^`]*`", "", text)
-    # Clean up extra whitespace
-    text = re.sub(r"\n{3,}", "\n\n", text)
-    return text.strip()
+def strip_json_fences(text: str, reply_keys: Collection[str]) -> str:
+    """Remove the fenced JSON object that carries the reply's own data.
+
+    A block is the reply's data when it is an object that names one of
+    ``reply_keys``, well formed or not. Every other code block is part of the
+    answer and stays: this used to delete all code, inline too, from a reply
+    that came as plain text (hunt 2026-12-31 #5).
+    """
+    def _keep(m: re.Match[str]) -> str:
+        body = m.group(1).strip()
+        is_data = body.startswith("{") and any(f'"{key}"' in body for key in reply_keys)
+        return "" if is_data else m.group(0)
+
+    return re.sub(r"```(?:json)?\s*(.*?)```", _keep, text, flags=re.DOTALL).strip()
 
 
 @overload

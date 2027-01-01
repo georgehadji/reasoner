@@ -14,10 +14,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from reasoner.api.auth_deps import require_csrf
 from reasoner.api.dependencies import require_key_scope
 from reasoner.api.history import history_repo
+from reasoner.api.rate_limit_deps import check_rate_limit
 from reasoner.domain.saas import User
 
 logger = logging.getLogger(__name__)
-router = APIRouter()
+# On the router, so a new route cannot forget it.
+router = APIRouter(dependencies=[Depends(check_rate_limit)])
 
 
 @router.get("/api/history")

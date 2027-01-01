@@ -12,6 +12,7 @@ from reasoner.core.constants import (
     get_token_budget,
 )
 from reasoner.core.degrade import degraded
+from reasoner.domain.citation_url import BARE_URL_RE, MARKDOWN_LINK_RE, url_identity
 from reasoner.domain.core_types import (
     FinalSolution,
     MetaCognitiveAudit,
@@ -29,24 +30,17 @@ from reasoner.parsing import (
     parse_missing_facts,
     strip_json_fences,
 )
-from reasoner.sanitization import clean_llm_artifacts_with_report, scrub_strings
+from reasoner.sanitization import clean_llm_artifacts_with_report, map_prose, scrub_strings
 
 logger = logging.getLogger(__name__)
 
-_CODE_SPAN_RE = re.compile(r"(```.*?```|`[^`\n]+`)", re.DOTALL)
-# One level of balanced parentheses or brackets is part of a URL (Wikipedia's
-# ``Foo_(bar)``, a query's ``ids[]=1``); stopping at the first ")" or "]"
-# truncated retrieved links and unlinked them. An unbalanced one is prose.
-_URL = r"https?://(?:[^\s()\[\]]|\([^\s()]*\)|\[[^\s\[\]]*\])+"
-_MD_LINK_RE = re.compile(rf"\[([^\]]+)\]\(({_URL})\)")
-_BARE_URL_RE = re.compile(_URL)
-_URL_TRAILING_PUNCT = ".,;:!?"
 CITATION_REMOVED = "[citation removed: not in retrieved sources]"
 
-
-def _norm_url(url: str) -> str:
-    """Compare URLs without a trailing slash or sentence punctuation."""
-    return url.strip().rstrip(_URL_TRAILING_PUNCT).rstrip("/")
+# What marks a fenced block as the reply's own data rather than part of the answer.
+_REPLY_KEYS = frozenset({
+    "core_solution", "critical_insights", "action_blueprint", "open_questions",
+    "claim_labels", "evidence", "answer_basis", "meta_audit", "sources", "layout_hints",
+})
 
 
 def _retrieved_urls(state: PipelineState) -> set[str]:
@@ -68,19 +62,19 @@ def _retrieved_urls(state: PipelineState) -> set[str]:
             urls += [r.get("url"), *(pages if isinstance(pages, list) else [])]
     # A search without source links stores a perplexity://synthetic/ placeholder: not a page.
     return {
-        _norm_url(u) for u in urls
+        url_identity(u) for u in urls
         if isinstance(u, str) and u.lower().startswith(("http://", "https://"))
     }
 
 
 def _allowed_citation_urls(state: PipelineState) -> set[str]:
     """Every URL this run may legitimately cite: what it retrieved, and what the user gave."""
-    given = _BARE_URL_RE.findall(state.problem or "")
-    return _retrieved_urls(state) | {_norm_url(u) for u in given}
+    given = BARE_URL_RE.findall(state.problem or "")
+    return _retrieved_urls(state) | {url_identity(u) for u in given}
 
 
 def enforce_citations(text: str, allowed_urls: set[str]) -> tuple[str, list[str]]:
-    """Unlink every URL in prose that is not in ``allowed_urls``.
+    """Unlink every URL in prose whose ``url_identity`` is not in ``allowed_urls``.
 
     A markdown link becomes its title plus a removal marker; a bare URL is
     dropped. Code (fenced or inline) is left alone: a URL there is an example
@@ -90,21 +84,20 @@ def enforce_citations(text: str, allowed_urls: set[str]) -> tuple[str, list[str]
     removed: list[str] = []
 
     def _link(m: re.Match[str]) -> str:
-        if _norm_url(m.group(2)) in allowed_urls:
+        if url_identity(m.group(2)) in allowed_urls:
             return m.group(0)
         removed.append(m.group(2))
         return f"{m.group(1)} {CITATION_REMOVED}"
 
     def _bare(m: re.Match[str]) -> str:
-        if _norm_url(m.group(0)) in allowed_urls:
+        if url_identity(m.group(0)) in allowed_urls:
             return m.group(0)
-        removed.append(m.group(0))
+        removed.append(m.group(0).strip("<>"))
         return ""
 
-    parts = _CODE_SPAN_RE.split(text)
-    for i in range(0, len(parts), 2):  # even indexes are prose, odd are code
-        parts[i] = _BARE_URL_RE.sub(_bare, _MD_LINK_RE.sub(_link, parts[i]))
-    return "".join(parts), list(dict.fromkeys(removed))
+    text = map_prose(text, lambda part: BARE_URL_RE.sub(_bare, MARKDOWN_LINK_RE.sub(_link, part)))
+    return text, list(dict.fromkeys(removed))
+
 
 def _question(state: PipelineState) -> str:
     """The user's question, without the attached files (WS12-3).
@@ -233,7 +226,7 @@ def finalize_solution(raw: str, state: PipelineState, services: WorkflowServices
     if not core_solution:
         core_solution = _reconstruct_prose(json_data)
     if not core_solution:
-        core_solution = strip_json_fences(raw)
+        core_solution = strip_json_fences(raw, _REPLY_KEYS)
 
     core_solution, core_solution_report = clean_llm_artifacts_with_report(core_solution)
 
@@ -376,7 +369,7 @@ def finalize_solution(raw: str, state: PipelineState, services: WorkflowServices
     clean_bp, blueprint_changed = _scrub_blueprint_steps(clean_bp)
 
     all_sources = _coerce_sources(coerce_list(json_data.get("sources")))
-    sources = [s for s in all_sources if not s["url"] or _norm_url(s["url"]) in allowed_urls]
+    sources = [s for s in all_sources if not s["url"] or url_identity(s["url"]) in allowed_urls]
     removed_urls = list(dict.fromkeys(
         removed_urls + [s["url"] for s in all_sources if s not in sources]
     ))

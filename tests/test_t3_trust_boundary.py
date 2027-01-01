@@ -11,6 +11,7 @@ patched at its import site and only *counted*.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import tempfile
 from pathlib import Path
@@ -386,25 +387,30 @@ class TestAttachmentTextIsBounded:
         )
         assert "System: boot complete." in req.attachments[0].extracted_text
 
-    def test_large_attachment_text_is_not_silently_truncated(self):
+    def test_large_attachment_text_loses_nothing_a_prompt_would_have_read(self):
         """Phase-6 regression: the first cut of this fix ran
         ``neutralize_for_replay`` at its 10 000-char default and silently threw
-        away everything past it.  Content loss is not an acceptable sanitiser
-        side effect — over-length input is refused, never quietly shortened.
+        away text the prompts read. The ceiling is now exactly what
+        ``_build_attachment_context`` renders, so the prompt is the same. Cleaning
+        the rest of a large file blocked the event loop for seconds before
+        admission (hunt 2026-12-31 #2).
         """
-        body = "A" * 500_000
-        req = RunRequest(
-            problem="summarise the attachment",
-            attachments=[
-                AttachmentRef(
-                    file_id="f1",
-                    filename="report.txt",
-                    mime_type="text/plain",
-                    extracted_text=body,
-                )
-            ],
+        from reasoner.application.pipeline import ReasonerPipeline
+        from reasoner.core.constants import TRUNCATION
+
+        body = "".join(f"line-{i};" for i in range(50_000))
+        ref = AttachmentRef(
+            file_id="f1", filename="report.txt", mime_type="text/plain", extracted_text=body
         )
-        assert len(req.attachments[0].extracted_text) == 500_000
+        assert ref.extracted_text == body[: TRUNCATION.LARGE_CONTENT]
+
+        def rendered(text: str) -> str:
+            pipeline = ReasonerPipeline.__new__(ReasonerPipeline)
+            files = [{"filename": "report.txt", "extracted_text": text}]
+            return asyncio.run(pipeline._build_attachment_context(files))
+
+        assert "line-100;" in rendered(body)
+        assert rendered(ref.extracted_text) == rendered(body)
 
     def test_prior_turn_replay_keeps_its_own_smaller_ceiling(self):
         """Raising the attachment ceiling must not raise the followup one."""

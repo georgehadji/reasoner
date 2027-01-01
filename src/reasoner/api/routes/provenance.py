@@ -89,7 +89,9 @@ async def inspect(
     """Read-only: report what provenance carriers are present. No mutation."""
     result: dict = {}
     if body.content is not None:
-        result["text"] = service.inspect_text(body.content).to_dict()
+        result["text"] = (
+            await asyncio.to_thread(service.inspect_text, body.content)
+        ).to_dict()
     if body.image is not None:
         _mime_type, data = _decode_image(body.image)
         # A thread, not the loop: the chunk/box walk is pure Python over caller bytes.
@@ -112,10 +114,15 @@ async def scrub(
     policy = resolve_egress_policy(layer_a=body.layer_a, image_metadata=body.image_metadata)
     result: dict = {}
     if body.content is not None:
-        result["text"] = service.scrub_text(body.content, policy).to_dict()
+        result["text"] = (
+            await asyncio.to_thread(service.scrub_text, body.content, policy)
+        ).to_dict()
     if body.image is not None:
         mime_type, data = _decode_image(body.image)
-        outcome = await asyncio.to_thread(service.scrub_image, data, policy)
+        try:
+            outcome = await asyncio.to_thread(service.scrub_image, data, policy)
+        except ImageStructureLimitError as exc:
+            raise HTTPException(status_code=422, detail=f"Image refused: {exc}") from exc
         result["image"] = {
             **outcome.to_dict(),
             "image": data_url_codec.to_data_url(mime_type, outcome.data),

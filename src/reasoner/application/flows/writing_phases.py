@@ -9,11 +9,11 @@ import reasoner.phases as phases
 from reasoner.application.flows.base import WorkflowServices
 from reasoner.application.flows.synthesis_phase import (
     _allowed_citation_urls,
-    _norm_url,
     enforce_citations,
 )
 from reasoner.core.degrade import degraded
 from reasoner.core.exceptions import EmptyReplyError, is_run_fatal
+from reasoner.domain.citation_url import MARKDOWN_LINK_RE, url_identity
 from reasoner.domain.core_types import SolutionCandidate
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.models import PerspectiveType
@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 def _extract_markdown_source_links(text: str) -> list[dict[str, str]]:
     seen: set[str] = set()
     links: list[dict[str, str]] = []
-    for title, url in re.findall(r"\[([^\]]+)\]\((https?://[^)]+)\)", text or ""):
+    for title, url in MARKDOWN_LINK_RE.findall(text or ""):
         clean_url = url.strip()
         if clean_url in seen:
             continue
@@ -311,7 +311,7 @@ async def run_writing_assemble_phase(state: PipelineState, services: WorkflowSer
         )
     normalized_sources = [
         s for s in _normalize_sources_cited(coerce_list(data.get("sources_cited")), extracted_links)
-        if _norm_url(s["url"]) in allowed_urls
+        if url_identity(s["url"]) in allowed_urls
     ]
     state.writing_state["final_article"] = final_article
     state.writing_state["final_abstract"] = (

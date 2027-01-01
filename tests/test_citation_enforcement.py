@@ -7,11 +7,14 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from reasoner.application.flows.synthesis_phase import (
     CITATION_REMOVED,
     enforce_citations,
     finalize_solution,
 )
+from reasoner.domain.citation_url import url_identity
 from reasoner.domain.pipeline_state import PipelineState
 
 _ALLOWED = {"https://ok.example/a", "https://user.example/doc"}
@@ -129,3 +132,114 @@ def test_a_retrieved_url_with_brackets_is_kept():
     text = f"See [docs]({url}) and [source: {url}]."
 
     assert enforce_citations(text, {url}) == (text, [])
+
+
+# ── hunt 2026-12-31 #5: genuine links were removed as inventions ──────
+
+_PAGE = "https://ex.com/a_b"
+
+
+@pytest.mark.parametrize("style", [
+    "**%s**", "*%s*", "_%s_", "<%s>", '"%s"', "“%s”", "«%s»", "|%s|", "(%s)", "%s.", "%s…",
+    "%s—see", "%s。", "%s/", "%s#section", "%s?utm_source=x&gclid=1", "%s's", "%s<br>",
+    "[T](%s)", "[T](<%s>)", '[T](%s "Title")', "[T](%s#part)",
+])
+def test_every_way_of_writing_a_retrieved_link_is_kept(style):
+    text = f"See {style % _PAGE} for more."
+    assert enforce_citations(text, {url_identity(_PAGE)}) == (text, [])
+
+
+@pytest.mark.parametrize("url", [
+    "https://ex.com/other", "https://evil.com/a_b", f"{_PAGE}?id=2", "https://ex.com/A_B",
+    "https://ex.com.evil.com/a_b", "https://ex.com@evil.com/a_b", "https://ex.com/a_b/c",
+])
+@pytest.mark.parametrize("style", ["%s", "**%s**", "<%s>", "[T](%s)", '[T](%s "Title")'])
+def test_a_different_page_is_still_removed(url, style):
+    text, removed = enforce_citations(f"See {style % url} for more.", {url_identity(_PAGE)})
+    assert "://" not in text
+    assert removed == [url]
+
+
+@pytest.mark.parametrize(("a", "b"), [
+    ("HTTPS://EX.com/a", "https://ex.com/a"),
+    ("https://ex.com/Michelson–Morley", "https://ex.com/Michelson%E2%80%93Morley"),
+    ("https://ex.com/?q=1&utm_medium=mail", "https://ex.com/?q=1"),
+])
+def test_two_spellings_of_one_page(a, b):
+    assert url_identity(a) == url_identity(b)
+
+
+@pytest.mark.parametrize("url", [
+    "https://[::1", "https://", "", "https://ex.com/a%3Fb", "https://ex.com/100%25", "https://e.x/a's",
+])
+def test_identity_is_stable_and_never_raises(url):
+    assert url_identity(url_identity(url)) == url_identity(url)
+
+
+def test_an_encoded_question_mark_is_not_a_query():
+    assert url_identity("https://ex.com/a%3Fid=2") != url_identity("https://ex.com/a?id=2")
+
+
+def test_a_verified_claim_keeps_its_label_when_the_link_has_a_fragment():
+    from reasoner.application.services.evidence_service import apply_promotion_rules
+    from reasoner.domain.core_types import EvidenceBundle
+
+    bundle = EvidenceBundle(label="VERIFIED", source="search", evidence_refs=[f"{_PAGE}#s2"])
+    kept = apply_promotion_rules({"c": bundle}, {url_identity(_PAGE)})
+    assert kept["c"].label == "VERIFIED"
+
+
+def test_link_scan_is_linear():
+    import time
+
+    start = time.perf_counter()
+    enforce_citations("[" * 100_000 + "https://(" * 10_000 + "`" * 50_000 + "\n```" * 20_000, set())
+    assert time.perf_counter() - start < 1.0
+
+
+# ── hunt 2026-12-31 #5: code is part of the answer ────────────────────
+
+_CODE = "```python\ntok = '<mask>'\n\n\n\nprint(tok, '[INST]')\n```"
+
+
+def test_cleaning_leaves_code_alone():
+    from reasoner.core.sanitization import clean_llm_artifacts
+
+    src = f"Use `<mask>` here.<|im_end|>\n\n\n\n{_CODE}\n\n\n\nDone.</s><pad>"
+    out = clean_llm_artifacts(src)
+    assert out == f"Use `<mask>` here.\n\n{_CODE}\n\nDone.</s>"
+
+
+def test_an_unclosed_fence_is_code_to_the_end_but_a_stray_one_is_not():
+    from reasoner.core.sanitization import map_prose
+
+    assert map_prose("a\n```py\n  b", str.upper) == "A\n```py\n  b"
+    assert map_prose("a ``` b", str.upper) == "A ``` B"
+    assert map_prose("a\n  ```\nb\n  ```\nc `d` e", str.upper) == "A\n  ```\nb\n  ```\nC `d` E"
+
+
+def test_a_plain_text_reply_keeps_its_code_and_loses_only_its_own_data():
+    example = '```json\n{"name": "demo"}\n```'
+    answer = f"Run `npm i`:\n\n{_CODE}\n\nThen write:\n\n{example}"
+    broken = '```json\n{"critical_insights": ["x",\n```'
+    state = PipelineState(problem="q")
+    solution = finalize_solution(f"{answer}\n\n{broken}", state, _Services())
+    assert solution.core_solution == answer
+
+
+async def test_streamed_pieces_join_to_the_answer():
+    from types import SimpleNamespace
+
+    from reasoner.api.execution.sse_observer import SseRunObserver
+
+    core = "First point.  Second one!\n\n## Costs\nIs it 1.5? Yes.\n- a.\n"
+    sent = []
+
+    async def emit(event):
+        sent.append(event["text"])
+
+    observer = SimpleNamespace(sse_emit=emit)
+    state = SimpleNamespace(final_solution=SimpleNamespace(core_solution=core))
+    await SseRunObserver._stream_synthesis_sentences(observer, state)
+    assert len(sent) > 3
+    assert "".join(sent) == core
