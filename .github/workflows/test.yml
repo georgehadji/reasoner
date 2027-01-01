@@ -153,7 +153,8 @@ jobs:
           # 1837: package B wrapped over-long lines it touched, net of two it added (-1).
           # 1836: package E's review fixes replaced an over-long line (-1).
           # 1764: repointing withdrawn model aliases removed over-long registry lines (-3).
-          python scripts/ruff_ratchet.py --max 1764
+          # 1761: the 2027-01-01 price sync shortened three more of them (-3).
+          python scripts/ruff_ratchet.py --max 1761
 
       - name: Security scan (bandit)
         run: |

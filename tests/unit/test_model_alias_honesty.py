@@ -336,6 +336,7 @@ _RETIRED_2026_12 = (
     "google/gemini-3-pro-image-preview", "google/gemini-3.1-flash-image-preview",
     "openai/gpt-5-image", "openai/gpt-5-image-mini", "openai/gpt-image-1",
     "openai/gpt-image-1-mini", "microsoft/mai-image-2.5", "microsoft/mai-image-2.5-pro",
+    "upstage/solar-mini4",
 )
 # Still served, with an announced end date: 2027-01-28 and 2027-02-09.
 _ENDING = ("google/gemini-3.7-flash", "google/gemini-3.6-flash", "openai/gpt-5")
@@ -364,9 +365,9 @@ def test_nothing_routes_to_a_retired_model():
 
 
 def test_retired_aliases_serve_a_live_model():
-    """Saved requests keep working. hermes stays dead: no other lab may borrow its name."""
+    """Saved requests keep working. An alias whose lab has no live model is removed instead."""
     serving = {a for a, e in _MODEL_WHITELIST.items() if e["model"] in _RETIRED_2026_12}
-    assert serving == {"hermes-4-405b"}
+    assert not serving
 
 
 def test_image_generation_picks_no_retired_model():
@@ -396,3 +397,27 @@ def test_the_daily_check_fails_on_a_dead_model(tmp_path, monkeypatch, exit_code,
     argv = ["verify_gates.py", "--expect", "endpoints"]
     monkeypatch.setattr("sys.argv", argv + (["--require-pass", "endpoints"] if required else []))
     assert gates.main() == expected
+
+
+def test_price_sync_leaves_one_price_in_a_multi_line_entry(tmp_path, monkeypatch):
+    import importlib.util
+
+    path = Path(__file__).resolve().parents[2] / "scripts" / "update_openrouter_catalogue.py"
+    spec = importlib.util.spec_from_file_location("update_openrouter_catalogue", path)
+    sync = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sync)
+    registry = tmp_path / "registry.py"
+    registry.write_text(
+        'X = {\n    "a": {  # note\n        "model": "lab/m",\n'
+        '        "price_in": 1.0, "price_out": 2.0, "context": 10,\n    },\n}\n'
+        , encoding="utf-8")
+    monkeypatch.setattr(sync, "REGISTRY_PATH", registry)
+    model = {"id": "lab/m", "pricing": {"prompt": "0.000003", "completion": "0.000004"},
+             "context_length": 20}
+    assert sync.sync_whitelist({"data": [model]}) == 0
+    text = registry.read_text(encoding="utf-8")
+    assert text.count("price_in") == 1
+    scope: dict = {}
+    exec(text, scope)  # noqa: S102 - the file this test just wrote
+    assert scope["X"]["a"] == {
+        "model": "lab/m", "price_in": 3.0, "price_out": 4.0, "context": 20}

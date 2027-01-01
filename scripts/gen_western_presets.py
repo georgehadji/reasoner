@@ -49,8 +49,15 @@ set_model_registry_port(RegistryAdapter())  # get_pricing reads the registry thr
 
 OUT = ROOT / "src" / "reasoner" / "domain" / "preset_registry_western.py"
 
-# Hand fixes the search gets wrong: {western_id: {slot: alias}}. Empty today.
-OVERRIDES: dict[str, dict[str, str]] = {}
+# Hand fixes the search gets wrong: {western_id: {slot: alias}}.
+OVERRIDES: dict[str, dict[str, str]] = {
+    # The 2027-01-01 prices push every free US lab past the search's first 8
+    # candidates for these two voices; keep the models the preset already had.
+    "multi-perspective-western-premium": {
+        "destructive": "llama-4-maverick",
+        "systemic": "nemotron-3-ultra",
+    },
+}
 
 # Search-grounded models are kept where a base preset put them, never used as
 # a stand-in for a plain chat model.

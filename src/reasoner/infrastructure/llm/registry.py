@@ -63,16 +63,16 @@ _MODEL_WHITELIST: dict[str, dict[str, Any]] = {
         "model": "openai/gpt-6.1-terra", "price_in": 1.0, "price_out": 5.0, "context": 1050000,
     },
     "gpt-5":            {"model": "openai/gpt-5", "price_in": 1.25, "price_out": 10.0, "context": 400000},               # $1.25/$10 per M, 400K ctx
-    "gpt-5-pro": {"model": "openai/gpt-5.6-sol-pro", "price_in": 4.0, "price_out": 20.0, "context": 1050000},  # withdrawn 2026-12
+    "gpt-5-pro": {"model": "openai/gpt-5.6-sol-pro", "price_in": 5.0, "price_out": 30.0, "context": 1050000},  # withdrawn 2026-12
     "gpt-5-mini":       {"model": "openai/gpt-5-mini", "price_in": 0.25, "price_out": 2.0, "context": 400000},          # $0.25/$2 per M, 400K ctx
     "gpt-5-nano":       {"model": "openai/gpt-5-nano", "price_in": 0.05, "price_out": 0.4, "context": 400000},          # $0.05/$0.40 per M — cheapest OpenAI, ideal Phase 0
     # ── 5.6 (Jul 2026) — tri-tier Sol/Terra/Luna naming, newest OpenAI gen ──
-    "gpt-5.6-sol":      {"model": "openai/gpt-5.6-sol", "price_in": 4.0, "price_out": 20.0, "context": 1050000},         # flagship — $2/$10 per M, 1.05M ctx
+    "gpt-5.6-sol":      {"model": "openai/gpt-5.6-sol", "price_in": 5.5, "price_out": 33.0, "context": 1050000},         # flagship — $2/$10 per M, 1.05M ctx
     "gpt-5.6-terra":    {"model": "openai/gpt-5.6-terra", "price_in": 2.0, "price_out": 12.0, "context": 1050000},       # balanced mid-tier — $2/$12 per M, 1.05M ctx
     "gpt-5.6-luna":     {"model": "openai/gpt-5.6-luna", "price_in": 0.2, "price_out": 1.2, "context": 1050000},        # fast/cheap — $0.20/$1.20 per M, 1.05M ctx, AA Intel 51.2 — default synthesis voice
     # -pro siblings are priced identically to the base tiers on OpenRouter, so they
     # are a free capability upgrade wherever the base tier is already being used.
-    "gpt-5.6-sol-pro":   {"model": "openai/gpt-5.6-sol-pro", "price_in": 4.0, "price_out": 20.0, "context": 1050000},    # $2/$10 per M, 1.05M ctx
+    "gpt-5.6-sol-pro":   {"model": "openai/gpt-5.6-sol-pro", "price_in": 5.0, "price_out": 30.0, "context": 1050000},    # $2/$10 per M, 1.05M ctx
     "gpt-5.6-terra-pro": {"model": "openai/gpt-5.6-terra-pro", "price_in": 2.0, "price_out": 12.0, "context": 1050000},  # $2/$12 per M, 1.05M ctx
     "gpt-5.6-luna-pro":  {"model": "openai/gpt-5.6-luna-pro", "price_in": 0.2, "price_out": 1.2, "context": 1050000},   # $0.20/$1.20 per M, 1.05M ctx
     # ── Previous (5.4, Mar 2026) ──
@@ -81,8 +81,8 @@ _MODEL_WHITELIST: dict[str, dict[str, Any]] = {
     "gpt-5.4-mini":     {"model": "openai/gpt-5.4-mini", "price_in": 0.75, "price_out": 4.5, "context": 400000},        # $0.75/$4.50 per M
     "gpt-5.4-nano":     {"model": "openai/gpt-5.4-nano", "price_in": 0.2, "price_out": 1.25, "context": 400000},        # $0.20/$1.25 per M
     # ── Open Source (via OpenRouter) ──
-    "gpt-oss-120b":     {"model": "openai/gpt-oss-120b", "price_in": 0.15, "price_out": 0.6, "context": 131072},        # $0.039/$0.18 per M, 131K ctx — ultra-cheap open-weight
-    "gpt-oss-20b":      {"model": "openai/gpt-oss-20b", "price_in": 0.018, "price_out": 0.09, "context": 131072},         # $0.029/$0.14 per M, 131K ctx — cheapest text on OR
+    "gpt-oss-120b":     {"model": "openai/gpt-oss-120b", "price_in": 0.09, "price_out": 0.36, "context": 131072},        # $0.039/$0.18 per M, 131K ctx — ultra-cheap open-weight
+    "gpt-oss-20b":      {"model": "openai/gpt-oss-20b", "price_in": 0.03, "price_out": 0.13, "context": 131072},         # $0.029/$0.14 per M, 131K ctx — cheapest text on OR
     # ── Codex (coding-optimized) ──
     "gpt-5.3-codex":    {"model": "openai/gpt-5.3-codex", "price_in": 1.75, "price_out": 14.0, "context": 400000},
     "gpt-5.2-codex":    {"model": "openai/gpt-5.2-codex", "price_in": 1.75, "price_out": 14.0, "context": 400000},
@@ -95,7 +95,7 @@ _MODEL_WHITELIST: dict[str, dict[str, Any]] = {
     "o3": {
         "model": "openai/gpt-6.1-terra", "price_in": 1.0, "price_out": 5.0, "context": 1050000,
     },  # withdrawn 2026-12
-    "o3-pro": {"model": "openai/gpt-5.6-sol-pro", "price_in": 4.0, "price_out": 20.0, "context": 1050000},  # withdrawn 2026-12
+    "o3-pro": {"model": "openai/gpt-5.6-sol-pro", "price_in": 5.0, "price_out": 30.0, "context": 1050000},  # withdrawn 2026-12
     # ═══════════════════════════════════════════════════════════════
     # Google — Gemini series
     # ═══════════════════════════════════════════════════════════════
@@ -125,15 +125,15 @@ _MODEL_WHITELIST: dict[str, dict[str, Any]] = {
         "model": "google/gemini-3.5-flash-lite",
         "price_in": 0.3, "price_out": 2.5, "context": 1048576,
     },
-    "gemini-3.8-flash":        {"model": "google/gemini-3.8-flash", "price_in": 0.825, "price_out": 4.125, "context": 1048576},  # $0.375/$1.875 per M, 1M ctx
-    "gemini-3.7-flash":        {"model": "google/gemini-3.7-flash", "price_in": 0.75, "price_out": 3.75, "context": 1048576},           # $0.375/$1.875 per M, 1M ctx (half the price of 3.6-flash)
-    "gemini-3.6-flash":        {"model": "google/gemini-3.6-flash", "price_in": 0.75, "price_out": 3.75, "context": 1048576},           # $0.75/$3.75 per M, 1M ctx (repriced down from $1.50/$7.50)
+    "gemini-3.8-flash":        {"model": "google/gemini-3.8-flash", "price_in": 1.65, "price_out": 8.25, "context": 1048576},  # $0.375/$1.875 per M, 1M ctx
+    "gemini-3.7-flash":        {"model": "google/gemini-3.7-flash", "price_in": 1.5, "price_out": 7.5, "context": 1048576},           # $0.375/$1.875 per M, 1M ctx (half the price of 3.6-flash)
+    "gemini-3.6-flash":        {"model": "google/gemini-3.6-flash", "price_in": 1.5, "price_out": 7.5, "context": 1048576},           # $0.75/$3.75 per M, 1M ctx (repriced down from $1.50/$7.50)
     "gemini-3.5-flash-lite":   {"model": "google/gemini-3.5-flash-lite", "price_in": 0.3, "price_out": 2.5, "context": 1048576},      # $0.30/$2.50 per M, 1M ctx
     # ── Legacy ──
     "gemini-3.1-flash-lite":   {"model": "google/gemini-3.1-flash-lite", "price_in": 0.25, "price_out": 1.5, "context": 1048576},      # -> gemini-flash-lite-real
     "gemma-3-12b":             {"model": "google/gemma-3-12b-it", "price_in": 0.05, "price_out": 0.15, "context": 131072},              # was keyed "google/gemma-2-9b-it" — wrong version, and the only key carrying a vendor prefix
-    "gemma-4-26b":             {"model": "google/gemma-4-26b-a4b-it", "price_in": 0.09, "price_out": 0.3, "context": 262144},
-    "gemma-4-31b":             {"model": "google/gemma-4-31b-it", "price_in": 0.2, "price_out": 0.4, "context": 262144},
+    "gemma-4-26b":             {"model": "google/gemma-4-26b-a4b-it", "price_in": 0.0455, "price_out": 0.221, "context": 262144},
+    "gemma-4-31b":             {"model": "google/gemma-4-31b-it", "price_in": 0.041, "price_out": 0.069, "context": 262144},
     # ═══════════════════════════════════════════════════════════════
     # xAI — Grok series
     # ═══════════════════════════════════════════════════════════════
@@ -183,7 +183,7 @@ _MODEL_WHITELIST: dict[str, dict[str, Any]] = {
     # Was keyed "ministral-8b", which named neither the right family nor the
     # right size — the real Ministral 3 8B is a different model and is not in
     # this registry.
-    "mistral-small-3.2-24b": {"model": "mistralai/mistral-small-3.2-24b-instruct", "price_in": 0.1, "price_out": 0.3, "context": 256000},
+    "mistral-small-3.2-24b": {"model": "mistralai/mistral-small-3.2-24b-instruct", "price_in": 0.075, "price_out": 0.2, "context": 131072},
     "ministral-3b":       {"model": "mistralai/ministral-3b-2512", "price_in": 0.1, "price_out": 0.1, "context": 131072},   # $0.10/$0.10 flat, 131K ctx — real Ministral tier
     "ministral-14b":      {"model": "mistralai/ministral-14b-2512", "price_in": 0.2, "price_out": 0.2, "context": 262144},  # $0.20/$0.20 flat, 262K ctx — real Ministral tier
     # devstral, devstral-medium, devstral-small removed — no longer on OpenRouter
@@ -212,13 +212,13 @@ _MODEL_WHITELIST: dict[str, dict[str, Any]] = {
     # primary_id to route around it. Restoring the plain shape restores the
     # documented fallback instead of routing around its absence.
     "deepseek-v4-pro": {
-        "model": "deepseek/deepseek-v4-pro", "price_in": 0.894012, "price_out": 1.788024, "context": 1048576,
+        "model": "deepseek/deepseek-v4-pro", "price_in": 1.3, "price_out": 2.6, "context": 1048576,
         "extra_body": {"reasoning": {"effort": "high"}},
     },
     "deepseek-v4-flash": {
         # The 0731 dated pin was retired upstream: api.deepseek.com now accepts
         # only deepseek-v4-pro / deepseek-v4-flash and 400s on any dated suffix.
-        "model": "deepseek/deepseek-v4-flash", "price_in": 0.091, "price_out": 0.182, "context": 1048576,        # $0.0886/$0.1772, 1M ctx
+        "model": "deepseek/deepseek-v4-flash", "price_in": 0.09, "price_out": 0.18, "context": 1048576,        # $0.0886/$0.1772, 1M ctx
         "extra_body": {"reasoning": {"effort": "high"}},
     },
     "deepseek-v4-flash-0424": {
@@ -229,7 +229,7 @@ _MODEL_WHITELIST: dict[str, dict[str, Any]] = {
         # OpenRouter does still list deepseek/deepseek-v4-flash-0731, so
         # "retired upstream" is true of the vendor API, not of the catalogue.
         # Deprecated: route "deepseek-v4-flash" instead.
-        "model": "deepseek/deepseek-v4-flash", "price_in": 0.091, "price_out": 0.182, "context": 1048576,        # 1M ctx
+        "model": "deepseek/deepseek-v4-flash", "price_in": 0.09, "price_out": 0.18, "context": 1048576,        # 1M ctx
         "extra_body": {"reasoning": {"effort": "high"}},
     },
     # DEPRECATED — the name lies: this serves v4-flash, not any v3. v3.2 was
@@ -237,7 +237,7 @@ _MODEL_WHITELIST: dict[str, dict[str, Any]] = {
     # removed. Kept only so older saved states / user configs still resolve;
     # no preset routes it any more. Route "deepseek-v4-flash" directly.
     "deepseek-v3": {
-        "model": "deepseek/deepseek-v4-flash", "price_in": 0.091, "price_out": 0.182, "context": 1048576,
+        "model": "deepseek/deepseek-v4-flash", "price_in": 0.09, "price_out": 0.18, "context": 1048576,
     },
     # ═══════════════════════════════════════════════════════════════
     # Qwen (Alibaba) — 3.5 -> 3.8 series
@@ -265,7 +265,7 @@ _MODEL_WHITELIST: dict[str, dict[str, Any]] = {
     # ── 3.6 (mid 2026) ──
     "qwen3.6-plus-real":   {"model": "qwen/qwen3.6-plus", "price_in": 0.325, "price_out": 1.95, "context": 1000000},       # real 3.6-plus — $0.325/$1.95 per M, 1M ctx
     "qwen3.6-flash":       {"model": "qwen/qwen3.6-flash", "price_in": 0.1875, "price_out": 1.125, "context": 1000000},      # $0.1875/$1.125 per M, 1M ctx
-    "qwen3.6-35b-a3b":     {"model": "qwen/qwen3.6-35b-a3b", "price_in": 0.1, "price_out": 0.9, "context": 262144},    # $0.14/$1.00 per M, 262K ctx, open-weight
+    "qwen3.6-35b-a3b":     {"model": "qwen/qwen3.6-35b-a3b", "price_in": 0.12, "price_out": 0.9, "context": 262144},    # $0.14/$1.00 per M, 262K ctx, open-weight
     "qwen3.6-27b":         {"model": "qwen/qwen3.6-27b", "price_in": 0.32, "price_out": 3.2, "context": 262144},        # $0.2885/$3.17 per M, 262K ctx, dense
     # ── 3.5 (early-mid 2026) ──
     # extra_body: reasoning.exclude — this alias serves several JSON-contract
@@ -283,11 +283,11 @@ _MODEL_WHITELIST: dict[str, dict[str, Any]] = {
     # named Google and served this same Qwen model. That alias is gone; this is
     # now the single definition.)
     "qwen3.5-flash":       {"model": "qwen/qwen3.5-flash-02-23", "price_in": 0.065, "price_out": 0.26, "context": 1000000, "extra_body": {"reasoning": {"exclude": True}}}, # budget primary — $0.065/$0.26 per M, 1M ctx, fast & reliable
-    "qwen3.5-9b":          {"model": "qwen/qwen3.5-9b", "price_in": 0.17, "price_out": 0.25, "context": 262144},          # $0.10/$0.15 per M, 262K ctx
-    "qwen3.5-27b":         {"model": "qwen/qwen3.5-27b", "price_in": 0.26, "price_out": 2.6, "context": 262144},         # $0.195/$1.56 per M, 262K ctx, dense
+    "qwen3.5-9b":          {"model": "qwen/qwen3.5-9b", "price_in": 0.085, "price_out": 0.125, "context": 262144},          # $0.10/$0.15 per M, 262K ctx
+    "qwen3.5-27b":         {"model": "qwen/qwen3.5-27b", "price_in": 0.195, "price_out": 1.56, "context": 262144},         # $0.195/$1.56 per M, 262K ctx, dense
     "qwen3.5-35b-a3b":     {"model": "qwen/qwen3.5-35b-a3b", "price_in": 0.14, "price_out": 1.0, "context": 262144},     # $0.14/$1.00 per M, 262K ctx, MoE
     "qwen3.5-122b-a10b":   {"model": "qwen/qwen3.5-122b-a10b", "price_in": 0.26, "price_out": 2.08, "context": 262144},   # $0.26/$2.08 per M, 262K ctx, MoE
-    "qwen3.5-397b-a17b":   {"model": "qwen/qwen3.5-397b-a17b", "price_in": 0.6, "price_out": 3.6, "context": 262144},   # $0.385/$2.45 per M, 256K ctx, MoE
+    "qwen3.5-397b-a17b":   {"model": "qwen/qwen3.5-397b-a17b", "price_in": 0.5, "price_out": 3.6, "context": 262144},   # $0.385/$2.45 per M, 256K ctx, MoE
     # ── Qwen3 large open-weight ──
     "qwen3-30b-a3b":       {"model": "qwen/qwen3-30b-a3b", "price_in": 0.12, "price_out": 0.5, "context": 40960},        # $0.12/$0.50 per M, 131K ctx, compact MoE
     # ── Qwen3 Max Thinking — dedicated reasoning (Jan 2026) ──
@@ -297,16 +297,16 @@ _MODEL_WHITELIST: dict[str, dict[str, Any]] = {
     # ── Coder series ──
     "qwen3-coder-flash":      {"model": "qwen/qwen3-coder-flash", "price_in": 0.195, "price_out": 0.975, "context": 1000000},       # $0.195/$0.975 per M, 1M ctx
     "qwen3-coder-next":       {"model": "qwen/qwen3-coder-next", "price_in": 0.12, "price_out": 0.8, "context": 262144},        # open-weight — $0.11/$0.80 per M, 262K ctx
-    "qwen3-coder-30b-a3b":    {"model": "qwen/qwen3-coder-30b-a3b-instruct", "price_in": 0.15, "price_out": 0.6, "context": 262144}, # cheapest coder — $0.07/$0.27 per M, 160K ctx
+    "qwen3-coder-30b-a3b":    {"model": "qwen/qwen3-coder-30b-a3b-instruct", "price_in": 0.07, "price_out": 0.28, "context": 262144}, # cheapest coder — $0.07/$0.27 per M, 160K ctx
     # ═══════════════════════════════════════════════════════════════
     # Kimi (Moonshot AI)
     # ═══════════════════════════════════════════════════════════════
-    "kimi-k2": {"model": "moonshotai/kimi-k2.5", "price_in": 0.532, "price_out": 3.325, "context": 262144},  # withdrawn 2026-12
-    "kimi-k2-5":        {"model": "moonshotai/kimi-k2.5", "price_in": 0.532, "price_out": 3.325, "context": 262144},
+    "kimi-k2": {"model": "moonshotai/kimi-k2.5", "price_in": 0.6, "price_out": 3.0, "context": 262144},  # withdrawn 2026-12
+    "kimi-k2-5":        {"model": "moonshotai/kimi-k2.5", "price_in": 0.6, "price_out": 3.0, "context": 262144},
     "kimi-k2-6":        {"model": "moonshotai/kimi-k2.6", "price_in": 0.65, "price_out": 3.41, "context": 262144},
-    "kimi-k2-7-code":   {"model": "moonshotai/kimi-k2.7-code", "price_in": 0.6, "price_out": 3.5, "context": 262144},
-    "kimi-k3":          {"model": "moonshotai/kimi-k3", "price_in": 0.192, "price_out": 16.0, "context": 1048576},           # 1M ctx, advanced agentic reasoning — $3/$15 per M, priciest CN model on OpenRouter
-    "kimi-k2-thinking": {"model": "moonshotai/kimi-k2.5", "price_in": 0.532, "price_out": 3.325, "context": 262144},  # withdrawn 2026-12
+    "kimi-k2-7-code":   {"model": "moonshotai/kimi-k2.7-code", "price_in": 0.63, "price_out": 3.5, "context": 262144},
+    "kimi-k3":          {"model": "moonshotai/kimi-k3", "price_in": 0.192, "price_out": 15.9, "context": 1048576},           # 1M ctx, advanced agentic reasoning — $3/$15 per M, priciest CN model on OpenRouter
+    "kimi-k2-thinking": {"model": "moonshotai/kimi-k2.5", "price_in": 0.6, "price_out": 3.0, "context": 262144},  # withdrawn 2026-12
     # ═══════════════════════════════════════════════════════════════
     # Meta LLaMA
     # ═══════════════════════════════════════════════════════════════
@@ -330,11 +330,11 @@ _MODEL_WHITELIST: dict[str, dict[str, Any]] = {
     # The bundled catalogue snapshot says $1.19/$3.74 and docs/openrouter-catalogue-2026-08.md
     # says $0.308/$0.968 — three different figures. Re-run scripts/update_openrouter_catalogue.py
     # before trusting PRICING_DB for this model.
-    "glm-5.2":          {"model": "z-ai/glm-5.2", "price_in": 0.006, "price_out": 6.8, "context": 1048576},                # $0.476/$1.496 per M, 1M ctx — AA Intel 52.6, cheapest frontier-class CN model
+    "glm-5.2":          {"model": "z-ai/glm-5.2", "price_in": 0.065, "price_out": 5.2, "context": 1048576},                # $0.476/$1.496 per M, 1M ctx — AA Intel 52.6, cheapest frontier-class CN model
     # NB: z-ai/glm-5.2:batch is *more* expensive ($0.70/$2.20) and caps at 512K ctx.
     # Do not add it as a "cheaper batch tier" — for this model the batch lane is a trap.
-    "glm-5.3":          {"model": "z-ai/glm-5.3", "price_in": 0.0699, "price_out": 1.4, "context": 1048576},                # $1.40/$4.40 per M, 1M ctx — newest Zhipu gen, ~3x the price of 5.2 (verify against the catalogue before moving budget presets onto it)
-    "glm-5.3-flash":    {"model": "z-ai/glm-5.3-flash", "price_in": 0.15, "price_out": 0.5, "context": 1048576},          # $0.075/$0.25 per M, 1.31M ctx — took over stress_testing from the dead ring-2.6-1t (same bloc, same input price, cheaper output)
+    "glm-5.3":          {"model": "z-ai/glm-5.3", "price_in": 0.0774, "price_out": 1.554, "context": 1048576},                # $1.40/$4.40 per M, 1M ctx — newest Zhipu gen, ~3x the price of 5.2 (verify against the catalogue before moving budget presets onto it)
+    "glm-5.3-flash":    {"model": "z-ai/glm-5.3-flash", "price_in": 0.075, "price_out": 0.25, "context": 1048576},          # $0.075/$0.25 per M, 1.31M ctx — took over stress_testing from the dead ring-2.6-1t (same bloc, same input price, cheaper output)
     # ═══════════════════════════════════════════════════════════════
     # OpenRouter native
     # ═══════════════════════════════════════════════════════════════
@@ -352,11 +352,11 @@ _MODEL_WHITELIST: dict[str, dict[str, Any]] = {
     # ═══════════════════════════════════════════════════════════════
     "mimo-v2.5-pro": {  # retired; serves mimo-v2.6-pro
         "model": "xiaomi/mimo-v2.6-pro",
-        "price_in": 0.435, "price_out": 0.87, "context": 1050000,
+        "price_in": 0.435, "price_out": 0.87, "context": 1048576,
     },
     "mimo-v2.5": {  # retired; serves mimo-v2.6-flash
         "model": "xiaomi/mimo-v2.6-flash",
-        "price_in": 0.14, "price_out": 0.28, "context": 1050000,
+        "price_in": 0.14, "price_out": 0.28, "context": 1048576,
     },
     # DEPRECATED legacy aliases — both names lie about the version, and
     # "-flash" names a tier Xiaomi does not ship here. No preset routes them
@@ -364,35 +364,35 @@ _MODEL_WHITELIST: dict[str, dict[str, Any]] = {
     # models); kept only so older saved states still resolve.
     "mimo-v2-pro": {  # retired; serves mimo-v2.6-pro
         "model": "xiaomi/mimo-v2.6-pro",
-        "price_in": 0.435, "price_out": 0.87, "context": 1050000,
+        "price_in": 0.435, "price_out": 0.87, "context": 1048576,
     },
     "mimo-v2-flash": {  # retired; serves mimo-v2.6-flash
         "model": "xiaomi/mimo-v2.6-flash",
-        "price_in": 0.14, "price_out": 0.28, "context": 1050000,
+        "price_in": 0.14, "price_out": 0.28, "context": 1048576,
     },
     # ═══════════════════════════════════════════════════════════════
     # MiniMax — M-series
     # ═══════════════════════════════════════════════════════════════
     "minimax-m3":        {"model": "minimax/minimax-m3", "price_in": 0.3, "price_out": 1.2, "context": 1048576},        # latest, 1M ctx, multimodal, $0.30/$1.20 per M
-    "minimax-m2.7":      {"model": "minimax/minimax-m2.7", "price_in": 0.21, "price_out": 0.84, "context": 196608},      # agentic, reasoning mandatory, $0.25/$1.00
-    "minimax-m2.5":      {"model": "minimax/minimax-m2.5", "price_in": 0.3, "price_out": 1.2, "context": 200000},      # coding expert, reasoning mandatory, $0.15/$0.90
+    "minimax-m2.7":      {"model": "minimax/minimax-m2.7", "price_in": 0.6, "price_out": 1.8, "context": 196608},      # agentic, reasoning mandatory, $0.25/$1.00
+    "minimax-m2.5":      {"model": "minimax/minimax-m2.5", "price_in": 0.3, "price_out": 1.2, "context": 65536},      # coding expert, reasoning mandatory, $0.15/$0.90
     # ═══════════════════════════════════════════════════════════════
     # Thinking Machines Lab
     # ═══════════════════════════════════════════════════════════════
-    "inkling-2-small":  {"model": "thinkingmachines/inkling-2-small", "price_in": 0.15, "price_out": 0.5, "context": 1048576},  # 594B/17B MoE multimodal, reasoning mandatory
+    "inkling-2-small":  {"model": "thinkingmachines/inkling-2-small", "price_in": 0.19, "price_out": 1.5, "context": 1048576},  # 594B/17B MoE multimodal, reasoning mandatory
     "inkling-small": {  # retired 2026-12
         "model": "thinkingmachines/inkling-2-small",
-        "price_in": 0.15, "price_out": 0.5, "context": 1048576,
+        "price_in": 0.19, "price_out": 1.5, "context": 1048576,
     },
     # ═══════════════════════════════════════════════════════════════
     # Tencent
     # ═══════════════════════════════════════════════════════════════
     "hy3": {  # retired; serves hy4-flash
         "model": "tencent/hy4-flash",
-        "price_in": 0.035, "price_out": 0.1405, "context": 1048576,
+        "price_in": 0.05, "price_out": 0.2, "context": 1048576,
     },
     "hy3-preview": {
-        "model": "tencent/hy4-flash", "price_in": 0.035, "price_out": 0.1405, "context": 1048576,
+        "model": "tencent/hy4-flash", "price_in": 0.05, "price_out": 0.2, "context": 1048576,
     },  # withdrawn 2026-12
     # ── Hunyuan-MT v2: translation specialists, NOT general reasoning models ──
     # 8K context (vs 262K for hy3) rules them out of every pipeline phase that
@@ -413,11 +413,11 @@ _MODEL_WHITELIST: dict[str, dict[str, Any]] = {
     # ═══════════════════════════════════════════════════════════════
     "ling-3.0-flash-free": {  # retired; serves ling-3.1-flash
         "model": "inclusionai/ling-3.1-flash",
-        "price_in": 0.075, "price_out": 0.225, "context": 1048576,
+        "price_in": 0.4, "price_out": 1.2, "context": 1048576,
     },
     "ling-3.0-flash": {  # retired; serves ling-3.1-flash
         "model": "inclusionai/ling-3.1-flash",
-        "price_in": 0.075, "price_out": 0.225, "context": 1048576,
+        "price_in": 0.4, "price_out": 1.2, "context": 1048576,
     },
     # The whole inclusionAI 2.6 line was delisted by 2026-08-26: ring-2.6-1t and
     # ling-2.6-1t 404 ("no longer available as a free model") and ling-2.6-flash
@@ -428,25 +428,25 @@ _MODEL_WHITELIST: dict[str, dict[str, Any]] = {
     # ═══════════════════════════════════════════════════════════════
     # StepFun — ultra-cheap multimodal MoE
     # ═══════════════════════════════════════════════════════════════
-    "stepfun/step-3.7-flash":   {"model": "stepfun/step-3.7-flash", "price_in": 0.2, "price_out": 1.15, "context": 262144},  # $0.20/$1.15 per M — 196B MoE, 11B active
-    "stepfun-3.7-flash":        {"model": "stepfun/step-3.7-flash", "price_in": 0.2, "price_out": 1.15, "context": 262144},  # hyphenated alias (presets use this form)
+    "stepfun/step-3.7-flash":   {"model": "stepfun/step-3.7-flash", "price_in": 0.2, "price_out": 1.15, "context": 256000},  # $0.20/$1.15 per M — 196B MoE, 11B active
+    "stepfun-3.7-flash":        {"model": "stepfun/step-3.7-flash", "price_in": 0.2, "price_out": 1.15, "context": 256000},  # hyphenated alias (presets use this form)
     # ═══════════════════════════════════════════════════════════════
     # Nex AGI — MoE
     # ═══════════════════════════════════════════════════════════════
     # ═══════════════════════════════════════════════════════════════
     # Nous Research — Hermes series
     # ═══════════════════════════════════════════════════════════════
-    "hermes-4-405b":     {"model": "nousresearch/hermes-4-405b", "price_in": 1.0, "price_out": 3.0, "context": 131072},   # $1.00/$3.00 per M, 131K ctx — powerful critic
+    # hermes-4-405b removed 2027-01-01 — no longer on OpenRouter, no other Nous model here
     # hermes-4-70b removed 2026-09-06: its only endpoint was Nebius, which
     # reports status -5 and answers `The model NousResearch/Hermes-4-70B does
     # not exist`. Still listed in /api/v1/models, so a catalogue-membership
     # check cannot see it -- listed and unservable are different questions.
     # It was multi-perspective-budget's destructive generator; that role moved
-    # to gpt-oss-120b. hermes-4-405b below is healthy and stays.
+    # to gpt-oss-120b.
     # ═══════════════════════════════════════════════════════════════
     # Thinking Machines
     # ═══════════════════════════════════════════════════════════════
-    "inkling":          {"model": "thinkingmachines/inkling", "price_in": 1.0, "price_out": 4.05, "context": 524288},      # $1/$4.05 per M, 1M ctx, 41B active/975B MoE
+    "inkling":          {"model": "thinkingmachines/inkling", "price_in": 1.2, "price_out": 5.0, "context": 1048576},      # $1/$4.05 per M, 1M ctx, 41B active/975B MoE
     # ═══════════════════════════════════════════════════════════════
     # Morph — coding specialists
     # ═══════════════════════════════════════════════════════════════
@@ -461,8 +461,8 @@ _MODEL_WHITELIST: dict[str, dict[str, Any]] = {
     # 2026-09-07 — see the :free policy note at the top of _MODEL_WHITELIST. nemotron-nano-omni-free
     # was the model whose endpoints all read status -2 while real calls returned 200,
     # which made --check-endpoints print a SUSPECT line every day with nothing to decide.
-    "nemotron-nano-30b": {"model": "nvidia/nemotron-3.5-super-vl", "price_in": 0.15, "price_out": 0.5, "context": 1048576},  # withdrawn 2026-12
-    "nemotron-3-ultra":           {"model": "nvidia/nemotron-3-ultra-550b-a55b", "price_in": 0.6, "price_out": 2.4, "context": 262144},         # $0.625/$3.125 per M, 512K ctx — the paid 550B tier
+    "nemotron-nano-30b": {"model": "nvidia/nemotron-3.5-super-vl", "price_in": 0.15, "price_out": 0.47, "context": 1048576},  # withdrawn 2026-12
+    "nemotron-3-ultra":           {"model": "nvidia/nemotron-3-ultra-550b-a55b", "price_in": 0.3, "price_out": 1.2, "context": 262144},         # $0.625/$3.125 per M, 512K ctx — the paid 550B tier
     # nemotron-nano-30b-free / nemotron-nano-9b-v2-free removed 2026-08-26 — both
     # :free tiers left the OpenRouter catalogue. Neither was routed by a preset.
     # The 30B keeps its paid sibling above; the 9B has no paid tier on OpenRouter.
@@ -478,7 +478,7 @@ _MODEL_WHITELIST: dict[str, dict[str, Any]] = {
     # Sakana AI
     # ═══════════════════════════════════════════════════════════════
     "sakana-fugu-ultra": {"model": "sakana/fugu-ultra", "price_in": 5.0, "price_out": 30.0, "context": 1000000},           # 1M ctx multimodal reasoning
-    "sakana-namazu":     {"model": "sakana/sakana-namazu", "price_in": 0.95, "price_out": 4.0, "context": 262144},         # Japanese earthquake/disaster warning & robust analysis
+    "sakana-namazu":     {"model": "sakana/sakana-namazu", "price_in": 1.9, "price_out": 6.0, "context": 262144},         # Japanese earthquake/disaster warning & robust analysis
     # ═══════════════════════════════════════════════════════════════
     # KwaiPilot (Kuaishou — coding specialists)
     # ═══════════════════════════════════════════════════════════════
@@ -570,21 +570,21 @@ _MODEL_WHITELIST: dict[str, dict[str, Any]] = {
     # (docs/model-capability-per-phase-2026-11.md). Prices from the
     # catalogue fetched 2026-11-09.
     # ═══════════════════════════════════════════════════════════════
-    "qwen3.8-27b":       {"model": "qwen/qwen3.8-27b", "price_in": 0.15, "price_out": 1.875, "context": 1024000},         # dense, SWE-bench Pro 61.7
+    "qwen3.8-27b":       {"model": "qwen/qwen3.8-27b", "price_in": 0.06, "price_out": 1.96, "context": 1024000},         # dense, SWE-bench Pro 61.7
     "qwen3.8-flash":     {"model": "qwen/qwen3.8-flash", "price_in": 0.15, "price_out": 0.47, "context": 1000000},       # SWE-bench Pro ~62.5
-    "mimo-v2.6-pro":     {"model": "xiaomi/mimo-v2.6-pro", "price_in": 0.435, "price_out": 0.87, "context": 1050000},   # AA-LCR 86.3; weak closed-book recall
-    "mimo-v2.6-flash":   {"model": "xiaomi/mimo-v2.6-flash", "price_in": 0.14, "price_out": 0.28, "context": 1050000},
-    "deepseek-v4.1-flash": {"model": "deepseek/deepseek-v4.1-flash", "price_in": 0.051, "price_out": 0.567, "context": 1048576},  # Arena 1475, AA-LCR 84.0; poor recall, keep to grounded roles
-    "ling-3.1-flash":    {"model": "inclusionai/ling-3.1-flash", "price_in": 0.075, "price_out": 0.225, "context": 1048576},  # SWE-bench Pro 68.7; token-hungry
-    "ling-3.0-tiny": {"model": "inclusionai/ling-3.1-flash", "price_in": 0.075, "price_out": 0.225, "context": 1048576},  # withdrawn 2026-12
+    "mimo-v2.6-pro":     {"model": "xiaomi/mimo-v2.6-pro", "price_in": 0.435, "price_out": 0.87, "context": 1048576},   # AA-LCR 86.3; weak closed-book recall
+    "mimo-v2.6-flash":   {"model": "xiaomi/mimo-v2.6-flash", "price_in": 0.14, "price_out": 0.28, "context": 1048576},
+    "deepseek-v4.1-flash": {"model": "deepseek/deepseek-v4.1-flash", "price_in": 0.13, "price_out": 0.59, "context": 1048576},  # Arena 1475, AA-LCR 84.0; poor recall, keep to grounded roles
+    "ling-3.1-flash":    {"model": "inclusionai/ling-3.1-flash", "price_in": 0.4, "price_out": 1.2, "context": 1048576},  # SWE-bench Pro 68.7; token-hungry
+    "ling-3.0-tiny": {"model": "inclusionai/ling-3.1-flash", "price_in": 0.4, "price_out": 1.2, "context": 1048576},  # withdrawn 2026-12
     "muse-ember":        {"model": "meta/muse-ember", "price_in": 0.1, "price_out": 0.5, "context": 1048576},             # Meta, AA II 36
     "hy4-flash": {
-        "model": "tencent/hy4-flash", "price_in": 0.035, "price_out": 0.1405, "context": 1048576,
+        "model": "tencent/hy4-flash", "price_in": 0.05, "price_out": 0.2, "context": 1048576,
     },
     "hy4":               {"model": "tencent/hy4", "price_in": 0.417, "price_out": 1.2505, "context": 1048576},             # AA II 35, SWE-bench Pro 65.7 (vendor)
     "claude-haiku-5.5":  {"model": "anthropic/claude-haiku-5.5", "price_in": 0.1, "price_out": 0.5, "context": 1000000},  # AA II 36, AA-LCR 82.7; fixed temperature
-    "nemotron-3.5-super": {"model": "nvidia/nemotron-3.5-super-vl", "price_in": 0.15, "price_out": 0.5, "context": 1048576},  # SWE-bench Pro 51.8
-    "solar-mini4":       {"model": "upstage/solar-mini4", "price_in": 0.05, "price_out": 0.2, "context": 524288},
+    "nemotron-3.5-super": {"model": "nvidia/nemotron-3.5-super-vl", "price_in": 0.15, "price_out": 0.47, "context": 1048576},  # SWE-bench Pro 51.8
+    # solar-mini4 removed 2027-01-01 — no longer on OpenRouter, no other Upstage model here
 
     # ═══════════════════════════════════════════════════════════════
     # Ollama (local)

@@ -54,6 +54,9 @@ _REGISTRY: dict[str, dict] = {
         # costs over FALLBACK_MAX_PRICE_RATIO x these roles, so the router
         # skipped it and one empty reply failed the phase (2026-11-10).
         "fallback_routing": {
+            "minimalist": "llama-4-scout",
+            "fusion": "mistral-small-2603",
+            "stress_testing": "mistral-small-2603",
             "scoring": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN Tencent
             "constructive": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN DeepSeek
             "meta_evaluator": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN Qwen
@@ -254,6 +257,7 @@ _REGISTRY: dict[str, dict] = {
         # costs over FALLBACK_MAX_PRICE_RATIO x these roles, so the router
         # skipped it and one empty reply failed the phase (2026-11-10).
         "fallback_routing": {
+            "stress_testing": "mistral-small-2603",
             "fusion": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN Qwen
             "meta_evaluator": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN Qwen
             "scoring": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN DeepSeek
@@ -297,6 +301,7 @@ _REGISTRY: dict[str, dict] = {
         # costs over FALLBACK_MAX_PRICE_RATIO x these roles, so the router
         # skipped it and one empty reply failed the phase (2026-11-10).
         "fallback_routing": {
+            "stress_testing": "mistral-small-2603",
             "fusion": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN DeepSeek
             "meta_evaluator": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN Qwen
             "verifier": "qwen3.8-flash",  # CN Qwen -- cross-bloc from Google
@@ -420,6 +425,8 @@ _REGISTRY: dict[str, dict] = {
         # costs over FALLBACK_MAX_PRICE_RATIO x these roles, so the router
         # skipped it and one empty reply failed the phase (2026-11-10).
         "fallback_routing": {
+            "constructive": "llama-4-scout",
+            "stress_testing": "mistral-small-2603",
             "destructive": "qwen3.8-flash",  # CN Qwen -- cross-bloc from Mistral
             "fusion": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN Qwen
             "meta_evaluator": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN Qwen
@@ -1056,6 +1063,7 @@ _REGISTRY: dict[str, dict] = {
         "post_synthesis_verify": "sonar",  # added v3.5
         },
         "fallback_routing": {
+            "stress_testing": "mistral-small-2603",
             "brainstorm_cluster": "qwen3.8-flash",  # CN Qwen -- cross-bloc from Google
             "brainstorm_develop": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN Qwen
             "fusion": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN Qwen
@@ -1114,6 +1122,7 @@ _REGISTRY: dict[str, dict] = {
         # costs over FALLBACK_MAX_PRICE_RATIO x these roles, so the router
         # skipped it and one empty reply failed the phase (2026-11-10).
         "fallback_routing": {
+            "stress_testing": "mistral-small-2603",
             "fusion": "mistral-small-2603",  # EU Mistral -- cross-bloc from CN DeepSeek
         },
         "tags": ["budget", "iterative", "critique"],
