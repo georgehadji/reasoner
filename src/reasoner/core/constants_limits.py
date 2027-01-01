@@ -862,6 +862,13 @@ DEFAULT_BODY_MAX_BYTES: int = 256 * 1024
 # schemas accept there: a run carrying UPLOAD_MAX_FILES attachments of mostly ASCII
 # text. Upload and data-URL routes get larger, derived caps.
 REQUEST_BODY_MAX_BYTES: int = 16 * 1024 * 1024
+
+# Text a request may put in the ``context`` of /api/run-with-context. Every string
+# is cleaned on the event loop before admission, so the total has to be bounded.
+MAX_CONTEXT_CHARS: int = 250_000
+
+# Newest turns of a conversation that a follow-up prompt reads.
+FOLLOWUP_HISTORY_TURNS: int = 6
 # What /neuro/learn takes: a prompt and one synthesis.
 NEURO_LEARN_BODY_MAX_BYTES: int = 1024 * 1024
 # Largest single uploaded file, and a base64 data: URL of one plus its header.

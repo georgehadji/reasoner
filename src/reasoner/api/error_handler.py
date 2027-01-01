@@ -8,6 +8,7 @@ Ensures no user-facing error goes unlogged in production.
 
 from __future__ import annotations
 
+import json
 import logging
 import traceback as tb
 from typing import Any
@@ -216,6 +217,17 @@ def _count_store_drop() -> None:
         logger.warning("Failed to count a dropped error: %s", exc)
 
 
+class _AsciiJSONResponse(JSONResponse):
+    """JSON escaped to ASCII, so any text the client sent can be echoed back.
+
+    Starlette writes UTF-8, which has no form for a lone surrogate: refusing a
+    preset that held one raised here and turned the 422 into a 500.
+    """
+
+    def render(self, content: Any) -> bytes:
+        return json.dumps(content, allow_nan=False, separators=(",", ":")).encode("ascii")
+
+
 def _safe_json_response(
     status_code: int,
     detail: str,
@@ -250,7 +262,7 @@ def _safe_json_response(
     if client_detail:
         body["detail"] = client_detail
 
-    return JSONResponse(status_code=status_code, content=body, headers=headers)
+    return _AsciiJSONResponse(status_code=status_code, content=body, headers=headers)
 
 
 def _split_detail(detail: Any) -> tuple[str, dict[str, Any] | None]:

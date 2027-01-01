@@ -6,6 +6,7 @@ import logging
 import time
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import ValidationError
 
 from reasoner.api import components
 from reasoner.api.auth_deps import require_csrf
@@ -29,7 +30,9 @@ from reasoner.domain.saas import User
 from reasoner.infrastructure.redis.run_state import _run_state_manager as _run_store
 
 logger = logging.getLogger(__name__)
-router = APIRouter()
+# On the router, so a new route cannot forget it. FastAPI resolves it once per
+# request, so resume-stream, which also names it, is not counted twice.
+router = APIRouter(dependencies=[Depends(check_rate_limit)])
 
 
 async def _refuse_if_running(pipeline_id: str) -> None:
@@ -247,14 +250,21 @@ async def resume_pipeline_stream(
     if not problem:
         return {"error": "Recovered problem is empty", "can_resume": False}
 
-    req = RunRequest(
-        problem=problem,
-        preset=preset,
-        top_k=2,
-        sequential=False,
-        no_cache=True,
-        client_run_id=pipeline_id,
-    )
+    try:
+        req = RunRequest(
+            problem=problem,
+            preset=preset,
+            top_k=2,
+            sequential=False,
+            no_cache=True,
+            client_run_id=pipeline_id,
+        )
+    except ValidationError as e:
+        # A run saved under an older rule (hunt 2026-12-31 #13). Not a server fault.
+        reason = "; ".join(err["msg"] for err in e.errors())
+        raise HTTPException(
+            status_code=422, detail=f"This run cannot be resumed: {reason}"
+        ) from e
 
     await _refuse_if_running(pipeline_id)
     # The run is recorded under the pipeline's owner. An admin resuming another

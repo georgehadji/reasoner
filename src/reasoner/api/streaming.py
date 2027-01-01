@@ -225,18 +225,7 @@ async def run_followup_stream(
         turn_number=(len(req.history) // 2) + 1,
         agent_model=agent_model,
     )
-    run_req = RunRequest(
-        problem=req.question,
-        preset=req.preset,
-        top_k=req.top_k,
-        sequential=req.sequential,
-        enhance_prompt=req.enhance_prompt,
-        expert=req.expert,
-        web_search=req.web_search,
-        smart_search=req.smart_search,
-        attachments=getattr(req, "attachments", []) or [],
-        client_run_id=req.client_run_id,
-    )
+    run_req = req.to_run_request()
     # No learn() here. postflight (via run_stream) is the single memory writer
     # for a run. This second writer stored every follow-up twice, and when
     # synthesis was empty it stored the caller-supplied previous_synthesis as

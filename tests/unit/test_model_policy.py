@@ -138,5 +138,5 @@ def test_request_maps_to_twin_and_rejects_cn_models():
     with pytest.raises(ValidationError, match="non-US/EU"):
         RunRequest(
             problem="q", preset="debate-western-budget",
-            routing={"synthesis": "deepseek-v4-flash"},
+            routing={"primary": "mistral-large-4", "synthesis": "deepseek-v4-flash"},
         )

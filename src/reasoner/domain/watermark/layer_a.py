@@ -11,11 +11,13 @@ Domain layer: pure functions over str, no I/O, no async, no external state.
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from collections.abc import Iterator
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 from enum import Enum, auto
+from functools import cache
 
 from reasoner.domain.watermark.marks import (
     BIDI_EMBEDDING_OPENERS,
@@ -26,6 +28,7 @@ from reasoner.domain.watermark.marks import (
     SPACE_HOMOGLYPHS,
     MarkKind,
     is_glue_codepoint,
+    is_private_use,
     is_strip_codepoint,
     strip_kind,
 )
@@ -270,15 +273,59 @@ def _default_notes(has_hits: bool) -> tuple[str, ...]:
     return _NOTES_BASE if has_hits else _NOTES_BASE + (_NOTE_CLEAN,)
 
 
+# Planes holding every format character: the BMP, the SMP and plane 14 (tags).
+_CARRIER_SCAN_RANGES = (range(0x20000), range(0xE0000, 0xE1000))
+
+
+@cache
+def _carrier_pattern() -> re.Pattern[str]:
+    """Matches any character classify() could strip, replace or report.
+
+    The preservation rules only ever keep more, so text without a match comes
+    back from the character loop unchanged. Not valid with ``nfkc`` or
+    ``aggressive_confusables``, which also act on ordinary letters.
+    """
+    carriers = [
+        cp
+        for scan in _CARRIER_SCAN_RANGES
+        for cp in scan
+        if not is_private_use(cp)
+        and (
+            is_strip_codepoint(cp)
+            or cp in SPACE_HOMOGLYPHS
+            or unicodedata.category(chr(cp)) == "Cf"
+        )
+    ]
+    private_use = "\ue000-\uf8ff\U000f0000-\U000ffffd\U00100000-\U0010fffd"
+    return re.compile(f"[{private_use}{''.join(re.escape(chr(cp)) for cp in carriers)}]")
+
+
+def _untouched(text: str) -> ScrubResult:
+    size = len(text)
+    return ScrubResult(
+        text=text,
+        report=TextInspectReport(
+            length=size, suspicious_total=0, hits=(), notes=_default_notes(False)
+        ),
+        stats=ScrubStats(
+            input_length=size, output_length=size, removed=(), replaced=(), nfkc_changed_count=0
+        ),
+    )
+
+
 def scrub_text(text: str, opts: ScrubOptions = DEFAULT_OPTIONS) -> ScrubResult:
     """Remove/normalize edit-based Unicode carriers; report what was found and changed."""
+    needs_spans = opts.aggressive_confusables or opts.nfkc
+    # Most text has no carrier, and the loop below costs about 5 us a character.
+    if not needs_spans and not _carrier_pattern().search(text):
+        return _untouched(text)
+
     buckets: dict[tuple[int, MarkKind], list[int]] = {}
     out_chars: list[str] = []
     out_protected: list[bool] = []
     removed: dict[str, int] = {}
     replaced: dict[str, int] = {}
 
-    needs_spans = opts.aggressive_confusables or opts.nfkc
     protected_spans = detect_protected_spans(text) if needs_spans else _EMPTY_SPANS
 
     for i, cp, decision in _iter_decisions(text, opts):
