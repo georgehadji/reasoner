@@ -453,6 +453,7 @@
       "src/reasoner/domain/article_domain.py",
       "src/reasoner/domain/auth.py",
       "src/reasoner/domain/authority_sources.py",
+      "src/reasoner/domain/citation_url.py",
       "src/reasoner/domain/core_types.py",
       "src/reasoner/domain/credits.py",
       "src/reasoner/domain/harness_metrics.py",

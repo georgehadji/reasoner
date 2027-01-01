@@ -530,7 +530,9 @@ class SseRunObserver:
             core = core.get("core_solution", core.get("synthesis", "")) or ""
         if not core or not isinstance(core, str):
             return
-        for sentence in re.split(r"(?<=[.!?])\s+", core):
+        # Each piece keeps its leading whitespace, so the pieces join to exactly
+        # the answer: the page appends them as they come (hunt 2026-12-31).
+        for sentence in re.split(r"(?<=[.!?])(?=\s)", core):
             await self.sse_emit({"type": "text_chunk", "text": sentence})
 
     def _enrich(
