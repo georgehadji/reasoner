@@ -12,7 +12,14 @@ from reasoner.core.degrade import degraded
 from reasoner.core.exceptions import EmptyReplyError, is_run_fatal
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.infrastructure.search.discovery import get_search_client_for_method
-from reasoner.parsing import ParseError, coerce_list, extract_json, safe_float
+from reasoner.parsing import (
+    ParseError,
+    coerce_list,
+    coerce_records,
+    coerce_text,
+    extract_json,
+    safe_float,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -321,8 +328,8 @@ async def run_pre_mortem_signals_phase(state: PipelineState, services: WorkflowS
         state=state
     )
     data = extract_json(raw)
-    state.pre_mortem_state["early_signals"] = data.get("early_signals", [])
-    state.pre_mortem_state["monitoring_cadence"] = data.get("monitoring_cadence", "")
+    state.pre_mortem_state["early_signals"] = coerce_records(data.get("early_signals"), "signal")
+    state.pre_mortem_state["monitoring_cadence"] = coerce_text(data.get("monitoring_cadence"))
 
 async def run_pre_mortem_redesign_phase(state: PipelineState, services: WorkflowServices) -> None:
     services.log("PRE-MORTEM", "Generating hardened redesign...", state)
@@ -333,10 +340,10 @@ async def run_pre_mortem_redesign_phase(state: PipelineState, services: Workflow
         state=state
     )
     data = extract_json(raw)
-    state.pre_mortem_state["hardened_solution"] = data.get("hardened_solution", "")
-    state.pre_mortem_state["safeguards"] = data.get("safeguards", [])
-    state.pre_mortem_state["checkpoints"] = data.get("checkpoints", [])
-    state.pre_mortem_state["rollback_plan"] = data.get("rollback_plan", "")
+    state.pre_mortem_state["hardened_solution"] = coerce_text(data.get("hardened_solution"))
+    state.pre_mortem_state["safeguards"] = coerce_list(data.get("safeguards"))
+    state.pre_mortem_state["checkpoints"] = coerce_list(data.get("checkpoints"))
+    state.pre_mortem_state["rollback_plan"] = coerce_text(data.get("rollback_plan"))
 
 # --- Bayesian ---
 
@@ -399,8 +406,8 @@ async def run_bayesian_likelihood_phase(state: PipelineState, services: Workflow
         state=state
     )
     data = extract_json(raw)
-    state.bayesian_state["evidence_likelihoods"] = data.get("likelihoods", [])
-    state.bayesian_state["observations"] = data.get("observations", [])
+    state.bayesian_state["evidence_likelihoods"] = coerce_list(data.get("likelihoods"))
+    state.bayesian_state["observations"] = coerce_list(data.get("observations"))
 
 def _probability(value: object) -> float | None:
     """A model-written probability as a float in [0, 1], or None when it is not one.
@@ -527,8 +534,10 @@ async def run_bayesian_sensitivity_phase(state: PipelineState, services: Workflo
         state=state
     )
     data = extract_json(raw)
-    state.bayesian_state["sensitivity_results"] = data.get("sensitivity_analysis", [])
-    state.bayesian_state["most_sensitive_assumption"] = data.get("most_sensitive_assumption", "")
+    state.bayesian_state["sensitivity_results"] = coerce_list(data.get("sensitivity_analysis"))
+    state.bayesian_state["most_sensitive_assumption"] = coerce_text(
+        data.get("most_sensitive_assumption")
+    )
 
 # --- Dialectical ---
 
@@ -544,8 +553,8 @@ async def run_dialectical_thesis_phase(state: PipelineState, services: WorkflowS
     thesis = str(data.get("thesis") or "")
     state.dialectical_state["thesis"] = thesis
     _require_output(thesis.strip(), "Thesis", "thesis")
-    state.dialectical_state["key_commitments"] = data.get("key_commitments", [])
-    state.dialectical_state["thesis_assumptions"] = data.get("assumptions", [])
+    state.dialectical_state["key_commitments"] = coerce_list(data.get("key_commitments"))
+    state.dialectical_state["thesis_assumptions"] = coerce_list(data.get("assumptions"))
 
 async def run_dialectical_antithesis_phase(state: PipelineState, services: WorkflowServices) -> None:
     services.log("DIALECTICAL", "Formulating antithesis...", state)
@@ -556,9 +565,11 @@ async def run_dialectical_antithesis_phase(state: PipelineState, services: Workf
         state=state
     )
     data = extract_json(raw)
-    state.dialectical_state["antithesis"] = data.get("antithesis", "")
-    state.dialectical_state["contradictions_exposed"] = data.get("contradictions_exposed", [])
-    state.dialectical_state["negated_commitments"] = data.get("negated_commitments", [])
+    state.dialectical_state["antithesis"] = coerce_text(data.get("antithesis"))
+    state.dialectical_state["contradictions_exposed"] = coerce_list(
+        data.get("contradictions_exposed")
+    )
+    state.dialectical_state["negated_commitments"] = coerce_list(data.get("negated_commitments"))
 
 def _no_antithesis(state: PipelineState, phase_label: str) -> bool:
     """True, with the reason recorded, when there is no antithesis to work on.
@@ -582,9 +593,9 @@ async def run_dialectical_contradictions_phase(state: PipelineState, services: W
         state=state
     )
     data = extract_json(raw)
-    state.dialectical_state["irreconcilable"] = data.get("irreconcilable", [])
-    state.dialectical_state["compatible"] = data.get("compatible", [])
-    state.dialectical_state["synthesis_candidates"] = data.get("synthesis_candidates", [])
+    state.dialectical_state["irreconcilable"] = coerce_list(data.get("irreconcilable"))
+    state.dialectical_state["compatible"] = coerce_list(data.get("compatible"))
+    state.dialectical_state["synthesis_candidates"] = coerce_list(data.get("synthesis_candidates"))
 
 async def run_dialectical_aufhebung_phase(state: PipelineState, services: WorkflowServices) -> None:
     if _no_antithesis(state, "Aufhebung"):
@@ -597,11 +608,15 @@ async def run_dialectical_aufhebung_phase(state: PipelineState, services: Workfl
         state=state
     )
     data = extract_json(raw)
-    state.dialectical_state["aufhebung"] = data.get("aufhebung", "")
-    state.dialectical_state["preserved_from_thesis"] = data.get("preserved_from_thesis", [])
-    state.dialectical_state["preserved_from_antithesis"] = data.get("preserved_from_antithesis", [])
-    state.dialectical_state["transcended"] = data.get("transcended", "")
-    state.dialectical_state["new_insights"] = data.get("new_insights", [])
+    state.dialectical_state["aufhebung"] = coerce_text(data.get("aufhebung"))
+    state.dialectical_state["preserved_from_thesis"] = coerce_list(
+        data.get("preserved_from_thesis")
+    )
+    state.dialectical_state["preserved_from_antithesis"] = coerce_list(
+        data.get("preserved_from_antithesis")
+    )
+    state.dialectical_state["transcended"] = coerce_text(data.get("transcended"))
+    state.dialectical_state["new_insights"] = coerce_list(data.get("new_insights"))
 
 # --- Analogical ---
 
@@ -660,11 +675,11 @@ async def run_analogical_abstraction_phase(state: PipelineState, services: Workf
     abstraction = str(data.get("abstract_structure") or "")
     state.analogical_state["abstract_structure"] = abstraction
     _require_output(abstraction.strip(), "Abstraction", "abstraction")
-    state.analogical_state["constraints"] = data.get("constraints", [])
-    state.analogical_state["objectives"] = data.get("objectives", [])
-    state.analogical_state["actors"] = data.get("actors", [])
-    state.analogical_state["core_dynamics"] = data.get("core_dynamics", [])
-    state.analogical_state["structural_type"] = data.get("structural_type", "") or ""
+    state.analogical_state["constraints"] = coerce_list(data.get("constraints"))
+    state.analogical_state["objectives"] = coerce_list(data.get("objectives"))
+    state.analogical_state["actors"] = coerce_list(data.get("actors"))
+    state.analogical_state["core_dynamics"] = coerce_list(data.get("core_dynamics"))
+    state.analogical_state["structural_type"] = coerce_text(data.get("structural_type"))
 
 async def run_analogical_domain_search_phase(state: PipelineState, services: WorkflowServices) -> None:
     services.log("ANALOGICAL", "Searching for isomorphic source domains...", state)
@@ -702,8 +717,8 @@ async def run_analogical_mapping_phase(state: PipelineState, services: WorkflowS
         data = degraded("analogical.mapping", {}, exc=exc, state=state)
     _raw_mappings = data.get("analogy_mappings", [])
     state.analogical_state["analogy_mappings"] = _raw_mappings if isinstance(_raw_mappings, list) else []
-    state.analogical_state["unmapped_elements"] = data.get("unmapped_elements", [])
-    state.analogical_state["mapping_quality"] = data.get("mapping_quality", "") or ""
+    state.analogical_state["unmapped_elements"] = coerce_list(data.get("unmapped_elements"))
+    state.analogical_state["mapping_quality"] = coerce_text(data.get("mapping_quality"))
 
 async def run_analogical_transfer_phase(state: PipelineState, services: WorkflowServices) -> None:
     if not state.analogical_state.get("source_domains"):
@@ -721,9 +736,9 @@ async def run_analogical_transfer_phase(state: PipelineState, services: Workflow
     except ParseError as exc:
         data = degraded("analogical.transfer", {}, exc=exc, state=state)
 
-    state.analogical_state["transferred_solution"] = data.get("transferred_solution", "") or ""
-    state.analogical_state["transfer_steps"] = data.get("transfer_steps", [])
-    state.analogical_state["adaptations_required"] = data.get("adaptations_required", [])
-    state.analogical_state["broken_analogies"] = data.get("broken_analogies", [])
-    state.analogical_state["transfer_confidence"] = data.get("confidence", "") or ""
-    state.analogical_state["caveats"] = data.get("caveats", [])
+    state.analogical_state["transferred_solution"] = coerce_text(data.get("transferred_solution"))
+    state.analogical_state["transfer_steps"] = coerce_list(data.get("transfer_steps"))
+    state.analogical_state["adaptations_required"] = coerce_list(data.get("adaptations_required"))
+    state.analogical_state["broken_analogies"] = coerce_list(data.get("broken_analogies"))
+    state.analogical_state["transfer_confidence"] = coerce_text(data.get("confidence"))
+    state.analogical_state["caveats"] = coerce_list(data.get("caveats"))

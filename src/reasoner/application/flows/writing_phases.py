@@ -17,7 +17,7 @@ from reasoner.domain.citation_url import MARKDOWN_LINK_RE, url_identity
 from reasoner.domain.core_types import SolutionCandidate
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.models import PerspectiveType
-from reasoner.parsing import coerce_list, extract_json
+from reasoner.parsing import coerce_list, coerce_text, extract_json
 
 logger = logging.getLogger(__name__)
 
@@ -137,8 +137,8 @@ async def run_writing_outline_phase(state: PipelineState, services: WorkflowServ
         state.errors.append(f"Writing outline: parse error: {exc}")
         data = {}
 
-    state.writing_state["outline"] = data.get("outline", [])
-    state.writing_state["suggested_title"] = data.get("suggested_title", "")
+    state.writing_state["outline"] = coerce_list(data.get("outline"))
+    state.writing_state["suggested_title"] = coerce_text(data.get("suggested_title"))
     state.writing_state["total_word_count"] = data.get("total_word_count", 0)
     services.log(
         "WRITING",
@@ -167,9 +167,9 @@ async def run_writing_draft_phase(state: PipelineState, services: WorkflowServic
         # Fact-check and assembly would work on nothing (method audit 4, finding 20).
         raise EmptyReplyError("The draft reply held no article", phase=3, phase_name="Draft")
     state.writing_state["article"] = article
-    state.writing_state["abstract"] = data.get("abstract", "")
+    state.writing_state["abstract"] = coerce_text(data.get("abstract"))
     state.writing_state["draft_word_count"] = data.get("word_count", 0)
-    state.writing_state["sections_written"] = data.get("sections_written", [])
+    state.writing_state["sections_written"] = coerce_list(data.get("sections_written"))
     services.log(
         "WRITING",
         f"Draft complete: {state.writing_state.get('draft_word_count', 0)} words, "
@@ -261,10 +261,10 @@ async def _run_factcheck_pass(state: PipelineState, services: WorkflowServices) 
         data = {}
     state.writing_state["factcheck_parsed"] = bool(data)
 
-    state.writing_state["factcheck_reviews"] = data.get("paragraph_reviews", [])
+    state.writing_state["factcheck_reviews"] = coerce_list(data.get("paragraph_reviews"))
     state.writing_state["overall_confidence"] = data.get("overall_confidence", 0.0)
     state.writing_state["hallucination_risk"] = data.get("hallucination_risk", "unknown")
-    state.writing_state["fc_recommendations"] = data.get("recommendations", [])
+    state.writing_state["fc_recommendations"] = coerce_list(data.get("recommendations"))
     state.writing_state["needs_rewrite"] = data.get("needs_rewrite", False)
     services.log(
         "WRITING",
@@ -295,7 +295,7 @@ async def run_writing_assemble_phase(state: PipelineState, services: WorkflowSer
     # A reply that did not parse, or holds no article, keeps the draft: the
     # fact-check feedback is lost, the finished work is not. Say so.
     article = data.get("final_article") or data.get("article")
-    if not article:
+    if not isinstance(article, str) or not article.strip():
         state.errors.append(
             "Writing assemble: the reply held no final article; the draft is shown "
             "without the fact-check changes."
@@ -319,7 +319,7 @@ async def run_writing_assemble_phase(state: PipelineState, services: WorkflowSer
     )
     state.writing_state["final_changes"] = coerce_list(data.get("changes_made"))
     state.writing_state["sources_cited"] = normalized_sources or extracted_links
-    state.writing_state["confidence_notice"] = data.get("confidence_notice", "")
+    state.writing_state["confidence_notice"] = coerce_text(data.get("confidence_notice"))
     state.writing_state["final_word_count"] = data.get("word_count", 0)
 
     # Feed final article into candidates for synthesis

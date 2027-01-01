@@ -35,16 +35,19 @@ def test_valid_json_survives_cleanup(text, expected):
     assert extract_json(text) == expected
 
 
-_json_scalar = st.one_of(st.none(), st.booleans(), st.integers(), st.text(max_size=20))
+# No backspace or form feed: before a letter they are read as LaTeX whose backslash
+# was not doubled ("\\beta", "\\frac"; core/parsing._keep_latex).
+_chars = st.characters(exclude_characters="\b\f", exclude_categories=["Cs"])
+_json_scalar = st.one_of(st.none(), st.booleans(), st.integers(), st.text(_chars, max_size=20))
 _json_value = st.recursive(
     _json_scalar,
-    lambda inner: st.lists(inner, max_size=4) | st.dictionaries(st.text(max_size=8), inner, max_size=4),
+    lambda inner: st.lists(inner, max_size=4) | st.dictionaries(st.text(_chars, max_size=8), inner, max_size=4),
     max_leaves=12,
 )
 
 
 @settings(max_examples=200, deadline=None)
-@given(st.dictionaries(st.text(min_size=1, max_size=8), _json_value, min_size=1, max_size=5))
+@given(st.dictionaries(st.text(_chars, min_size=1, max_size=8), _json_value, min_size=1, max_size=5))
 def test_any_json_object_round_trips(obj):
     assert extract_json(json.dumps(obj)) == obj
 

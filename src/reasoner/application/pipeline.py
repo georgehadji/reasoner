@@ -45,6 +45,7 @@ from reasoner.core.constants import (
 )
 from reasoner.core.parsing import (
     coerce_list,
+    coerce_str,
     extract_json,
 )
 from reasoner.core.protocol import TemperatureStrategy
@@ -478,7 +479,7 @@ class ReasonerPipeline:
             self._log("PHASE-FUSION", "JSON extraction failed, using defaults", state)
             data = {}
         state.task_type = TaskType.coerce(data.get("task_type"))
-        detected_lang = data.get("language") or lang
+        detected_lang = coerce_str(data.get("language")) or lang
         # The heuristic overrules the model only on a non-Latin script, which it
         # reads reliably; a Latin-letter guess yields to the model (audit 4,
         # finding 4).

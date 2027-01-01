@@ -15,7 +15,7 @@ from reasoner.domain.core_types import SolutionCandidate
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.infrastructure.search.discovery import get_search_client_for_method
 from reasoner.models import PerspectiveType
-from reasoner.parsing import coerce_list, extract_json
+from reasoner.parsing import coerce_list, coerce_records, coerce_text, extract_json
 
 logger = logging.getLogger(__name__)
 
@@ -136,8 +136,8 @@ async def run_coding_spec_phase(state: PipelineState, services: WorkflowServices
     )
     data = _safe_extract_json(raw, services, state, "spec")
     state.coding_state["spec"] = data
-    state.coding_state["language"] = data.get("language", "")
-    state.coding_state["framework"] = data.get("framework", "")
+    state.coding_state["language"] = coerce_text(data.get("language"))
+    state.coding_state["framework"] = coerce_text(data.get("framework"))
 
     # A model may list a file as a bare path string, or name the path "file"
     # or "name"; every reader expects a dict with "path". One with no path at
@@ -263,6 +263,11 @@ async def run_coding_tests_phase(state: PipelineState, services: WorkflowService
         state=state,
     )
     data = _safe_extract_json(raw, services, state, "tests")
+    # The serializer and the assemble prompt read each file by its path.
+    if "test_files" in data:
+        data["test_files"] = [
+            tf for tf in coerce_records(data["test_files"], "path") if tf["path"]
+        ]
     state.coding_state["tests"] = data
 
 async def run_coding_assemble_phase(state: PipelineState, services: WorkflowServices) -> None:
@@ -292,7 +297,7 @@ async def run_coding_assemble_phase(state: PipelineState, services: WorkflowServ
         if isinstance(tf, dict) and tf.get("path") and isinstance(tf.get("content"), str)
     ]
     state.coding_state["final_files"] = state.coding_state.get("generated_files", []) + test_files
-    state.coding_state["readme"] = data.get("readme", "")
+    state.coding_state["readme"] = coerce_text(data.get("readme"))
     state.coding_state["fixes_applied"] = []
     review = state.coding_state.get("review") or {}
     open_issues = [

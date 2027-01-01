@@ -59,7 +59,11 @@ class PerspectiveRegistry:
         return value.lower() in cls._known
 
     @classmethod
-    def coerce(cls, value: str) -> PerspectiveType | str:
+    def coerce(cls, value: object) -> PerspectiveType | str:
+        # A model can send any type here. validate() caches by value, so a list
+        # or dict raised TypeError from the cache, not the ValueError callers handle.
+        if not isinstance(value, str):
+            raise ValueError(f"Unknown perspective: {value!r}")
         try:
             return PerspectiveType(value)
         except ValueError as exc:

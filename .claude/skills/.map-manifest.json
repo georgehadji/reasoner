@@ -1432,6 +1432,7 @@
       "tests/unit/test_regression_BUG002_pricing.py",
       "tests/unit/test_regression_BUG003.py",
       "tests/unit/test_regression_query_timer.py",
+      "tests/unit/test_reply_type_tolerance.py",
       "tests/unit/test_response_format_fallback.py",
       "tests/unit/test_run_steps.py",
       "tests/unit/test_saas_delete_account_evidence.py",

@@ -29,6 +29,7 @@ from reasoner.api.phase_executor import get_phase_start_models
 from reasoner.api.sse_utils import _persist_event
 from reasoner.api.streaming import _get_phase_subagents
 from reasoner.application.flows.base import PhaseStep
+from reasoner.core.degrade import degraded
 from reasoner.core.events.domain_events import EventType, make_event
 from reasoner.core.exceptions import (
     ErrorCode,
@@ -470,7 +471,14 @@ class SseRunObserver:
                 await self.before_synthesis_frame(state)
             await self._stream_synthesis_sentences(state)
 
-        data = step.serializer(state)
+        try:
+            data = step.serializer(state)
+        except Exception as exc:
+            # A view must not end a paid run: the phase did its work, only its
+            # panel is missing (hunt 2026-12-31 #9).
+            data = degraded(
+                "sse.serializer", {"status": "degraded"}, exc=exc, state=state, detail=step.name
+            )
         if isinstance(data, dict):
             self._enrich(data, step, state, duration, tokens, result)
 
