@@ -194,6 +194,10 @@ class PipelineSerializationService:
 
             with open(path, encoding='utf-8') as f:
                 data = json.load(f)
+            if not isinstance(data, dict):
+                raise ValueError(
+                    f"expected a saved state object, found a JSON {type(data).__name__}"
+                )
 
             state = PipelineSerializationService._from_dict(data)
             logger.info(f"PipelineState loaded from {path}")

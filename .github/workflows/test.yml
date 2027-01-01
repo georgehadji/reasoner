@@ -568,6 +568,9 @@ jobs:
       - name: Type check
         run: npx tsc --noEmit -p tsconfig.build.json
 
+      - name: Type check with the tests
+        run: npm run typecheck
+
       - name: Test
         run: npm test
 

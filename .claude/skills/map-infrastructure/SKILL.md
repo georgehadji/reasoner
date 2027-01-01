@@ -151,6 +151,7 @@ folders:
 | `rewriter.py` | Layer B rewrite prompts + non-origin model selection. |
 | `image/detect.py` | Magic-byte format detection (PNG/JPEG/WebP/AVIF/HEIC). |
 | `image/png.py`, `jpeg.py`, `webp.py`, `isobmff.py` | Per-format C2PA/AI-provenance inspect + strip, pure byte walks. |
+| `image/exif.py` | Reads the EXIF orientation and builds a block holding only that, which the JPEG and WebP strips write back. |
 | `image/markers.py` | Shared C2PA marker vocabulary. |
 | `image/registry.py` | Format to scrubber-module dispatch. |
 | `pixel/noop.py` | Null-object `PixelScrubberPort` (real pixel-domain removal not bound). |

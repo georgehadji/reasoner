@@ -1,6 +1,12 @@
 import { describe, expect, test, vi } from 'vitest';
 import { fromRunResult, ReasonerClient, summarise } from '../src/client.js';
-import { DuplicateRunError, InsufficientCreditsError, RateLimitError } from '../src/errors.js';
+import {
+  ConnectionError,
+  DuplicateRunError,
+  IncompleteRunError,
+  InsufficientCreditsError,
+  RateLimitError,
+} from '../src/errors.js';
 import { isEvent, type ReasonerEvent } from '../src/events.js';
 
 /** An SSE response body built from event objects. */
@@ -402,5 +408,71 @@ describe('json endpoints', () => {
       fetch: fetchImpl,
     });
     await client.presets();
+  });
+});
+
+describe('a stream that stops early', () => {
+  const answer = { type: 'phase_complete', phase: 5, name: 'Synthesis', data: { core_solution: 'Half' } };
+
+  test('runToCompletion throws and keeps what arrived', async () => {
+    const { client } = clientWith(sseResponse([{ type: 'start' }, answer]));
+
+    const error = await client.runToCompletion({ problem: 'test', client_run_id: 'r1' }).catch((e) => e);
+    expect(error).toBeInstanceOf(IncompleteRunError);
+    expect(error.clientRunId).toBe('r1');
+    expect(summarise(error.events, error.clientRunId).synthesis).toBe('Half');
+  });
+
+  test.each([
+    ['a refusal without done', { type: 'error', error: 'Spend limit' }, true],
+    ['a stop', { type: 'cancelled' }, true],
+    ['a failed step the run survives', { type: 'error', message: 'Phase failed', fatal: false }, false],
+  ])('%s', async (_name, last, ended) => {
+    const { client } = clientWith(sseResponse([{ type: 'start' }, last]));
+    const run = client.runToCompletion({ problem: 'test' });
+    if (ended) await expect(run).resolves.toMatchObject({ synthesis: '' });
+    else await expect(run).rejects.toBeInstanceOf(IncompleteRunError);
+  });
+});
+
+describe('timeoutMs on a stream', () => {
+  /** Sends one event every `gapMs`, then closes, or stays open and silent. */
+  function slowly(events: object[], gapMs: number, close = true): Response {
+    let sent = 0;
+    return new Response(
+      new ReadableStream({
+        async pull(controller) {
+          await new Promise((resolve) => setTimeout(resolve, gapMs));
+          if (sent < events.length) {
+            controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(events[sent++])}\n\n`));
+          } else if (close) controller.close();
+          else await new Promise(() => {});
+        },
+      }),
+    );
+  }
+  const steps = Array.from({ length: 6 }, (_, phase) => ({ type: 'phase_start', phase }));
+
+  test('a steady run longer than the limit completes', async () => {
+    const { client } = clientWith(slowly([...steps, { type: 'done' }], 40));
+    const summary = await client.runToCompletion({ problem: 'test' }, { timeoutMs: 150 });
+    expect(summary.events).toHaveLength(7); // about 300 ms in all
+  });
+
+  test('a silent one times out', async () => {
+    const { client } = clientWith(slowly(steps.slice(0, 1), 5, false));
+    const run = client.runToCompletion({ problem: 'test' }, { timeoutMs: 60 });
+    await expect(run).rejects.toThrow(/no data for 60 ms/);
+    await expect(run).rejects.toBeInstanceOf(ConnectionError);
+  });
+
+  test('a slow reader is not a silent server', async () => {
+    const { client } = clientWith(sseResponse([{ type: 'start' }, { type: 'done' }]));
+    const seen: string[] = [];
+    for await (const event of client.run({ problem: 'test' }, { timeoutMs: 30 })) {
+      seen.push(event.type);
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    }
+    expect(seen).toEqual(['start', 'done']);
   });
 });

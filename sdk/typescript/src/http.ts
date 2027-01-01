@@ -41,7 +41,12 @@ export interface ClientOptions {
    * caller instead.
    */
   maxRetries?: number;
-  /** Per-request timeout in ms. Default 600000 — full runs are slow by design. */
+  /**
+   * Timeout in ms. Default 600000 — full runs are slow by design.
+   *
+   * For a streamed run it is the longest silence allowed, not the length of the
+   * run: it restarts whenever the server sends something.
+   */
   timeoutMs?: number;
   /** Extra headers applied to every request. */
   headers?: Record<string, string>;
@@ -130,6 +135,45 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
+/**
+ * Fail a stream that stays silent for `ms`.
+ *
+ * The clock runs only while a read is waiting, so a caller that takes its time
+ * over an event is not mistaken for a silent server.
+ */
+function withSilenceLimit(
+  body: ReadableStream<Uint8Array>,
+  ms: number,
+  path: string,
+): ReadableStream<Uint8Array> {
+  const reader = body.getReader();
+  return new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const silence = new Promise<never>((_, reject) => {
+          timer = setTimeout(
+            () => reject(new ConnectionError(`Request to ${path} timed out: no data for ${ms} ms`)),
+            ms,
+          );
+        });
+        try {
+          const { done, value } = await Promise.race([reader.read(), silence]);
+          if (done) controller.close();
+          else controller.enqueue(value);
+        } catch (error) {
+          reader.cancel(error).catch(() => {});
+          throw error;
+        } finally {
+          clearTimeout(timer);
+        }
+      },
+      cancel: (reason) => reader.cancel(reason),
+    },
+    { highWaterMark: 0 },
+  );
+}
+
 function isAbort(error: unknown): boolean {
   return (
     error instanceof AbortError ||
@@ -189,8 +233,13 @@ export class HttpTransport {
     let lastError: ReasonerError | undefined;
 
     for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
-      const timeout = AbortSignal.timeout(timeoutMs);
-      const { signal, dispose } = linkSignals([options.signal, timeout]);
+      // Covers the wait for headers; a stream's body has its own silence limit.
+      const timeout = new AbortController();
+      const timer = setTimeout(
+        () => timeout.abort(new DOMException('Timed out', 'TimeoutError')),
+        timeoutMs,
+      );
+      const { signal, dispose } = linkSignals([options.signal, timeout.signal]);
 
       let response: Response;
       try {
@@ -213,11 +262,16 @@ export class HttpTransport {
         if (attempt === this.maxRetries) throw lastError;
         await sleep(backoffMs(attempt, undefined), options.signal);
         continue;
+      } finally {
+        clearTimeout(timer);
       }
 
       if (response.ok) {
         // Streaming responses own the signal until the caller stops reading.
         if (!options.stream) dispose();
+        else if (response.body) {
+          return new Response(withSilenceLimit(response.body, timeoutMs, options.path), response);
+        }
         return response;
       }
 

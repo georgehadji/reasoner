@@ -8,6 +8,8 @@
  * run, 429 rate limited, 5xx dependency trouble.
  */
 
+import type { ReasonerEvent } from './events.js';
+
 /** Base class for every error raised by this SDK. */
 export class ReasonerError extends Error {
   /** HTTP status that produced this error, or 0 for transport failures. */
@@ -97,6 +99,24 @@ export class ConnectionError extends ReasonerError {
 export class AbortError extends ReasonerError {
   constructor(message = 'Request aborted') {
     super(message, 0);
+  }
+}
+
+/**
+ * The stream closed before the run reported an outcome.
+ *
+ * The run may still finish, and be charged, on the server. What arrived before
+ * the cut is kept: `summarise(error.events, error.clientRunId)` folds it.
+ */
+export class IncompleteRunError extends ReasonerError {
+  /** Everything received before the stream closed. */
+  readonly events: ReasonerEvent[];
+  readonly clientRunId: string;
+
+  constructor(events: ReasonerEvent[], clientRunId: string) {
+    super(`The stream for run ${clientRunId} ended before the run did`, 0);
+    this.events = events;
+    this.clientRunId = clientRunId;
   }
 }
 

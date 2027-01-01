@@ -102,6 +102,14 @@ class TestCalculatorWidget:
     def test_trigger_patterns_reject_non_math(self, widget):
         assert not any(p.match("hello world") for p in widget.trigger_patterns)
 
+    @pytest.mark.parametrize("query,sum_", [
+        ("what is love?", False), ("what's the temperature of the sun", False), ("what is covid-19", False),
+        ("what is a pi day", False), ("What is 5 + pi?", True), ("what's sqrt(16) * 2", True),
+        ("what is 10% of 1,000?", True), ("what is pi", True),
+    ])
+    async def test_what_is_reaches_the_calculator_only_with_a_sum(self, widget, query, sum_):
+        assert await widget.detect(query) is sum_
+
     @pytest.mark.parametrize("expr", ["(-8)**0.5", "(9999**1000)*(9999**1000)"])
     def test_results_json_cannot_carry_are_rejected(self, expr):
         import json

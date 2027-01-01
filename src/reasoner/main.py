@@ -201,7 +201,11 @@ async def _main(args: argparse.Namespace) -> None:
             if not problem_path.exists():
                 print(f"[ERROR] File not found: {args.problem_file}")
                 sys.exit(1)
-            problem = problem_path.read_text(encoding="utf-8").strip()
+            try:
+                problem = problem_path.read_text(encoding="utf-8").strip()
+            except (OSError, UnicodeDecodeError) as exc:
+                print(f"[ERROR] Cannot read {args.problem_file} as UTF-8 text: {exc}")
+                sys.exit(1)
         else:
             problem = args.problem.strip()
 
@@ -242,7 +246,11 @@ async def _main(args: argparse.Namespace) -> None:
             preset_service, None, None,
             adaptive_routing=build_adaptive_routing_service(),
         )
-        preflight = await orchestrator.preflight(args, initial_state)
+        try:
+            preflight = await orchestrator.preflight(args, initial_state)
+        except ValueError as exc:  # e.g. a model id --routing names that does not exist
+            print(f"[ERROR] {str(exc).splitlines()[0]}")
+            sys.exit(1)
 
         if preflight.action == "direct":
             print("  [Gate] Direct answer selected.\n")
@@ -256,7 +264,7 @@ async def _main(args: argparse.Namespace) -> None:
             from reasoner.infrastructure.llm.ports import DegradedLLMResponse
             if isinstance(response, DegradedLLMResponse):
                 print(f"[Error] {response.error}")
-                return
+                sys.exit(1)
             print(response)
             return
 

@@ -18,6 +18,13 @@ _WORD = r"[^\W\d_]+(?:['-][^\W\d_]+)*"
 _ABBREVIATION_DOT = r"(?:(?<=\b[^\W\d_])|(?<=\bst)|(?<=\bmt)|(?<=\bft)|(?<=\bste))\.[\s-]*"
 _PLACE = rf"({_WORD}(?:(?:\s+|{_ABBREVIATION_DOT}){_WORD})*)"
 
+# Said after the place, not part of it: "Paris tomorrow" is no city.
+_WHEN = re.compile(
+    r'(?:(?:^|\s+)(?:like|today|tonight|tomorrow|right now|now'
+    r'|(?:this|next) (?:week|weekend|month)))+$',
+    re.I,
+)
+
 
 class WeatherWidget(BaseWidget):
     """
@@ -34,7 +41,7 @@ class WeatherWidget(BaseWidget):
     description = "Real-time weather with 3-day forecast"
 
     trigger_patterns = [
-        re.compile(rf'weather(?:\s+forecast)?(?:\s+(?:in|for))?\s+{_PLACE}', re.I),
+        re.compile(rf'weather(?:\s+forecast)?(?:\s+like)?(?:\s+(?:in|for))?\s+{_PLACE}', re.I),
         re.compile(rf"(?:what's|tell me) (?:the )?weather(?:\s+in)?\s*{_PLACE}?", re.I),
         re.compile(rf'(?:forecast|temperature)\s+(?:(?:for|in)\s+)?{_PLACE}', re.I),
         re.compile(rf"how's (?:the )?weather(?:\s+in)?\s+{_PLACE}", re.I),
@@ -53,7 +60,8 @@ class WeatherWidget(BaseWidget):
             # Try to extract location from query
             location = query.split('weather')[-1].strip() if 'weather' in query.lower() else ''
 
-        return {'location': location.strip() if location else 'current location'}
+        location = _WHEN.sub('', location.strip())
+        return {'location': location or 'current location'}
 
     async def _execute_impl(self, params: dict[str, Any]) -> dict[str, Any]:
         """Fetch weather data from Open-Meteo API."""

@@ -162,6 +162,15 @@ def test_the_stock_symbol_is_read_from_the_query(query, symbol):
     assert StockWidget().extract_params(query)["symbol"] == symbol
 
 
+# Hunt 2026-12-31: these looked up CHICKEN, IN, SPLIT, BEST and OF.
+@pytest.mark.parametrize("query", [
+    "how to make chicken stock", "is the new iphone in stock now", "what is a stock split",
+    "What is the best stock to buy", "what is the price of milk", "a quote from Einstein", "use a stock photo",
+])
+async def test_everyday_words_are_not_tickers(query):
+    assert not await StockWidget().detect(query)
+
+
 @pytest.mark.parametrize("query,place", [
     ("weather in Zürich", "Zürich"),
     ("weather in Malmö", "Malmö"),
@@ -170,6 +179,10 @@ def test_the_stock_symbol_is_read_from_the_query(query, symbol):
     ("weather forecast for Paris", "Paris"),
     ("forecast for New York", "New York"),
     ("weather London", "London"),
+    ("What's the weather like in Athens?", "Athens"),
+    ("weather in Paris tomorrow", "Paris"),
+    ("How is the weather in New York today?", "New York"),
+    ("what's the weather like today", "current location"),
     ("weather in Paris. What should I wear?", "Paris"),
     ("weather in Paris - thanks", "Paris"),
     ("weather in Stratford-upon-Avon", "Stratford-upon-Avon"),
