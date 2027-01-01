@@ -24,10 +24,17 @@ GATES_DIR = Path(__file__).resolve().parent.parent / ".gates"
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--expect", required=True, help="comma-separated gate names")
+    ap.add_argument(
+        "--require-pass",
+        default="",
+        help="comma-separated gate names that must also have exited 0",
+    )
     args = ap.parse_args()
 
     expected = [n.strip() for n in args.expect.split(",") if n.strip()]
+    must_pass = {n.strip() for n in args.require_pass.split(",") if n.strip()}
     missing: list[str] = []
+    failed: list[str] = []
 
     for name in expected:
         marker = GATES_DIR / f"{name}.json"
@@ -36,13 +43,18 @@ def main() -> int:
             print(f"MISSING: {name} (no {marker})")
             continue
         data = json.loads(marker.read_text(encoding="utf-8"))
-        print(
-            f"OK: {name} - ran={data.get('ran')}, "
-            f"exit={data.get('final_exit', data.get('command_exit'))}"
-        )
+        code = data.get("final_exit", data.get("command_exit"))
+        if name in must_pass and code != 0:
+            failed.append(name)
+            print(f"FAILED: {name} - exit={code}\n{data.get('stdout_tail', '')}")
+            continue
+        print(f"OK: {name} - ran={data.get('ran')}, exit={code}")
 
     if missing:
         print(f"\nFAIL: {len(missing)} gate(s) never ran: {', '.join(missing)}")
+        return 1
+    if failed:
+        print(f"\nFAIL: {len(failed)} gate(s) ran and failed: {', '.join(failed)}")
         return 1
     print(f"\nPASS: all {len(expected)} expected gates ran")
     return 0

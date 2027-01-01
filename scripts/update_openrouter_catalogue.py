@@ -124,6 +124,11 @@ def _model_ids(catalogue: dict[str, Any]) -> set[str]:
 ENDPOINTS_URL = "https://openrouter.ai/api/v1/models/{model_id}/endpoints"
 
 
+# Dead and kept on purpose: no other lab may borrow the name, and no preset
+# routes it (tests/unit/test_model_alias_honesty.py).
+KNOWN_DEAD = {"nousresearch/hermes-4-405b"}
+
+
 def check_endpoints() -> int:
     """Report every registry-routed model with no healthy serving endpoint.
 
@@ -179,6 +184,9 @@ def check_endpoints() -> int:
                 response = client.get(ENDPOINTS_URL.format(model_id=model_id))
             except httpx.HTTPError as exc:  # network flake, not a verdict
                 print(f"? {model_id}: {type(exc).__name__}: {exc}", file=sys.stderr)
+                continue
+            if response.status_code == 404 and model_id in KNOWN_DEAD:
+                print(f"KNOWN DEAD {model_id}: kept on purpose")
                 continue
             if response.status_code == 404:
                 dead.append((model_id, "not in /api/v1/models (404)"))

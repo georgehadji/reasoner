@@ -63,7 +63,7 @@ _MODEL_WHITELIST: dict[str, dict[str, Any]] = {
         "model": "openai/gpt-6.1-terra", "price_in": 1.0, "price_out": 5.0, "context": 1050000,
     },
     "gpt-5":            {"model": "openai/gpt-5", "price_in": 1.25, "price_out": 10.0, "context": 400000},               # $1.25/$10 per M, 400K ctx
-    "gpt-5-pro":        {"model": "openai/gpt-5-pro", "price_in": 15.0, "price_out": 120.0, "context": 400000},           # $15/$120 per M, 400K ctx
+    "gpt-5-pro": {"model": "openai/gpt-5.6-sol-pro", "price_in": 4.0, "price_out": 20.0, "context": 1050000},  # withdrawn 2026-12
     "gpt-5-mini":       {"model": "openai/gpt-5-mini", "price_in": 0.25, "price_out": 2.0, "context": 400000},          # $0.25/$2 per M, 400K ctx
     "gpt-5-nano":       {"model": "openai/gpt-5-nano", "price_in": 0.05, "price_out": 0.4, "context": 400000},          # $0.05/$0.40 per M — cheapest OpenAI, ideal Phase 0
     # ── 5.6 (Jul 2026) — tri-tier Sol/Terra/Luna naming, newest OpenAI gen ──
@@ -92,8 +92,10 @@ _MODEL_WHITELIST: dict[str, dict[str, Any]] = {
     # ── Legacy / Budget ──
     MODEL_GPT4O_MINI:   {"model": "openai/gpt-4o-mini", "price_in": 0.15, "price_out": 0.6, "context": 128000},         # budget synthesis — proven, cheap, reliable
     # o-series reasoning — no temperature support; can't use for low-temp phases
-    "o3":               {"model": "openai/o3", "price_in": 2.0, "price_out": 8.0, "context": 200000},                  # $2/$8 per M, 200K ctx
-    "o3-pro":           {"model": "openai/o3-pro", "price_in": 20.0, "price_out": 80.0, "context": 200000},               # max reasoning — $20/$80 per M, 200K ctx
+    "o3": {
+        "model": "openai/gpt-6.1-terra", "price_in": 1.0, "price_out": 5.0, "context": 1050000,
+    },  # withdrawn 2026-12
+    "o3-pro": {"model": "openai/gpt-5.6-sol-pro", "price_in": 4.0, "price_out": 20.0, "context": 1050000},  # withdrawn 2026-12
     # ═══════════════════════════════════════════════════════════════
     # Google — Gemini series
     # ═══════════════════════════════════════════════════════════════
@@ -299,19 +301,19 @@ _MODEL_WHITELIST: dict[str, dict[str, Any]] = {
     # ═══════════════════════════════════════════════════════════════
     # Kimi (Moonshot AI)
     # ═══════════════════════════════════════════════════════════════
-    "kimi-k2":          {"model": "moonshotai/kimi-k2", "price_in": 0.57, "price_out": 2.3, "context": 131072},           # $0.57/$2.30 per M, 131K ctx
+    "kimi-k2": {"model": "moonshotai/kimi-k2.5", "price_in": 0.532, "price_out": 3.325, "context": 262144},  # withdrawn 2026-12
     "kimi-k2-5":        {"model": "moonshotai/kimi-k2.5", "price_in": 0.532, "price_out": 3.325, "context": 262144},
     "kimi-k2-6":        {"model": "moonshotai/kimi-k2.6", "price_in": 0.65, "price_out": 3.41, "context": 262144},
     "kimi-k2-7-code":   {"model": "moonshotai/kimi-k2.7-code", "price_in": 0.6, "price_out": 3.5, "context": 262144},
     "kimi-k3":          {"model": "moonshotai/kimi-k3", "price_in": 0.192, "price_out": 16.0, "context": 1048576},           # 1M ctx, advanced agentic reasoning — $3/$15 per M, priciest CN model on OpenRouter
-    "kimi-k2-thinking":  {"model": "moonshotai/kimi-k2-thinking", "price_in": 0.6, "price_out": 2.5, "context": 262144},    # Nov 2025, older than k2.5+ but the only dedicated reasoning-mode Kimi — $0.60/$2.50 per M, 262K ctx
+    "kimi-k2-thinking": {"model": "moonshotai/kimi-k2.5", "price_in": 0.532, "price_out": 3.325, "context": 262144},  # withdrawn 2026-12
     # ═══════════════════════════════════════════════════════════════
     # Meta LLaMA
     # ═══════════════════════════════════════════════════════════════
     "llama-4-scout":    {"model": "meta-llama/llama-4-scout", "price_in": 0.1, "price_out": 0.3, "context": 1310720},     # $0.10/$0.30 per M, 10M ctx — best long-context VFM
     "llama-4-maverick": {"model": "meta-llama/llama-4-maverick", "price_in": 0.35, "price_out": 1.0, "context": 524288},  # $0.15/$0.60 per M, 1M ctx
     "muse-spark-1.1":   {"model": "meta/muse-spark-1.1", "price_in": 1.25, "price_out": 4.25, "context": 1048576},          # small multimodal/general model
-    "muse-spark-1.2-contributor": {"model": "meta/muse-spark-1.2-contributor", "price_in": 0.1, "price_out": 0.2, "context": 1048576},  # $0.10/$0.20 per M, 1M ctx — discounted "contributor" tier; Meta may train on prompts/completions sent to it
+    "muse-spark-1.2-contributor": {"model": "meta/muse-ember", "price_in": 0.1, "price_out": 0.5, "context": 1048576},  # withdrawn 2026-12
     # Price was $0.13/$0.40 here until 2026-09-03 — ~5x under. Catalogue and
     # PRICING_DB both say $0.71/$0.71; live openrouter.ai is unreachable from
     # CI/dev, so re-verify there before costing anything against this figure.
@@ -389,7 +391,9 @@ _MODEL_WHITELIST: dict[str, dict[str, Any]] = {
         "model": "tencent/hy4-flash",
         "price_in": 0.035, "price_out": 0.1405, "context": 1048576,
     },
-    "hy3-preview":      {"model": "tencent/hy3-preview", "price_in": 0.18, "price_out": 0.6, "context": 262144},
+    "hy3-preview": {
+        "model": "tencent/hy4-flash", "price_in": 0.035, "price_out": 0.1405, "context": 1048576,
+    },  # withdrawn 2026-12
     # ── Hunyuan-MT v2: translation specialists, NOT general reasoning models ──
     # 8K context (vs 262K for hy3) rules them out of every pipeline phase that
     # carries accumulated state — decomposition, synthesis, stress-testing. The
@@ -457,7 +461,7 @@ _MODEL_WHITELIST: dict[str, dict[str, Any]] = {
     # 2026-09-07 — see the :free policy note at the top of _MODEL_WHITELIST. nemotron-nano-omni-free
     # was the model whose endpoints all read status -2 while real calls returned 200,
     # which made --check-endpoints print a SUSPECT line every day with nothing to decide.
-    "nemotron-nano-30b":          {"model": "nvidia/nemotron-3-nano-30b-a3b", "price_in": 0.06, "price_out": 0.24, "context": 262144},            # $0.05/$0.20 per M — was the paid fallback for the delisted :free tier
+    "nemotron-nano-30b": {"model": "nvidia/nemotron-3.5-super-vl", "price_in": 0.15, "price_out": 0.5, "context": 1048576},  # withdrawn 2026-12
     "nemotron-3-ultra":           {"model": "nvidia/nemotron-3-ultra-550b-a55b", "price_in": 0.6, "price_out": 2.4, "context": 262144},         # $0.625/$3.125 per M, 512K ctx — the paid 550B tier
     # nemotron-nano-30b-free / nemotron-nano-9b-v2-free removed 2026-08-26 — both
     # :free tiers left the OpenRouter catalogue. Neither was routed by a preset.
@@ -508,13 +512,10 @@ _MODEL_WHITELIST: dict[str, dict[str, Any]] = {
     # separately. Declared so the registry covers every id GET /api/v1/images/models
     # returns (48 of 48). Same price as GA — reach for it only to reproduce a run
     # that was pinned to the preview.
-    "gemini-3.1-flash-image-preview-build": {
-        "model": "google/gemini-3.1-flash-image-preview", "price_in": 0.5, "price_out": 3.0, "context": 65536,
-        "extra_body": {"include_images": True},
-    },
+    "gemini-3.1-flash-image-preview-build": {"model": "google/gemini-3.1-flash-image", "price_in": 0.5, "price_out": 3.0, "context": 131072,      "extra_body": {"include_images": True}},  # withdrawn 2026-12
     MODEL_GEMINI_31_FLASH_LITE_IMAGE: {"model": "google/gemini-3.1-flash-lite-image", "price_in": 0.25, "price_out": 1.5, "context": 65536, "extra_body": {"include_images": True}},
-    "gpt-5-image":                    {"model": "openai/gpt-5-image", "price_in": 10.0, "price_out": 10.0, "context": 400000,       "extra_body": {"include_images": True}},
-    "gpt-5-image-mini":               {"model": "openai/gpt-5-image-mini", "price_in": 2.5, "price_out": 2.0, "context": 400000,  "extra_body": {"include_images": True}},
+    "gpt-5-image": {"model": "openai/gpt-image-2", "price_in": 8.0, "price_out": 8.0, "context": 400000,              "extra_body": {"include_images": True}},  # withdrawn 2026-12
+    "gpt-5-image-mini": {"model": "openai/gpt-image-2", "price_in": 8.0, "price_out": 8.0, "context": 400000,              "extra_body": {"include_images": True}},  # withdrawn 2026-12
     "gpt-5.4-image-2":                {"model": "openai/gpt-5.4-image-2", "price_in": 8.0, "price_out": 15.0, "context": 272000,   "extra_body": {"include_images": True}},
     # ── Pure image generators (priced per image, not per token) ──
     # These have no prompt/completion pricing at all; cost is `image` /
@@ -534,12 +535,13 @@ _MODEL_WHITELIST: dict[str, dict[str, Any]] = {
     "krea-2-medium":                  {"model": "krea/krea-2-medium", "price_in": 0.0, "price_out": 0.0, "context": 65536,        "extra_body": {"include_images": True}},  # 🇺🇸 Krea — half the image-token rate of large
     "krea-2-medium-turbo":            {"model": "krea/krea-2-medium-turbo", "price_in": 0.0, "price_out": 0.0, "context": 65536,  "extra_body": {"include_images": True}},  # 🇺🇸 Krea — cheapest of the three, latency-optimised
     # ── Remaining 2026-08 catalogue image models (previously undeclared) ──
-    "gpt-image-1":                    {"model": "openai/gpt-image-1", "price_in": 10.0, "price_out": 10.0, "context": 400000,              "extra_body": {"include_images": True}},
-    "gpt-image-1-mini":               {"model": "openai/gpt-image-1-mini", "price_in": 2.5, "price_out": 2.5, "context": 400000,         "extra_body": {"include_images": True}},
+    "gpt-image-1": {"model": "openai/gpt-image-2", "price_in": 8.0, "price_out": 8.0, "context": 400000,              "extra_body": {"include_images": True}},  # withdrawn 2026-12
+    "gpt-image-1-mini": {"model": "openai/gpt-image-2", "price_in": 8.0, "price_out": 8.0, "context": 400000,              "extra_body": {"include_images": True}},  # withdrawn 2026-12
     "gpt-image-2":                    {"model": "openai/gpt-image-2", "price_in": 8.0, "price_out": 8.0, "context": 400000,              "extra_body": {"include_images": True}},
-    "mai-image-2.5":                  {"model": "microsoft/mai-image-2.5", "price_in": 5.0, "price_out": 0.0, "context": 4096,         "extra_body": {"include_images": True}},  # 🇺🇸 Microsoft
-    "mai-image-2.5-pro":              {"model": "microsoft/mai-image-2.5-pro", "price_in": 5.0, "price_out": 0.0, "context": 4096,     "extra_body": {"include_images": True}},  # 🇺🇸 Microsoft
-    "gemini-3-pro-image-preview":     {"model": "google/gemini-3-pro-image-preview", "price_in": 2.0, "price_out": 12.0, "context": 65536,     "extra_body": {"include_images": True}},  # legacy preview id, GA is gemini-pro-image
+    "mai-image-2.6":                  {"model": "microsoft/mai-image-2.6", "price_in": 5.0, "price_out": 0.0, "context": 4096,         "extra_body": {"include_images": True}},  # 🇺🇸 Microsoft
+    "mai-image-2.5": {"model": "microsoft/mai-image-2.6", "price_in": 5.0, "price_out": 0.0, "context": 4096,         "extra_body": {"include_images": True}},  # withdrawn 2026-12
+    "mai-image-2.5-pro": {"model": "microsoft/mai-image-2.6", "price_in": 5.0, "price_out": 0.0, "context": 4096,         "extra_body": {"include_images": True}},  # withdrawn 2026-12
+    "gemini-3-pro-image-preview": {"model": "google/gemini-3-pro-image", "price_in": 2.0, "price_out": 12.0, "context": 131072,          "extra_body": {"include_images": True}},  # withdrawn 2026-12
     "flux.2-flex":                    {"model": "black-forest-labs/flux.2-flex", "price_in": 0.0, "price_out": 0.0, "context": 67344,   "extra_body": {"include_images": True}},  # 🇩🇪 Black Forest Labs
     "flux.2-max":                     {"model": "black-forest-labs/flux.2-max", "price_in": 0.0, "price_out": 0.0, "context": 46864,    "extra_body": {"include_images": True}},  # 🇩🇪 Black Forest Labs
     "flux.2-klein-4b":                {"model": "black-forest-labs/flux.2-klein-4b", "price_in": 0.0, "price_out": 0.0, "context": 40960, "extra_body": {"include_images": True}},  # 🇩🇪 Black Forest Labs
@@ -574,7 +576,7 @@ _MODEL_WHITELIST: dict[str, dict[str, Any]] = {
     "mimo-v2.6-flash":   {"model": "xiaomi/mimo-v2.6-flash", "price_in": 0.14, "price_out": 0.28, "context": 1050000},
     "deepseek-v4.1-flash": {"model": "deepseek/deepseek-v4.1-flash", "price_in": 0.051, "price_out": 0.567, "context": 1048576},  # Arena 1475, AA-LCR 84.0; poor recall, keep to grounded roles
     "ling-3.1-flash":    {"model": "inclusionai/ling-3.1-flash", "price_in": 0.075, "price_out": 0.225, "context": 1048576},  # SWE-bench Pro 68.7; token-hungry
-    "ling-3.0-tiny":     {"model": "inclusionai/ling-3.0-tiny", "price_in": 0.015, "price_out": 0.045, "context": 262144},
+    "ling-3.0-tiny": {"model": "inclusionai/ling-3.1-flash", "price_in": 0.075, "price_out": 0.225, "context": 1048576},  # withdrawn 2026-12
     "muse-ember":        {"model": "meta/muse-ember", "price_in": 0.1, "price_out": 0.5, "context": 1048576},             # Meta, AA II 36
     "hy4-flash": {
         "model": "tencent/hy4-flash", "price_in": 0.035, "price_out": 0.1405, "context": 1048576,
@@ -754,6 +756,24 @@ DEPRECATED_ALIASES: dict[str, str | None] = {
     "mimo-v2-flash": "mimo-v2.6-flash",
     "mimo-v2-pro": "mimo-v2.6-pro",
     "gemini-3.1-flash-lite": "gemini-flash-lite-real",
+    # Withdrawn by OpenRouter in 2026-12 (404 on every call); each serves its lab's live model.
+    "gpt-5-pro": "gpt-5.6-sol-pro",
+    "o3": "gpt-6.1-terra",
+    "o3-pro": "gpt-5.6-sol-pro",
+    "kimi-k2": "kimi-k2-5",
+    "kimi-k2-thinking": "kimi-k2-5",
+    "muse-spark-1.2-contributor": "muse-ember",
+    "hy3-preview": "hy4-flash",
+    "nemotron-nano-30b": "nemotron-3.5-super",
+    "ling-3.0-tiny": "ling-3.1-flash",
+    "gemini-3.1-flash-image-preview-build": "gemini-3.1-flash-image-preview",
+    "gemini-3-pro-image-preview": "gemini-pro-image",
+    "gpt-5-image": "gpt-image-2",
+    "gpt-5-image-mini": "gpt-image-2",
+    "gpt-image-1": "gpt-image-2",
+    "gpt-image-1-mini": "gpt-image-2",
+    "mai-image-2.5": "mai-image-2.6",
+    "mai-image-2.5-pro": "mai-image-2.6",
     # P4 step 4 (docs/plans/root-cause-remediation-2026-09-07.md): both names
     # claim a :free tier they do not serve -- see the NO :free TIERS note atop
     # this file. The honest aliases below are true drop-ins (identical entry).

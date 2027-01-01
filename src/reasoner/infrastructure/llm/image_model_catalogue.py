@@ -131,10 +131,12 @@ def _price_per_image(pricing: dict[str, object]) -> float | None:
 @lru_cache(maxsize=1)
 def image_catalogue() -> dict[str, ImageModelInfo]:
     """alias → ImageModelInfo for every registered, image-output-capable model."""
-    from reasoner.infrastructure.llm.registry import _REGISTRY
+    from reasoner.infrastructure.llm.registry import _REGISTRY, DEPRECATED_ALIASES
 
     out: dict[str, ImageModelInfo] = {}
     for alias, cfg in _REGISTRY.items():
+        if DEPRECATED_ALIASES.get(alias):
+            continue  # the same model is listed under its own name
         entry = MODEL_CATALOGUE.get(cfg.get("model") or "")
         if not entry:
             continue

@@ -96,4 +96,8 @@ jobs:
 
       - name: Verify all gates ran
         if: always()
-        run: python scripts/verify_gates.py --expect catalogue,endpoints,alias-honesty
+        # On the schedule a dead model turns the run red: it listed 18 of them for
+        # weeks and finished green. On a PR it stays advisory.
+        run: >-
+          python scripts/verify_gates.py --expect catalogue,endpoints,alias-honesty
+          ${{ github.event_name != 'pull_request' && '--require-pass endpoints' || '' }}

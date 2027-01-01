@@ -113,8 +113,7 @@ async def generate_image_endpoint(
     Automatically enhances the prompt before generation.
 
     Uses a 2-model parallel pair based on the selected preset:
-      - budget: gemini-flash-image + gpt-5-image-mini
-      - premium: gemini-pro-image + gpt-5-image
+      - budget and premium: core.constants.IMAGE_GEN_PRESETS, one model per lab
     """
     if quota is not None and not quota.allowed:
         raise HTTPException(

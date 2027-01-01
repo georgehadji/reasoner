@@ -16,12 +16,8 @@ from reasoner.core.constants_models import (
     MODEL_GEMINI_31_FLASH_IMAGE_PREVIEW,
     MODEL_GEMINI_FLASH_IMAGE,
     MODEL_GEMINI_PRO_IMAGE,
-    MODEL_GPT5_IMAGE,
-    MODEL_GPT5_IMAGE_MINI,
     MODEL_GROK_43,
     MODEL_GROK_IMAGINE_IMAGE_2,
-    MODEL_MAI_IMAGE_25,
-    MODEL_MAI_IMAGE_25_PRO,
     MODEL_RECRAFT_V41,
     MODEL_RECRAFT_V41_PRO,
     MODEL_RIVERFLOW_V25_FAST,
@@ -774,36 +770,34 @@ IMAGE_GEN_MAX_IMAGE_COUNT: int = IMAGE_GEN_IMAGE_COUNT * 2
 #     is therefore what carries the cross-bloc slot in both tiers.
 # Re-probe before promoting anything back — scripts are throwaway, the rule is
 # not: no alias goes in a tier on a price alone.
-# Budget: the cheapest working model from each of four labs. Fallbacks are the
-# next four cheapest, again one per lab and no lab repeated from the primaries,
-# so a lab-wide outage cannot take out a primary and its own understudy.
+# OpenRouter withdrew the OpenAI and Microsoft models that held slots here in
+# 2026-12. Their successors have not returned an image on a live call from this
+# code, so the slots went to models that have.
+# Budget: the cheapest working model from each of four labs. No fallback repeats
+# a primary's lab, so a lab-wide outage cannot take out a primary and its own
+# understudy.
 IMAGE_GEN_BUDGET_MODELS: list[str] = [
     MODEL_FLUX_2_KLEIN_4B,      # 🇩🇪 Black Forest Labs — $0.0044
     MODEL_RIVERFLOW_V25_FAST,   # 🇺🇸 Sourceful — $0.0059
     MODEL_GROK_IMAGINE_IMAGE_2, # 🇺🇸 xAI — $0.0100
-    MODEL_GPT5_IMAGE_MINI,      # 🇺🇸 OpenAI — $0.0103
+    MODEL_RECRAFT_V41,          # 🇺🇸 Recraft — $0.0108
 ]
 IMAGE_GEN_BUDGET_FALLBACK_MODELS: list[str] = [
-    MODEL_RECRAFT_V41,          # 🇺🇸 Recraft — $0.0108
     MODEL_SEEDREAM_45,          # 🇨🇳 ByteDance — $0.0124, cross-bloc diversity
     MODEL_GEMINI_FLASH_IMAGE,   # 🇺🇸 Google — $0.0193
-    MODEL_MAI_IMAGE_25,         # 🇺🇸 Microsoft — $0.0606
 ]
-# Premium: the best working model from Google, xAI and OpenAI, plus Recraft for
-# the design and in-image-text work the other three are weakest at. OpenAI's
-# dedicated image models (gpt-image-2, gpt-5.4-image-2) return no endpoints, so
-# its slot is held by the chat-native gpt-5-image.
+# Premium: the best working model from Google and xAI, Recraft for the design and
+# in-image-text work the others are weakest at, and ByteDance across the bloc line.
 IMAGE_GEN_PREMIUM_MODELS: list[str] = [
     MODEL_GEMINI_PRO_IMAGE, # 🇺🇸 Google — $0.1548, the pro line beats the flash line
     MODEL_GROK_IMAGINE_IMAGE_2, # 🇺🇸 xAI — $0.0100 (its "quality" tier was retired by OpenRouter 2026-11)
-    MODEL_GPT5_IMAGE,       # 🇺🇸 OpenAI — $0.0516
     MODEL_RECRAFT_V41_PRO,  # 🇺🇸 Recraft — $0.0649, design-grade
+    MODEL_SEEDREAM_45,      # 🇨🇳 ByteDance — $0.0124, cross-bloc diversity
 ]
 IMAGE_GEN_PREMIUM_FALLBACK_MODELS: list[str] = [
-    MODEL_GPT5_IMAGE_MINI,  # 🇺🇸 OpenAI — $0.0103
     MODEL_GEMINI_31_FLASH_IMAGE_PREVIEW,  # 🇺🇸 Google — $0.0774
-    MODEL_MAI_IMAGE_25_PRO, # 🇺🇸 Microsoft — $0.1393
-    MODEL_SEEDREAM_45,      # 🇨🇳 ByteDance — $0.0124, cross-bloc diversity
+    MODEL_RIVERFLOW_V25_FAST,   # 🇺🇸 Sourceful — $0.0059
+    MODEL_FLUX_2_KLEIN_4B,      # 🇩🇪 Black Forest Labs — $0.0044
 ]
 IMAGE_GEN_PRESETS: dict[str, list[str]] = {
     "budget": IMAGE_GEN_BUDGET_MODELS,

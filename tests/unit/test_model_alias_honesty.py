@@ -329,6 +329,13 @@ _RETIRED_2026_12 = (
     "thinkingmachines/inkling-small", "mistralai/mistral-medium-3.1", "xiaomi/mimo-v2.5",
     "xiaomi/mimo-v2.5-pro", "x-ai/grok-build-0.1", "tencent/hy3", "nousresearch/hermes-4-405b",
     "google/gemini-2.5-flash", "inclusionai/ling-3.0-flash", "mistralai/codestral-2508",
+    # Found dead by the daily --check-endpoints run of 2026-12-31.
+    "openai/gpt-5-pro", "openai/o3", "openai/o3-pro", "moonshotai/kimi-k2",
+    "moonshotai/kimi-k2-thinking", "meta/muse-spark-1.2-contributor", "tencent/hy3-preview",
+    "nvidia/nemotron-3-nano-30b-a3b", "inclusionai/ling-3.0-tiny",
+    "google/gemini-3-pro-image-preview", "google/gemini-3.1-flash-image-preview",
+    "openai/gpt-5-image", "openai/gpt-5-image-mini", "openai/gpt-image-1",
+    "openai/gpt-image-1-mini", "microsoft/mai-image-2.5", "microsoft/mai-image-2.5-pro",
 )
 # Still served, with an announced end date: 2027-01-28 and 2027-02-09.
 _ENDING = ("google/gemini-3.7-flash", "google/gemini-3.6-flash", "openai/gpt-5")
@@ -360,3 +367,32 @@ def test_retired_aliases_serve_a_live_model():
     """Saved requests keep working. hermes stays dead: no other lab may borrow its name."""
     serving = {a for a, e in _MODEL_WHITELIST.items() if e["model"] in _RETIRED_2026_12}
     assert serving == {"hermes-4-405b"}
+
+
+def test_image_generation_picks_no_retired_model():
+    from reasoner.core.constants import IMAGE_GEN_FALLBACKS, IMAGE_GEN_PRESETS
+    from reasoner.infrastructure.llm.image_model_catalogue import image_catalogue
+
+    static = {a for t in (IMAGE_GEN_PRESETS, IMAGE_GEN_FALLBACKS) for m in t.values() for a in m}
+    assert not static & DEPRECATED_ALIASES.keys()
+    offered = [m.model_id for m in image_catalogue().values()]
+    assert not {*offered} & {*_RETIRED_2026_12}
+    assert len(offered) == len(set(offered)), "one model offered under two names"
+
+
+@pytest.mark.parametrize("exit_code, required, expected", [
+    (1, True, 1), (1, False, 0), (0, True, 0),
+])
+def test_the_daily_check_fails_on_a_dead_model(tmp_path, monkeypatch, exit_code, required, expected):
+    import importlib.util
+    import json
+
+    path = Path(__file__).resolve().parents[2] / "scripts" / "verify_gates.py"
+    spec = importlib.util.spec_from_file_location("verify_gates", path)
+    gates = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gates)
+    (tmp_path / "endpoints.json").write_text(json.dumps({"ran": True, "final_exit": exit_code}))
+    monkeypatch.setattr(gates, "GATES_DIR", tmp_path)
+    argv = ["verify_gates.py", "--expect", "endpoints"]
+    monkeypatch.setattr("sys.argv", argv + (["--require-pass", "endpoints"] if required else []))
+    assert gates.main() == expected
