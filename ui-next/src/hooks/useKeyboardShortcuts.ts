@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { isComposing } from '@/lib/utils';
 
 export function useKeyboardShortcuts({
   onToggleSidebar,
@@ -43,6 +44,7 @@ export function useKeyboardShortcuts({
 
   useEffect(() => {
     function handler(e: KeyboardEvent) {
+      if (isComposing(e)) return;
       const target = e.target as HTMLElement;
       const isTyping = target.closest('textarea, input');
       const cbs = callbacksRef.current;

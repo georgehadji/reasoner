@@ -262,11 +262,16 @@ control, the pinned pilot fragment changing state. All of it collapses under
   method question sits under the composer in the examples' place. On a phone the composer's options
   are one row without glyphs, key hints are hidden on touch, and the drawer closes once a
   conversation is chosen. The "Online" dot and the two "Follow-up" lines are gone.
+- Web app against a 130-row UX guideline list (2027-01-01): a link that stands alone takes a tap about
+  44px high without moving (`.site-link::after`); the fixed header no longer covers a focused field or
+  a `#link` target (`scroll-padding-top`, so sections carry no `scroll-mt`); fields are 16px on touch;
+  running text stops at `--measure` in figures too; the chat says its answers are AI-written.
+  axe clean on 14 pages and a phone answer. Not checked: signed-in screens.
 - Site chrome simplified (2026-11-14, Maeda's laws of simplicity): the header lost its theme
   toggle (a `.site` page is charcoal in both schemes),
   its "Secure" badge (/security makes that case), and its glass and shadow when scrolled (now a
   flat ground and a hairline). Its one action reads "Open the app" signed in or out, and every
-  header action is a `<Link>`, so it prefetches and opens in a new tab. The footer's 14 links
+  header action is a `<Link>`, so it prefetches and opens in a new tab. The footer's links
   are grouped as Product, Build, Trust and Company, and /cookies is now among them.
 - Rolled out (2026-11-13, tokens and chrome only): `.site` on every marketing page root,
   `SiteFooter` is now the quiet line, inverted bands flip to the concrete field, uppercase

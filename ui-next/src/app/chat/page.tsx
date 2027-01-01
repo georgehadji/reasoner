@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useRef, useCallback, useReducer, useMemo, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { useAppStore } from '@/stores/app-store';
 
 import { usePipelineStream } from '@/hooks/usePipelineStream';
@@ -223,7 +223,6 @@ function resumedTurn(summary: ConversationSummary): [ChatFeedMessage, ChatFeedMe
 }
 
 export default function ChatPage() {
-  const router = useRouter();
   const user = useAppStore((s) => s.user);
   const running = useAppStore((s) => s.running);
   const setRunning = useAppStore((s) => s.setRunning);
@@ -1317,25 +1316,16 @@ export default function ChatPage() {
           <div className="flex items-center gap-3">
             {!user && (
               <>
-                <button
-                  onClick={() => router.push('/about')}
-                  className="text-[length:var(--text-sm)] font-medium text-[var(--text-muted)] hover:text-[var(--text)] transition-colors"
-                >
+                <Link href="/about" className="inline-flex h-10 items-center text-[length:var(--text-sm)] font-medium text-[var(--text-muted)] transition-colors hover:text-[var(--text)]">
                   About
-                </button>
-                <button
-                  onClick={() => router.push('/pricing')}
-                  className="text-[length:var(--text-sm)] font-medium text-[var(--text-muted)] hover:text-[var(--text)] transition-colors"
-                >
+                </Link>
+                <Link href="/pricing" className="inline-flex h-10 items-center text-[length:var(--text-sm)] font-medium text-[var(--text-muted)] transition-colors hover:text-[var(--text)]">
                   Pricing
-                </button>
+                </Link>
                 {!isLocal && (
-                <button
-                  onClick={() => router.push('/login')}
-                  className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-[length:var(--text-sm)] font-medium text-[var(--accent-text)] transition-opacity hover:opacity-90"
-                >
+                <Link href="/login" className="inline-flex h-10 items-center rounded-lg bg-[var(--accent)] px-3 text-[length:var(--text-sm)] font-medium text-[var(--accent-text)] transition-opacity hover:opacity-90">
                   Sign in
-                </button>
+                </Link>
                 )}
               </>
             )}
@@ -1360,6 +1350,8 @@ export default function ChatPage() {
         >
           {hasMessages ? (
             <>
+              {/* The empty state has its own heading; a conversation is headed by its first question. */}
+              <h1 className="sr-only">{messages.find((m) => m.role === 'user')?.content || 'Conversation'}</h1>
               <ChatErrorBoundary fallback={<div className="p-4 text-[var(--red)]">Display error. Please refresh.</div>}>
                 <>
                   <ChatFeed
@@ -1394,7 +1386,7 @@ export default function ChatPage() {
         </div>
 
         {hasMessages && (
-          <div className="w-full">
+          <section aria-label="Your next message" className="w-full">
             {choicePrompt && <div className="px-[var(--gutter)]">{choicePrompt}</div>}
             <Composer
               running={running || gateChecking}
@@ -1402,7 +1394,7 @@ export default function ChatPage() {
               onSubmit={() => handleSubmit()}
               onStop={handleStop}
             />
-          </div>
+          </section>
         )}
       </div>
 

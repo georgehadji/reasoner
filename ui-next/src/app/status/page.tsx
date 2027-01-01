@@ -112,8 +112,8 @@ export default function StatusPage() {
                 {HEALTH_CHECKS.map(({ key, name, tests, fails }) => (
                   <li key={key} className={ROW}>
                     <p className="font-semibold">{name}</p>
-                    <p className="mt-[var(--space-1)]">{tests}.</p>
-                    <p className="mt-[var(--space-1)] text-[var(--site-muted)]">{fails}.</p>
+                    <p className="mt-[var(--space-1)] max-w-[var(--measure)]">{tests}.</p>
+                    <p className="mt-[var(--space-1)] max-w-[var(--measure)] text-[var(--site-muted)]">{fails}.</p>
                   </li>
                 ))}
               </ul>

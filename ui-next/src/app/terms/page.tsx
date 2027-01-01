@@ -161,7 +161,7 @@ export default function TermsPage() {
                 {LABELS.map(({ label, meaning }) => (
                   <li key={label} className={ROW}>
                     <span className={epistemicClassName(EPISTEMIC_TAG[label])}>{label}</span>
-                    <p className="mt-[var(--space-1)]">{meaning}</p>
+                    <p className="mt-[var(--space-1)] max-w-[var(--measure)]">{meaning}</p>
                   </li>
                 ))}
               </ul>

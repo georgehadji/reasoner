@@ -1,6 +1,7 @@
 'use client';
 
 import { AuthShell } from '@/components/auth/AuthShell';
+import { PasswordInput } from '@/components/auth/PasswordInput';
 import { useEffect, useRef, useState, Suspense } from 'react';
 import { useAsyncAction } from '@/hooks/useAsyncAction';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -267,9 +268,8 @@ export default function LoginPage() {
             <label htmlFor="password" className={LABEL}>
               Password
             </label>
-            <input
+            <PasswordInput
               id="password"
-              type="password"
               autoComplete="current-password"
               placeholder="••••••••"
               value={password}

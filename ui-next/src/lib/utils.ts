@@ -5,6 +5,13 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+/** True while an input method (Japanese, Chinese, Korean) is still composing a
+ *  word: Enter and Escape then belong to it, not to the page. Safari ends the
+ *  composition before the keydown, and keyCode 229 is the only trace left. */
+export function isComposing(e: KeyboardEvent): boolean {
+  return e.isComposing || e.keyCode === 229;
+}
+
 export function esc(s: unknown): string {
   if (!s) return '';
   return String(s)

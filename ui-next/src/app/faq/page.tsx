@@ -73,7 +73,7 @@ function Answers({ entries }: { entries: readonly FaqEntry[] }) {
   return (
     <>
       {entries.map(({ q, a }) => (
-        <div key={q} id={faqAnchor(q)} className="mt-[var(--space-8)] scroll-mt-[var(--space-20)]">
+        <div key={q} id={faqAnchor(q)} className="mt-[var(--space-8)]">
           <h3 className={`font-semibold ${BODY}`}>{q}</h3>
           <p className={`mt-[var(--space-2)] max-w-[60ch] ${BODY}`}>{a}</p>
         </div>
@@ -134,10 +134,10 @@ export default function FAQPage() {
                   <p className="font-semibold">{label}</p>
                   <ul className="mt-[var(--space-1)] list-none">
                     {byTopic(topic).map(({ q }) => (
-                      <li key={q} className="py-[var(--space-1)]">
+                      <li key={q}>
                         <a
                           href={`#${faqAnchor(q)}`}
-                          className="text-[var(--site-muted)] underline-offset-4 hover:text-[var(--site-ink)] hover:underline"
+                          className="flex min-h-[var(--space-8)] items-center py-[var(--space-1)] text-[var(--site-muted)] underline-offset-4 pointer-coarse:min-h-[var(--space-10)] hover:text-[var(--site-ink)] hover:underline"
                         >
                           {q}
                         </a>

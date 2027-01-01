@@ -20,6 +20,21 @@ describe('Composer', () => {
     expect(document.activeElement).toBe(premium);
   });
 
+  it('leaves Enter and Escape to an input method that is composing a word', () => {
+    const onSubmit = vi.fn();
+    const onStop = vi.fn();
+    useAppStore.setState({ composerText: 'にほん' });
+    render(<Composer {...props} onSubmit={onSubmit} onStop={onStop} />);
+    const box = screen.getByRole('textbox', { name: 'Problem' });
+    fireEvent.keyDown(box, { key: 'Enter', isComposing: true });
+    fireEvent.keyDown(box, { key: 'Enter', keyCode: 229 });
+    fireEvent.keyDown(box, { key: 'Escape', isComposing: true });
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(onStop).not.toHaveBeenCalled();
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(onSubmit).toHaveBeenCalledOnce();
+  });
+
   it('says so when more files are picked at once than fit', () => {
     const { container } = render(<Composer {...props} />);
     const input = container.querySelector('input[type="file"]')!;

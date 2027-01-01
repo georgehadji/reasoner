@@ -42,7 +42,7 @@ export function ArgumentSection({
     <section
       id={id}
       aria-labelledby={`${id}-h`}
-      className={`scroll-mt-[var(--space-20)] ${field ? 'bg-[var(--site-field)] text-[var(--site-field-ink)]' : ''}`}
+      className={`${field ? 'bg-[var(--site-field)] text-[var(--site-field-ink)]' : ''}`}
     >
       <div className="mx-auto grid w-full max-w-[var(--site-max)] gap-[var(--space-10)] px-[var(--site-margin)] py-[var(--space-16)] lg:grid-cols-12 lg:items-center lg:gap-[var(--space-12)] lg:py-[var(--space-24)]">
         {figure ? (

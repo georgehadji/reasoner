@@ -38,7 +38,9 @@ export function useScrollAnchor(
 
   const scrollToLatestTurn = useCallback(() => {
     const turns = containerRef.current?.querySelectorAll('[data-turn]');
-    turns?.[turns.length - 1]?.scrollIntoView?.({ block: 'start' });
+    // Instant: the answer is still laying out here, and that can cut a smooth
+    // scroll short with the question above the top edge.
+    turns?.[turns.length - 1]?.scrollIntoView?.({ block: 'start', behavior: 'instant' });
   }, [containerRef]);
 
   useEffect(() => {

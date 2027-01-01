@@ -53,7 +53,7 @@ export function MethodChoicePrompt({
           <button
             type="button"
             onClick={onCancel}
-            className="cursor-pointer rounded-full p-1 text-[var(--text-subtle)] transition-colors hover:bg-[var(--surface-3)] hover:text-[var(--text)]"
+            className="min-touch -my-[var(--space-2)] shrink-0 cursor-pointer rounded-[var(--radius-pill)] text-[var(--text-subtle)] transition-colors hover:bg-[var(--surface-3)] hover:text-[var(--text)]"
             aria-label="Cancel"
           >
             <X className="h-4 w-4" />
@@ -94,7 +94,7 @@ export function MethodChoicePrompt({
           ))}
         </div>
 
-        <label className="mt-3 flex cursor-pointer items-center gap-2 text-[length:var(--text-xs)] text-[var(--text-muted)]">
+        <label className="mt-1 inline-flex min-h-10 cursor-pointer items-center gap-2 text-[length:var(--text-xs)] text-[var(--text-muted)]">
           <input
             type="checkbox"
             checked={alwaysAuto}

@@ -433,7 +433,7 @@ function ChatFeedComponent({
                       ) : (
                         <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
                       )}
-                      <span className="max-w-[18ch] truncate">{att.name}</span>
+                      <span className="max-w-[18ch] truncate" title={att.name}>{att.name}</span>
                       <span className="nums-tabular font-mono text-[length:var(--text-2xs)] text-[var(--text-muted)]">
                         {(att.size / 1024 / 1024).toFixed(1)}MB
                       </span>
@@ -540,7 +540,7 @@ function ChatFeedComponent({
                         />
                       </button>
                       <figcaption className="flex flex-wrap items-center justify-between gap-[var(--space-3)] border-t border-[var(--border)] px-[var(--space-3)] py-[var(--space-2)] text-[length:var(--text-xs)] leading-[var(--lh-ui)] text-[var(--text-muted)]">
-                        <span className="min-w-0 truncate">
+                        <span className="min-w-0 [overflow-wrap:anywhere]">
                           LLM model used:{' '}
                           <span className="font-mono font-medium text-[var(--text)]">{img.model || 'unknown'}</span>
                         </span>
@@ -658,7 +658,7 @@ function ChatFeedComponent({
                 <div className="text-[length:var(--text-xs)] font-semibold leading-[var(--lh-ui)] text-[var(--text-muted)]">
                   Generated image
                 </div>
-                <div className="truncate text-[length:var(--text-sm)] leading-[var(--lh-ui)] text-[var(--text)]">
+                <div className="text-[length:var(--text-sm)] [overflow-wrap:anywhere] leading-[var(--lh-ui)] text-[var(--text)]">
                   LLM model used:{' '}
                   <span className="font-mono">{selectedImage?.model || 'unknown'}</span>
                 </div>

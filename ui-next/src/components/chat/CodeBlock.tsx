@@ -40,7 +40,7 @@ export function CodeBlock({
         <button
           type="button"
           onClick={handleCopy}
-          className="flex items-center gap-1 rounded-md px-2 py-1 text-[length:var(--text-xs)] transition-colors hover:bg-[var(--surface-3)]"
+          className="flex min-h-[var(--space-10)] cursor-pointer items-center gap-1 rounded-md px-2 text-[length:var(--text-xs)] transition-colors hover:bg-[var(--surface-3)]"
         >
           {copied ? (
             <>

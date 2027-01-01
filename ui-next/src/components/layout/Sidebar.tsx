@@ -311,7 +311,7 @@ function SidebarComponent({
               onClick={() => neuroPanelOpen && toggleNeuroPanel()}
               aria-pressed={!neuroPanelOpen}
               className={cn(
-                'flex h-9 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-[var(--radius-sm)] px-2 text-[length:var(--text-xs)] font-medium leading-[var(--lh-ui)] transition-colors duration-[var(--dur-state)] ease-[var(--ease-standard)]',
+                'flex h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-[var(--radius-sm)] px-2 text-[length:var(--text-xs)] font-medium leading-[var(--lh-ui)] transition-colors duration-[var(--dur-state)] ease-[var(--ease-standard)]',
                 !neuroPanelOpen
                   ? 'bg-[var(--surface)] text-[var(--text)] shadow-[var(--shadow)]'
                   : 'text-[var(--text-muted)] hover:text-[var(--text)]',
@@ -325,7 +325,7 @@ function SidebarComponent({
               onClick={() => !neuroPanelOpen && toggleNeuroPanel()}
               aria-pressed={neuroPanelOpen}
               className={cn(
-                'flex h-9 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-[var(--radius-sm)] px-2 text-[length:var(--text-xs)] font-medium leading-[var(--lh-ui)] transition-colors duration-[var(--dur-state)] ease-[var(--ease-standard)]',
+                'flex h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-[var(--radius-sm)] px-2 text-[length:var(--text-xs)] font-medium leading-[var(--lh-ui)] transition-colors duration-[var(--dur-state)] ease-[var(--ease-standard)]',
                 neuroPanelOpen
                   ? 'bg-[var(--surface)] text-[var(--text)] shadow-[var(--shadow)]'
                   : 'text-[var(--text-muted)] hover:text-[var(--text)]',
@@ -357,7 +357,7 @@ function SidebarComponent({
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search conversations…"
                   aria-label="Search conversations"
-                  className="input-smooth h-10 w-full rounded-[var(--radius)] border border-transparent bg-[var(--sidebar-field)] pl-9 pr-3 text-[length:var(--text-sm)] leading-[var(--lh-ui)] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--border-strong)]"
+                  className="input-smooth h-10 w-full rounded-[var(--radius)] border border-transparent bg-[var(--sidebar-field)] pl-9 pr-3 text-[length:var(--text-sm)] pointer-coarse:text-[length:var(--text-base)] leading-[var(--lh-ui)] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--border-strong)]"
                 />
               </div>
 

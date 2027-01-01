@@ -3,7 +3,7 @@
 import React, { useRef, useState, useEffect, useLayoutEffect, useCallback } from 'react';
 import { useAppStore } from '@/stores/app-store';
 import { EXAMPLE_PROMPTS, LIMITS, TIMING, API } from '@/lib/config';
-import { cn } from '@/lib/utils';
+import { cn, isComposing } from '@/lib/utils';
 import { isEnabled } from '@/hooks/useFeatureFlags';
 import { ArrowUp, Sparkles, Plus, X, FileText, Image as ImageIcon, Upload, Lock, Square, ShieldCheck, ChevronDown, Loader2 } from 'lucide-react';
 import { methodsByCost, type MethodSlug } from '@/lib/methods';
@@ -33,7 +33,8 @@ const ALLOWED_TYPES = [
 /* Pill toggles in the toolbar. 40px tall — the WCAG 2.5.5 floor — and the
    active state is a shape (the leading dot), not only a hue, so it survives
    monochrome and colour blindness. `aria-pressed` carries it to AT. On a phone
-   the glyphs go and the padding tightens, so all four options fit one row. */
+   the glyphs go and the padding tightens, so all four options fit one row from
+   390px; the method select keeps 16px text there or iOS zooms the page. */
 const TOGGLE_BASE =
   'flex h-[var(--space-10)] cursor-pointer items-center gap-[var(--space-2)] rounded-[var(--radius-pill)] px-[var(--space-3)] text-[length:var(--text-xs)] font-medium leading-[var(--lh-ui)] transition-colors duration-[var(--dur-micro)] max-sm:px-[var(--space-2)]';
 const TOGGLE_ON = 'bg-[var(--accent-dim)] text-[var(--accent)]';
@@ -64,7 +65,7 @@ function AttachmentChip({ att, onRemove }: AttachmentChipProps) {
       ) : (
         <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
       )}
-      <span className="max-w-[18ch] truncate">{att.name}</span>
+      <span className="max-w-[18ch] truncate" title={att.name}>{att.name}</span>
       <span className="nums-tabular font-mono text-[length:var(--text-2xs)] text-[var(--text-subtle)]">
         {formatFileSize(att.size)}
       </span>
@@ -153,6 +154,7 @@ function ComposerComponent({ running, onSubmit, onStop, checking, centered, prom
   }, [composerText]);
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (isComposing(e.nativeEvent)) return;
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       // Never a stop: a message typed ahead used to cancel the paid run (hunt
@@ -543,6 +545,7 @@ function ComposerComponent({ running, onSubmit, onStop, checking, centered, prom
 
         <div className="mt-[var(--space-2)] flex flex-wrap items-center justify-center gap-x-[var(--space-2)] text-center text-[length:var(--text-2xs)] leading-[var(--lh-ui)] text-[var(--text-subtle)]">
           {statusLine}
+          <span>Answers are AI-written. Check what matters.</span>
           {isEnabled('cost-transparency') && estimate && (
             <span className="nums-tabular font-mono">
               ~{estimate.tokens.toLocaleString()} tokens · ~${estimate.cost} · ~{estimate.duration}s
