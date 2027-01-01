@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { Check, Loader2, X } from 'lucide-react';
+import { Check, X } from 'lucide-react';
 import { GateResponse } from '@/lib/types';
 
 function prettyMethod(method: string): string {
@@ -37,21 +37,23 @@ export function MethodChoicePrompt({
   /* Focus the suggested method: the user just pressed Enter in the composer,
      so a second Enter confirms it instead of resubmitting the problem. */
   const firstRef = useRef<HTMLButtonElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     firstRef.current?.focus({ preventScroll: true });
+    boxRef.current?.scrollIntoView?.({ block: 'nearest' });
   }, []);
 
   return (
-    <div className="flex w-full justify-center px-4">
+    <div ref={boxRef} className="flex w-full scroll-mb-[var(--space-4)] justify-center">
       <div className="w-full max-w-3xl rounded-[var(--radius-xl)] border border-[var(--border)] bg-[var(--surface-2)] p-4">
         <div className="mb-3 flex items-center justify-between">
           <div className="text-[length:var(--text-sm)] font-medium text-[var(--text)]">
-            Not sure which reasoning method fits best — pick one:
+            {candidates.length > 1 ? 'More than one method fits. Pick one:' : 'No method stood out. Start with this one?'}
           </div>
           <button
             type="button"
             onClick={onCancel}
-            className="cursor-pointer rounded-full p-1 text-[var(--text-subtle)] transition-colors hover:bg-[var(--surface-3)] hover:text-[var(--text)]"
+            className="min-touch -my-[var(--space-2)] shrink-0 cursor-pointer rounded-[var(--radius-pill)] text-[var(--text-subtle)] transition-colors hover:bg-[var(--surface-3)] hover:text-[var(--text)]"
             aria-label="Cancel"
           >
             <X className="h-4 w-4" />
@@ -92,26 +94,15 @@ export function MethodChoicePrompt({
           ))}
         </div>
 
-        <label className="mt-3 flex cursor-pointer items-center gap-2 text-[length:var(--text-xs)] text-[var(--text-muted)]">
+        <label className="mt-1 inline-flex min-h-10 cursor-pointer items-center gap-2 text-[length:var(--text-xs)] text-[var(--text-muted)]">
           <input
             type="checkbox"
             checked={alwaysAuto}
             onChange={onToggleAlwaysAuto}
             className="h-3.5 w-3.5 cursor-pointer rounded border-[var(--border)]"
           />
-          Always pick automatically — don&apos;t ask again
+          Always pick for me
         </label>
-      </div>
-    </div>
-  );
-}
-
-export function MethodChoiceLoading() {
-  return (
-    <div className="flex w-full justify-center px-4">
-      <div className="flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface-2)] px-4 py-2 text-[length:var(--text-sm)] text-[var(--text-muted)]">
-        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-        Checking best reasoning method…
       </div>
     </div>
   );

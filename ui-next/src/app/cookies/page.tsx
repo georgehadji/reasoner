@@ -167,7 +167,7 @@ export default function CookiesPage() {
                       <code className="font-semibold">{key}</code>
                       <span className="text-[var(--site-muted)]">{where}</span>
                     </p>
-                    <p className="mt-[var(--space-1)] text-[var(--site-muted)]">{holds}</p>
+                    <p className="mt-[var(--space-1)] max-w-[var(--measure)] text-[var(--site-muted)]">{holds}</p>
                   </li>
                 ))}
               </ul>

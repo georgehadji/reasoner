@@ -84,7 +84,7 @@ export default function RunRecord() {
         </header>
 
         {/* ── Evidence ── */}
-        <section id="evidence" aria-labelledby="evidence-h" className={`${SECTION} scroll-mt-[var(--space-20)]`}>
+        <section id="evidence" aria-labelledby="evidence-h" className={`${SECTION}`}>
           <div className="lg:col-span-5">
             <Heading id="evidence-h" lines={['It reads', 'before it writes.']} />
             <p className={`mt-[var(--space-6)] max-w-[44ch] ${BODY}`}>
@@ -118,7 +118,7 @@ export default function RunRecord() {
         </section>
 
         {/* ── Positions: light field ── */}
-        <section id="positions" aria-labelledby="positions-h" className="scroll-mt-[var(--space-20)] bg-[var(--site-field)] text-[var(--site-field-ink)]">
+        <section id="positions" aria-labelledby="positions-h" className="bg-[var(--site-field)] text-[var(--site-field-ink)]">
           <div className={SECTION}>
             <figure
               data-ui
@@ -130,8 +130,8 @@ export default function RunRecord() {
                 {RUN.positions.map((position) => (
                   <li key={position.id} className="border-b border-[var(--site-line)] px-[var(--space-4)] py-[var(--space-4)] last:border-b-0">
                     <p className="font-semibold capitalize">{position.id}</p>
-                    {position.insights[0] && <p className="mt-[var(--space-1)]">{position.insights[0]}</p>}
-                    <p className="mt-[var(--space-2)] text-[var(--site-muted)]">
+                    {position.insights[0] && <p className="mt-[var(--space-1)] max-w-[var(--measure)]">{position.insights[0]}</p>}
+                    <p className="mt-[var(--space-2)] max-w-[var(--measure)] text-[var(--site-muted)]">
                       <Marks segments={position.excerpt} />
                     </p>
                   </li>
@@ -151,7 +151,7 @@ export default function RunRecord() {
         </section>
 
         {/* ── Critique ── */}
-        <section id="adjudication" aria-labelledby="adjudication-h" className={`${SECTION} scroll-mt-[var(--space-20)]`}>
+        <section id="adjudication" aria-labelledby="adjudication-h" className={`${SECTION}`}>
           <div className="lg:col-span-5">
             <Heading id="adjudication-h" lines={['A critic', 'scores them.']} />
             <p className={`mt-[var(--space-6)] max-w-[44ch] ${BODY}`}>
@@ -175,10 +175,10 @@ export default function RunRecord() {
                       <span className="font-display text-[length:var(--site-lead)]">{score.total.toFixed(1)}</span>
                     </span>
                   </div>
-                  <p className="mt-[var(--space-1)] text-[var(--site-muted)] nums-tabular">
+                  <p className="mt-[var(--space-1)] max-w-[var(--measure)] text-[var(--site-muted)] nums-tabular">
                     {SCORE_AXES.map(({ key, label }) => `${label} ${score[key]}`).join(' · ')}
                   </p>
-                  {score.biasFlags.length > 0 && <p className="mt-[var(--space-1)]">Bias flag: {score.biasFlags.join('; ')}</p>}
+                  {score.biasFlags.length > 0 && <p className="mt-[var(--space-1)] max-w-[var(--measure)]">Bias flag: {score.biasFlags.join('; ')}</p>}
                 </li>
               ))}
             </ul>
@@ -186,7 +186,7 @@ export default function RunRecord() {
         </section>
 
         {/* ── Stress: light field ── */}
-        <section id="stress" aria-labelledby="stress-h" className="scroll-mt-[var(--space-20)] bg-[var(--site-field)] text-[var(--site-field-ink)]">
+        <section id="stress" aria-labelledby="stress-h" className="bg-[var(--site-field)] text-[var(--site-field-ink)]">
           <div className={SECTION}>
             <figure
               data-ui
@@ -206,7 +206,7 @@ export default function RunRecord() {
                     <span aria-hidden="true" className="mt-[var(--space-2)] block h-[var(--space-2)] overflow-hidden rounded-full bg-[var(--site-surface)]">
                       <span className="block h-full rounded-full bg-[var(--site-accent)]" style={{ width: `${test.survivalRate * 100}%` }} />
                     </span>
-                    <p className="mt-[var(--space-3)] text-[var(--site-muted)]">
+                    <p className="mt-[var(--space-3)] max-w-[var(--measure)] text-[var(--site-muted)]">
                       {test.failureMode || 'This test returned a rate with no prose. Shown as it came back.'}
                     </p>
                   </li>
@@ -228,7 +228,7 @@ export default function RunRecord() {
         <section
           id="synthesis"
           aria-labelledby="synthesis-h"
-          className="mx-auto grid w-full max-w-[var(--site-max)] scroll-mt-[var(--space-20)] gap-[var(--space-12)] px-[var(--site-margin)] py-[var(--space-24)] lg:grid-cols-12"
+          className="mx-auto grid w-full max-w-[var(--site-max)] gap-[var(--space-12)] px-[var(--site-margin)] py-[var(--space-24)] lg:grid-cols-12"
         >
           <div className="lg:col-span-4">
             <Heading id="synthesis-h" lines={['The answer,', 'with its record.']} />

@@ -77,7 +77,7 @@ function SourcesPanel({ sources }: { sources: SourceItem[] }) {
                 {i + 1}
               </span>
               <span className="flex flex-col">
-                <span className="max-w-[22ch] truncate font-medium text-[var(--text)]">
+                <span className="max-w-[22ch] truncate font-medium text-[var(--text)]" title={source.title}>
                   {source.title || 'Source'}
                 </span>
                 {source.domain && (
@@ -151,7 +151,7 @@ export function SynthesisCard({
                 <Sparkles aria-hidden="true" className={ICON_SM} />
                 {label ?? `Phase ${index + 1}`}
               </span>
-              <span className="truncate text-[length:var(--text-lg)] font-semibold leading-[var(--lh-heading)] tracking-[var(--tracking-snug)] text-[var(--text)]">
+              <span className="min-w-0 text-[length:var(--text-lg)] font-semibold leading-[var(--lh-heading)] tracking-[var(--tracking-snug)] text-[var(--text)]">
                 {name}
               </span>
             </span>

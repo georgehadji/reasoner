@@ -15,7 +15,7 @@ export function DocsSidebar({ activeSlug }: { activeSlug?: string }) {
         {docsBySection().map(({ section, pages }) => (
           <div key={section}>
             <p className="font-semibold">{section}</p>
-            <ul className="mt-[var(--space-2)] space-y-[var(--space-1)]">
+            <ul className="mt-[var(--space-2)]">
               {pages.map((page) => {
                 const isActive = page.slug === activeSlug;
                 return (
@@ -25,8 +25,8 @@ export function DocsSidebar({ activeSlug }: { activeSlug?: string }) {
                       aria-current={isActive ? 'page' : undefined}
                       className={
                         isActive
-                          ? 'block border-l-2 border-[var(--site-accent)] pl-[var(--space-3)]'
-                          : 'block border-l-2 border-transparent pl-[var(--space-3)] text-[var(--site-muted)] hover:text-[var(--site-ink)]'
+                          ? 'flex min-h-[var(--space-8)] items-center border-l-2 border-[var(--site-accent)] pl-[var(--space-3)]'
+                          : 'flex min-h-[var(--space-8)] items-center border-l-2 border-transparent pl-[var(--space-3)] text-[var(--site-muted)] hover:text-[var(--site-ink)]'
                       }
                     >
                       {page.title}

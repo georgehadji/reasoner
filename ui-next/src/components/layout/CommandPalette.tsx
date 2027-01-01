@@ -14,7 +14,7 @@ import {
   Info,
   DatabaseZap,
 } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { cn, isComposing } from '@/lib/utils';
 import { isEnabled } from '@/hooks/useFeatureFlags';
 
 interface CommandItem {
@@ -125,7 +125,7 @@ export function CommandPalette({
   // Only the search field handles keys. A document-wide Enter handler ran the
   // highlighted command even when Tab had put focus on a different one.
   const onInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (filtered.length === 0) return;
+    if (filtered.length === 0 || isComposing(e.nativeEvent)) return;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       setSelectedIndex((i) => (i + 1) % filtered.length);

@@ -78,10 +78,10 @@ export function lastAnswer<M extends FeedMessage>(messages: M[]): M | undefined 
 }
 
 /**
- * Whether the next message continues this conversation. The badge, the method
- * check and the request all read this one answer. The request used to look for
+ * Whether the next message continues this conversation. The method
+ * check and the request both read this one answer. The request used to look for
  * words like "more" in the message instead, so "Why?" started over under a
- * "Follow-up mode active" badge (hunt 2026-12-31 #1).
+ * follow-up badge (hunt 2026-12-31 #1).
  */
 export function isFollowup(messages: FeedMessage[]): boolean {
   return lastAnswer(messages) !== undefined;

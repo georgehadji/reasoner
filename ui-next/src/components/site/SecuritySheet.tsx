@@ -189,7 +189,7 @@ export function SecuritySheet({ headline, lede }: { headline: ReactNode; lede: R
                     type="button"
                     aria-pressed={filter === s}
                     onClick={() => setFilter(s)}
-                    className="flex-1 rounded-[var(--radius-sm)] px-[var(--space-3)] py-[var(--space-1)] text-[var(--site-muted)] transition-colors duration-[var(--dur-micro)] hover:text-[var(--site-ink)] aria-pressed:bg-[var(--site-accent)] aria-pressed:font-semibold aria-pressed:text-[var(--site-accent-ink)]"
+                    className="flex-1 min-h-[var(--space-10)] rounded-[var(--radius-sm)] px-[var(--space-3)] py-[var(--space-1)] text-[var(--site-muted)] transition-colors duration-[var(--dur-micro)] hover:text-[var(--site-ink)] aria-pressed:bg-[var(--site-accent)] aria-pressed:font-semibold aria-pressed:text-[var(--site-accent-ink)]"
                   >
                     {s === 'all' ? 'All' : REVIEW_STATUS_LABEL[s]}
                   </button>

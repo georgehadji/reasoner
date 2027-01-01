@@ -1,11 +1,11 @@
 'use client';
 
-import React, { useRef, useState, useEffect, useCallback } from 'react';
+import React, { useRef, useState, useEffect, useLayoutEffect, useCallback } from 'react';
 import { useAppStore } from '@/stores/app-store';
 import { EXAMPLE_PROMPTS, LIMITS, TIMING, API } from '@/lib/config';
-import { cn } from '@/lib/utils';
+import { cn, isComposing } from '@/lib/utils';
 import { isEnabled } from '@/hooks/useFeatureFlags';
-import { ArrowUp, Sparkles, Plus, X, FileText, Image as ImageIcon, Upload, Lock, Square, ShieldCheck, ChevronDown } from 'lucide-react';
+import { ArrowUp, Sparkles, Plus, X, FileText, Image as ImageIcon, Upload, Lock, Square, ShieldCheck, ChevronDown, Loader2 } from 'lucide-react';
 import { methodsByCost, type MethodSlug } from '@/lib/methods';
 import { Tooltip } from '@/components/ui/Tooltip';
 
@@ -13,8 +13,11 @@ interface ComposerProps {
   running: boolean;
   onSubmit: () => void;
   onStop: () => void;
+  /** The method is being chosen: the wait is the composer's, so it says so itself. */
+  checking?: boolean;
   centered?: boolean;
-  isFollowup?: boolean;
+  /** Centered layout only: takes the example prompts' place, e.g. a question about this run. */
+  prompt?: React.ReactNode;
 }
 
 const ALLOWED_TYPES = [
@@ -29,9 +32,11 @@ const ALLOWED_TYPES = [
 
 /* Pill toggles in the toolbar. 40px tall — the WCAG 2.5.5 floor — and the
    active state is a shape (the leading dot), not only a hue, so it survives
-   monochrome and colour blindness. `aria-pressed` carries it to AT. */
+   monochrome and colour blindness. `aria-pressed` carries it to AT. On a phone
+   the glyphs go and the padding tightens, so all four options fit one row from
+   390px; the method select keeps 16px text there or iOS zooms the page. */
 const TOGGLE_BASE =
-  'flex h-[var(--space-10)] cursor-pointer items-center gap-[var(--space-2)] rounded-[var(--radius-pill)] px-[var(--space-3)] text-[length:var(--text-xs)] font-medium leading-[var(--lh-ui)] transition-colors duration-[var(--dur-micro)]';
+  'flex h-[var(--space-10)] cursor-pointer items-center gap-[var(--space-2)] rounded-[var(--radius-pill)] px-[var(--space-3)] text-[length:var(--text-xs)] font-medium leading-[var(--lh-ui)] transition-colors duration-[var(--dur-micro)] max-sm:px-[var(--space-2)]';
 const TOGGLE_ON = 'bg-[var(--accent-dim)] text-[var(--accent)]';
 const TOGGLE_OFF = 'text-[var(--text-muted)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]';
 
@@ -60,7 +65,7 @@ function AttachmentChip({ att, onRemove }: AttachmentChipProps) {
       ) : (
         <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
       )}
-      <span className="max-w-[18ch] truncate">{att.name}</span>
+      <span className="max-w-[18ch] truncate" title={att.name}>{att.name}</span>
       <span className="nums-tabular font-mono text-[length:var(--text-2xs)] text-[var(--text-subtle)]">
         {formatFileSize(att.size)}
       </span>
@@ -78,7 +83,7 @@ function AttachmentChip({ att, onRemove }: AttachmentChipProps) {
 
 export const Composer = React.memo(ComposerComponent);
 
-function ComposerComponent({ running, onSubmit, onStop, centered, isFollowup }: ComposerProps) {
+function ComposerComponent({ running, onSubmit, onStop, checking, centered, prompt }: ComposerProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const composerText = useAppStore((s) => s.composerText);
@@ -139,17 +144,17 @@ function ComposerComponent({ running, onSubmit, onStop, centered, isFollowup }: 
     return () => clearTimeout(timer);
   }, [composerText, tier, westernOnly, method, getAutoPreset, fetchEstimate]);
 
-  function autoResize() {
+  // From the text, not the change event: an example, a restored question and the
+  // clear after a send change it too, and used to leave the box at its old height.
+  useLayoutEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = 'auto';
-    requestAnimationFrame(() => {
-      if (!el) return;
-      el.style.height = Math.min(el.scrollHeight, 200) + 'px';
-    });
-  }
+    el.style.height = Math.min(el.scrollHeight, 200) + 'px';
+  }, [composerText]);
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (isComposing(e.nativeEvent)) return;
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       // Never a stop: a message typed ahead used to cancel the paid run (hunt
@@ -160,17 +165,19 @@ function ComposerComponent({ running, onSubmit, onStop, centered, isFollowup }: 
     }
   }
 
-  function processFiles(files: FileList | null) {
+  function processFiles(files: Iterable<File> | null) {
     if (!files) return;
-    let added = false;
-    for (const file of Array.from(files)) {
-      if (attachments.length >= LIMITS.maxAttachments) { showFileError('Maximum 5 files allowed.'); break; }
-      if (file.size > LIMITS.maxFileSizeBytes) { showFileError(`"${file.name}" exceeds the size limit.`); continue; }
-      if (!ALLOWED_TYPES.includes(file.type)) { showFileError(`"${file.type}" is not a supported file type.`); continue; }
+    let count = attachments.length;
+    const problems: string[] = [];
+    for (const file of files) {
+      if (count >= LIMITS.maxAttachments) { problems.push(`Only ${LIMITS.maxAttachments} files fit in one message.`); break; }
+      if (file.size > LIMITS.maxFileSizeBytes) { problems.push(`"${file.name}" is over ${formatFileSize(LIMITS.maxFileSizeBytes)}.`); continue; }
+      if (!ALLOWED_TYPES.includes(file.type)) { problems.push(`"${file.name}" can't be read. Use PDF, TXT, MD, PNG, JPG or WebP.`); continue; }
       addAttachment(file);
-      added = true;
+      count++;
     }
-    if (added) setFileError(null);
+    if (problems.length > 0) showFileError(problems.join(' '));
+    else setFileError(null);
   }
 
   function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
@@ -204,20 +211,15 @@ function ComposerComponent({ running, onSubmit, onStop, centered, isFollowup }: 
     }
     if (files.length > 0) {
       e.preventDefault();
-      for (const file of files) {
-        if (attachments.length >= LIMITS.maxAttachments) { alert(`Max ${LIMITS.maxAttachments} files.`); break; }
-        if (file.size > LIMITS.maxFileSizeBytes) { alert(`"${file.name}" too large.`); continue; }
-        if (!ALLOWED_TYPES.includes(file.type)) { alert(`"${file.type}" not supported.`); continue; }
-        addAttachment(file);
-      }
+      processFiles(files);
     }
   }
 
   /* ── Toolbar buttons ──────────────────────────────────── */
-  function AttachButton() {
+  function renderAttachButton() {
     const disabled = attachments.length >= LIMITS.maxAttachments || running;
     return (
-      <Tooltip text="Attach files (PDF, TXT, MD, images)">
+      <Tooltip control text="Attach files (PDF, TXT, MD, images)">
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}
@@ -236,9 +238,9 @@ function ComposerComponent({ running, onSubmit, onStop, centered, isFollowup }: 
     );
   }
 
-  function WesternToggle() {
+  function renderWesternToggle() {
     return (
-      <Tooltip text={westernOnly ? 'Western-only: US and EU models' : 'Use only US and EU models'}>
+      <Tooltip control text={westernOnly ? 'Western-only: US and EU models' : 'Use only US and EU models'}>
         <button
           type="button"
           onClick={toggleWesternOnly}
@@ -246,14 +248,14 @@ function ComposerComponent({ running, onSubmit, onStop, centered, isFollowup }: 
           aria-pressed={westernOnly}
         >
           {westernOnly && <ActiveDot />}
-          <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+          <ShieldCheck className="h-3 w-3 max-sm:hidden" aria-hidden="true" />
           Western
         </button>
       </Tooltip>
     );
   }
 
-  function TierToggle() {
+  function renderTierToggle() {
     const isPremium = tier === 'premium';
     const isLocked = false;
     const costNum = estimate ? parseFloat(estimate.cost) : NaN;
@@ -267,7 +269,7 @@ function ComposerComponent({ running, onSubmit, onStop, centered, isFollowup }: 
         : isPremium ? 'Switch to Budget' : 'Switch to Premium';
 
     return (
-      <Tooltip text={tooltipText}>
+      <Tooltip control text={tooltipText}>
         <button
           type="button"
           onClick={() => { if (!isLocked) toggleTier(); }}
@@ -287,7 +289,7 @@ function ComposerComponent({ running, onSubmit, onStop, centered, isFollowup }: 
               additive state. Swapping the icon out meant turning Premium on
               deleted the only thing that said "Premium". */}
           {isPremium && <ActiveDot />}
-          {isLocked && !isPremium ? <Lock className="h-3 w-3" aria-hidden="true" /> : <Sparkles className="h-3 w-3" aria-hidden="true" />}
+          {isLocked && !isPremium ? <Lock className="h-3 w-3" aria-hidden="true" /> : <Sparkles className="h-3 w-3 max-sm:hidden" aria-hidden="true" />}
           Premium
         </button>
       </Tooltip>
@@ -296,12 +298,12 @@ function ComposerComponent({ running, onSubmit, onStop, centered, isFollowup }: 
 
   /* Native <select>: keyboard, screen-reader and mobile pickers come free.
      Empty value = "Auto", HyperGate picks the method. */
-  function MethodSelect() {
+  function renderMethodSelect() {
     return (
-      <Tooltip text={method ? 'Method fixed for this question' : 'Reasoner picks the method'}>
+      <Tooltip control text={method ? 'Method fixed for this question' : 'Reasoner picks the method'}>
         <div className="relative flex items-center">
           {method && (
-            <span className="pointer-events-none absolute left-[var(--space-3)] flex">
+            <span className="pointer-events-none absolute left-[var(--space-3)] max-sm:left-[var(--space-2)] flex">
               <ActiveDot />
             </span>
           )}
@@ -311,8 +313,9 @@ function ComposerComponent({ running, onSubmit, onStop, centered, isFollowup }: 
             aria-label="Reasoning method"
             className={cn(
               TOGGLE_BASE,
-              'appearance-none bg-transparent pr-[var(--space-8)]',
-              method ? cn(TOGGLE_ON, 'pl-[var(--space-6)]') : TOGGLE_OFF,
+              // As wide as the chosen method, not as the longest one in the list.
+              'appearance-none bg-transparent pr-[var(--space-8)] max-sm:pr-[var(--space-6)] [field-sizing:content]',
+              method ? cn(TOGGLE_ON, 'pl-[var(--space-6)] max-sm:pl-[var(--space-5)]') : TOGGLE_OFF,
             )}
           >
             <option value="">Auto method</option>
@@ -324,16 +327,16 @@ function ComposerComponent({ running, onSubmit, onStop, centered, isFollowup }: 
           </select>
           <ChevronDown
             aria-hidden="true"
-            className={cn('pointer-events-none absolute right-[var(--space-3)] top-1/2 h-3 w-3 -translate-y-1/2', method ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]')}
+            className={cn('pointer-events-none absolute right-[var(--space-3)] max-sm:right-[var(--space-2)] top-1/2 h-3 w-3 -translate-y-1/2', method ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]')}
           />
         </div>
       </Tooltip>
     );
   }
 
-  function ImageModeToggle() {
+  function renderImageModeToggle() {
     return (
-      <Tooltip text={isImageMode ? 'Image mode — switch to reasoning' : 'Switch to image generation'}>
+      <Tooltip control text={isImageMode ? 'Image mode — switch to reasoning' : 'Switch to image generation'}>
         <button
           type="button"
           onClick={toggleImageMode}
@@ -341,7 +344,7 @@ function ComposerComponent({ running, onSubmit, onStop, centered, isFollowup }: 
           aria-pressed={isImageMode}
         >
           {isImageMode && <ActiveDot />}
-          <ImageIcon className="h-3 w-3" aria-hidden="true" />
+          <ImageIcon className="h-3 w-3 max-sm:hidden" aria-hidden="true" />
           Image
         </button>
       </Tooltip>
@@ -349,7 +352,7 @@ function ComposerComponent({ running, onSubmit, onStop, centered, isFollowup }: 
   }
 
   /* ── Send / Stop button ───────────────────────────────── */
-  function ActionButton() {
+  function renderActionButton() {
     if (running) {
       return (
         <button
@@ -429,7 +432,7 @@ function ComposerComponent({ running, onSubmit, onStop, centered, isFollowup }: 
       <textarea
         ref={textareaRef}
         value={composerText}
-        onChange={(e) => { setComposerText(e.target.value); autoResize(); clearFileError(); }}
+        onChange={(e) => { setComposerText(e.target.value); clearFileError(); }}
         onKeyDown={handleKeyDown}
         placeholder={placeholder}
         rows={1}
@@ -447,18 +450,18 @@ function ComposerComponent({ running, onSubmit, onStop, centered, isFollowup }: 
       )}
 
       {/* Toolbar sits inside the slab, on its floor — not a bordered tray.
-          Left is "what goes in", right is "how it runs" then send. */}
-      <div className="flex flex-wrap items-center justify-between gap-[var(--space-2)] px-[var(--space-3)] pb-[var(--space-3)] pt-[var(--space-2)]">
-        <div className="flex items-center gap-[var(--space-1)]">
-          <AttachButton />
+          Left is "what goes in", right is "how it runs" then send. A phone has
+          no room for one row, so the run options take the first and attach and
+          send share the second. */}
+      <div className="flex flex-wrap items-center gap-x-[var(--space-1)] px-[var(--space-3)] pb-[var(--space-3)] pt-[var(--space-2)]">
+        {renderAttachButton()}
+        <div className="flex flex-wrap items-center gap-x-[var(--space-1)] max-sm:-order-1 max-sm:w-full sm:ml-auto sm:justify-end">
+          {!isImageMode && renderMethodSelect()}
+          {renderTierToggle()}
+          {renderWesternToggle()}
+          {renderImageModeToggle()}
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-[var(--space-1)]">
-          {!isImageMode && <MethodSelect />}
-          <TierToggle />
-          <WesternToggle />
-          <ImageModeToggle />
-          <ActionButton />
-        </div>
+        <div className="max-sm:ml-auto">{renderActionButton()}</div>
       </div>
 
       {/* Lives in the shell, not the bottom-bar branch: the centered layout
@@ -475,10 +478,23 @@ function ComposerComponent({ running, onSubmit, onStop, centered, isFollowup }: 
     </div>
   );
 
+  /* One line: the wait while a method is chosen, else the keys that work now.
+     A touch keyboard has no Shift+Enter or Esc, so the keys are not shown there. */
+  const statusLine = checking ? (
+    <span role="status" className="inline-flex items-center gap-[var(--space-2)] text-[length:var(--text-xs)] text-[var(--text-2)]">
+      <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+      Choosing a method…
+    </span>
+  ) : (
+    <span className="pointer-coarse:hidden">
+      {running ? 'Esc to stop' : `Enter to ${isImageMode ? 'generate' : 'send'} · Shift+Enter for a new line`}
+    </span>
+  );
+
   /* ── Centered (empty state) layout ───────────────────── */
   if (centered) {
     return (
-      <div className="flex h-full w-full flex-col items-center justify-center px-[var(--gutter)] py-[var(--space-8)]">
+      <div className="flex min-h-full w-full flex-col items-center justify-center px-[var(--gutter)] py-[var(--space-8)]">
         <div className="w-full max-w-[var(--width-chat)]">
           {/* Says what the product does instead of greeting: a clock-based
               "Good morning" and "How can I help you today?" made this the
@@ -494,8 +510,12 @@ function ComposerComponent({ running, onSubmit, onStop, centered, isFollowup }: 
 
           {inputBox(96, isImageMode ? 'Describe the image you want to generate…' : 'A decision, a plan to test, a claim to check…')}
 
-          {!isImageMode && (
-            <ul className="-ml-[var(--space-2)] mt-[var(--space-6)] flex list-none flex-col items-start gap-[var(--space-1)]" aria-label="Example problems">
+          <div className="mt-[var(--space-2)] min-h-[var(--space-5)] text-[length:var(--text-xs)] leading-[var(--lh-ui)] text-[var(--text-subtle)]">
+            {statusLine}
+          </div>
+
+          {prompt ? <div className="mt-[var(--space-4)]">{prompt}</div> : !isImageMode && (
+            <ul className="-ml-[var(--space-2)] mt-[var(--space-4)] flex list-none flex-col items-start gap-[var(--space-1)]" aria-label="Example problems">
               {EXAMPLE_PROMPTS.slice(0, 4).map((prompt) => (
                 <li key={prompt} className="max-w-full">
                   <button
@@ -512,12 +532,6 @@ function ComposerComponent({ running, onSubmit, onStop, centered, isFollowup }: 
               ))}
             </ul>
           )}
-
-          <div className="mt-[var(--space-6)] text-[length:var(--text-xs)] leading-[var(--lh-ui)] text-[var(--text-subtle)]">
-            {isImageMode
-              ? 'Enter to generate · Shift+Enter for newline'
-              : `Enter to send · Shift+Enter for newline · Esc to stop`}
-          </div>
         </div>
       </div>
     );
@@ -527,26 +541,14 @@ function ComposerComponent({ running, onSubmit, onStop, centered, isFollowup }: 
   return (
     <div className="w-full px-[var(--gutter)] pb-[var(--space-4)] pt-[var(--space-2)]">
       <div className="mx-auto max-w-[var(--width-chat)]">
-        {isFollowup && (
-          <div className="mb-[var(--space-2)] flex items-center gap-[var(--space-2)] px-[var(--space-1)]">
-            <span className="rounded-[var(--radius-pill)] bg-[var(--accent-2-dim)] px-[var(--space-3)] py-[var(--space-1)] text-[length:var(--text-xs)] font-medium leading-[var(--lh-ui)] text-[var(--text-2)]">
-              Follow-up
-            </span>
-            <span className="text-[length:var(--text-xs)] text-[var(--text-subtle)]">Continuing conversation</span>
-          </div>
-        )}
-
         {inputBox(28, isImageMode ? 'Describe the image you want to generate…' : 'Reply to Reasoner…')}
 
         <div className="mt-[var(--space-2)] flex flex-wrap items-center justify-center gap-x-[var(--space-2)] text-center text-[length:var(--text-2xs)] leading-[var(--lh-ui)] text-[var(--text-subtle)]">
-          <span>
-            {isImageMode
-              ? 'Enter to generate · Shift+Enter for newline'
-              : `Enter to send · Shift+Enter for newline · Esc to stop`}
-          </span>
+          {statusLine}
+          <span>Answers are AI-written. Check what matters.</span>
           {isEnabled('cost-transparency') && estimate && (
             <span className="nums-tabular font-mono">
-              · ~{estimate.tokens.toLocaleString()} tokens · ~${estimate.cost} · ~{estimate.duration}s
+              ~{estimate.tokens.toLocaleString()} tokens · ~${estimate.cost} · ~{estimate.duration}s
             </span>
           )}
         </div>

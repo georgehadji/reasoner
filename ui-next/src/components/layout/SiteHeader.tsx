@@ -91,7 +91,7 @@ export function SiteHeader() {
         <Link
           href="/"
           aria-current={pathname === '/' ? 'page' : undefined}
-          className="rounded-[var(--radius)] transition-opacity duration-[var(--dur-micro)] ease-[var(--ease-standard)] hover:opacity-80"
+          className="flex h-10 items-center rounded-[var(--radius)] transition-opacity duration-[var(--dur-micro)] ease-[var(--ease-standard)] hover:opacity-80"
         >
           <Logo showWordmark size={26} />
         </Link>

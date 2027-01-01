@@ -5,6 +5,7 @@ import type { LoadStatus } from '@/hooks/useAsyncAction';
 import { Brain, Search, BookOpen, Loader2, Zap, Clock, ChevronDown, ChevronUp } from 'lucide-react';
 import { Tooltip } from '@/components/ui/Tooltip';
 import { neuroRecall, neuroLearn, neuroSessions } from '@/lib/api-client';
+import { isComposing } from '@/lib/utils';
 
 interface RecallChunk {
   content: string;
@@ -167,7 +168,7 @@ export function NeuroPanel({ conversationId, western = false, lastUserPrompt, la
         <button
           type="button"
           onClick={() => setActiveTab('search')}
-          className={`flex flex-1 items-center justify-center gap-1.5 rounded-[var(--radius)] px-2 py-1.5 text-[length:var(--text-xs)] font-medium transition-colors ${
+          className={`flex flex-1 items-center justify-center gap-1.5 rounded-[var(--radius)] min-h-10 px-2 py-1.5 text-[length:var(--text-xs)] font-medium transition-colors ${
             activeTab === 'search'
               ? 'bg-[var(--surface-2)] text-[var(--text)]'
               : 'text-[var(--text-muted)] hover:bg-[var(--surface-2)]'
@@ -179,7 +180,7 @@ export function NeuroPanel({ conversationId, western = false, lastUserPrompt, la
         <button
           type="button"
           onClick={() => setActiveTab('recent')}
-          className={`flex flex-1 items-center justify-center gap-1.5 rounded-[var(--radius)] px-2 py-1.5 text-[length:var(--text-xs)] font-medium transition-colors ${
+          className={`flex flex-1 items-center justify-center gap-1.5 rounded-[var(--radius)] min-h-10 px-2 py-1.5 text-[length:var(--text-xs)] font-medium transition-colors ${
             activeTab === 'recent'
               ? 'bg-[var(--surface-2)] text-[var(--text)]'
               : 'text-[var(--text-muted)] hover:bg-[var(--surface-2)]'
@@ -204,17 +205,17 @@ export function NeuroPanel({ conversationId, western = false, lastUserPrompt, la
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') handleRecall();
+                  if (e.key === 'Enter' && !isComposing(e.nativeEvent)) handleRecall();
                 }}
                 placeholder="Search past reasoning..."
                 aria-label="Search past reasoning"
-                className="h-8 flex-1 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 text-[length:var(--text-xs)] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--border-strong)] focus:outline-none"
+                className="h-10 min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 text-[length:var(--text-xs)] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--border-strong)] focus:outline-none"
               />
               <button
                 type="button"
                 onClick={handleRecall}
                 disabled={recallLoading || !query.trim()}
-                className="inline-flex h-8 items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface-2)] px-2.5 text-[length:var(--text-xs)] font-medium text-[var(--text)] transition-colors hover:bg-[var(--surface-3)] disabled:opacity-50"
+                className="inline-flex h-10 items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface-2)] px-2.5 text-[length:var(--text-xs)] font-medium text-[var(--text)] transition-colors hover:bg-[var(--surface-3)] disabled:opacity-50"
               >
                 {recallLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Zap className="h-3.5 w-3.5" />}
                 Recall
@@ -262,7 +263,7 @@ export function NeuroPanel({ conversationId, western = false, lastUserPrompt, la
               type="button"
               onClick={handleLearn}
               disabled={learnLoading || !canLearn}
-              className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--surface-2)] px-3 text-[length:var(--text-xs)] font-medium text-[var(--text)] transition-colors hover:bg-[var(--surface-3)] disabled:opacity-50"
+              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--surface-2)] px-3 text-[length:var(--text-xs)] font-medium text-[var(--text)] transition-colors hover:bg-[var(--surface-3)] disabled:opacity-50"
             >
               {learnLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Brain className="h-3.5 w-3.5" />}
               {canLearn ? 'Learn this turn' : 'No turn to learn'}
@@ -293,7 +294,7 @@ export function NeuroPanel({ conversationId, western = false, lastUserPrompt, la
                 <button
                   type="button"
                   onClick={() => setExpandedEntry(expandedEntry === idx ? null : idx)}
-                  className="flex w-full items-center justify-between text-left"
+                  className="flex min-h-10 w-full items-center justify-between text-left"
                 >
                   <span className="text-[length:var(--text-2xs)] text-[var(--text-muted)]">
                     {entry.timestamp ? new Date(entry.timestamp).toLocaleString() : 'Unknown time'}
@@ -321,7 +322,7 @@ export function NeuroPanel({ conversationId, western = false, lastUserPrompt, la
               type="button"
               onClick={() => loadRecent(recentOffset)}
               disabled={recentLoading}
-              className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--surface-2)] px-3 text-[length:var(--text-xs)] font-medium text-[var(--text)] transition-colors hover:bg-[var(--surface-3)] disabled:opacity-50"
+              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--surface-2)] px-3 text-[length:var(--text-xs)] font-medium text-[var(--text)] transition-colors hover:bg-[var(--surface-3)] disabled:opacity-50"
             >
               {recentLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Load more'}
             </button>

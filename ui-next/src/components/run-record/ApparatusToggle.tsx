@@ -109,7 +109,7 @@ export function ApparatusToggle() {
               type="button"
               aria-pressed={withRecord === on}
               onClick={() => setWithRecord(on)}
-              className="rounded-[var(--radius-sm)] px-[var(--space-3)] py-[var(--space-1)] text-[var(--site-muted)] transition-colors duration-[var(--dur-micro)] hover:text-[var(--site-ink)] aria-pressed:bg-[var(--site-accent)] aria-pressed:font-semibold aria-pressed:text-[var(--site-accent-ink)]"
+              className="min-h-[var(--space-10)] rounded-[var(--radius-sm)] px-[var(--space-3)] py-[var(--space-1)] text-[var(--site-muted)] transition-colors duration-[var(--dur-micro)] hover:text-[var(--site-ink)] aria-pressed:bg-[var(--site-accent)] aria-pressed:font-semibold aria-pressed:text-[var(--site-accent-ink)]"
             >
               {label}
             </button>
@@ -130,7 +130,7 @@ export function ApparatusToggle() {
           role="region"
           aria-label="Synthesis text"
           tabIndex={0}
-          className={`max-h-[var(--site-reader-h)] overflow-y-auto p-[var(--space-6)] lg:col-span-2 ${reduced ? '' : 'animate-fade-up'}`}
+          className={`max-h-[var(--site-reader-h)] overflow-y-auto p-[var(--space-6)] lg:col-span-2 [&_:is(p,li)]:max-w-[var(--measure)] ${reduced ? '' : 'animate-fade-up'}`}
         >
           <SynthesisBlocks blocks={RUN.synthesis} withRecord={withRecord} />
         </div>

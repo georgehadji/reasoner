@@ -67,7 +67,7 @@ export function ReviewAgenda() {
 
         <div id={`${base}-panel`} role="tabpanel" aria-labelledby={`${base}-tab-${slug}`} className="min-w-0">
           <p className="max-w-[48ch] font-display text-[length:var(--site-lead)] leading-[var(--site-lh-head)]">{sector.gate}</p>
-          <p className="mt-[var(--space-3)] max-w-[64ch] text-[length:var(--site-body)] leading-[var(--site-lh-body)]">
+          <p className="mt-[var(--space-3)] max-w-[var(--measure)] text-[length:var(--site-body)] leading-[var(--site-lh-body)]">
             {sector.use} <strong className="font-semibold">{sector.limit}</strong>
           </p>
 

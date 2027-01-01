@@ -81,7 +81,7 @@ export function CritiqueCard({ data }: CritiqueCardProps) {
                       key={i}
                       className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-[var(--space-3)] text-[length:var(--text-sm)] leading-[var(--lh-ui)]"
                     >
-                      <dt className="min-w-0 truncate text-[var(--text-muted)]">{genId}</dt>
+                      <dt className="min-w-0 [overflow-wrap:anywhere] text-[var(--text-muted)]">{genId}</dt>
                       <dd className="nums-tabular col-start-2 m-0 shrink-0 font-semibold text-[var(--text)]">
                         {total.toFixed(1)}
                         <span className="font-normal text-[var(--text-muted)]">/10</span>

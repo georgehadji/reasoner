@@ -417,7 +417,8 @@ function ChatFeedComponent({
           return (
             <div
               key={msg.id}
-              className={cn('flex w-full flex-col items-end gap-[var(--space-2)]', ENTER)}
+              data-turn
+              className={cn('flex w-full scroll-mt-[var(--space-6)] flex-col items-end gap-[var(--space-2)]', ENTER)}
               style={enterDelay(i)}
             >
               {msg.attachments && msg.attachments.length > 0 && (
@@ -432,7 +433,7 @@ function ChatFeedComponent({
                       ) : (
                         <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
                       )}
-                      <span className="max-w-[18ch] truncate">{att.name}</span>
+                      <span className="max-w-[18ch] truncate" title={att.name}>{att.name}</span>
                       <span className="nums-tabular font-mono text-[length:var(--text-2xs)] text-[var(--text-muted)]">
                         {(att.size / 1024 / 1024).toFixed(1)}MB
                       </span>
@@ -539,7 +540,7 @@ function ChatFeedComponent({
                         />
                       </button>
                       <figcaption className="flex flex-wrap items-center justify-between gap-[var(--space-3)] border-t border-[var(--border)] px-[var(--space-3)] py-[var(--space-2)] text-[length:var(--text-xs)] leading-[var(--lh-ui)] text-[var(--text-muted)]">
-                        <span className="min-w-0 truncate">
+                        <span className="min-w-0 [overflow-wrap:anywhere]">
                           LLM model used:{' '}
                           <span className="font-mono font-medium text-[var(--text)]">{img.model || 'unknown'}</span>
                         </span>
@@ -657,7 +658,7 @@ function ChatFeedComponent({
                 <div className="text-[length:var(--text-xs)] font-semibold leading-[var(--lh-ui)] text-[var(--text-muted)]">
                   Generated image
                 </div>
-                <div className="truncate text-[length:var(--text-sm)] leading-[var(--lh-ui)] text-[var(--text)]">
+                <div className="text-[length:var(--text-sm)] [overflow-wrap:anywhere] leading-[var(--lh-ui)] text-[var(--text)]">
                   LLM model used:{' '}
                   <span className="font-mono">{selectedImage?.model || 'unknown'}</span>
                 </div>
@@ -692,19 +693,24 @@ function ChatFeedComponent({
         </div>
       </dialog>
 
+      {/* Sticky, not fixed: the scroller sets `contain: paint`, which makes it
+          the containing block of a fixed child, so the button scrolled away
+          with the text it floats over. */}
+      <div className="pointer-events-none sticky bottom-[var(--space-4)] z-30 -mt-[var(--space-6)] flex h-0 items-end justify-center">
       <button
         type="button"
         onClick={onScrollToBottom}
         inert={!showNewContentIndicator}
         className={cn(
-          'fixed bottom-[var(--space-24)] left-1/2 z-30 inline-flex min-h-[var(--space-10)] -translate-x-1/2 items-center rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--surface)] px-[var(--space-4)] text-[length:var(--text-sm)] font-medium text-[var(--text)] shadow-[var(--shadow)] transition-[opacity,transform,background-color] duration-[var(--dur-state)] ease-[var(--ease-standard)] hover:bg-[var(--surface-2)]',
+          'inline-flex min-h-[var(--space-10)] shrink-0 items-center rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--surface)] px-[var(--space-4)] text-[length:var(--text-sm)] font-medium text-[var(--text)] shadow-[var(--shadow)] transition-[opacity,transform,background-color] duration-[var(--dur-state)] ease-[var(--ease-standard)] hover:bg-[var(--surface-2)]',
           showNewContentIndicator
-            ? 'translate-y-0 opacity-100'
+            ? 'pointer-events-auto translate-y-0 opacity-100'
             : 'translate-y-4 opacity-0 pointer-events-none',
         )}
       >
         New content below ↓
       </button>
+      </div>
     </div>
   );
 }

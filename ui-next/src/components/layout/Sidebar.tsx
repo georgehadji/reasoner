@@ -210,26 +210,40 @@ function SidebarComponent({
     [conversations],
   );
 
+  /* One row per conversation, dated by its latest turn but named by its first
+     question: "And the cost?" says nothing about which conversation it is.
+     Search reads every turn, so a follow-up is still a way to find it. */
   const filtered = useMemo(() => {
-    const latestByThread = new Map<string, ConversationSummary>();
+    const threads = new Map<string, { latest: ConversationSummary; first: ConversationSummary; text: string }>();
     conversations.forEach((c) => {
       const key = c.conversation_id || c.id;
-      const existing = latestByThread.get(key);
-      if (!existing || new Date(c.timestamp) > new Date(existing.timestamp)) {
-        latestByThread.set(key, c);
+      const thread = threads.get(key);
+      if (!thread) {
+        threads.set(key, { latest: c, first: c, text: c.problem });
+        return;
       }
+      const at = new Date(c.timestamp);
+      if (at > new Date(thread.latest.timestamp)) thread.latest = c;
+      if (at < new Date(thread.first.timestamp)) thread.first = c;
+      thread.text += `\n${c.problem}`;
     });
-    return Array.from(latestByThread.values()).filter((c) => {
-      const matchesQuery = !query.trim() || c.problem.toLowerCase().includes(query.toLowerCase());
-      const matchesTag = !activeTag || c.method === activeTag || c.preset === activeTag;
-      return matchesQuery && matchesTag;
-    });
+    const needle = query.trim().toLowerCase();
+    return Array.from(threads.values())
+      .filter(({ latest, text }) =>
+        (!needle || text.toLowerCase().includes(needle)) &&
+        (!activeTag || latest.method === activeTag || latest.preset === activeTag))
+      .map(({ latest, first }) => ({ conv: latest, name: first.problem }));
   }, [conversations, query, activeTag]);
 
+  /** On a phone the drawer covers the conversation, so choosing one closes it. */
+  const closeDrawer = () => {
+    if (window.matchMedia('(max-width: 639px)').matches && !useAppStore.getState().sidebarCollapsed) toggleSidebar();
+  };
+
   const grouped = useMemo(() => {
-    const map = new Map<string, ConversationSummary[]>();
+    const map = new Map<string, typeof filtered>();
     filtered.forEach((c) => {
-      const g = formatDateGroup(c.timestamp);
+      const g = formatDateGroup(c.conv.timestamp);
       if (!map.has(g)) map.set(g, []);
       map.get(g)!.push(c);
     });
@@ -265,7 +279,7 @@ function SidebarComponent({
         {/* Header — the rail owns its own ground, so nothing here needs a
             border or a filled button to separate itself from the page. */}
         <div className="flex items-center justify-between gap-1 px-2 pb-1 pt-2">
-          <Tooltip text="Collapse sidebar">
+          <Tooltip control text="Collapse sidebar">
             <button
               type="button"
               onClick={toggleSidebar}
@@ -282,7 +296,7 @@ function SidebarComponent({
         <div className="px-2 pb-2">
           <button
             type="button"
-            onClick={onNew}
+            onClick={() => { onNew(); closeDrawer(); }}
             className="flex h-10 w-full cursor-pointer items-center gap-2 rounded-[var(--radius)] px-2 text-left text-[length:var(--text-sm)] font-medium leading-[var(--lh-ui)] text-[var(--accent)] transition-colors duration-[var(--dur-micro)] ease-[var(--ease-standard)] hover:bg-[var(--sidebar-hover)]"
           >
             <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -297,7 +311,7 @@ function SidebarComponent({
               onClick={() => neuroPanelOpen && toggleNeuroPanel()}
               aria-pressed={!neuroPanelOpen}
               className={cn(
-                'flex h-9 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-[var(--radius-sm)] px-2 text-[length:var(--text-xs)] font-medium leading-[var(--lh-ui)] transition-colors duration-[var(--dur-state)] ease-[var(--ease-standard)]',
+                'flex h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-[var(--radius-sm)] px-2 text-[length:var(--text-xs)] font-medium leading-[var(--lh-ui)] transition-colors duration-[var(--dur-state)] ease-[var(--ease-standard)]',
                 !neuroPanelOpen
                   ? 'bg-[var(--surface)] text-[var(--text)] shadow-[var(--shadow)]'
                   : 'text-[var(--text-muted)] hover:text-[var(--text)]',
@@ -311,7 +325,7 @@ function SidebarComponent({
               onClick={() => !neuroPanelOpen && toggleNeuroPanel()}
               aria-pressed={neuroPanelOpen}
               className={cn(
-                'flex h-9 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-[var(--radius-sm)] px-2 text-[length:var(--text-xs)] font-medium leading-[var(--lh-ui)] transition-colors duration-[var(--dur-state)] ease-[var(--ease-standard)]',
+                'flex h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-[var(--radius-sm)] px-2 text-[length:var(--text-xs)] font-medium leading-[var(--lh-ui)] transition-colors duration-[var(--dur-state)] ease-[var(--ease-standard)]',
                 neuroPanelOpen
                   ? 'bg-[var(--surface)] text-[var(--text)] shadow-[var(--shadow)]'
                   : 'text-[var(--text-muted)] hover:text-[var(--text)]',
@@ -343,7 +357,7 @@ function SidebarComponent({
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search conversations…"
                   aria-label="Search conversations"
-                  className="input-smooth h-10 w-full rounded-[var(--radius)] border border-transparent bg-[var(--sidebar-field)] pl-9 pr-3 text-[length:var(--text-sm)] leading-[var(--lh-ui)] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--border-strong)]"
+                  className="input-smooth h-10 w-full rounded-[var(--radius)] border border-transparent bg-[var(--sidebar-field)] pl-9 pr-3 text-[length:var(--text-sm)] pointer-coarse:text-[length:var(--text-base)] leading-[var(--lh-ui)] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[var(--border-strong)]"
                 />
               </div>
 
@@ -397,11 +411,11 @@ function SidebarComponent({
                       {group}
                     </div>
                     <div className="flex flex-col gap-0.5">
-                      {items.map((conv) => {
+                      {items.map(({ conv, name }) => {
                         const title =
-                          conv.problem.length > LIMITS.titleTruncateChars
-                            ? conv.problem.slice(0, LIMITS.titleTruncateChars) + '…'
-                            : conv.problem;
+                          name.length > LIMITS.titleTruncateChars
+                            ? name.slice(0, LIMITS.titleTruncateChars) + '…'
+                            : name;
                         const isCurrent =
                           !!conversationId &&
                           (conv.conversation_id === conversationId || conv.id === conversationId);
@@ -433,13 +447,16 @@ function SidebarComponent({
                                 still contains the visible text (WCAG 2.5.3). */}
                             <button
                               type="button"
-                              onClick={() => onLoad(conv)}
+                              onClick={() => { onLoad(conv); closeDrawer(); }}
                               aria-current={isCurrent ? 'true' : undefined}
-                              aria-label={conv.problem}
-                              title={conv.problem}
+                              aria-label={name}
+                              title={name}
                               className={cn(
                                 'flex h-10 w-full cursor-pointer items-center rounded-[var(--radius)] px-2 text-left',
                                 'text-[length:var(--text-sm)] leading-[var(--lh-ui)]',
+                                onResume && conv.pipeline_id && conv.kind === 'pipeline'
+                                  ? 'pointer-coarse:pr-[var(--space-20)]'
+                                  : 'pointer-coarse:pr-[var(--space-10)]',
                                 isCurrent
                                   ? 'font-medium text-[var(--text)]'
                                   : 'text-[var(--text-2)] group-hover:text-[var(--text)]',
@@ -451,19 +468,22 @@ function SidebarComponent({
                             {/* Actions float over the row's tail rather than
                                 taking layout width, so the title measures the
                                 same hovered or not — as a flex sibling it made
-                                every title re-truncate on hover. */}
+                                every title re-truncate on hover. A touch
+                                screen has no hover, so there they always show
+                                and the title makes room. */}
                             <div
                               className={cn(
                                 'pointer-events-none absolute inset-y-0 right-0 flex items-center rounded-r-[var(--radius)] pl-2 opacity-0',
                                 'transition-opacity duration-[var(--dur-micro)] ease-[var(--ease-standard)]',
                                 'focus-within:pointer-events-auto focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100',
+                                'pointer-coarse:pointer-events-auto pointer-coarse:bg-transparent pointer-coarse:opacity-100',
                                 isCurrent ? 'bg-[var(--sidebar-active)]' : 'bg-[var(--sidebar-hover)]',
                               )}
                             >
                               {onResume && conv.pipeline_id && conv.kind === 'pipeline' && (
                                 <button
                                   type="button"
-                                  onClick={() => onResume(conv)}
+                                  onClick={() => { onResume(conv); closeDrawer(); }}
                                   title="Resume pipeline"
                                   className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-[var(--radius)] text-[var(--text-muted)] transition-colors duration-[var(--dur-micro)] ease-[var(--ease-standard)] hover:text-[var(--accent)]"
                                   aria-label={`Resume pipeline for "${title}"`}

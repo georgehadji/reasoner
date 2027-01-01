@@ -270,6 +270,7 @@ export default function ContactPage() {
                   noValidate
                   className="flex flex-col gap-[var(--space-6)]"
                 >
+                  <p className="text-[var(--site-muted)]">All fields are required.</p>
                   <div>
                     <label htmlFor="name" className={LABEL}>
                       Name
