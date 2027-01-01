@@ -94,50 +94,23 @@ jobs:
             *) echo "::error::Preflight failed with HTTP $status:"; head -c 500 preflight.json; exit 1 ;;
           esac
 
-      - name: Run the slow/integration lane
+      - name: Compare the old and new Western models
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           PYTHONPATH: src
           CSRF_ENFORCE_BACKEND: 'false'
-          PRESET_FILTER: ${{ inputs.preset_filter }}
-          WORKERS: ${{ inputs.workers }}
-        run: |
-          # -n/--dist are named here rather than inherited: pytest.ini used to
-          # force -n auto on every invocation, and eight concurrent full
-          # pipelines took the controller down with
-          # `INTERNALERROR> KeyError: <WorkerController gw7>`.
-          #
-          # No --timeout: the per-test markers own that, and pytest-timeout's
-          # marker beats the CLI flag anyway. Full-pipeline tests are at 600s;
-          # the slowest that passed took 277s on 2026-11-13, and 180s and 240s
-          # markers cut off runs whose every model call had succeeded.
-          #
-          # --session-timeout ends the session cleanly, so pytest still prints
-          # its failure summary and writes the XML. When the job limit killed
-          # run 43399471185 instead, both were lost and no failure had a reason.
-          #
-          # Inputs reach the script through env: above, never by template
-          # interpolation into this block, so a -k expression cannot become
-          # a command. (Do not write an empty GitHub expression in a comment
-          # here either -- the runner parses expressions inside run: blocks
-          # regardless of shell comments, and an empty one invalidates the
-          # whole workflow file.)
-          if [ -n "${PRESET_FILTER}" ]; then
-            set -- -k "${PRESET_FILTER}"
-          else
-            set --
-          fi
-          pytest tests/ -v \
-            -m "slow and integration" \
-            -n "${WORKERS}" --dist loadscope \
-            --tb=short \
-            --junitxml=integration-live.xml \
-            --session-timeout=7800 \
-            "$@"
+        run: python scripts/live_compare.py
 
-      - name: Upload results
+      # Two artifacts, so the answers can be graded before the key is opened.
+      - name: Upload answers
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: integration-live-results
-          path: integration-live.xml
+          name: live-compare-answers
+          path: live-compare/answers.jsonl
+      - name: Upload key
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: live-compare-key
+          path: live-compare/key.json
