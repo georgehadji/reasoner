@@ -417,7 +417,8 @@ function ChatFeedComponent({
           return (
             <div
               key={msg.id}
-              className={cn('flex w-full flex-col items-end gap-[var(--space-2)]', ENTER)}
+              data-turn
+              className={cn('flex w-full scroll-mt-[var(--space-6)] flex-col items-end gap-[var(--space-2)]', ENTER)}
               style={enterDelay(i)}
             >
               {msg.attachments && msg.attachments.length > 0 && (
@@ -692,19 +693,24 @@ function ChatFeedComponent({
         </div>
       </dialog>
 
+      {/* Sticky, not fixed: the scroller sets `contain: paint`, which makes it
+          the containing block of a fixed child, so the button scrolled away
+          with the text it floats over. */}
+      <div className="pointer-events-none sticky bottom-[var(--space-4)] z-30 -mt-[var(--space-6)] flex h-0 items-end justify-center">
       <button
         type="button"
         onClick={onScrollToBottom}
         inert={!showNewContentIndicator}
         className={cn(
-          'fixed bottom-[var(--space-24)] left-1/2 z-30 inline-flex min-h-[var(--space-10)] -translate-x-1/2 items-center rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--surface)] px-[var(--space-4)] text-[length:var(--text-sm)] font-medium text-[var(--text)] shadow-[var(--shadow)] transition-[opacity,transform,background-color] duration-[var(--dur-state)] ease-[var(--ease-standard)] hover:bg-[var(--surface-2)]',
+          'inline-flex min-h-[var(--space-10)] shrink-0 items-center rounded-[var(--radius-pill)] border border-[var(--border)] bg-[var(--surface)] px-[var(--space-4)] text-[length:var(--text-sm)] font-medium text-[var(--text)] shadow-[var(--shadow)] transition-[opacity,transform,background-color] duration-[var(--dur-state)] ease-[var(--ease-standard)] hover:bg-[var(--surface-2)]',
           showNewContentIndicator
-            ? 'translate-y-0 opacity-100'
+            ? 'pointer-events-auto translate-y-0 opacity-100'
             : 'translate-y-4 opacity-0 pointer-events-none',
         )}
       >
         New content below ↓
       </button>
+      </div>
     </div>
   );
 }

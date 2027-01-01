@@ -1,4 +1,4 @@
-import { ReactNode, useId } from 'react';
+import { ReactElement, ReactNode, cloneElement, useId } from 'react';
 
 interface TooltipProps {
   text: string;
@@ -8,6 +8,9 @@ interface TooltipProps {
       trigger sits near the top of the viewport (e.g. a page header) —
       pass 'bottom' there. */
   side?: 'top' | 'bottom';
+  /** The child is itself a control: describe it instead of wrapping it in a
+      focusable span, which gave every button a second, silent tab stop. */
+  control?: boolean;
 }
 
 /**
@@ -19,7 +22,7 @@ interface TooltipProps {
  * subagent roster and the quality-score explanation were mouse-only — the
  * content was unreachable by keyboard and invisible to screen readers.
  */
-export function Tooltip({ text, children, as: Component = 'span', side = 'top' }: TooltipProps) {
+export function Tooltip({ text, children, as: Component = 'span', side = 'top', control = false }: TooltipProps) {
   const id = useId();
   const bubbleSide =
     side === 'top'
@@ -32,9 +35,13 @@ export function Tooltip({ text, children, as: Component = 'span', side = 'top' }
 
   return (
     <Component className="group relative inline-block">
-      <span tabIndex={0} aria-describedby={id} className="rounded-[var(--radius-sm)]">
-        {children}
-      </span>
+      {control ? (
+        cloneElement(children as ReactElement<{ 'aria-describedby'?: string }>, { 'aria-describedby': id })
+      ) : (
+        <span tabIndex={0} aria-describedby={id} className="rounded-[var(--radius-sm)]">
+          {children}
+        </span>
+      )}
       <span
         id={id}
         role="tooltip"

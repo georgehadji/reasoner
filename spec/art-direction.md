@@ -257,6 +257,11 @@ control, the pinned pilot fragment changing state. All of it collapses under
   plus the mono CLAUDE.md allows; `app-title-size` is the 49px empty-state greeting, kept as
   the one large thing on an empty screen. axe clean at 320 and 1440. Not checked: a run in
   progress and the phase cards, which need a billed run.
+- `/chat` use pass (2027-01-01): checked through whole runs on fake models at 1440 and 390, and the
+  empty screen at 320. A finished run opens at its question, not at the end of the answer. The
+  method question sits under the composer in the examples' place. On a phone the composer's options
+  are one row without glyphs, key hints are hidden on touch, and the drawer closes once a
+  conversation is chosen. The "Online" dot and the two "Follow-up" lines are gone.
 - Site chrome simplified (2026-11-14, Maeda's laws of simplicity): the header lost its theme
   toggle (a `.site` page is charcoal in both schemes),
   its "Secure" badge (/security makes that case), and its glass and shadow when scrolled (now a

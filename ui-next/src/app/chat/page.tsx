@@ -37,7 +37,7 @@ import { AttachmentUploadError, uploadAttachments, type UploadedAttachment } fro
 import { copyToClipboard } from '@/lib/utils';
 import { clearCache, generateImage, generateImageEnhancement, submitFeedback, fetchGateDecision } from '@/lib/api-client';
 import { FactsPrompt } from '@/components/chat/FactsPrompt';
-import { MethodChoicePrompt, MethodChoiceLoading } from '@/components/chat/MethodChoicePrompt';
+import { MethodChoicePrompt } from '@/components/chat/MethodChoicePrompt';
 
 const STOPPED_NOTE = 'Stopped. The run did not finish.';
 
@@ -278,6 +278,8 @@ export default function ChatPage() {
   // HyperGate method-confirmation gate — set while /api/gate is in flight,
   // and when it returns a low-confidence decision needing user input.
   const [gateChecking, setGateChecking] = useState(false);
+  // Counts saved conversations opened, so the scroll anchor can go to their latest turn.
+  const [openedConversations, setOpenedConversations] = useState(0);
   const [pendingChoice, setPendingChoice] = useState<{ problem: string; decision: GateResponse } | null>(null);
   const chunkBufferRef = useRef('');
   const chunkFlushRafRef = useRef<number | null>(null);
@@ -302,7 +304,7 @@ export default function ChatPage() {
   const {
     showNewContentIndicator,
     dismissIndicator,
-  } = useScrollAnchor(scrollContainerRef);
+  } = useScrollAnchor(scrollContainerRef, { active: running, openedKey: openedConversations });
 
   const copyLastResponse = () => {
     const last = messages.filter((m) => m.role === 'assistant' && !m.isStreaming).at(-1);
@@ -322,6 +324,7 @@ export default function ChatPage() {
     const stopping = run.isActive() && messages.some((m) => m.isStreaming);
     run.stop();
     setRunning(false);
+    setGateChecking(false);
     // Stopping closes the stream, so the server's own `cancelled` frame never arrives.
     if (stopping) {
       dispatchMessages({ type: 'ADD_MESSAGES', payload: [{ id: 'info-' + Date.now(), role: 'info', content: STOPPED_NOTE }] });
@@ -805,6 +808,8 @@ export default function ChatPage() {
       setGateChecking(true);
       try {
         const gateResult = await fetchGateDecision(problem, getAutoPreset());
+        // Stopped meanwhile: no question about a run the user called off.
+        if (ticket.abort.signal.aborted) return;
         setGateChecking(false);
         if (gateResult.stakes?.missing_facts?.length || (gateResult.needs_confirmation && gateResult.preset)) {
           setPendingChoice({ problem, decision: gateResult });
@@ -813,6 +818,7 @@ export default function ChatPage() {
       } catch (err) {
         // Fail open — HyperGate confirmation is a UX nicety, not a gate on
         // being able to submit at all.
+        if (ticket.abort.signal.aborted) return;
         console.error('Gate check failed, proceeding with auto-routing:', err);
         setGateChecking(false);
       }
@@ -1195,6 +1201,7 @@ export default function ChatPage() {
     ) as ChatFeedMessage[];
     // Dispatch action to set loaded messages
     dispatchMessages({ type: 'SET_MESSAGES', payload: loadedMessages });
+    setOpenedConversations((n) => n + 1);
     
     setErrorPhases([]);
     return loadedMessages;
@@ -1215,8 +1222,6 @@ export default function ChatPage() {
   const hasMessages = messages.length > 0;
   const activeAssistantMsg = messages.find((m) => m.role === 'assistant' && m.isStreaming);
   const lastAssistantMsg = useMemo(() => findLastAssistant(messages), [messages]);
-  const followup = isFollowup(messages);
-  const followupAgentBadge = followup ? 'Follow-up mode active' : null;
 
   async function handleFeedback(messageId: string, rating: 'up' | 'down') {
     try {
@@ -1238,6 +1243,22 @@ export default function ChatPage() {
   }
 
   const learnableTurn = lastFinishedTurn(messages);
+
+  const choicePrompt = pendingChoice && (pendingChoice.decision.stakes?.missing_facts?.length ? (
+    <FactsPrompt
+      questions={pendingChoice.decision.stakes.missing_facts}
+      onSubmit={handleFactsSubmit}
+      onCancel={handleMethodChoiceCancel}
+    />
+  ) : (
+    <MethodChoicePrompt
+      decision={pendingChoice.decision}
+      alwaysAuto={autoMethodAlways}
+      onChoose={handleMethodChoice}
+      onToggleAlwaysAuto={toggleAutoMethodAlways}
+      onCancel={handleMethodChoiceCancel}
+    />
+  ));
 
   return (
     // `.site`: the app takes the site palette (charcoal in both schemes); its
@@ -1263,24 +1284,11 @@ export default function ChatPage() {
             conversation, so a rule here just boxes the column in. */}
         <header className={`flex h-14 shrink-0 items-center justify-between px-4 ${collapsed ? 'ml-14' : ''}`}>
           <div className="flex items-center gap-3">
-            {/* --ok/--unknown are reserved for epistemic labels now. A filled
-                dot vs. a hollow ring carries "connected" vs. "undetermined"
-                by shape (fill state), the same way epistemic marks carry
-                their state by border-style — --red stays for a real fault. */}
-            <Tooltip side="bottom" text={serverOnline === true ? 'Online' : serverOnline === false ? 'Offline' : 'Checking…'}>
-              <div
-                className={`h-2 w-2 rounded-full ${
-                  serverOnline === true
-                    ? 'bg-[var(--text)]'
-                    : serverOnline === false
-                    ? 'bg-[var(--red)]'
-                    : 'border border-[var(--text-subtle)]'
-                }`}
-              />
-            </Tooltip>
-            {/* Colour alone said nothing to anyone who did not hover it. */}
+            {/* Shown only when it is a problem: an unlabelled dot for "online"
+                was a riddle on every visit. */}
             {serverOnline === false && (
-              <span role="status" className="text-[length:var(--text-xs)] text-[var(--text-muted)]">
+              <span role="status" className="flex items-center gap-[var(--space-2)] text-[length:var(--text-xs)] text-[var(--text-muted)]">
+                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[var(--red)]" />
                 Server offline
               </span>
             )}
@@ -1371,59 +1379,28 @@ export default function ChatPage() {
             </>
           ) : (
             <>
-              <Composer running={running} onSubmit={() => handleSubmit()} onStop={handleStop} centered />
-              {/* Below the composer, as in the follow-up branch: the scroll
-                  anchor pins this container to the bottom whenever content
-                  mounts, so a prompt above the composer was scrolled out of
-                  view and Enter looked like it did nothing. */}
-              {gateChecking && <MethodChoiceLoading />}
-              {pendingChoice && pendingChoice.decision.stakes?.missing_facts?.length ? (
-                <FactsPrompt
-                  questions={pendingChoice.decision.stakes.missing_facts}
-                  onSubmit={handleFactsSubmit}
-                  onCancel={handleMethodChoiceCancel}
-                />
-              ) : pendingChoice && (
-                <MethodChoicePrompt
-                  decision={pendingChoice.decision}
-                  alwaysAuto={autoMethodAlways}
-                  onChoose={handleMethodChoice}
-                  onToggleAlwaysAuto={toggleAutoMethodAlways}
-                  onCancel={handleMethodChoiceCancel}
-                />
-              )}
+              {/* A question about the run sits right under the problem it is
+                  about, in the examples' place. */}
+              <Composer
+                running={running || gateChecking}
+                checking={gateChecking}
+                onSubmit={() => handleSubmit()}
+                onStop={handleStop}
+                centered
+                prompt={choicePrompt}
+              />
             </>
           )}
         </div>
 
         {hasMessages && (
           <div className="w-full">
-            {followupAgentBadge && (
-              <div className="mx-auto max-w-3xl px-4 pb-2 text-[length:var(--text-xs)] text-muted-foreground">
-                {followupAgentBadge}
-              </div>
-            )}
-            {gateChecking && <MethodChoiceLoading />}
-            {pendingChoice && pendingChoice.decision.stakes?.missing_facts?.length ? (
-              <FactsPrompt
-                questions={pendingChoice.decision.stakes.missing_facts}
-                onSubmit={handleFactsSubmit}
-                onCancel={handleMethodChoiceCancel}
-              />
-            ) : pendingChoice && (
-              <MethodChoicePrompt
-                decision={pendingChoice.decision}
-                alwaysAuto={autoMethodAlways}
-                onChoose={handleMethodChoice}
-                onToggleAlwaysAuto={toggleAutoMethodAlways}
-                onCancel={handleMethodChoiceCancel}
-              />
-            )}
+            {choicePrompt && <div className="px-[var(--gutter)]">{choicePrompt}</div>}
             <Composer
-              running={running}
+              running={running || gateChecking}
+              checking={gateChecking}
               onSubmit={() => handleSubmit()}
               onStop={handleStop}
-              isFollowup={followup}
             />
           </div>
         )}

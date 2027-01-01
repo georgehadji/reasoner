@@ -40,7 +40,7 @@ export function FactsPrompt({ questions, onSubmit, onCancel }: FactsPromptProps)
   };
 
   return (
-    <div className="flex w-full justify-center px-4">
+    <div className="flex w-full justify-center">
       <form
         role="group"
         aria-labelledby={titleId}
