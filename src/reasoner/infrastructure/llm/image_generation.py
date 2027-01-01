@@ -687,15 +687,15 @@ async def generate_images(
         if tier in ("budget", IMAGE_GEN_BUDGET_PRESET):
             static_primaries = [
                 "gemini-flash-image",
-                "gpt-5-image-mini",
-                "gpt-image-1-mini",
+                "grok-imagine-image-2",
+                "seedream-4.5",
                 "gemini-3.1-flash-lite-image",
             ]
             static_fallbacks = ["gemini-3.1-flash-image-preview", "gemini-pro-image"]
         else:
             static_primaries = [
                 "gemini-pro-image",
-                "gpt-5-image",
+                "seedream-4.5",
                 "gpt-image-2",
                 "gemini-3.1-flash-image-preview",
             ]

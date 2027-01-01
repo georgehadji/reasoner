@@ -214,8 +214,9 @@ REGISTRY_PATH = (
 
 _MODEL_ID_RE = re.compile(r'"model":\s*"([^"]+)"')
 _EXISTING_SYNCED_FIELD_RE = re.compile(r',\s*"(?:price_in|price_out|context)":\s*-?[0-9.]+')
-_ENTRY_OPEN_RE = re.compile(r'^    (?:"[^"]+"|[A-Z][A-Z0-9_]*):\s*\{\s*$')
-_ENTRY_CLOSE_RE = re.compile(r'^    \},?\s*$')
+_SYNCED_KEY_RE = re.compile(r'"(?:price_in|price_out|context)":\s*-?[0-9.]+,?[ \t]*')
+_ENTRY_OPEN_RE = re.compile(r'^    (?:"[^"]+"|[A-Z][A-Z0-9_]*):\s*\{\s*(?:#.*)?$')
+_ENTRY_CLOSE_RE = re.compile(r'^    \},?\s*(?:#.*)?$')
 
 
 def _entry_spans(lines: list[str]) -> list[tuple[int, int]]:
@@ -275,6 +276,10 @@ def sync_whitelist(catalogue: dict[str, Any]) -> int:
         if not match or '"base":' in span_text:
             continue
 
+        if len(_MODEL_ID_RE.findall(span_text)) > 1:
+            errors.append(f"{start + 1}: one entry span holds two models; fix _entry_spans")
+            continue
+
         model_id = match.group(1).lstrip("~")
         entry = by_id.get(model_id)
         if entry is None:
@@ -298,13 +303,25 @@ def sync_whitelist(catalogue: dict[str, Any]) -> int:
         if not fields:
             continue
 
-        # The "model" key's own line, wherever it falls in the span.
+        # A multi-line entry may keep these fields on a line of their own. Writing
+        # them to the "model" line as well left the old ones later in the dict,
+        # where they won; so they are updated where they stand.
         line_idx = next(i for i in range(start, end + 1) if _MODEL_ID_RE.search(lines[i]))
-        line = lines[line_idx]
-        line_match = _MODEL_ID_RE.search(line)
-        cleaned = _EXISTING_SYNCED_FIELD_RE.sub("", line)
-        insert_at = cleaned.index(line_match.group(0)) + len(line_match.group(0))
-        new_line = cleaned[:insert_at] + ", " + ", ".join(fields) + cleaned[insert_at:]
+        own_line = next(
+            (i for i in range(start, end + 1) if i != line_idx and _SYNCED_KEY_RE.search(lines[i])),
+            None,
+        )
+        if own_line is not None:
+            line, line_idx = lines[own_line], own_line
+            insert_at = _SYNCED_KEY_RE.search(line).start()
+            rest = _SYNCED_KEY_RE.sub("", line[insert_at:])
+            new_line = f"{line[:insert_at]}{', '.join(fields)},{' ' if rest.strip() else ''}{rest}"
+        else:
+            line = lines[line_idx]
+            line_match = _MODEL_ID_RE.search(line)
+            cleaned = _EXISTING_SYNCED_FIELD_RE.sub("", line)
+            insert_at = cleaned.index(line_match.group(0)) + len(line_match.group(0))
+            new_line = cleaned[:insert_at] + ", " + ", ".join(fields) + cleaned[insert_at:]
         if new_line != line:
             updated += 1
         new_lines[line_idx] = new_line

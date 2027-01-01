@@ -45,15 +45,15 @@ export type MethodSlug = (typeof METHOD_OPTIONS)[number]['slug'];
  */
 export const METHOD_ORDER_BY_COST: Record<'budget' | 'premium', readonly MethodSlug[]> = {
   budget: [
-    'sot', 'pot', 'analogical', 'pre-mortem', 'socratic', 'dialectical', 'cove', 'tot',
-    'self-discover', 'delphi', 'self-refine', 'jury', 'scientific', 'brainstorming',
-    'bayesian', 'iterative-critique', 'debate', 'multi-perspective', 'coding', 'writing',
-    'research', 'article',
+    'sot', 'pot', 'pre-mortem', 'analogical', 'socratic', 'dialectical', 'cove', 'tot',
+    'self-discover', 'delphi', 'jury', 'self-refine', 'debate', 'brainstorming',
+    'scientific', 'bayesian', 'multi-perspective', 'iterative-critique', 'coding',
+    'writing', 'research', 'article',
   ],
   premium: [
-    'sot', 'pot', 'scientific', 'analogical', 'tot', 'pre-mortem', 'cove', 'socratic',
-    'dialectical', 'bayesian', 'self-refine', 'self-discover', 'brainstorming', 'delphi',
-    'debate', 'jury', 'research', 'iterative-critique', 'multi-perspective', 'coding',
+    'self-refine', 'sot', 'pot', 'scientific', 'analogical', 'tot', 'pre-mortem', 'cove',
+    'socratic', 'dialectical', 'bayesian', 'self-discover', 'delphi', 'brainstorming',
+    'debate', 'research', 'iterative-critique', 'jury', 'multi-perspective', 'coding',
     'writing', 'article',
   ],
 };

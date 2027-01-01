@@ -8,8 +8,8 @@
 export const CAPABILITIES = {
   methods: 22,
   presets: 90,
-  directModels: 160,
-  routableModels: 517,
+  directModels: 158,
+  routableModels: 555,
   providerAdapters: 8,
   testFiles: 385,
   generatedAt: '2027-01-01',
@@ -33,7 +33,7 @@ export const MARQUEE_LABS = ['Anthropic', 'OpenAI', 'Google', 'Mistral', 'DeepSe
  * company a request may reach. Local Ollama models are excluded. Drives the
  * /subprocessors list.
  */
-export const MODEL_VENDORS = ['anthropic', 'black-forest-labs', 'bytedance-seed', 'cohere', 'deepseek', 'google', 'inclusionai', 'krea', 'meta', 'microsoft', 'minimax', 'mistralai', 'moonshotai', 'morph', 'nousresearch', 'nvidia', 'openai', 'perplexity', 'qwen', 'recraft', 'sakana', 'sourceful', 'stepfun', 'tencent', 'thinkingmachines', 'upstage', 'x-ai', 'xiaomi', 'z-ai'] as const;
+export const MODEL_VENDORS = ['anthropic', 'black-forest-labs', 'bytedance-seed', 'cohere', 'deepseek', 'google', 'inclusionai', 'krea', 'meta', 'microsoft', 'minimax', 'mistralai', 'moonshotai', 'morph', 'nvidia', 'openai', 'perplexity', 'qwen', 'recraft', 'sakana', 'sourceful', 'stepfun', 'tencent', 'thinkingmachines', 'x-ai', 'xiaomi', 'z-ai'] as const;
 
 /**
  * Sycophancy controls that are actually present in the code, per commit.

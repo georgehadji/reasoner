@@ -9,6 +9,7 @@ Two halves:
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -21,6 +22,7 @@ from reasoner.infrastructure.llm.image_model_catalogue import (
     FAMILIES,
     FAMILY_VECTOR,
     _candidates,
+    _capability,
     image_catalogue,
     select_models,
 )
@@ -316,13 +318,19 @@ def _premium_order(family: str) -> list[str]:
     return [m.alias for m in _candidates(family, "premium", False)]
 
 
-def test_premium_prefers_gpt_image_2_over_the_pricier_gpt_image_1():
-    """gpt-image-1 costs MORE, so a price ranking would invert this."""
+def test_premium_prefers_the_newer_model_over_a_pricier_older_one():
+    """recraft-v4-pro costs MORE than v4.1-pro, so a price ranking would invert this."""
     cat = image_catalogue()
-    assert cat["gpt-image-1"].price_per_image > cat["gpt-image-2"].price_per_image
+    assert cat["recraft-v4-pro"].price_per_image > cat["recraft-v4.1-pro"].price_per_image
 
     order = _premium_order("text_in_image")
-    assert order.index("gpt-image-2") < order.index("gpt-image-1")
+    assert order.index("recraft-v4.1-pro") < order.index("recraft-v4-pro")
+
+
+def test_premium_ranks_a_preview_below_its_stable_twin():
+    stable = image_catalogue()["gemini-pro-image"]
+    preview = replace(stable, model_id=f"{stable.model_id}-preview")
+    assert _capability(stable) > _capability(preview)
 
 
 @pytest.mark.parametrize(
@@ -335,7 +343,6 @@ def test_premium_prefers_gpt_image_2_over_the_pricier_gpt_image_1():
         ("recraft-v4", "recraft-v3"),
         ("seedream-5-pro", "seedream-4.5"),
         ("riverflow-v2.5-pro", "riverflow-v2-pro"),  # cheaper but newer
-        ("gemini-pro-image", "gemini-3-pro-image-preview"),  # stable over preview
     ],
 )
 def test_premium_ranks_newer_generations_first(better, worse):
@@ -346,7 +353,6 @@ def test_premium_ranks_newer_generations_first(better, worse):
 def test_premium_no_longer_picks_the_pure_price_leaders():
     """Regression: the old ranking returned the four priciest aliases."""
     primaries, _ = select_models("general", "premium", IMAGE_GEN_IMAGE_COUNT, False)
-    assert "gpt-image-1" not in primaries
     assert "recraft-v4.1-pro-vector" not in primaries
 
 

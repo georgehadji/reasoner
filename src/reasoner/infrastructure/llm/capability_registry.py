@@ -48,11 +48,9 @@ _MODEL_CONSTRAINT_HINTS: dict[str, dict[str, Any]] = {
     "gpt-5.5":         {"max_context": 1_000_000, "cost_in": 5.0, "cost_out": 30.0, "tools": True, "vision": True, "json": True, "temp": True},
     "gpt-5.5-pro":     {"max_context": 1_000_000, "cost_in": 30.0, "cost_out": 180.0, "tools": True, "vision": True, "json": True, "temp": True},
     "gpt-5":           {"max_context": 400_000, "cost_in": 1.25, "cost_out": 10.0, "tools": True, "vision": True, "json": True, "temp": True},
-    "gpt-5-pro":       {"max_context": 400_000, "cost_in": 15.0, "cost_out": 120.0, "tools": True, "vision": True, "json": True, "temp": True},
     "gpt-5-mini":      {"max_context": 400_000, "cost_in": 0.25, "cost_out": 2.0, "tools": True, "vision": True, "json": True, "temp": True},
     "gpt-5-nano":      {"max_context": 400_000, "cost_in": 0.05, "cost_out": 0.40, "tools": True, "vision": False, "json": True, "temp": True},
     "gpt-5.4":         {"max_context": 400_000, "cost_in": 2.50, "cost_out": 15.0, "tools": True, "vision": True, "json": True, "temp": True},
-    "o3":              {"max_context": 200_000, "cost_in": 2.0, "cost_out": 8.0, "tools": True, "vision": True, "json": True, "temp": False},
     "o3-mini":         {"max_context": 200_000, "cost_in": 1.0, "cost_out": 4.0, "tools": True, "vision": False, "json": True, "temp": False},
     "o4-mini":         {"max_context": 200_000, "cost_in": 1.10, "cost_out": 4.40, "tools": True, "vision": True, "json": True, "temp": False},
     # Google

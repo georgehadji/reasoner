@@ -36,8 +36,8 @@ class TestResolveModelConfig:
         assert "google/gemini-2.5-flash-image" == _resolve_model_config("gemini-flash-image")["model"]
         assert "google/gemini-3-pro-image" == _resolve_model_config("gemini-pro-image")["model"]
         assert "qwen/qwen-image-3" == _resolve_model_config("qwen-image-3")["model"]
-        assert "openai/gpt-5-image" == _resolve_model_config("gpt-5-image")["model"]
-        assert "openai/gpt-5-image-mini" == _resolve_model_config("gpt-5-image-mini")["model"]
+        assert "openai/gpt-image-2" == _resolve_model_config("gpt-5-image")["model"]
+        assert "openai/gpt-image-2" == _resolve_model_config("gpt-5-image-mini")["model"]
 
     def test_raises_on_unknown_alias(self):
         with pytest.raises(ValueError, match="Unknown image generation model alias"):

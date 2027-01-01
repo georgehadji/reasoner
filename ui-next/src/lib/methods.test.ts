@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isWesternPreset, METHOD_OPTIONS, methodsByCost, presetFor } from './methods';
+import { isWesternPreset, METHOD_OPTIONS, METHOD_ORDER_BY_COST, methodsByCost, presetFor } from './methods';
 
 describe('methodsByCost', () => {
   it('lists every method once, in the tier order', () => {
@@ -9,7 +9,7 @@ describe('methodsByCost', () => {
       expect(new Set(menu.map((m) => m.slug)).size).toBe(METHOD_OPTIONS.length);
     }
     expect(methodsByCost('budget').at(-1)?.slug).toBe('article');
-    expect(methodsByCost('premium')[2].slug).toBe('scientific');
+    expect(methodsByCost('premium').map((m) => m.slug)).toEqual(METHOD_ORDER_BY_COST.premium);
   });
 });
 
