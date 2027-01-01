@@ -8,6 +8,9 @@ const routes = ['/', '/chat', '/pricing', '/how-it-works', '/docs', '/capabiliti
 
 for (const route of routes) {
   test(`no accessibility violations: ${route}`, async ({ page }) => {
+    // The settled page: halfway through the headline's fade-in, axe reads the
+    // blended colours as failed contrast.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto(route);
     const results = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])

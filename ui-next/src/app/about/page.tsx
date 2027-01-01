@@ -246,7 +246,7 @@ export default function AboutPage() {
                       <span className="font-semibold">{title}</span>
                       <span className={epistemicClassName(EPISTEMIC_TAG.VERIFIED)}>VERIFIED</span>
                     </p>
-                    <p className="mt-[var(--space-1)] text-[var(--site-muted)]">{text}</p>
+                    <p className="mt-[var(--space-1)] max-w-[var(--measure)] text-[var(--site-muted)]">{text}</p>
                   </li>
                 ))}
               </ul>

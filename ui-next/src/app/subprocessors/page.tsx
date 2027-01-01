@@ -204,7 +204,7 @@ export default function SubprocessorsPage() {
                       <span className="font-semibold">{name}</span>
                       <span className="text-[var(--site-muted)]">{role}</span>
                     </p>
-                    <p className="mt-[var(--space-1)]">{gets}.</p>
+                    <p className="mt-[var(--space-1)] max-w-[var(--measure)]">{gets}.</p>
                   </li>
                 ))}
               </ul>

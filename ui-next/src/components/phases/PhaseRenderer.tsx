@@ -2,9 +2,9 @@
 
 import { ReliabilityBanner, ScopeLine } from './ReliabilityBanner';
 import type { SynthesisReliability, SynthesisScope } from '@/lib/types';
-import { useRef, useEffect, memo } from 'react';
+import { useRef, useEffect, useState, memo } from 'react';
 import { RenderedPhase } from '@/components/chat/ChatFeed';
-import { TEXT_SIZES } from '@/lib/config';
+import { TEXT_SIZES, TIMING } from '@/lib/config';
 import { MarkdownRenderer } from '@/components/chat/MarkdownRenderer';
 import { SynthesisRenderer } from './SynthesisRenderer';
 import { PhaseCard } from './PhaseCard';
@@ -24,9 +24,28 @@ const isSynthesisPhase = isSynthesisPhaseName;
 const SECTION_H = 'mb-[var(--space-2)] text-[length:var(--text-base)] font-semibold leading-[var(--lh-heading)] text-[var(--text)]';
 const SECTION_LIST = 'space-y-[var(--space-1)] pl-[var(--space-5)] text-[length:var(--text-base)] leading-[var(--lh-body)] text-[var(--text)]';
 
-/** A step's own name, or nothing: "Step 3" restates the list's number. */
-function namedStep(step: string | undefined): string {
-  return step && !/^step\s*\d+$/i.test(step.trim()) ? step : '';
+/** A step's own name, or nothing: "Step 3", or a bare "3", restates the list's number. */
+function namedStep(step: string | number | undefined): string {
+  const name = String(step ?? '').trim();
+  return /^(step\s*)?\d+$/i.test(name) ? '' : name;
+}
+
+/** Says when the steps are on the clipboard: the press used to change nothing on screen. */
+function CopyActionsButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      onClick={async () => {
+        if (!(await copyToClipboard(text))) return;
+        setCopied(true);
+        setTimeout(() => setCopied(false), TIMING.copiedFeedbackMs);
+      }}
+      className={`rounded-full border border-[var(--border)] bg-[var(--chip-bg-2,var(--surface))] px-2.5 py-1 ${TEXT_SIZES.tiny} font-medium text-[var(--text)] transition-colors hover:bg-[var(--surface-3)]`}
+    >
+      <span aria-live="polite">{copied ? 'Copied' : 'Copy actions'}</span>
+    </button>
+  );
 }
 
 interface PhaseRendererProps {
@@ -414,20 +433,13 @@ export const PhaseRenderer = memo(function PhaseRenderer({ phase, onComplete, fo
               <section id="action-blueprint" className="scroll-mt-24">
                 <div className="mb-[var(--space-2)] flex items-center justify-between gap-[var(--space-2)]">
                   <h3 className={cn(SECTION_H, 'mb-0')}>Action blueprint</h3>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const lines = synthesisSections.actionBlueprint.map((item, i) => {
-                        if (typeof item === 'string') return `${i + 1}. ${item}`;
-                        const step = namedStep(item.step);
-                        return `${i + 1}. ${step ? `${step}: ` : ''}${item.action || ''}`;
-                      });
-                      copyToClipboard(lines.join('\n'));
-                    }}
-                    className={`rounded-full border border-[var(--border)] bg-[var(--chip-bg-2,var(--surface))] px-2.5 py-1 ${TEXT_SIZES.tiny} font-medium text-[var(--text)] transition-colors hover:bg-[var(--surface-3)]`}
-                  >
-                    Copy actions
-                  </button>
+                  <CopyActionsButton
+                    text={synthesisSections.actionBlueprint.map((item, i) => {
+                      if (typeof item === 'string') return `${i + 1}. ${item}`;
+                      const step = namedStep(item.step);
+                      return `${i + 1}. ${step ? `${step}: ` : ''}${item.action || ''}`;
+                    }).join('\n')}
+                  />
                 </div>
                 <ol className={cn(SECTION_LIST, 'list-decimal')}>
                   {synthesisSections.actionBlueprint.map((item, i) => {

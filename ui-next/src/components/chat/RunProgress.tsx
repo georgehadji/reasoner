@@ -105,7 +105,7 @@ export function RunProgress({
         ) : null}
       </div>
       {methodNote ? (
-        <p className="m-0 mt-[var(--space-1)] line-clamp-2 text-[length:var(--text-xs)] leading-[var(--lh-ui)] text-[var(--text-muted)]">
+        <p className="m-0 mt-[var(--space-1)] text-[length:var(--text-xs)] leading-[var(--lh-ui)] text-[var(--text-muted)]">
           {methodNote}
         </p>
       ) : null}

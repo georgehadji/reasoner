@@ -7,6 +7,7 @@ import logging
 from reasoner.application.flows.base import WorkflowServices
 from reasoner.application.flows.synthesis_phase import finalize_solution
 from reasoner.application.services.run_steps import record_answerability
+from reasoner.core.degrade import degraded
 from reasoner.core.exceptions import EmptyReplyError, PhaseError, is_run_fatal
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.parsing import coerce_bool, coerce_records, extract_json, safe_float
@@ -100,6 +101,16 @@ async def run_brainstorm_cluster_phase(state: PipelineState, services: WorkflowS
         ]
         # Best first: Develop takes the head of this list, not the first clusters.
         top_ideas.sort(key=_idea_score, reverse=True)
+        if not top_ideas:
+            # Nothing usable came back, or nothing was kept. The raw ideas are
+            # paid for and still answer the question, so go on with those.
+            top_ideas = degraded(
+                "brainstorming.cluster", raw_ideas, state=state,
+                exc=EmptyReplyError(
+                    "clustering kept no idea", phase=3, phase_name="Cluster & Score"
+                ),
+                detail="the ideas are not scored or grouped",
+            )
         state.brainstorming_state["top_ideas"] = top_ideas
         services.log(
             _LOG_TAG,
@@ -151,9 +162,8 @@ async def run_brainstorm_synthesis_phase(state: PipelineState, services: Workflo
             )
             developments = top_ideas
         else:
-            services.log(_LOG_TAG, "No ideas to synthesize — skipping.", state)
-            state.errors.append("Brainstorming synthesis: no developments or top_ideas available.")
-            return
+            # Returning here ended the run as done, with no answer and no error.
+            raise PhaseError("No ideas to synthesize", phase=5, phase_name="Synthesis")
 
     services.log(_LOG_TAG, f"Synthesizing {len(developments)} developed ideas…", state)
     raw, _ = await services.call_llm(
@@ -163,10 +173,6 @@ async def run_brainstorm_synthesis_phase(state: PipelineState, services: Workflo
         state=state,
     )
 
-    if not (raw and raw.strip()):
-        services.log(_LOG_TAG, "Synthesis returned an empty reply.", state)
-        state.errors.append("VS synthesis: empty reply")
-        return
     # The shared finishing step every method uses: link check, artifact scrub,
     # high-stakes scope and missing-facts questions.
     solution = finalize_solution(raw, state, services)

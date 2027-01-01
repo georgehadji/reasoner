@@ -128,7 +128,7 @@ export default function HelpPage() {
                       <Link href={`/docs/${doc.slug}`} className="site-link font-semibold text-current">
                         {doc.title}
                       </Link>
-                      <p className="mt-[var(--space-1)]">{doc.description}</p>
+                      <p className="mt-[var(--space-1)] max-w-[var(--measure)]">{doc.description}</p>
                     </li>
                   ))}
                 </ul>
@@ -146,7 +146,7 @@ export default function HelpPage() {
                   <Link href={`/faq#${faqAnchor(q)}`} className="site-link font-semibold text-current">
                     {q}
                   </Link>
-                  <p className="mt-[var(--space-1)]">{firstSentence(a)}</p>
+                  <p className="mt-[var(--space-1)] max-w-[var(--measure)]">{firstSentence(a)}</p>
                 </li>
               ))}
             </ul>

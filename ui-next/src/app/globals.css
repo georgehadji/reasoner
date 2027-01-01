@@ -106,6 +106,16 @@
 
   html { scroll-behavior: smooth; }
 
+  /* The site header is fixed: a #link target or a field reached with Shift+Tab
+     must stop below it, not under it (WCAG 2.4.11). */
+  html:has(.site) { scroll-padding-top: var(--space-20); }
+
+  /* A URL or key longer than its column wraps instead of widening the page. */
+  body { overflow-wrap: break-word; }
+
+  /* No double-tap zoom on controls, so a tap answers at once. Pinch still zooms. */
+  a, button, input, select, textarea, label, summary, [role="button"] { touch-action: manipulation; }
+
   body {
     background-color: var(--bg);
     color: var(--text);
@@ -1176,6 +1186,22 @@
     transition: text-decoration-color var(--dur-micro) var(--ease-standard);
   }
   .site-link:hover { text-decoration-color: var(--site-accent); }
+
+  /* A link that stands alone is one line of text high. This grows what a finger
+     can hit to about 44px without moving anything; a list row's own padding is
+     the same height, so neighbours never overlap. */
+  :is(li, nav) .site-link,
+  p > .site-link:only-child,
+  .site-button ~ .site-link,
+  header > .site-link { position: relative; }
+  :is(li, nav) .site-link::after,
+  p > .site-link:only-child::after,
+  .site-button ~ .site-link::after,
+  header > .site-link::after {
+    content: "";
+    position: absolute;
+    inset: calc(var(--space-3) * -1) 0;
+  }
 }
 
 /* ============================================================
@@ -1284,4 +1310,10 @@
   @keyframes skeleton-pulse {
     0%, 100% { opacity: 1; }
   }
+}
+
+/* iOS zooms the page when a field under 16px takes focus. Unlayered, so it wins
+   over the size utilities on the fields. Search fields set their own size. */
+@media (pointer: coarse) {
+  input:not([type="search"]), select, textarea { font-size: max(var(--text-base), 1em); }
 }

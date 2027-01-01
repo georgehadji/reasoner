@@ -40,7 +40,7 @@ export function FactsPrompt({ questions, onSubmit, onCancel }: FactsPromptProps)
   };
 
   return (
-    <div className="flex w-full justify-center px-4">
+    <div className="flex w-full justify-center">
       <form
         role="group"
         aria-labelledby={titleId}
@@ -57,7 +57,7 @@ export function FactsPrompt({ questions, onSubmit, onCancel }: FactsPromptProps)
           <button
             type="button"
             onClick={onCancel}
-            className="cursor-pointer rounded-full p-1 text-[var(--text-subtle)] transition-colors hover:bg-[var(--surface-3)] hover:text-[var(--text)]"
+            className="min-touch -my-[var(--space-2)] shrink-0 cursor-pointer rounded-[var(--radius-pill)] text-[var(--text-subtle)] transition-colors hover:bg-[var(--surface-3)] hover:text-[var(--text)]"
             aria-label="Cancel"
           >
             <X className="h-4 w-4" />

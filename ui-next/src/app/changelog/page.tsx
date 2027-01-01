@@ -73,7 +73,7 @@ function Entry({ entry, heading = true }: { entry: ChangelogEntry; heading?: boo
         <code className="font-mono">{entry.commit}</code>
       </p>
       <Title className="mt-[var(--space-1)] font-semibold">{entry.title}</Title>
-      <p className="mt-[var(--space-1)] max-w-[60ch]">{entry.description}</p>
+      <p className="mt-[var(--space-1)] max-w-[var(--measure)]">{entry.description}</p>
     </li>
   );
 }

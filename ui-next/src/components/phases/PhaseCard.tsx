@@ -360,7 +360,7 @@ export const PhaseCard = memo(function PhaseCard({
                 >
                   Phase {index + 1}
                 </span>
-                <span className="truncate text-[length:var(--text-lg)] font-semibold leading-[var(--lh-heading)] tracking-[var(--tracking-snug)] text-[var(--text)]">
+                <span className="min-w-0 text-[length:var(--text-lg)] font-semibold leading-[var(--lh-heading)] tracking-[var(--tracking-snug)] text-[var(--text)]">
                   {name}
                 </span>
               </>

@@ -40,13 +40,14 @@ const GROUPS = [
     links: [
       { label: 'About', href: '/about' },
       { label: 'FAQ', href: '/faq' },
+      { label: 'Help', href: '/help' },
       { label: 'Contact', href: '/contact' },
     ],
   },
 ];
 
 const LINK =
-  'inline-flex min-h-[var(--space-8)] items-center text-[var(--text)] underline-offset-4 transition-colors duration-[var(--dur-micro)] hover:underline';
+  'inline-flex min-h-[var(--space-10)] items-center text-[var(--text)] underline-offset-4 transition-colors duration-[var(--dur-micro)] hover:underline';
 
 export function SiteFooter() {
   return (

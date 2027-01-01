@@ -1,6 +1,7 @@
 'use client';
 
 import { AuthShell } from '@/components/auth/AuthShell';
+import { PasswordInput } from '@/components/auth/PasswordInput';
 import { FREE_CREDITS, RUN_COSTS } from '@/lib/credits';
 import { useState } from 'react';
 import { useAsyncAction } from '@/hooks/useAsyncAction';
@@ -129,7 +130,11 @@ export default function SignupPage() {
       next.password = `Use at least ${MIN_PASSWORD} characters — ${password.length} so far.`;
     }
     setFieldErrors(next);
-    if (next.email || next.password) return;
+    const firstBad = next.email ? 'email' : next.password ? 'password' : null;
+    if (firstBad) {
+      document.getElementById(firstBad)?.focus();
+      return;
+    }
 
     // Stay in `ok` through the redirect — dropping back to idle would flash an
     // enabled form and read as "nothing happened".
@@ -217,6 +222,7 @@ export default function SignupPage() {
         )}
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-[var(--space-4)]" noValidate>
+          <p className="text-[length:var(--text-sm)] leading-[var(--lh-ui)] text-[var(--text-muted)]">Both fields are required.</p>
           <div>
             <label htmlFor="email" className={LABEL}>
               Email
@@ -252,9 +258,8 @@ export default function SignupPage() {
             <label htmlFor="password" className={LABEL}>
               Password
             </label>
-            <input
+            <PasswordInput
               id="password"
-              type="password"
               autoComplete="new-password"
               minLength={MIN_PASSWORD}
               placeholder="••••••••"

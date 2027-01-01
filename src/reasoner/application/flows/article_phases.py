@@ -153,6 +153,10 @@ async def run_article_retrieve_sources_phase(state: PipelineState, services: Wor
             services.log("WRITING", "No sources found. Triggering insufficient evidence gate.", state)
     except Exception as e:
         services.log("WRITING", f"Source retrieval failed: {e}", state)
+        degraded(
+            "article.evidence_collection", None, exc=e, state=state,
+            detail="no web sources found",
+        )
 
 async def run_article_draft_phase(state: PipelineState, services: WorkflowServices) -> None:
     services.log("WRITING", "Drafting long-form article...", state)

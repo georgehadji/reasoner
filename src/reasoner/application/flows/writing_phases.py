@@ -120,6 +120,10 @@ async def run_writing_source_retrieval_phase(state: PipelineState, services: Wor
             services.log("WRITING", f"Found {len(flattened)} sources.", state)
     except Exception as e:
         services.log("WRITING", f"Source retrieval failed: {e}", state)
+        degraded(
+            "writing.source_phase", None, exc=e, state=state,
+            detail="no web sources found",
+        )
 
 
 async def run_writing_outline_phase(state: PipelineState, services: WorkflowServices) -> None:

@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useId, useMemo, useState } from 'react';
 import { CAPABILITIES } from '@/lib/capabilities.generated';
+import { isComposing } from '@/lib/utils';
 
 /**
  * The capabilities, set as a command menu scaled up until it is the section.
@@ -61,6 +62,7 @@ export function CommandList() {
             setSelected(0);
           }}
           onKeyDown={(e) => {
+            if (isComposing(e.nativeEvent)) return;
             if (e.key === 'ArrowDown') {
               e.preventDefault();
               setSelected((s) => Math.min(s + 1, rows.length - 1));

@@ -132,7 +132,7 @@ export default async function SectorPage({ params }: SectorParams) {
                 <span className="text-[var(--site-muted)]">
                   {tally.map(([s, n]) => `${n} ${REVIEW_STATUS_LABEL[s].toLowerCase()}`).join(' · ')}
                 </span>
-                <PrintButton className="rounded-[var(--radius)] border border-[var(--site-line)] px-[var(--space-3)] py-[var(--space-1)] font-semibold hover:bg-[var(--site-surface)]">
+                <PrintButton className="min-h-[var(--space-10)] rounded-[var(--radius)] border border-[var(--site-line)] px-[var(--space-3)] py-[var(--space-1)] font-semibold hover:bg-[var(--site-surface)]">
                   Print this sheet
                 </PrintButton>
               </figcaption>

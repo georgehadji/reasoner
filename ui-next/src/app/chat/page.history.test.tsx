@@ -81,6 +81,7 @@ function turn(id: string, thread: string, n: number) {
   });
 }
 
+/** A conversation's row is named by its first question. */
 const row = (id: string) => screen.queryByRole('button', { name: `question ${id}` });
 
 beforeEach(() => {
@@ -109,7 +110,7 @@ describe('conversation history on the chat page', () => {
     turn('a', 'b', 2);
     render(<ChatPage />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'question a' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'question b' }));
 
     await waitFor(() => expect(screen.getByTestId('feed').textContent).toContain('answer a'));
     expect([...screen.getByTestId('feed').children].map((li) => li.textContent)).toEqual([
@@ -122,13 +123,12 @@ describe('conversation history on the chat page', () => {
     turn('t2', 't1', 2);
     turn('other', 'other', 3);
     render(<ChatPage />);
-    await waitFor(() => expect(row('t2')).not.toBeNull());
+    await waitFor(() => expect(row('t1')).not.toBeNull());
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete conversation "question t2"' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete conversation "question t1"' }));
 
-    await waitFor(() => expect(row('t2')).toBeNull());
+    await waitFor(() => expect(row('t1')).toBeNull());
     expect([...rows.keys()]).toEqual(['other']);
-    expect(row('t1')).toBeNull();
     expect(row('other')).not.toBeNull();
   });
 
@@ -137,16 +137,16 @@ describe('conversation history on the chat page', () => {
     turn('t1', 't1', 1);
     turn('t2', 't1', 2);
     render(<ChatPage />);
-    await waitFor(() => expect(row('t2')).not.toBeNull());
+    await waitFor(() => expect(row('t1')).not.toBeNull());
 
     // Flushes the async delete a missing guard would start.
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Delete conversation "question t2"' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Delete conversation "question t1"' }));
     });
 
-    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('"question t2"'));
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('"question t1"'));
     expect([...rows.keys()]).toEqual(['t1', 't2']);
-    expect(row('t2')).not.toBeNull();
+    expect(row('t1')).not.toBeNull();
   });
 
   it('a deleted row leaves the list when an older one takes its place', async () => {

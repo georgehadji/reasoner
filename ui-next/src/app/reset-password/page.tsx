@@ -1,6 +1,7 @@
 'use client';
 
 import { AuthShell } from '@/components/auth/AuthShell';
+import { PasswordInput } from '@/components/auth/PasswordInput';
 import { useState, Suspense } from 'react';
 import { useAsyncAction } from '@/hooks/useAsyncAction';
 import { useRouter } from 'next/navigation';
@@ -107,9 +108,8 @@ function ResetPasswordForm() {
         <label htmlFor="password" className={LABEL}>
           New Password
         </label>
-        <input
+        <PasswordInput
           id="password"
-          type="password"
           autoComplete="new-password"
           minLength={MIN_PASSWORD}
           placeholder="••••••••"

@@ -118,7 +118,7 @@ export default function DocsIndexPage() {
                       </Link>
                       <span className="text-[var(--site-muted)]">{page.minutes} min</span>
                     </p>
-                    <p className="mt-[var(--space-1)]">{page.description}</p>
+                    <p className="mt-[var(--space-1)] max-w-[var(--measure)]">{page.description}</p>
                   </li>
                 ))}
               </ul>
