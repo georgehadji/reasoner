@@ -12,6 +12,7 @@ from reasoner.core.constants import (
     get_token_budget,
 )
 from reasoner.core.degrade import degraded
+from reasoner.core.exceptions import EmptyReplyError
 from reasoner.domain.citation_url import BARE_URL_RE, MARKDOWN_LINK_RE, url_identity
 from reasoner.domain.core_types import (
     FinalSolution,
@@ -227,6 +228,13 @@ def finalize_solution(raw: str, state: PipelineState, services: WorkflowServices
         core_solution = _reconstruct_prose(json_data)
     if not core_solution:
         core_solution = strip_json_fences(raw, _REPLY_KEYS)
+        # A bare JSON reply whose fields are all null or empty has no answer in
+        # it; its braces are not one.
+        if core_solution.startswith("{") and _REPLY_KEYS & json_data.keys():
+            core_solution = ""
+    if not core_solution:
+        # Retryable. Returned empty, the run ended as done with nothing to read.
+        raise EmptyReplyError("synthesis returned no answer", phase=5, phase_name="Synthesis")
 
     core_solution, core_solution_report = clean_llm_artifacts_with_report(core_solution)
 

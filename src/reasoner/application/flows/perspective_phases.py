@@ -96,6 +96,10 @@ async def run_multi_perspective_research_phase(state: PipelineState, services: W
             state.web_discovery_results = list(state.vetted_context)
     except Exception as e:
         services.log("PHASE-2", f"Evidence search failed: {e}", state)
+        degraded(
+            "multi_perspective.research_phase", None, exc=e, state=state,
+            detail="no web sources found",
+        )
 
 
 async def run_perspectives_phase(

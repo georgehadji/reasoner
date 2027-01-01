@@ -110,6 +110,12 @@ CODING_GENERATE_SYSTEM = (
 )
 
 
+def _security_notes(spec: dict) -> str:
+    """The spec's security boundaries, as a line for the prompts that must respect them."""
+    notes = "; ".join(str(n) for n in coerce_list(spec.get("security_notes")) if n)
+    return f"\nSecurity notes: {notes}" if notes else ""
+
+
 def coding_generate_prompt(state: PipelineState, file_spec: dict) -> str:
     request = _wrap_user_input(state.problem[:TRUNCATION.LARGE_CONTENT])
     spec = state.coding_state.get("spec", {})
@@ -145,6 +151,7 @@ def coding_generate_prompt(state: PipelineState, file_spec: dict) -> str:
             f"Public interface to expose: {interface}\n"
             f"Imports/dependencies: {deps}\n"
             f"Error strategy: {spec.get('error_strategy', 'raise specific exceptions')}"
+            f"{_security_notes(spec)}"
         )
         + "\n\n"
         "Return JSON:\n"
@@ -205,6 +212,7 @@ def coding_review_prompt(state: PipelineState) -> str:
         + _wrap_external_content(
             f"Architecture: {spec.get('architecture_summary', 'N/A')}\n"
             f"Error strategy: {spec.get('error_strategy', 'N/A')}"
+            f"{_security_notes(spec)}"
         )
         + f"\n{cve_context}\n"
         f"Generated files (content preview):\n{_wrap_external_content(files_summary)}\n\n"

@@ -115,6 +115,8 @@ _RICH_JSON = {
     "estimate_label": "Paris",
     "revised_estimate": 1,
     "revised_label": "Paris",
+    # ToT scores its candidates; without this its Backtrack step finds no path.
+    "evaluations": [{"candidate": "Candidate A", "score": 8.0, "verdict": "proceed"}],
     "candidates": [
         {"content": "Paris is the capital of France.", "model": "mock"},
     ],

@@ -143,6 +143,7 @@ async def run_debate_cross_examine_phase(state: PipelineState, services: Workflo
     for r in results:
         if isinstance(r, Exception):
             services.log("DEBATE", f"Cross-examine error: {r}", state)
+            state.errors.append(f"Debate cross-examine failed: {r}")
             continue
         raw, _ = r
         # Per side: one unparseable reply must not drop the other side's result.
