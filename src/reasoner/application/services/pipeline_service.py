@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from reasoner.core.parsing import coerce_bool
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.infrastructure.llm.router import ProviderRouter
 from reasoner.phases._context import to_context_dict as _context_dict
@@ -365,7 +366,7 @@ class PipelineSerializationService:
                         # W2 premise audit fields — absent on pre-W2 state files,
                         # which is why every one of these has a safe default.
                         origin=str(a.get('origin', 'analyst')),
-                        load_bearing=bool(a.get('load_bearing', False)),
+                        load_bearing=coerce_bool(a.get('load_bearing')),
                         falsifier=str(a.get('falsifier', '')),
                         resolvable_by=str(a.get('resolvable_by', '')),
                     ))

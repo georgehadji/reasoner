@@ -104,7 +104,7 @@ def test_the_search_clients_placeholder_address_is_not_a_page():
     assert _labels_after_following_the_prompt(placeholder, [placeholder]) == ["HYPOTHESIS"]
     state = PipelineState(problem="What is the deadline?")
     state.web_discovery_results = [{"url": placeholder}, {"url": "HTTPS://x.org/a"}, {"url": None}]
-    assert _allowed_citation_urls(state) == {"HTTPS://x.org/a"}
+    assert _allowed_citation_urls(state) == {"https://x.org/a"}
 
 
 @pytest.mark.parametrize(

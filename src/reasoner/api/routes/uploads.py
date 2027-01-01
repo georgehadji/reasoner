@@ -18,6 +18,7 @@ from reasoner.api.run_admission import admit_flat_charge, close_flat_charge
 from reasoner.application.services.estimate_service import estimate_upload_cost
 from reasoner.core.constants_limits import (
     SETTLE_TIMEOUT_SECONDS,
+    TRUNCATION,
     UPLOAD_PARSE_CONCURRENCY_PER_WORKER,
     UPLOAD_USER_QUOTA_BYTES,
 )
@@ -181,7 +182,7 @@ async def upload_file(
                 )
                 stored += results[-1].get("stored_bytes", 0) if results[-1].get("success") else 0
                 del content
-        return {"success": True, "files": results}
+        return {"success": True, "files": [_for_client(r) for r in results]}
 
     except HTTPException:
         raise
@@ -201,6 +202,21 @@ async def upload_file(
         if reserved:
             with anyio.CancelScope(shield=True), anyio.move_on_after(SETTLE_TIMEOUT_SECONDS):
                 await usage.adjust(user_id, stored - reserved)
+
+
+def _for_client(result: dict) -> dict:
+    """One file's result, with only as much text as a run reads back.
+
+    The client posts this text with the question, and the prompts read
+    ``TRUNCATION.LARGE_CONTENT`` of it: a 1 MB document came back whole and was
+    then refused by the web proxy (hunt 2026-12-31 #14). The full text stays in
+    the store, for semantic search and ``GET /api/upload/{file_id}``.
+    """
+    text = result.get("text")
+    if not isinstance(text, str):
+        return result
+    limit = TRUNCATION.LARGE_CONTENT
+    return {**result, "text": text[:limit], "text_truncated": len(text) > limit}
 
 
 def _is_described(filename: str | None, force_ocr: bool) -> bool:

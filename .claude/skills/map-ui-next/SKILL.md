@@ -20,6 +20,7 @@ folders:
 | `error.tsx`, `global-error.tsx`, `not-found.tsx` | Error boundaries and the real-404 handler. |
 | `chat/page.tsx` (54KB) | **The product.** Chat surface: run lifecycle, phase accumulation, follow-ups, attachments. Largest file in the app. |
 | `chat/page.patterns.test.ts` | Regression guard on phase-push patterns in that page. |
+| `chat/page.runs.test.tsx` | What the page sends and saves for new, follow-up and resumed runs; Enter and attachments during a run. |
 | `chat/page.history.test.tsx` | Runs the real page, sidebar and `db.ts` over an in-memory IndexedDB: open, delete and page through stored conversations. |
 | `dashboard/page.tsx` | Signed-in dashboard. |
 | `settings/page.tsx`, `settings/api-keys/page.tsx` (+ layout) | User settings and API-key management (noindex). |
@@ -73,7 +74,7 @@ Each route forwards to the backend with CSRF and auth handling. Every entry in `
 
 | File | What it does |
 |------|--------------|
-| `usePipelineStream.ts` | **The SSE run hook** — starts a run or follow-up on the caller's abort signal, reads frames, exposes `PipelineError`. |
+| `usePipelineStream.ts` | **The SSE run hook** — starts a run, a follow-up or a resume on the caller's abort signal, reads frames, exposes `PipelineError`. |
 | `useRunController.ts` | **Owns the active run's ticket** (abort signal, `client_run_id`, conversation id). `begin()` refuses a second run, `stop()` aborts and posts `/api/stop?run_id=`. Every run, follow-up and resume in `chat/page.tsx` goes through it. |
 | `useWebSocketPipeline.ts` | WebSocket live updates with connection status and reconnect. |
 | `useConversationHistory.ts` | IndexedDB-backed conversation list. |
@@ -103,7 +104,7 @@ Each route forwards to the backend with CSRF and auth handling. Every entry in `
 | `answer.ts` (+ test) | Answer-first helpers: `findAnswer` (synthesis or final article), `summarizePhase` / `summarizeRun` (one-line summaries from payload counts), `answerMarkdown` (Copy answer / download), `slugify` + `extractHeadings` (shared with `MarkdownRenderer` heading ids). |
 | `types.ts` | Shared types: `MethodId`, `PhaseEvent`, `Attachment`, provenance types. |
 | `db.ts` | IndexedDB conversation store. |
-| `conversation-history.ts` | Conversation-to-message mapping. |
+| `conversation-history.ts` | Conversation-to-message mapping, the saved record of a run, and whether the next message is a follow-up (`isFollowup`). |
 | `security-server.ts` (18KB) | Server-side validation, CSRF sign/verify, `VALIDATION_LIMITS`. |
 | `security-client.ts`, `security-constants.ts`, `security-csp.ts` | Client CSRF fetch, cookie/header names, CSP builder. |
 | `auth.ts`, `supabase.ts` | Session helpers and Supabase client. |

@@ -51,8 +51,18 @@ def safe_json_loads(data: str | bytes, max_depth: int = 100) -> Any:
     Raises:
         JSONDepthExceededError: If parsed structure exceeds *max_depth*.
         json.JSONDecodeError: If *data* is not valid JSON, or contains bare
-            NaN, Infinity or -Infinity.
+            NaN, Infinity or -Infinity, or a number too long to convert.
     """
-    parsed = json.loads(data, parse_constant=_reject_non_finite)
+    try:
+        parsed = json.loads(data, parse_constant=_reject_non_finite)
+    except json.JSONDecodeError:
+        raise
+    except RecursionError as exc:
+        # Nested past the decoder's own limit, so past ours too.
+        raise JSONDepthExceededError(f"JSON depth exceeds maximum {max_depth}") from exc
+    except ValueError as exc:
+        # An integer over sys.get_int_max_str_digits() is a plain ValueError,
+        # which no caller handles (hunt 2026-12-31 #10).
+        raise json.JSONDecodeError(str(exc), "", 0) from exc
     _check_depth(parsed, 1, max_depth)
     return parsed

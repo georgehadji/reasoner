@@ -17,7 +17,7 @@ from reasoner.core.constants_limits import get_phase_timeout
 from reasoner.core.degrade import degraded
 from reasoner.domain.pipeline_state import PipelineState
 from reasoner.infrastructure.search.discovery import get_search_client_for_method
-from reasoner.parsing import coerce_list, extract_json
+from reasoner.parsing import coerce_list, coerce_text, extract_json
 
 logger = logging.getLogger(__name__)
 
@@ -232,7 +232,7 @@ async def run_article_adversarial_verify_phase(state: PipelineState, services: W
             ratio = 0.0
     if ratio < ARTICLE_MIN_CLAIM_SUPPORT_RATIO:
         services.log("WRITING", "Low claim support ratio. Identifying gaps.", state)
-        state.writing_state["gaps_noted"] = data.get("gaps", [])
+        state.writing_state["gaps_noted"] = coerce_list(data.get("gaps"))
         state.writing_state["insufficient_evidence"] = True
         # state.errors is what reaches the client (phase_complete "degraded").
         state.errors.append(
@@ -260,7 +260,7 @@ async def run_article_outline_phase(state: PipelineState, services: WorkflowServ
 
     state.writing_state["argument_map"] = data.get("argument_map", {})
     state.writing_state["outline"] = coerce_list(data.get("outline"))
-    state.writing_state["suggested_title"] = data.get("suggested_title", "")
+    state.writing_state["suggested_title"] = coerce_text(data.get("suggested_title"))
     state.writing_state["total_word_count"] = data.get("total_word_count", 0)
     services.log(
         "WRITING",

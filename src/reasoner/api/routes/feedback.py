@@ -7,8 +7,9 @@ GET  /api/admin/feedback-stats — admin-only feedback statistics
 from __future__ import annotations
 
 import json
+from typing import Literal
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from reasoner.api.admin_auth import verify_admin_key
@@ -27,7 +28,7 @@ _feedback_store = FeedbackStore()
 class FeedbackRequest(BaseModel):
     conversation_id: str = Field(..., max_length=200)
     message_id: str = Field(..., max_length=200)
-    rating: str = Field(..., max_length=10)  # "up" | "down"
+    rating: Literal["up", "down"]
     reason: str | None = Field(None, max_length=500)
     comment: str | None = Field(None, max_length=4_000)
     context: dict | None = None
@@ -61,7 +62,7 @@ async def submit_feedback(
 @router.get("/api/admin/feedback-stats", dependencies=[Depends(check_rate_limit)])
 async def feedback_stats(
     request: Request,
-    days: int = 30,
+    days: int = Query(default=30, ge=1, le=365),
     admin_key: str | None = Header(default=None, alias="X-Admin-Key"),
     user: User = Depends(get_current_user),
 ):

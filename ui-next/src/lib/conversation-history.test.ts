@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { conversationToMessages, lastFinishedTurn, saveFailureNotice } from './conversation-history';
+import {
+  buildConversationRecord, conversationToMessages, followupHistory, isFollowup, lastAnswer, lastFinishedTurn, saveFailureNotice,
+} from './conversation-history';
 import { Conversation } from './types';
 
 describe('conversationToMessages', () => {
@@ -126,5 +128,67 @@ describe('lastFinishedTurn', () => {
 
   it('waits for a resumed run', () => {
     expect(lastFinishedTurn([...done, { role: 'assistant', content: '', isStreaming: true }])).toBeUndefined();
+  });
+});
+
+describe('isFollowup', () => {
+  const asked = { role: 'user', content: 'Open a second shop?' };
+  const answered = { role: 'assistant', content: 'Yes.' };
+
+  it('is true once the conversation has a finished answer', () => {
+    expect(isFollowup([asked, answered])).toBe(true);
+    // The next question failed: the first answer still stands.
+    expect(isFollowup([asked, answered, asked, { ...answered, failed: true }])).toBe(true);
+  });
+
+  it('is false while there is no answer to continue from', () => {
+    expect(isFollowup([])).toBe(false);
+    expect(isFollowup([asked, { ...answered, isStreaming: true }])).toBe(false);
+    expect(isFollowup([asked, { ...answered, failed: true }])).toBe(false);
+    expect(isFollowup([asked, { role: 'assistant', content: ' ' }, { role: 'error', content: 'No.' }])).toBe(false);
+  });
+
+  it('continues from the newest finished answer', () => {
+    const older = { role: 'assistant', content: 'First.' };
+    const half = { role: 'assistant', content: 'Half', failed: true };
+    expect(lastAnswer([asked, older, asked, answered, asked, half])).toBe(answered);
+  });
+});
+
+describe('followupHistory', () => {
+  it('sends the last 6 turns, without notices, errors and empty answers', () => {
+    const messages = Array.from({ length: 5 }, (_, i) => [
+      { role: 'user', content: `q${i}` },
+      { role: 'info', content: 'note' },
+      { role: 'assistant', content: i === 3 ? '' : `a${i}` },
+      { role: 'error', content: 'failed' },
+    ]).flat();
+    expect(followupHistory(messages).map((t) => t.content)).toEqual(['a1', 'q2', 'a2', 'q3', 'q4', 'a4']);
+  });
+});
+
+describe('a saved run', () => {
+  const run = {
+    id: 'a-2', conversationId: 'c-1', priorMessages: [{ role: 'user' }, { role: 'assistant' }, { role: 'info' }],
+    problem: 'Why?', phases: [], errors: [], notes: [], failed: false, preset: 'auto-budget', method: 'debate',
+    tokens: { input: 1, output: 2, total: 3 }, duration: 4, runId: 'run-2',
+  };
+  const loaded = (record: Conversation) => conversationToMessages(record, () => 'text');
+
+  it('is the next turn of its conversation', () => {
+    expect(buildConversationRecord(run, () => 'text')).toMatchObject({
+      conversation_id: 'c-1', turn_number: 2, pipeline_id: 'run-2', response_content: 'text',
+    });
+  });
+
+  it('keeps whether it failed, so a reload gives the same follow-up decision', () => {
+    expect(isFollowup(loaded(buildConversationRecord(run, () => 'text')))).toBe(true);
+    expect(isFollowup(loaded(buildConversationRecord({ ...run, failed: true }, () => 'text')))).toBe(false);
+  });
+
+  it('reads an older record without the flag by its duration', () => {
+    const old = { ...buildConversationRecord(run, () => 'text'), failed: undefined };
+    expect(isFollowup(loaded(old))).toBe(true);
+    expect(isFollowup(loaded({ ...old, duration: undefined }))).toBe(false);
   });
 });
