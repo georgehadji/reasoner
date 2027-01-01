@@ -54,6 +54,10 @@ async def run_jury_evidence_search_phase(state: PipelineState, services: Workflo
             services.log("JURY", f"Found {len(flattened)} relevant sources.", state)
     except Exception as e:
         services.log("JURY", f"Evidence search failed: {e}", state)
+        degraded(
+            "jury.evidence_phase", None, exc=e, state=state,
+            detail="no web sources found",
+        )
 
 class JuryFlow(WorkflowStrategy):
     """Jury reasoning workflow."""

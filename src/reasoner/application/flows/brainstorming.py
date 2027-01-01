@@ -53,6 +53,10 @@ async def run_brainstorm_prior_art_search_phase(state: PipelineState, services: 
             services.log("BRAINSTORM", f"Found {len(flattened)} existing solutions/prior art.", state)
     except Exception as e:
         services.log("BRAINSTORM", f"Prior art search failed: {e}", state)
+        degraded(
+            "brainstorming.prior_art_phase", None, exc=e, state=state,
+            detail="no web sources found",
+        )
 
 class BrainstormingFlow(WorkflowStrategy):
     """

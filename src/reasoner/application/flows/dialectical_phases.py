@@ -88,6 +88,10 @@ async def run_scientific_literature_search_phase(state: PipelineState, services:
             services.log("SCIENTIFIC", "No sources found — proceeding with LLM knowledge.", state)
     except Exception as e:
         services.log("SCIENTIFIC", f"Literature search failed: {e}", state)
+        degraded(
+            "scientific.literature_phase", None, exc=e, state=state,
+            detail="no web sources found",
+        )
 
 async def run_scientific_hypothesize_phase(state: PipelineState, services: WorkflowServices) -> None:
     services.log("SCIENTIFIC", "Generating hypotheses...", state)
@@ -293,6 +297,10 @@ async def run_pre_mortem_case_study_phase(state: PipelineState, services: Workfl
             services.log("PRE-MORTEM", f"Found {len(flattened)} relevant case studies.", state)
     except Exception as e:
         services.log("PRE-MORTEM", f"Case study search failed: {e}", state)
+        degraded(
+            "pre_mortem.case_study_phase", None, exc=e, state=state,
+            detail="no web sources found",
+        )
 
 
 async def run_pre_mortem_failure_phase(state: PipelineState, services: WorkflowServices) -> None:
@@ -382,6 +390,10 @@ async def run_bayesian_prior_search_phase(state: PipelineState, services: Workfl
             services.log("BAYESIAN", f"Found {len(flattened)} data sources.", state)
     except Exception as e:
         services.log("BAYESIAN", f"Prior search failed: {e}", state)
+        degraded(
+            "bayesian.prior_phase", None, exc=e, state=state,
+            detail="no web sources found",
+        )
 
 
 async def run_bayesian_priors_phase(state: PipelineState, services: WorkflowServices) -> None:
@@ -655,6 +667,10 @@ async def run_analogical_web_search_phase(state: PipelineState, services: Workfl
             services.log("ANALOGICAL", f"Found {len(flattened)} potential source domains.", state)
     except Exception as e:
         services.log("ANALOGICAL", f"Web domain search failed: {e}", state)
+        degraded(
+            "analogical.web_phase", None, exc=e, state=state,
+            detail="no web sources found",
+        )
 
 
 async def run_analogical_abstraction_phase(state: PipelineState, services: WorkflowServices) -> None:

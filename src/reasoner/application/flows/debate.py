@@ -64,6 +64,10 @@ async def run_debate_evidence_search_phase(state: PipelineState, services: Workf
             state.web_discovery_results = list(state.vetted_context)
     except Exception as e:
         services.log("DEBATE", f"Evidence search failed: {e}", state)
+        degraded(
+            "debate.evidence_phase", None, exc=e, state=state,
+            detail="no web sources found",
+        )
 
 
 class DebateFlow(WorkflowStrategy):

@@ -355,9 +355,11 @@ class WorkflowRunner:
                     not run_fatal and is_retryable(exc) and attempt < max_retries
                     and not getattr(state, "_spend_cap_exceeded", False)
                 )
-                # Only the attempt that ends the phase can be fatal; an error
-                # that is about to be retried is reported as recoverable.
-                is_fatal = not will_retry and (run_fatal or not is_retryable(exc) or critical)
+                # Fatal means the run ends here. An error about to be retried is
+                # not, and neither is any error of a non-critical phase, whether
+                # it was retryable or not: the run goes on to synthesis, and a
+                # client that reads fatal=True hides that answer behind an error.
+                is_fatal = run_fatal or (critical and not will_retry)
 
                 await self._handle_phase_error(step, state, err_msg, is_fatal=is_fatal, exc=exc)
 

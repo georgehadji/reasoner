@@ -1419,6 +1419,7 @@
       "tests/unit/test_neuro_session_readers.py",
       "tests/unit/test_online_learning.py",
       "tests/unit/test_orchestrator_failure_signals.py",
+      "tests/unit/test_phase_failures_reach_the_user.py",
       "tests/unit/test_phase_quality.py",
       "tests/unit/test_preset_bloc_diversity.py",
       "tests/unit/test_preset_model_uniqueness.py",

@@ -60,6 +60,10 @@ async def run_coding_library_search_phase(state: PipelineState, services: Workfl
             services.log("CODING", f"Found {len(flattened)} relevant references.", state)
     except Exception as e:
         services.log("CODING", f"Library search failed: {e}", state)
+        degraded(
+            "coding.library_phase", None, exc=e, state=state,
+            detail="no web sources found",
+        )
 
 
 async def run_coding_cve_search_phase(state: PipelineState, services: WorkflowServices) -> None:
@@ -102,6 +106,10 @@ async def run_coding_cve_search_phase(state: PipelineState, services: WorkflowSe
             services.log("CODING", f"Found {len(flattened)} security references.", state)
     except Exception as e:
         services.log("CODING", f"CVE search failed: {e}", state)
+        degraded(
+            "coding.cve_phase", None, exc=e, state=state,
+            detail="no web sources found",
+        )
 
 
 def _safe_extract_json(
@@ -122,6 +130,7 @@ def _safe_extract_json(
         return extract_json(raw)
     except Exception as exc:
         services.log("CODING", f"{phase}: JSON parse failed ({exc}); using raw fallback", state)
+        degraded(f"coding.{phase}_parse", None, exc=exc, state=state)
         result = dict(fallback) if fallback else {}
         result.setdefault("raw", raw)
         return result
@@ -285,6 +294,7 @@ async def run_coding_assemble_phase(state: PipelineState, services: WorkflowServ
         # Assemble is an enhancement pass; when the consolidated prompt is too large
         # or the LLM times out, fall back to the already-generated files directly.
         services.log("CODING", f"assemble LLM call failed ({exc}); using generated files as-is", state)
+        degraded("coding.assemble", None, exc=exc, state=state, detail="no README was written")
     # The generated files are delivered as they are. Assemble is shown only
     # their names and sizes, so any "files" in its reply would be code written
     # blind; it is ignored, and review issues stay open, listed below.
