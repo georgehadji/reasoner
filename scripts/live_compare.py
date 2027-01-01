@@ -24,6 +24,8 @@ LIMIT_USD = 15.0
 WORKERS = 6
 RUN_TIMEOUT = 900
 FAKE = os.getenv("LIVE_COMPARE_FAKE") == "1"
+# No other provider's key reaches a run, so OpenRouter is the only account billed.
+OTHER_KEYS = ("_API_KEY", "_TOKEN", "_SECRET")
 
 GENERAL = [
     "We are a 12-person software company with 9 months of cash. Our largest customer, 45% of "
@@ -100,12 +102,41 @@ def key_usage() -> float:
     return float(response.json()["data"]["usage"])
 
 
+def load_key() -> None:
+    """Take OPENROUTER_API_KEY, and nothing else, from the .env named in LIVE_COMPARE_ENV."""
+    path = os.getenv("LIVE_COMPARE_ENV")
+    if path:
+        from dotenv import dotenv_values
+
+        os.environ["OPENROUTER_API_KEY"] = dotenv_values(path)["OPENROUTER_API_KEY"] or ""
+
+
+def check_key() -> str | None:
+    """One 1-token call: a rejected key or an empty balance shows before any run."""
+    if FAKE:
+        return None
+    import httpx
+
+    response = httpx.post(
+        "https://openrouter.ai/api/v1/chat/completions",
+        headers={"Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}"},
+        json={"model": "mistralai/mistral-small-2603", "max_tokens": 1,
+              "messages": [{"role": "user", "content": "ok"}]},
+        timeout=60,
+    )
+    return None if response.is_success else f"HTTP {response.status_code}"
+
+
 async def spawn(preset: str, lineup: str, n: int) -> dict:
     """A process, home and working folder of its own, so no run reads another's cache or memory."""
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         target = Path(tmp) / "result.json"
+        kept = {
+            k: v for k, v in os.environ.items()
+            if k == "OPENROUTER_API_KEY" or not k.upper().endswith(OTHER_KEYS)
+        }
         env = {
-            **os.environ, "HOME": tmp, "NEURO_DATA_DIR": f"{tmp}/neuro", "RUN_CACHE_DIR": f"{tmp}/runs",
+            **kept, "HOME": tmp, "USERPROFILE": tmp, "PYTHONUTF8": "1", "NEURO_DATA_DIR": f"{tmp}/neuro", "RUN_CACHE_DIR": f"{tmp}/runs",
             "PYTHONPATH": str(ROOT / "src"), "CSRF_ENFORCE_BACKEND": "false",
         }
         proc = await asyncio.create_subprocess_exec(
@@ -124,6 +155,10 @@ async def spawn(preset: str, lineup: str, n: int) -> dict:
 
 
 async def main() -> int:
+    load_key()
+    if problem := check_key():
+        print(f"STOPPED before spending: OpenRouter answered {problem}")
+        return 1
     OUT.mkdir(exist_ok=True)
     only = os.getenv("LIVE_COMPARE_ONLY", "").split()
     presets = [p for p in DATA["old"] if not only or p in only]
@@ -177,6 +212,9 @@ async def main() -> int:
                 **{k: v for k, v in result.items() if k not in ("cost", "usage")},
             })
             save()
+            if "402" in str(result.get("error")) + str(result.get("errors")):
+                print("STOPPING: OpenRouter is out of credit", flush=True)
+                skipped, jobs = [*skipped, *jobs], []
             print(f"{len(answers)} done, ${reported:.2f} reported", flush=True)
     totals = save()
     print(json.dumps(totals))
